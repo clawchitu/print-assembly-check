@@ -3,7 +3,7 @@ name = "print-assembly-check"
 version = "0.1.0"
 description = "Check whether 3D-printed parts can actually be assembled: insertion paths, fits, blind-hole alignment, disassembly."
 readme = "README.md"
-requires-python = ">=3.11,<3.13"
+requires-python = ">=3.12,<3.13"
 license = "Apache-2.0"
 dependencies = [
     "build123d==0.14.0",
@@ -19,7 +19,7 @@ pac = "pac.cli:main"
 pac-mcp = "pac.mcp_server:main"
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27,<2"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
