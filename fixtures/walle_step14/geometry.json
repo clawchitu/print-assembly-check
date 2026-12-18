@@ -1,0 +1,46 @@
+{
+  "source": {
+    "repo": "xiaobu-robot (local walle)",
+    "commit": "cf47a27",
+    "file": "cad/stage1/arm.py",
+    "grip_mm": 30.0,
+    "palm_version": "v3 (2026-12-13)"
+  },
+  "pin_axis_xy": [
+    -6.0,
+    22.2
+  ],
+  "z": {
+    "guard_top": 25.200000000000003,
+    "guard_bottom": 22.200000000000003,
+    "link_top": 20.950000000000003,
+    "link_bottom": 16.55,
+    "deck_top": 16.35,
+    "servo_top": 13.350000000000001,
+    "pin_bottom": 13.200000000000003
+  },
+  "pin_tight": 2.0,
+  "pin_loose": 2.2,
+  "files": {
+    "palm": "palm.step",
+    "servo_gr": "servo_gr.step",
+    "horn_gr": "horn_gr.step",
+    "horn_gr_screw": "horn_gr_screw.step",
+    "gr_screws": "gr_screws.step",
+    "link_a_r": "link_a_r.step",
+    "la_screws": "la_screws.step",
+    "link_a_l": "link_a_l.step",
+    "pin_al": "pin_al.step"
+  },
+  "sha256": {
+    "palm": "bf79b0640e48988b4df9c9a620860a6da82d0967e04248c7cd00f508fa3aa023",
+    "servo_gr": "5d9578b06c040e582fa1f00c376fe52976f989c9d8d02598ffe095facf3222ba",
+    "horn_gr": "ceeb6c0f19bada1bba799a11a0d8a580f5ad21a5b8f3aa39d1c1fe377b450c4f",
+    "horn_gr_screw": "6edd2a644b1efb6f82ab9ed8e219008540bf78c8ee4e78647ad0df6281016999",
+    "gr_screws": "eb6ce8ca697c56ff7598484dde18ccb19a8ef1ec8ca2241c72f0273c90c7bb87",
+    "link_a_r": "d80ebbde277bfbf10b2d93ab6b498405627b99ec76504f95ea04ec088d51a3d7",
+    "la_screws": "4d51955430a1682f188b172cecc38e786854593a0152efb25e95effa62783ca5",
+    "link_a_l": "bb6edb38872b9b3477695e29dce4cb51a9a5754854cb1f22a8660040b0df1ace",
+    "pin_al": "848edf18881824b3d6c5f9690cba6d6b40f3ef4490a68228cc199f7d7fc3f0be"
+  }
+}

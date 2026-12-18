@@ -1,0 +1,222 @@
+"""Assembly package: part STEP files + assembly.json (the assembly description).
+
+Loading never raises for a single bad part: a missing file, an unreadable STEP or a
+hash that does not match the description marks that part unusable, and every check
+that depends on it reports "unchecked" instead of guessing.
+"""
+from __future__ import annotations
+
+import json
+import math
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import build123d as bd
+
+from .geom import digest, load_step
+
+SCHEMA = "pac.assembly/1"
+SOURCES = {"measured", "drawing", "model", "estimated"}
+SOURCE_ZH = {"measured": "实测", "drawing": "图纸", "model": "模型", "estimated": "估的"}
+
+
+class PackageError(ValueError):
+    """The description itself is unusable (bad schema); nothing can be checked."""
+
+
+@dataclass
+class Dim:
+    """A dimension with where it came from and how far it may be off."""
+    value: float
+    source: str
+    range: tuple[float, float] | None = None
+    note: str = ""
+
+    @property
+    def lo(self) -> float:
+        return self.range[0] if self.range else self.value
+
+    @property
+    def hi(self) -> float:
+        return self.range[1] if self.range else self.value
+
+    @property
+    def trusted(self) -> bool:
+        """An estimate without an error range cannot be used for a worst-case answer."""
+        return not (self.source == "estimated" and self.range is None)
+
+    def describe(self) -> str:
+        s = f"{self.value:g}（{SOURCE_ZH.get(self.source, self.source)}"
+        if self.range:
+            s += f"，{self.range[0]:g}–{self.range[1]:g}"
+        return s + "）"
+
+
+def parse_dim(raw: Any, where: str) -> Dim:
+    if isinstance(raw, (int, float)) and not isinstance(raw, bool):
+        raw = {"value": raw, "source": "model"}
+    if not isinstance(raw, dict) or "value" not in raw:
+        raise PackageError(f"{where}: expected a number or {{value, source, range}}")
+    v = raw["value"]
+    if not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v):
+        raise PackageError(f"{where}: value must be a finite number")
+    src = raw.get("source", "model")
+    if src not in SOURCES:
+        raise PackageError(f"{where}: source must be one of {sorted(SOURCES)}")
+    rng = raw.get("range")
+    if rng is not None:
+        if (not isinstance(rng, list) or len(rng) != 2 or
+                not all(isinstance(x, (int, float)) and math.isfinite(x) for x in rng) or rng[0] > rng[1]):
+            raise PackageError(f"{where}: range must be [low, high]")
+        rng = (float(rng[0]), float(rng[1]))
+    return Dim(float(v), src, rng, str(raw.get("note", "")))
+
+
+@dataclass
+class Part:
+    name: str
+    file: str
+    sha256: str | None
+    kind: str
+    label: str
+    spec: str | None = None
+    shape: bd.Shape | None = None
+    problem: str | None = None   # why the part cannot be used (missing / wrong version / unreadable)
+
+    @property
+    def usable(self) -> bool:
+        return self.shape is not None and self.problem is None
+
+
+@dataclass
+class Hole:
+    id: str
+    part: str
+    label: str
+    start: tuple[float, float, float]
+    end: tuple[float, float, float]
+    diameter: Dim
+    fit: str
+    purpose: str = ""
+
+
+@dataclass
+class Step:
+    id: str
+    title: str
+    action: str                     # state | place | hold | insert
+    part: str | None = None
+    installed: list[str] = field(default_factory=list)
+    raw: dict = field(default_factory=dict)
+
+
+@dataclass
+class Package:
+    root: Path
+    name: str
+    data: dict
+    parts: dict[str, Part]
+    holes: dict[str, Hole]
+    steps: list[Step]
+    standard: dict[str, dict]
+    tools: dict[str, dict]
+    fit_rules: dict[str, float]
+    notes: list[str]
+
+    def installed_before(self, step_id: str) -> list[str]:
+        """Parts in place when `step_id` starts."""
+        out: list[str] = []
+        for s in self.steps:
+            if s.id == step_id:
+                return out
+            if s.action == "state":
+                out = list(dict.fromkeys(out + s.installed))
+            elif s.action in ("place", "insert") and s.part:
+                out = list(dict.fromkeys(out + [s.part]))
+        raise KeyError(step_id)
+
+    def spec_dim(self, table: dict[str, dict], key: str | None, field_: str, where: str) -> Dim | None:
+        """A dimension from the standard-part or tool table, or None when it is missing."""
+        if not key or key not in table or field_ not in table[key]:
+            return None
+        return parse_dim(table[key][field_], f"{where}.{field_}")
+
+
+def _vec3(raw: Any, where: str) -> tuple[float, float, float]:
+    if (not isinstance(raw, list) or len(raw) != 3 or
+            not all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in raw)):
+        raise PackageError(f"{where}: expected [x, y, z]")
+    return (float(raw[0]), float(raw[1]), float(raw[2]))
+
+
+def load(root: Path | str) -> Package:
+    root = Path(root)
+    path = root / "assembly.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise PackageError(f"cannot read {path}: {exc}") from exc
+    if data.get("schema") != SCHEMA:
+        raise PackageError(f"assembly.json schema must be {SCHEMA!r}")
+
+    parts: dict[str, Part] = {}
+    for name, p in (data.get("parts") or {}).items():
+        if not isinstance(p, dict) or "file" not in p:
+            raise PackageError(f"parts.{name}: needs a file")
+        part = Part(name, p["file"], p.get("sha256"), p.get("kind", "printed"), p.get("label", name), p.get("spec"))
+        f = root / part.file
+        if not f.is_file():
+            part.problem = f"缺文件 {part.file}"
+        elif not part.sha256:
+            part.problem = "说明里没记文件指纹（sha256），不知道是哪一版"
+        elif digest(f) != part.sha256:
+            part.problem = f"文件版本和说明不符（{part.file} 的 sha256 对不上）"
+        else:
+            try:
+                part.shape = load_step(f)
+            except Exception as exc:  # noqa: BLE001 - any kernel failure makes the part unusable
+                part.problem = f"读不了 {part.file}：{exc}"
+        parts[name] = part
+
+    holes: dict[str, Hole] = {}
+    for i, h in enumerate(data.get("holes") or []):
+        where = f"holes[{i}]"
+        if not isinstance(h, dict) or not {"id", "part", "from", "to", "diameter", "fit"} <= h.keys():
+            raise PackageError(f"{where}: needs id, part, from, to, diameter, fit")
+        if h["part"] not in parts:
+            raise PackageError(f"{where}: unknown part {h['part']!r}")
+        if h["id"] in holes:
+            raise PackageError(f"{where}: duplicate id {h['id']!r}")
+        holes[h["id"]] = Hole(h["id"], h["part"], h.get("label", h["id"]), _vec3(h["from"], where + ".from"),
+                              _vec3(h["to"], where + ".to"), parse_dim(h["diameter"], where + ".diameter"),
+                              h["fit"], h.get("purpose", ""))
+
+    steps: list[Step] = []
+    for i, s in enumerate(data.get("steps") or []):
+        where = f"steps[{i}]"
+        if not isinstance(s, dict) or "id" not in s or s.get("action") not in ("state", "place", "hold", "insert"):
+            raise PackageError(f"{where}: needs id and action state|place|hold|insert")
+        for n in s.get("installed", []) + ([s["part"]] if s.get("part") else []):
+            if n not in parts:
+                raise PackageError(f"{where}: unknown part {n!r}")
+        if s["action"] in ("place", "hold", "insert") and not s.get("part"):
+            raise PackageError(f"{where}: {s['action']} needs a part")
+        if s["action"] == "insert":
+            for k in ("axis", "through"):
+                if k not in s:
+                    raise PackageError(f"{where}: insert needs {k}")
+            _vec3(s["axis"].get("point"), where + ".axis.point")
+            _vec3(s["axis"].get("dir"), where + ".axis.dir")
+            for hid in s["through"]:
+                if hid not in holes:
+                    raise PackageError(f"{where}: unknown hole {hid!r}")
+        steps.append(Step(str(s["id"]), s.get("title", str(s["id"])), s["action"], s.get("part"),
+                          list(s.get("installed", [])), s))
+    if len({s.id for s in steps}) != len(steps):
+        raise PackageError("duplicate step ids")
+
+    rules = {"tight_max_clearance": 0.05, "slip_max_clearance": 0.4}
+    rules.update(data.get("fit_rules") or {})
+    return Package(root, data.get("name", root.name), data, parts, holes, steps,
+                   data.get("standard_parts") or {}, data.get("tools") or {}, rules, list(data.get("notes") or []))
