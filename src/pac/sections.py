@@ -133,7 +133,7 @@ def _draw(pkg: Package, s: Step, path: Path, missing: list[str]) -> None:
         ax.set_xlim(-w, w)
         ax.set_ylim(z_lo, z_hi)
         ax.set_aspect("equal")
-        ax.set_title(f"第 {s.id} 步 沿销轴剖开", fontsize=10)
+        ax.set_title("沿销轴剖开", fontsize=10)
         ax.set_xlabel("x (mm，局部)")
         ax.set_ylabel("沿销轴 (mm，0 = 入口面，往里为负)")
         ax.legend(loc="lower left", fontsize=6, framealpha=0.8)
@@ -161,7 +161,7 @@ def _draw(pkg: Package, s: Step, path: Path, missing: list[str]) -> None:
                 a2.tick_params(labelsize=6)
                 title = f"{_text(h.label, 14)}（入口下 {-zc:.2f}）放销前" if row == 0 else "装上销以后"
                 a2.set_title(title, fontsize=8)
-        fig.suptitle(f"{_text(pkg.name, 40)}：第 {s.id} 步逐层剖面（虚线 = 说明写的孔）", fontsize=10)
+        fig.suptitle(f"{_text(pkg.name, 40)}｜压{_text(pkg.parts[s.part].label, 30)}，逐层剖面（虚线 = 说明写的孔）", fontsize=10)
         more = f"；另有 {len(notes) - 4} 处，见报告" if len(notes) > 4 else ""
         if notes:
             fig.text(0.5, 0.01, "\n".join(notes[:4]) + more, ha="center", va="bottom", fontsize=9, color="#b00020")

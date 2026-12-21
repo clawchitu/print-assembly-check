@@ -9,7 +9,8 @@ from synth import box, build, check, cyl, hole, plate
 from pac.core import CATEGORY_ZH, FAIL, FAILURES, PASS, UNCHECKED, Item, failed
 from pac.engine import check_assembly, run_checks
 from pac.package import load
-from pac.report import conclusion, headline, plan_step
+from pac.evidence import Evidence, measured
+from pac.report import conclusion, headline
 from variants import VARIANTS
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "pac"
@@ -167,53 +168,90 @@ def _items(**status):
 
 
 @pytest.mark.parametrize("status, want", [
-    ({"path": PASS, "press": PASS}, "通过"),
-    ({"path": PASS, "sight": UNCHECKED}, "已查的都通过；还有 1 项未查"),
-    ({"path": UNCHECKED, "sight": UNCHECKED}, "未查"),
-    ({"path": PASS, "press": PASS, "removal": "blocked"}, "能装上，但装上拆不出"),
-    ({"path": PASS, "press": PASS, "removal": "blocked", "sight": UNCHECKED}, "能装上，但装上拆不出；还有 1 项未查"),
-    # with two tight holes to count, whether one of them may be too tight at its smallest is not looked at any more
-    ({"path": PASS, "press": "double_tight"}, "查过的没发现装不上，但难装"),
-    ({"path": UNCHECKED, "press": "double_tight", "removal": "blocked"}, "查过的没发现装不上，但难装，装上拆不出；还有 1 项未查"),
-    ({"path": "blocked", "press": "double_tight", "removal": "blocked"}, "装不上；另外难装、拆不出"),
-    ({"path": "blocked"}, "装不上"),
+    ({"path": PASS, "press": PASS}, "这一步检查全部通过"),
+    ({"path": PASS, "sight": UNCHECKED}, "还不能下结论：另有 1 项没查"),
+    ({"path": UNCHECKED, "sight": UNCHECKED}, "还不能下结论：pin 插入路线等 2 项没查"),
+    ({"path": PASS, "press": PASS, "removal": "blocked"}, "装上后拆不出"),
+    ({"path": PASS, "press": PASS, "removal": "blocked", "sight": UNCHECKED}, "装上后拆不出；另有 1 项没查"),
+    ({"path": UNCHECKED, "press": "double_tight", "removal": "blocked"}, "难装，装上后拆不出；pin 插入路线没查"),
+    ({"entry": UNCHECKED, "press": UNCHECKED, "removal": "blocked"}, "装上后拆不出；pin 找孔等 2 项没查"),
+    # what does not go together at all says nothing about how hard it is
+    ({"path": "blocked", "press": "double_tight", "removal": "blocked"}, "装不上"),
+    ({"press": "clash", "sight": UNCHECKED}, "装不上；另有 1 项没查"),
 ])
-def test_conclusion_of_a_step(status, want):
-    assert conclusion(_items(**status)) == want
+def test_conclusion_of_a_step(tmp_path, status, want):
+    assert conclusion(load(build(tmp_path, PARTS, HOLES)), _items(**status)) == want
 
 
-def test_step_that_only_holds_a_part_does_not_say_it_goes_together(tmp_path):
-    root = build(tmp_path, PARTS, HOLES, insert={"aligned_by": "8"},
-                 before=[{"id": "7", "action": "place", "part": "low"}, {"id": "8", "action": "hold", "part": "low", "for_holes": ["b"]}])
+def _blocked(by, *left):
+    return [failed("9.path", "9", "", "blocked", "", {}, [], evidence=lambda: Evidence([by], [], [measured("remaining", "", 1)], [], [])),
+            *(Item(f"9.{c}", "9", "", UNCHECKED, "") for c in left)]
+
+
+@pytest.mark.parametrize("label, by, want", [
+    ("销 Φ2×12", "线夹（后加的）", "销 Φ2×12 被线夹挡住，装不上；另有 1 项没查"),
+    ("左边的长长长长长长长长长长长长长销", "线夹", "被挡住，装不上；另有 1 项没查"),
+])
+def test_conclusion_names_what_is_in_the_way(tmp_path, label, by, want):
+    root = build(tmp_path, PARTS, HOLES)
+    f = root / "assembly.json"
+    d = json.loads(f.read_text(encoding="utf-8"))
+    d["parts"]["pin"]["label"], d["parts"]["low"]["label"] = label, by
+    f.write_text(json.dumps(d), encoding="utf-8")
+    assert conclusion(load(root), _blocked("low", "sight")) == want
+
+
+@pytest.mark.parametrize("name, want", [
+    ("original", "难装，装上后拆不出；左内连杆放入路线等 3 项没查"),
+    ("fix_slip_boss", "装上后拆不出；左内连杆放入路线等 4 项没查"),
+    ("fix_slip_boss_clip", "左 A 销 Φ2×12 被线夹挡住，装不上；另有 5 项没查"),
+])
+def test_headline_of_step_14_and_of_two_repairs(tmp_path, name, want):
+    """The sentences agreed on for the page, which shows them as they are."""
+    pkg = load(VARIANTS[name](tmp_path / "p"))
+    assert headline(pkg, run_checks(pkg)) == want
+
+
+def test_parts_that_only_differ_in_the_remark_keep_it(tmp_path):
+    x = box(5, 9, -2, 2, 2, 8)
+    root = build(tmp_path, {**PARTS, "x": x}, HOLES, after=[{"id": "10", "action": "place", "part": "x"}])
+    f = root / "assembly.json"
+    d = json.loads(f.read_text(encoding="utf-8"))
+    d["parts"]["x"]["label"], d["parts"]["low"]["label"], d["parts"]["top"]["label"] = "连杆（左）", "连杆（右）", "盖（新）"
+    f.write_text(json.dumps(d), encoding="utf-8")
     pkg = load(root)
-    assert headline(pkg, run_checks(pkg, "8")) == "第 8 步：查过的没发现装不上，但难装"
+    assert conclusion(pkg, run_checks(pkg, "10")) == "连杆（左）被盖、连杆（右）挡住，装不上；另有 1 项没查"
 
 
-def test_part_of_a_step_is_never_called_good():
-    assert conclusion(_items(path=PASS), ["9"]) == "已查的都通过（只查了动作 9）"
-    assert conclusion(_items(path=PASS, removal="blocked"), ["9"]).startswith("查过的没发现装不上")
+def test_conclusion_never_says_it_goes_together(tmp_path):
+    pkg = load(build(tmp_path, PARTS, HOLES))
+    for s in ({"path": PASS}, {"path": PASS, "removal": "blocked"}, {"press": "double_tight"}, {"sight": UNCHECKED}):
+        assert not any(w in conclusion(pkg, _items(**s)) for w in ("能装上", "压得进"))
 
 
-def test_headline(tmp_path):
-    pkg = load(VARIANTS["original"](tmp_path / "p"))
-    assert headline(pkg, run_checks(pkg)) == "第 14 步：查过的没发现装不上，但难装，装上拆不出；还有 3 项未查"
-    assert headline(pkg, run_checks(pkg, "14b")) == "第 14 步：查过的没发现装不上，但难装（只查了动作 14b）"
+def test_part_of_a_step_is_never_called_good(tmp_path):
+    pkg = load(build(tmp_path, PARTS, HOLES))
+    assert conclusion(pkg, _items(path=PASS), ["9"]) == "已查的都通过（只查了动作 9）"
+    assert conclusion(pkg, _items(path=PASS, removal="blocked"), ["9"]) == "装上后拆不出（只查了动作 9）"
 
 
 def test_headline_of_many_steps_keeps_the_worst(tmp_path):
     pkg = load(build(tmp_path, PARTS, HOLES))
+    pkg.plan = [{"id": str(n), "name": "", "desc": ""} for n in range(1, 9)]
     many = [failed(f"{n}.press", str(n), "", "clash" if n == 7 else "double_tight", "", {}, []) for n in range(1, 8)]
     many.append(failed("6.removal", "6", "", "blocked", "", {}, []))        # hard and stuck is worse than hard
     text = headline(pkg, many + [Item("8.sight", "8", "", UNCHECKED, "")])
     assert "第 7 步：装不上" in text and "第 6 步" in text and "第 3 步" in text and "第 4 步" not in text
-    assert text.endswith("另有 2 步有不通过；其他步骤还有 1 项未查")
-    assert headline(pkg, [Item("8.sight", "8", "", UNCHECKED, "")]) == "什么都没查成，1 项未查"
-    assert headline(pkg, [Item("8.path", "8", "", PASS, "")]) == "已查的都通过"
+    assert text.endswith("另有 2 步有不通过；其他步骤还有 1 项没查")
+    six = [failed(f"{n}.press", str(n), "", "double_tight", "", {}, []) for n in range(1, 7)]
+    assert headline(pkg, [*six, *(Item(f"{n}.sight", str(n), "", UNCHECKED, "") for n in range(1, 7))]).endswith("另有 1 步有不通过；其他步骤还有 1 项没查")
+    assert headline(pkg, [Item("8.sight", "8", "", UNCHECKED, "")]) == "还不能下结论：另有 1 项没查"
+    assert headline(pkg, [Item("8.path", "8", "", PASS, "")]) == "这一步检查全部通过"
 
 
 @pytest.mark.parametrize("action, step", [("14a", "14"), ("14", "14"), ("3.2b", "3.2"), ("base", "base"), ("9ab", "9")])
-def test_step_of_an_action(action, step):
-    assert plan_step(action) == step
+def test_step_of_an_action(tmp_path, action, step):
+    assert load(build(tmp_path, PARTS, HOLES)).plan_step(action) == step
 
 
 def test_report_and_summary_carry_it(tmp_path):
@@ -288,7 +326,7 @@ def test_failure_stands_when_its_numbers_cannot_be_put_together(tmp_path, monkey
 
 def test_headline_of_a_part_says_so_without_a_failure(tmp_path):
     pkg = load(VARIANTS["original"](tmp_path / "p"))
-    assert headline(pkg, run_checks(pkg, "14a")) == "已查的都通过，还有 1 项未查（只查了动作 14a）"
+    assert headline(pkg, run_checks(pkg, "14a")) == "还不能下结论：左内连杆放入路线没查（只查了动作 14a）"
 
 
 def test_tool_is_a_dependency_of_what_it_is_suggested_for(tmp_path):

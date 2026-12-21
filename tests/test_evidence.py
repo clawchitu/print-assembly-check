@@ -130,6 +130,13 @@ def test_thick_part_of_the_pin_is_shown_where_it_is_the_one_in_the_hole(tmp_path
     assert got["pin_here.a"] == 3 and got["clearance.a"] == [0.2, 0.2]
 
 
+def test_point_of_a_tight_hole_names_its_length(tmp_path):
+    parts = {"top": plate(6, 10, 3.0), "low": plate(0, 3, 2.0)}
+    holes = [hole("a", "top", 10, 6, 3.0, "tight"), hole("b", "low", 3, 0, 2.0, "tight")]
+    i = check(build(tmp_path, parts, holes, pin=cyl(1, -1, 5) + cyl(1.5, 5, 11)))["press"]
+    assert i.failure == "double_tight" and [a["measurement"] for a in i.evidence.anchors] == ["tight_length.a", "tight_length.b"]
+
+
 def test_what_fills_a_hole_and_what_is_missing_of_it_are_shown_there(tmp_path):
     film = box(-10, 10, -10, 10, 0, 30) - cyl(1.1, 0.2, 31)
     i = check(build(tmp_path, {"low": film}, [hole("b", "low", 30, 0)], pin=cyl(1, 1, 31), insert={"axis": {"point": [0, 0, 30], "dir": [0, 0, -1]}}))["holes"]

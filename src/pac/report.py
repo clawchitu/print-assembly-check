@@ -13,7 +13,7 @@ import re
 from pathlib import Path
 
 from . import __version__
-from .core import CATEGORY_ZH, DECIDES_ASSEMBLY, FAIL, HARD, LOW, PASS, STATUS_ZH, STUCK, UNCHECKED, CANNOT, Item
+from .core import CATEGORY_ZH, DECIDES_ASSEMBLY, FAIL, NOT_YET, HARD, LOW, PASS, STATUS_ZH, STUCK, UNCHECKED, CANNOT, Item
 from .package import Package, Step
 from .text import one_line
 
@@ -82,67 +82,162 @@ def overall(items: list[Item]) -> str:
     return PASS
 
 
-def plan_step(step_id: str) -> str:
-    """The step of the plan an action belongs to: 14a, 14b and 14c are all step 14."""
-    m = re.fullmatch(r"(.*[0-9])[A-Za-z]+", step_id)
-    return m.group(1) if m else step_id
+LONGEST = 30            # characters, spaces not counted: a longer conclusion goes without the names of the parts
 
 
-def conclusion(items: list[Item], only: list[str] = ()) -> str:
-    """One step in one sentence. `only`: the actions that were checked, when that was not all of them."""
-    seen = [i for i in items if i.status != UNCHECKED]
-    note = f"（只查了动作 {'、'.join(only)}）" if only else ""
-    if not seen:
-        return "未查" + note
-    left = len(items) - len(seen)
-    bad = {i.category for i in seen if i.status == FAIL}
-    if CANNOT in bad:
-        rest = [zh for c, zh in CATEGORY_ZH.items() if c in bad and c != CANNOT]
-        text = "装不上" + (f"；另外{'、'.join(rest)}" if rest else "")
-    elif bad:
-        decide = [i.status for i in items if i.check in DECIDES_ASSEMBLY]       # none at all for a step that only holds a part
-        sure = not only and decide and set(decide) == {PASS}
-        text = ("能装上" if sure else "查过的没发现装不上") + "，但" + "，".join(
-            zh for c, zh in ((HARD, "难装"), (STUCK, "装上拆不出"), (LOW, "余量小")) if c in bad)
-    else:
-        text = "已查的都通过" if left or only else "通过"
-    return text + (f"；还有 {left} 项未查" if left else "") + note
+def _name(pkg: Package, part: str) -> str:
+    """The label of a part for a sentence: without the remark in brackets at its end, and with a space where
+    Chinese follows a letter or a digit. The remark stays when it is what tells two parts apart."""
+    def bare(n: str) -> str:
+        label = one_line(pkg.parts[n].label) or n
+        return re.sub(r"\s*（[^（）]*）$", "", label) or label
+    label = bare(part)
+    if any(n != part and bare(n) == label for n in pkg.parts):
+        label = one_line(pkg.parts[part].label) or part
+    return label + (" " if label[-1:].isascii() else "")
+
+
+def _left_open(pkg: Package, left: list[Item], short: bool) -> str:
+    """What was not checked, by the name of the first that decides whether it goes together at all."""
+    first = next((i for i in left if i.check in DECIDES_ASSEMBLY), None)
+    if first is None:
+        return f"另有 {len(left)} 项没查"
+    step = next(s for s in pkg.steps if s.id == first.step)
+    what = {"final_clear": "到位后碰不碰", "path": "插入路线" if step.action == "insert" else "放入路线", "holes": "孔的位置",
+            "pin": "销的尺寸", "fits": "配合松紧", "press": "压不压得动", "entry": "找孔"}[first.check]
+    name = "" if short or not step.part else _name(pkg, step.part)
+    return f"{name}{what}" + (f"等 {len(left)} 项没查" if len(left) > 1 else "没查")
+
+
+def _cannot(pkg: Package, items: list[Item], short: bool) -> str:
+    """"X is blocked by Y", when one of the failures knows by what."""
+    for i in items:
+        if i.category == CANNOT and i.failure in ("overlap", "blocked") and i.evidence.parts:
+            if short:
+                return "被挡住，装不上"
+            step = next(s for s in pkg.steps if s.id == i.step)
+            by = [_name(pkg, n) for n in i.evidence.parts]
+            return f"{_name(pkg, step.part)}被{'、'.join([n.strip() for n in by[:-1]] + by[-1:])}挡住，装不上"
+    return "装不上"
+
+
+def conclusion(pkg: Package, items: list[Item], only: list[str] = ()) -> str:
+    """One step in one sentence: what is proven, then what was not checked, by name. It never says that
+    something goes together. `only`: the actions that were checked, when that was not all of them."""
+    if not items:
+        return "未查"
+    left = [i for i in items if i.status == UNCHECKED]
+    bad = {i.category for i in items if i.status == FAIL}
+
+    def say(short: bool) -> str:
+        if CANNOT in bad:
+            return _cannot(pkg, items, short) + (f"；另有 {len(left)} 项没查" if left else "")
+        if bad:
+            text = "，".join(zh for c, zh in ((HARD, "难装"), (STUCK, "装上后拆不出"), (LOW, "余量小")) if c in bad)
+            return text + (f"；{_left_open(pkg, left, short)}" if left else "")
+        if left:
+            return f"还不能下结论：{_left_open(pkg, left, short)}"
+        return "已查的都通过" if only else "这一步检查全部通过"
+    text = say(False)
+    return (text if len(text.replace(" ", "")) <= LONGEST else say(True)) + (f"（只查了动作 {'、'.join(only)}）" if only else "")
+
+
+def _count(items: list[Item]) -> dict:
+    return {"counts": {k: sum(1 for i in items if i.status == k) for k in (PASS, FAIL, UNCHECKED)},
+            "counts_by_category": {c: sum(1 for i in items if i.category == c) for c in CATEGORY_ZH}}
 
 
 def _partly(pkg: Package, step: str, items: list[Item]) -> list[str]:
     """The actions of a step that were checked, when that was not all of them."""
-    done = list(dict.fromkeys(i.step for i in items if plan_step(i.step) == step))
-    there = [s.id for s in pkg.steps if s.action != "state" and plan_step(s.id) == step]
+    done = list(dict.fromkeys(i.step for i in items if pkg.plan_step(i.step) == step))
+    there = [s.id for s in pkg.steps if s.action != "state" and pkg.plan_step(s.id) == step]
     return done if len(done) < len(there) else []
 
 
-def conclusions(pkg: Package, items: list[Item]) -> dict[str, str]:
-    """{step of the plan: its conclusion}, for the steps that have items."""
-    out = {}
-    for n in dict.fromkeys(plan_step(i.step) for i in items):
-        out[n] = conclusion([i for i in items if plan_step(i.step) == n], _partly(pkg, n, items))
+def plan_rows(pkg: Package, items: list[Item], only: str | None = None) -> list[dict]:
+    """Every step of the plan with what was found; without a plan, the steps the description mentions."""
+    known = pkg.plan is not None
+    rows = pkg.plan or [{"id": n, "name": next(s.title for s in pkg.steps if pkg.plan_step(s.id) == n), "desc": ""}
+                        for n in dict.fromkeys(pkg.plan_step(s.id) for s in pkg.steps)]
+    out = []
+    for n, row in enumerate(rows, 1):
+        there = [s for s in pkg.steps if pkg.plan_step(s.id) == row["id"]]
+        mine = [i for i in items if pkg.plan_step(i.step) == row["id"]]
+        checked = any(i.status != UNCHECKED for i in mine)
+        reason = None
+        if not checked:
+            reason = ("装配说明里没有这一步的做法" if not there else
+                      "只写了装完的状态，没有检查" if all(s.action == "state" for s in there) else
+                      "每一条都是未查" if mine else f"这次只查了第 {only} 步，没选这一步")
+        cats = [c for c in CATEGORY_ZH if any(i.category == c for i in mine)]
+        out.append({"n": n if known else None, **row, "actions": [s.id for s in there], "checked": checked,
+                    "status": overall(mine), "worst_category": cats[0] if cats else None, **_count(mine),
+                    "conclusion": conclusion(pkg, mine, _partly(pkg, row["id"], mine)), "reason": reason})
     return out
 
 
-def headline(pkg: Package, items: list[Item]) -> str:
-    """The whole report in one sentence: every step with a problem, the worst five when there are more."""
+def coverage(pkg: Package, rows: list[dict], items: list[Item]) -> dict:
+    """How much of the whole plan was looked at."""
+    done = [r["id"] for r in rows if r["checked"]]
+    total = len(rows) if pkg.plan is not None else None
+    parts = {n: p for n in done if (p := _partly(pkg, n, items))}
+    which = f"第 {'、'.join(done[:8])}{' ……' if len(done) > 8 else ''} 步" if done else ""
+    if total is None:
+        text = f"总步数未知（装配包里没有完整计划），查了 {len(done)} 步" + (f"：{which}" if done else "")
+    elif len(done) == total and not parts:
+        text = f"共 {total} 步，都查了"
+    else:
+        text = f"共 {total} 步，查了 {len(done)} 步" + (f"（{which}）" if done else "") + (f"，其余 {total - len(done)} 步未查" if total > len(done) else "")
+    if parts:
+        text += "，其中" + "、".join(f"第 {n} 步只查了 {'、'.join(p)}" for n, p in list(parts.items())[:3]) + (f" 等 {len(parts)} 步只查了一部分" if len(parts) > 3 else "")
+    return {"total_steps": total, "checked_steps": len(done), "unchecked_steps": None if total is None else total - len(done),
+            "text": text, "unchecked_kinds": [zh for k, zh in NOT_YET.items() if any(i.check == k and i.status == UNCHECKED for i in items)]}
+
+
+def verdict(pkg: Package, items: list[Item], cover: dict, baseline: str = "none") -> dict:
+    """What can be said of the whole assembly. It only passes when nothing is left open: every step of a
+    known plan was checked in full, everything passed, and the requirements are the ones that were agreed on."""
+    found = _count(items)
+    c, kinds = found["counts"], [f"{CATEGORY_ZH[k]} {n}" for k, n in found["counts_by_category"].items() if n]
+    parts = [n for n in dict.fromkeys(pkg.plan_step(i.step) for i in items)
+             if _partly(pkg, n, items)]
+    given = {n for s in pkg.steps if s.action == "state" for n in s.raw["installed"]}     # one part has to be the first
+    why = [text for bad, text in (
+        (c[FAIL], f"有 {c[FAIL]} 条不通过"), (c[UNCHECKED], f"有 {c[UNCHECKED]} 条未查"), (not items, "什么都没查"),
+        (cover["total_steps"] is None, "总步数未知"), (cover["unchecked_steps"], f"其余 {cover['unchecked_steps']} 步未查"),
+        (parts, f"第 {'、'.join(parts)} 步只查了一部分"),
+        (len(given) > 1, f"有 {len(given)} 个件只写了装完的状态，怎么装上的没查"), (baseline != "locked", "基准未确认")) if bad]
+    whole = FAIL if c[FAIL] else UNCHECKED if why else PASS
+    line = [cover["text"], f"不通过 {c[FAIL]}" + (f"（{'、'.join(kinds)}）" if kinds else ""), f"未查 {c[UNCHECKED]}", f"通过 {c[PASS]}"]
+    line += [f"{'、'.join(cover['unchecked_kinds'])}没查"] if cover["unchecked_kinds"] else []
+    line += ["基准未确认，结果只供探索"] if baseline != "locked" else []
+    return {"checked": overall(items), "whole": whole, "whole_zh": STATUS_ZH[whole], "why_not_pass": why, "first_line": "｜".join(line)}
+
+
+def headline(pkg: Package, items: list[Item], whole: str = UNCHECKED) -> str:
+    """The whole report in one sentence: the conclusion of its only step, or every step with a problem,
+    the worst five when there are more."""
+    says = {r["id"]: r["conclusion"] for r in plan_rows(pkg, items) if any(pkg.plan_step(i.step) == r["id"] for i in items)}
+    if len(says) <= 1:
+        return next(iter(says.values()), "什么都没查")
     left = [i for i in items if i.status == UNCHECKED]
     bad: dict[str, list[int]] = {}         # {step: how many failures of each category, worst category first}
     for i in items:
         if i.status == FAIL:
-            bad.setdefault(plan_step(i.step), [0] * len(CATEGORY_ZH))[list(CATEGORY_ZH).index(i.category)] += 1
-    part = [a for n in dict.fromkeys(plan_step(i.step) for i in items) for a in _partly(pkg, n, items)]
+            bad.setdefault(pkg.plan_step(i.step), [0] * len(CATEGORY_ZH))[list(CATEGORY_ZH).index(i.category)] += 1
     if not bad:
-        if len(left) == len(items):
-            return f"什么都没查成，{len(left)} 项未查"
-        return "已查的都通过" + (f"，还有 {len(left)} 项未查" if left else "") + (f"（只查了动作 {'、'.join(part)}）" if part else "")
-    says = conclusions(pkg, items)
+        if left:
+            first = next((i for i in left if i.check in DECIDES_ASSEMBLY), None)
+            at = f"第 {pkg.plan_step(first.step)} 步的" if first else ""
+            text = f"还不能下结论：{at}{_left_open(pkg, left, False)}"
+            return text if len(text.replace(" ", "")) <= LONGEST else f"还不能下结论：{at}{_left_open(pkg, left, True)}"
+        return "全部通过" if whole == PASS else "已查的都通过"
     worst = sorted(bad, key=lambda n: bad[n], reverse=True)[:5]
     text = "；".join(f"第 {n} 步：{says[n]}" for n in says if n in worst)
     if len(bad) > 5:
         text += f"；另有 {len(bad) - 5} 步有不通过"
-    other = sum(1 for i in left if plan_step(i.step) not in bad)
-    return text + (f"；其他步骤还有 {other} 项未查" if other else "")
+    other = sum(1 for i in left if pkg.plan_step(i.step) not in worst)
+    return text + (f"；其他步骤还有 {other} 项没查" if other else "")
 
 
 def run_info(via: str = "python", client: str | None = None, by: str | None = None) -> dict:
@@ -198,7 +293,8 @@ def _subject(step: Step) -> dict:
 def _entry(pkg: Package, item: Item) -> dict:
     step = next(s for s in pkg.steps if s.id == item.step)
     ev = item.evidence
-    return {"id": item.id, "check": item.check, "step": item.step, "title": item.title, "status": item.status,
+    return {"id": item.id, "check": item.check, "step": item.step, "plan_step": pkg.plan_step(item.step),
+            "title": item.title, "status": item.status,
             "status_zh": STATUS_ZH[item.status], "category": item.category, "category_zh": CATEGORY_ZH.get(item.category),
             "summary": item.summary, "reason": item.reason,
             "suggestions": item.suggestions, "unknowns": item.unknowns, "subject": _subject(step),
@@ -210,22 +306,27 @@ def _entry(pkg: Package, item: Item) -> dict:
 def build_report(pkg: Package, items: list[Item], step: str | None, run: dict | None = None) -> dict:
     """The whole report but for the pictures; `report_id` does not depend on those."""
     files = {p.file: p.sha256_found for p in pkg.parts.values()}
+    rows = plan_rows(pkg, items, step)
+    cover = coverage(pkg, rows, items)
+    says = verdict(pkg, items, cover)
     report = {
         "schema": SCHEMA,
         "versions": {"engine": __version__, "rules": RULES, "assembly_schema": pkg.data["schema"]},
         "fingerprints": {"assembly": pkg.sha256,
                          "package": hashlib.sha256(canonical({"assembly": pkg.sha256, "files": files})).hexdigest()},
         "run": run or run_info(),
-        "package": {"name": pkg.name, "folder": pkg.root.resolve().name, "frame": pkg.data.get("frame"),
+        "package": {"name": pkg.name, "folder": pkg.root.resolve().name, "version": pkg.data.get("version"), "frame": pkg.data.get("frame"),
                     "source": pkg.data.get("source")},
         "step_filter": step,
         "inputs": {n: {"file": p.file, "label": p.label, "kind": p.kind, "sha256_expected": p.sha256,
                        "sha256": p.sha256_found, "usable": p.usable, "problem": p.problem} for n, p in pkg.parts.items()},
-        "headline": headline(pkg, items),
+        "coverage": cover,
+        "plan": {"known": pkg.plan is not None, "steps": rows},
+        "headline": headline(pkg, items, says["whole"]),
+        "verdict": says,
         "overall": overall(items),
         "overall_zh": STATUS_ZH[overall(items)],
-        "counts": {k: sum(1 for i in items if i.status == k) for k in (PASS, FAIL, UNCHECKED)},
-        "counts_by_category": {c: sum(1 for i in items if i.category == c) for c in CATEGORY_ZH},
+        **_count(items),
         "items": _tidy([_entry(pkg, i) for i in items]),
         "notes": pkg.notes,
         "images": [], "image_problems": [], "image_sha256": {},
