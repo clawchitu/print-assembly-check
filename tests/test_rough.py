@@ -5,7 +5,8 @@ import build123d as bd
 import pytest
 from synth import box, build, check, cyl, hole, plate
 
-from pac.core import FAIL, PASS, UNCHECKED
+from pac.context import StepContext
+from pac.core import FAIL, PASS, UNCHECKED, Unproved
 from pac.engine import check_assembly, run_checks
 from pac.package import PackageError, load
 
@@ -70,6 +71,19 @@ def test_exact_part_behind_it_still_fails(tmp_path):
     extra = {"block": box(-8, 8, -8, 8, 16, 17), "wall": box(-8, 8, -8, 8, 13, 14)}
     r = check(rough(tmp_path, extra, {"block": "envelope"}))["path"]
     assert r.status == FAIL and r.details["first_contact"]["part"] == "wall" and "实物也挡" not in r.summary
+
+
+def test_part_in_the_way_is_not_hidden_by_a_hull_nobody_can_tell_about(tmp_path, monkeypatch):
+    sweep = StepContext.sweep
+
+    def open_for_the_block(self, shape, names, *a, **kw):
+        if names == ["block"]:
+            raise Unproved("not shown to be clear")
+        return sweep(self, shape, names, *a, **kw)
+    monkeypatch.setattr(StepContext, "sweep", open_for_the_block)
+    extra = {"block": box(-8, 8, -8, 8, 16, 17), "wall": box(-8, 8, -8, 8, 13, 14)}
+    assert check(rough(tmp_path / "both", extra, {"block": "envelope"}))["path"].status == FAIL
+    assert check(rough(tmp_path / "block", {"block": extra["block"]}, {"block": "envelope"}))["path"].status == UNCHECKED
 
 
 @pytest.mark.parametrize("gap, envelope, schematic", [(0.2, PASS, UNCHECKED), (0.9, PASS, UNCHECKED), (1.2, PASS, PASS)])
