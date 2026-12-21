@@ -10,7 +10,7 @@ from pac.cli import main
 SCRIPT = Path(__file__).resolve().parents[1] / "examples" / "two_plates.py"
 
 
-@pytest.mark.parametrize("extra,code,failed", [([], 2, 0), (["--both-tight"], 1, 1)])
+@pytest.mark.parametrize("extra,code,failed", [([], 2, "0"), (["--both-tight"], 1, "1（难装 1）")])
 def test_two_plates(tmp_path, capsys, extra, code, failed):
     subprocess.run([sys.executable, str(SCRIPT), str(tmp_path), *extra], check=True)
     assert main(["check", str(tmp_path), "--no-images"]) == code

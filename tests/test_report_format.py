@@ -147,7 +147,7 @@ def test_fingerprint_is_of_the_file_that_was_checked(tmp_path, monkeypatch):
     assert (root / "low.step").read_bytes() == (other / "low.step").read_bytes()
 
 
-@pytest.mark.parametrize("name", ["{root}/low.step", "../pkg/low.step"])
+@pytest.mark.parametrize("name", ["{root}/low.step", "../pkg/low.step", "C:\\cad\\low.step", "\\\\server\\low.step"])
 def test_folders_of_this_computer_are_refused_in_the_description(tmp_path, name):
     root = build(tmp_path / "pkg", PARTS, HOLES)
     _edit(root, lambda d: d["parts"]["low"].update(file=name.format(root=root)))

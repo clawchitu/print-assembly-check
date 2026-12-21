@@ -18,7 +18,7 @@ def test_original_reports_double_tight_and_blocked_removal(results):
     assert list(r) == STEP14
     assert r["14c.press"].status == FAIL
     assert r["14c.press"].details["tight_layers"] == ["palm.A_l.guard", "palm.A_l.deck"]
-    assert "压入力未查" in r["14c.press"].summary
+    assert any("压入力未查" in u for u in r["14c.press"].unknowns)
     rem = r["14c.removal"]
     assert rem.status == FAIL
     blockers = {b["part"] for t in rem.details["direct"] for b in t["blocked_by"]}
