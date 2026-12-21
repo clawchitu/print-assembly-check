@@ -168,9 +168,13 @@ export function requirementChanges(left: Model, right: Model): Requirement[] {
       if (k === 'installed') {
         const gone = ((u[k] ?? []) as string[]).filter((p) => !(v[k] ?? []).includes(p));
         if (gone.length) say(`开始时装着的件里少了${gone.map((p) => `「${labelIn({ assembly: a } as Bundle, p)}」`).join('')}`);
+        // 新加的零件算改设计；原来就有、现在说成开始时已经装好的，算改要求
+        const more = ((v[k] ?? []) as string[]).filter((p) => a.parts[p] && !(u[k] ?? []).includes(p));
+        if (more.length) say(`开始时装着的件里多了${more.map((p) => `「${labelIn({ assembly: a } as Bundle, p)}」`).join('')}`);
       } else if (!same(u[k], v[k])) say(`${what}的${STEP_KEY[k] ?? '写法'}改了`);
     }
   }
+  for (const y of t) if (!s.some((x) => x.id === y.id) && (!y.part || a.parts[y.part])) say(`说明里多了动作「${y.title}」`);
   const order = (x: RawAssembly, y: RawAssembly) => x.steps.map((z) => z.id).filter((id) => y.steps.some((z) => z.id === id));
   if (!same(order(a, b), order(b, a))) say('动作的先后改了');
   return out;

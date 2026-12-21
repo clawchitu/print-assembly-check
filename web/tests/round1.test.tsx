@@ -58,3 +58,12 @@ it('两版动作数不同，左边也停在同一个动作', async () => {
   await vi.waitFor(() => expect(seen.length).toBeGreaterThan(1));
   for (const p of seen.slice(-2)) expect(p.scene.parts.map((x: any) => x.name)).toContain('pin_al');
 });
+
+it.each<[string, (b: any) => void, (b: any) => void]>([
+  ['开始时多装了一件', (b) => b.assembly.steps.find((s: any) => s.action === 'state').installed.pop(), () => {}],
+  ['说明里多了一个动作', () => {}, (b) => b.assembly.steps.push({ id: '14d', action: 'hold', part: 'link_a_l', title: '再扶一次', for_holes: [] })],
+])('%s，不能算解决', (_n, left, right) => {
+  const L = edit((b) => { left(b); item(b, '14c.removal').status = 'fail'; });
+  const R = edit((b) => { right(b); item(b, '14c.removal').status = 'pass'; });
+  expect(comparePairs(L, R, 14).find((p) => p.id === '14c.removal')!.group).toBe('changed');
+});
