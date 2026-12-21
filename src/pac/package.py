@@ -179,6 +179,21 @@ def _vec3(raw: Any, where: str) -> tuple[float, float, float]:
     return (float(raw[0]), float(raw[1]), float(raw[2]))
 
 
+def _load_shape(part: Part, f: Path) -> str | None:
+    """Read the part's STEP into `part.shape`; returns why it cannot be used, if it cannot."""
+    if not f.is_file():
+        return f"缺文件 {part.file}"
+    if not part.sha256:
+        return "说明里没记文件指纹（sha256），不知道是哪一版"
+    try:
+        if digest(f) != part.sha256:
+            return f"文件版本和说明不符（{part.file} 的 sha256 对不上）"
+        part.shape = load_step(f)
+    except Exception as exc:  # noqa: BLE001 - any read or kernel failure makes only this part unusable
+        return f"读不了 {part.file}：{exc}"
+    return None
+
+
 def _check_insert(s: dict, holes: dict[str, Hole], where: str) -> None:
     """The parts of an insert a wrong value would turn into a wrong answer instead of an error."""
     d = bd.Vector(*s["axis"]["dir"])
@@ -218,18 +233,7 @@ def load(root: Path | str) -> Package:
         if not isinstance(p, dict) or "file" not in p:
             raise PackageError(f"parts.{name}: needs a file")
         part = Part(name, p["file"], p.get("sha256"), p.get("kind", "printed"), p.get("label", name), p.get("spec"))
-        f = root / part.file
-        if not f.is_file():
-            part.problem = f"缺文件 {part.file}"
-        elif not part.sha256:
-            part.problem = "说明里没记文件指纹（sha256），不知道是哪一版"
-        elif digest(f) != part.sha256:
-            part.problem = f"文件版本和说明不符（{part.file} 的 sha256 对不上）"
-        else:
-            try:
-                part.shape = load_step(f)
-            except Exception as exc:  # noqa: BLE001 - any kernel failure makes the part unusable
-                part.problem = f"读不了 {part.file}：{exc}"
+        part.problem = _load_shape(part, root / part.file)
         parts[name] = part
 
     holes: dict[str, Hole] = {}
