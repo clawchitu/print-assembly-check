@@ -42,7 +42,7 @@ def of_one_size(screw: Dim, thread: Dim) -> bool | None:
     ends = [fits(d, size) for d in (screw.lo, screw.hi) for size in (thread.lo, thread.hi)]
     if not any(ends) and (screw.lo > thread.hi or screw.hi < thread.lo):
         return False
-    if screw.source != "measured" and thread.value - screw.value > SAME_NOMINAL + 5e-4:      # M1.6 and M1.7 are two sizes
+    if screw.source != "measured" and thread.hi - screw.value > SAME_NOMINAL + 5e-4:      # M1.6 and M1.7 are two sizes
         return None
     return all(ends) or None
 
@@ -361,7 +361,7 @@ class StepContext:
 
     def obstacle(self, name: str) -> bd.Shape:
         """An installed part as the moving pin sees it: the wall of a bore described as tight or
-        self-tapping gives way by the allowed interference, that of a thread up to its nominal size, and
+        self-tapping gives way by the allowed interference, that of a thread up to the largest size it may have, and
         nothing else does. Only a thin ring of the wall is taken off, so material inside the bore or
         beyond the allowance still blocks."""
         if name not in self._relieved:
@@ -372,7 +372,7 @@ class StepContext:
                     continue
                 give = _max_interference(h.fit, self.pkg.fit_rules) / 2
                 if h.fit == "thread":               # the screw is drawn at its full size, the thread as a hole
-                    give = max(0.0, h.diameter.value + THREAD_OVER - m.diameter) / 2
+                    give = max(0.0, h.diameter.hi + THREAD_OVER - m.diameter) / 2
                 if not m.drawn:                     # said to be there: cut it out as said
                     shape = geom.cut_solids(shape, geom.cylinder_z(m.diameter / 2 + give, m.z0, m.z1, m.x, m.y))
                     continue

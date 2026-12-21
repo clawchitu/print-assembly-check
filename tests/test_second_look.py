@@ -46,6 +46,18 @@ def test_thread_whose_size_is_only_known_within_a_range(tmp_path, sizes, status)
     assert i.status == status, i.summary
 
 
+@pytest.mark.parametrize("value", [2.0, 2.05, 2.1])
+def test_which_size_of_the_range_is_written_does_not_matter(tmp_path, value):
+    """Nobody measured the screw, and the thread may be the next size up."""
+    assert screwed(tmp_path, 2.0, value, said={"source": "estimated", "range": [2.0, 2.1]})["fits"].status == UNCHECKED
+
+
+@pytest.mark.parametrize("sizes, core", [([1.9, 2.0], 1.6), ([1.6, 2.0], 1.5)])
+def test_thread_that_may_be_large_enough_does_not_block(tmp_path, sizes, core):
+    r = screwed(tmp_path, 2.0, sum(sizes) / 2, core=core, source="measured", said={"source": "estimated", "range": sizes})
+    assert r["fits"].status == UNCHECKED and r["path"].status != FAIL
+
+
 def test_what_shows_that_a_screw_is_of_another_size(tmp_path):
     """Also when the model of the screw is of no use; and it is not called a tight fit."""
     for name, pin in (("a", None), ("b", cyl(1, -1, 10) + cyl(1.9, 10, 11.4))):
