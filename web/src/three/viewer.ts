@@ -6,7 +6,7 @@ import type { Vec3 } from '../model/types';
 import { attachControls } from './controls';
 import { CAP_FS, CAP_VS, makeLineGeometry, makeLineMaterial, sliceMesh } from './lines';
 import type { PartGeometry } from './loader';
-import { EDGE, FINISH, ROLE, SECTION } from './palette';
+import { EDGE, FINISH, GHOST, ROLE, SECTION } from './palette';
 
 export interface Insets {
   top: number;
@@ -39,6 +39,8 @@ interface Node {
   cap: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   slice: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial> | null;
   sliceKey: string;
+  /** 被切掉的那半，淡淡地垫在最底下 */
+  ghost: { group: THREE.Group; fill: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; line: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial> };
   edgeWidth: number;
   edgeOpacity: number;
 }
@@ -69,6 +71,8 @@ export class Viewer {
   private scene = new THREE.Scene();
   private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 1000);
   private root = new THREE.Group();
+  /** 被切掉的那半单独一层，先画；它在前在后都压不住切面和零件 */
+  private under = new THREE.Scene();
   private nodes = new Map<string, Node>();
   private plane: THREE.Plane | null = null;
   private W = 1;
@@ -196,12 +200,19 @@ export class Viewer {
     cap.frustumCulled = false;
     group.add(solid, line, stencil, cap);
     this.root.add(group);
-    return { part, g, group, solid, line, stencil, cap, slice: null, sliceKey: '', edgeWidth: 1, edgeOpacity: 1 };
+    const fill = new THREE.Mesh(g.geom, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+    const outline = new THREE.Mesh(g.lines, makeLineMaterial(EDGE.color, GHOST.edgeOpacity));
+    outline.frustumCulled = false;
+    const ghost = { group: new THREE.Group(), fill, line: outline };
+    ghost.group.add(fill, outline);
+    this.under.add(ghost.group);
+    return { part, g, group, solid, line, stencil, cap, ghost, slice: null, sliceKey: '', edgeWidth: 1, edgeOpacity: 1 };
   }
 
   private dropNode(n: Node) {
     this.root.remove(n.group);
-    for (const m of [n.solid, n.line, n.stencil, n.cap]) m.material.dispose();
+    this.under.remove(n.ghost.group);
+    for (const m of [n.solid, n.line, n.stencil, n.cap, n.ghost.fill, n.ghost.line]) m.material.dispose();
     n.cap.geometry.dispose();
     this.dropSlice(n);
     // 几何留在加载缓存里，切回来不用重算；只把显存还掉
@@ -231,6 +242,7 @@ export class Viewer {
     const cap = color.clone().lerp(new THREE.Color('#000000'), SECTION.darken);
     n.cap.material.uniforms.color.value.copy(cap);
     n.cap.material.uniforms.hatchColor.value.copy(cap.clone().lerp(new THREE.Color('#000000'), SECTION.hatchStrength));
+    n.ghost.fill.material.color.copy(color).lerp(new THREE.Color(GHOST.paper), GHOST.fade);
     n.line.renderOrder = 2;
     n.stencil.renderOrder = 10 + order * 2;
     n.cap.renderOrder = 11 + order * 2;
@@ -239,6 +251,7 @@ export class Viewer {
   /** 位置、透明度、封口：播放时每帧都走这里 */
   private place() {
     const planes = this.plane ? [this.plane] : [];
+    const away = this.plane ? [this.plane.clone().negate()] : [];
     const run = this.entry ? this.entry.t / this.entry.ms : 1;
     // 系统设了减少动态效果：只给起点和装好两个样子，中间不移动
     const p = reducedMotion() ? (run < 0.5 ? 0 : 1) : run;
@@ -264,6 +277,9 @@ export class Viewer {
         if ((m.clippingPlanes?.length ?? 0) !== planes.length) m.needsUpdate = true;
         m.clippingPlanes = planes;
       }
+      n.ghost.group.position.copy(pos);
+      n.ghost.group.visible = !!this.plane && !see;
+      n.ghost.fill.material.clippingPlanes = n.ghost.line.material.clippingPlanes = away;
       const capped = !!this.plane && !see && n.part.closed;
       n.stencil.visible = n.cap.visible = capped;
       if (!capped) this.dropSlice(n);
@@ -476,11 +492,18 @@ export class Viewer {
       const px = (n.g.geom.boundingSphere!.radius * 2) / s;
       const fade = Math.max(0.12, Math.min(1, (px - 8) / 40));
       set(n.line.material, n.edgeWidth, n.edgeOpacity * fade * (n.line.userData.alpha ?? 1));
+      if (this.plane) set(n.ghost.line.material, GHOST.edgeWidth, GHOST.edgeOpacity * fade);
       if (n.slice) set(n.slice.material, SECTION.edgeWidth, SECTION.edgeOpacity * fade);
       n.cap.material.uniforms.spacing.value = SECTION.hatchSpacing * dpr;
       n.cap.material.uniforms.lineW.value = Math.max(1, 0.9 * dpr);
     }
+    if (this.plane) {
+      this.renderer.render(this.under, camera);
+      this.renderer.clearDepth();
+      this.renderer.autoClear = false;
+    }
     this.renderer.render(this.scene, camera);
+    this.renderer.autoClear = true;
     this.frames++;
     for (const fn of this.listeners) fn();
   }
