@@ -15,7 +15,7 @@ The picture is the example that ships with this repository: a Φ2×12 pin presse
 three problems:
 
 - The guard and the deck are both press fits, and the pin has to go through both at once.
-- Nothing holds the link in the middle, so its hole drifts and the pin misses it.
+- Nothing locates the link in the middle: unless a hand holds it, its hole drifts and the pin may miss it.
 - Once in, the pin cannot be pushed back out: a servo is in the way.
 
 ## Five-minute start
@@ -33,6 +33,7 @@ The summary is printed in the terminal; `report.json`, `summary.md` and the draw
 
 Exit code: 0 everything passed, 1 something failed, 2 nothing failed but something is unchecked, 3 bad input or
 arguments, 4 the program itself went wrong. With 3 and 4 there is no result.
+With a pin to press in, 2 is the best you can get for now: line of sight and the fit after printing are always unchecked.
 
 [examples/](examples/) has a smaller package that shows how to write your own.
 
@@ -75,9 +76,10 @@ always unchecked. **Unchecked is not a pass.**
 
 - Parts that are turned or tilted into place, snap fits, wires and plugs.
 - The way a part takes to its place: only whether it overlaps something once it is there.
-- Line of sight and room for a hand: reported as unchecked.
-- Pressing force and the real fit after printing: that needs test prints from the same printer and material. Without them it
-  says unchecked and does not guess.
+- Line of sight and the real fit after printing: not implemented yet, reported as unchecked for every step.
+- Pressing force: it does not guess. A pass for "can it be pressed" means that no two press fits are pressed at once and none
+  is too tight, not that your hand is strong enough.
+- Room for a hand: not checked, and the report does not mention it.
 - Strength, wear, collisions in motion.
 - Loose parts are only shifted, not turned about another point.
 

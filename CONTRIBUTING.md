@@ -12,7 +12,7 @@ lines of build123d) and what really happened. Only attach parts you may share: i
 
 ```bash
 uv sync
-uv run pytest -q -n 4                                     # about a minute
+uv run pytest -q -n 4                                     # one to a few minutes
 uv run pac check fixtures/walle_step14 --step 14
 ```
 
@@ -25,7 +25,7 @@ uv run pac check fixtures/walle_step14 --step 14
 2. 改行为就要加测试，而且这个测试在改动前会失败。Every change in behaviour comes with a test that fails without it.
 3. 新的界限写成常量，注明来源：实测、图纸，还是估的。New limits are named constants with their source.
 4. 不猜没有数据的东西，比如压入力。Do not guess what there is no data for.
-5. 借来的代码保留许可和出处，记进 `THIRD_PARTY_NOTICES.md`。
+5. 借来的代码保留许可和出处，记进 `THIRD_PARTY_NOTICES.md`。Borrowed code keeps its licence and source, listed there.
 
 ## 提 PR / Pull requests
 

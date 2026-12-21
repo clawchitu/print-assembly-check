@@ -21,5 +21,5 @@
 - Author: the xiaobu-robot project, https://github.com/clawchitu/xiaobu-robot. Exported from its CAD code (`cad/stage1/arm.py`).
 - License: the author releases **these files in this repository** under Apache-2.0, like the code around them. That covers nothing
   else: xiaobu-robot itself has its own licenses (models and documents CC BY 4.0, code MIT).
-- Servos, horns, screws and pins are simplified shapes drawn from measurements by the same project. None is a manufacturer's
+- Servos, horns, screws and pins are simplified shapes, drawn by the same project from datasheet dimensions and measurements. None is a manufacturer's
   model; product names only say which part is meant.
