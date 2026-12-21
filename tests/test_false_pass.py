@@ -556,6 +556,33 @@ def test_tube_that_comes_back_through_itself(tmp_path, rise, crosses):
         geom.load_step(tmp_path / "s.step")
 
 
+@pytest.mark.parametrize("r", [2.05, 2.3, 3])
+def test_elbow_bent_tighter_than_its_radius_is_refused_soon(tmp_path, r):
+    way = bd.Edge.make_circle(2, bd.Plane.XZ, 0, 90)
+    bd.export_step(bd.sweep(bd.Plane(way @ 0, z_dir=way % 0) * bd.Circle(r), way), str(tmp_path / "s.step"))
+    began = time.process_time()
+    with pytest.raises(ValueError, match="runs through itself"):
+        geom.load_step(tmp_path / "s.step")
+    assert time.process_time() - began < 20
+
+
+@pytest.mark.parametrize("name, value", [("PAIRS", 10), ("TOUCHING", 10), ("CROWD", 1), ("LINES", 10)])
+def test_tangle_is_given_up_and_not_called_sound(monkeypatch, name, value):
+    monkeypatch.setattr(geom, name, value)
+    assert "too tangled" in geom.fault_of(bd.Solid.make_box(4, 4, 4))
+
+
+def test_ring_that_closes_on_itself_does_not_take_for_ever(tmp_path):
+    """Its skin touches itself all the way round at two points, in slivers: no answer is an answer, but it has to come."""
+    bd.export_step(bd.Solid.make_torus(1.9, 2), str(tmp_path / "s.step"))
+    began = time.process_time()
+    try:
+        geom.load_step(tmp_path / "s.step")
+    except ValueError as exc:
+        assert "too tangled" in str(exc)
+    assert time.process_time() - began < 60
+
+
 def test_slit_between_the_triangles_is_not_a_fault(tmp_path):
     """The triangles of two faces of this sound block do not quite meet, and a line that goes through there counts wrong."""
     block = bd.Box(20, 20, 20)
