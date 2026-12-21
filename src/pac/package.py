@@ -28,11 +28,12 @@ FITS = {"tight", "slip", "loose", "self_tap"}
 NEW_FITS = {"thread", "heat_set"}      # only in pac.assembly/2
 STEP_KEYS = {"all": {"id", "action", "title", "note"}, "state": {"installed"}, "place": {"part", "secured_by"},
              "hold": {"part", "for_holes"}, "join": {"sub", "secured_by"},
-             "insert": {"part", "axis", "approach_mm", "through", "aligned_by", "removal_tool"}}
+             "insert": {"part", "axis", "approach_mm", "through", "aligned_by", "removal_tool"}, "connect": {"plug", "to", "port"}}
 FIT_DEFAULTS = {"tight_max_clearance": 0.05, "slip_max_clearance": 0.4, "tight_max_interference": 0.1,
                 "self_tap_max_interference": 0.7}
 HEAT_SET = {"heat_set_max_interference": 0.4}       # only in pac.assembly/2
-RULE_DEFAULTS = {"tip_min_gap": 1.0, "passage_min": 1.0, "head_recess_extra": 1.5}                # design rules that are not about fits
+RULE_DEFAULTS = {"tip_min_gap": 1.0, "passage_min": 1.0, "head_recess_extra": 1.5, "min_gap": 1.0,
+                 "gear_min_depth_coef": 2.0, "gear_min_contact_ratio": 1.2, "axial_float_max": 0.6}                # design rules that are not about fits
 APPROACH = 20.0         # mm above the entry a pin starts from, when the description does not say
 SOURCES = {"measured", "drawing", "model", "estimated"}
 SOURCE_ZH = {"measured": "实测", "drawing": "图纸", "model": "模型", "estimated": "估的"}
@@ -184,6 +185,7 @@ class Package:
     rules: dict[str, float]
     notes: list[str]
     stackups: list[dict]
+    gears: list[dict]
     sha256: str = ""                # of assembly.json
     later: dict[str, list[str]] = field(default_factory=dict)       # {action: what it uses that is not checked by yet}
     sizes: dict[str, Any] = field(default_factory=dict)             # {part: sizes.Sizes}, filled as they are asked for
@@ -225,6 +227,14 @@ class Package:
     def installed_at_end(self) -> list[str]:
         """Parts in place after the last step."""
         return [n for names in self._in_place[-1].values() for n in names]
+
+    def first_with(self, parts: list[str], holes: list[str] = ()) -> Step:
+        """The first action after which these parts stand in one sub-assembly and all that goes through these holes is in
+        (what is only said to be in place is not looked at: the next one that is)."""
+        last = max((i for i, s in enumerate(self.steps) if s.action == "insert" and set(s.raw["through"]) & set(holes)), default=0)
+        i = next(i for i, now in enumerate(self._in_place[1:]) if i >= last and any(set(parts) <= set(names) for names in now.values()))
+        real = [k for k, s in enumerate(self.steps) if s.action != "state"]
+        return self.steps[next((k for k in real if k >= i), real[-1] if real else i)]
 
     def spec_dim(self, table: dict[str, dict], key: str | None, field_: str, where: str) -> Dim | None:
         """A dimension from the standard-part or tool table, or None when it is missing."""
@@ -303,6 +313,59 @@ def _stackups(raw: Any, parts: dict[str, Part]) -> list[dict]:
         out.append({"id": s["id"], "label": str(s.get("label", s["id"])), "dim": parse_dim(s["dim"], f"{where}.dim"), "dir": way,
                     "moves": moves, "relative_to": s["relative_to"]})
     return out
+
+
+def _gears(raw: Any, parts: dict[str, Part], holes: dict[str, Hole]) -> list[dict]:
+    """Pairs of spur gears: the teeth of both wheels, and where their axes are."""
+    if not isinstance(raw, list) or not all(isinstance(g, dict) for g in raw):
+        raise PackageError("gears: expected a list of {id, module, pressure_angle, addendum_coef, a, b}")
+    for i, g in enumerate(raw):
+        where = f"gears[{i}]"
+        need = {"id", "module", "pressure_angle", "addendum_coef", "a", "b"}
+        if not need <= g.keys():
+            raise PackageError(f"{where}: needs {', '.join(sorted(need))}")
+        _known_keys(g, need | {"label", "note"}, where)
+        _check_id(g["id"], where)
+        if g["id"] in [o["id"] for o in raw[:i]]:
+            raise PackageError(f"{where}: duplicate id {g['id']!r}")
+        if not all(_is_number(g[k]) and g[k] > 0 for k in ("module", "pressure_angle", "addendum_coef")) or g["pressure_angle"] >= 45:
+            raise PackageError(f"{where}: module, pressure_angle (below 45) and addendum_coef must be positive numbers")
+        for k in "ab":
+            w, at = g[k], f"{where}.{k}"
+            if not isinstance(w, dict) or ("axis" in w) == ("axis_hole" in w) or not isinstance(w.get("part"), str) or w["part"] not in parts:
+                raise PackageError(f"{at}: needs a part, its teeth, and either axis or axis_hole")
+            _known_keys(w, {"part", "teeth", "axis", "axis_hole"}, at)
+            if type(w.get("teeth")) is not int or w["teeth"] < 4:
+                raise PackageError(f"{at}.teeth: must be a whole number, 4 or more")
+            if "axis_hole" in w and (not isinstance(w["axis_hole"], str) or w["axis_hole"] not in holes or holes[w["axis_hole"]].part != w["part"]):
+                raise PackageError(f"{at}.axis_hole: must be a hole of {w['part']!r}")
+            if "axis" in w:
+                if not isinstance(w["axis"], dict):
+                    raise PackageError(f"{at}.axis: needs point and dir")
+                _known_keys(w["axis"], {"point", "dir"}, f"{at}.axis")
+                _vec3(w["axis"].get("point"), f"{at}.axis.point")
+                if math.hypot(*_vec3(w["axis"].get("dir"), f"{at}.axis.dir")) < 1e-9:
+                    raise PackageError(f"{at}.axis.dir: must not be zero")
+        if g["a"]["part"] == g["b"]["part"]:
+            raise PackageError(f"{where}: a and b are the same part")
+    return raw
+
+
+def _check_port(s: dict, parts: dict[str, Part], where: str) -> None:
+    """What is plugged in, into which part, where and which way."""
+    if not {"plug", "to", "port"} <= s.keys():
+        raise PackageError(f"{where}: connect needs plug, to and port")
+    if not isinstance(s["to"], str) or s["to"] not in parts:
+        raise PackageError(f"{where}.to: unknown part {s['to']!r}")
+    port = s["port"]
+    if not isinstance(port, dict) or not {"point", "dir", "source"} <= port.keys():
+        raise PackageError(f"{where}.port: needs point, dir and source")
+    _known_keys(port, {"point", "dir", "source", "note"}, f"{where}.port")
+    _vec3(port["point"], f"{where}.port.point")
+    if math.hypot(*_vec3(port["dir"], f"{where}.port.dir")) < 1e-9:
+        raise PackageError(f"{where}.port.dir: must not be zero")
+    if port["source"] not in SOURCES:
+        raise PackageError(f"{where}.port.source: must be one of {sorted(SOURCES)}")
 
 
 def _rules(raw: dict) -> dict[str, float]:
@@ -465,6 +528,8 @@ def _check_sequence(pkg: Package) -> None:
             raise PackageError(f"{where}: {again[0]!r} is already installed")
         if far := [n for n in s.raw.get("located_by", []) if n not in done]:
             raise PackageError(f"{where}: located_by {far[0]!r}, which is not there yet")
+        if s.action == "connect" and s.raw["to"] not in done:
+            raise PackageError(f"{where}: plugs into {s.raw['to']!r}, which is not there yet")
         if s.action == "hold":
             if s.part not in done:
                 raise PackageError(f"{where}: holds {s.part!r}, which is not there yet")
@@ -582,11 +647,13 @@ def _parse(root: Path, data: dict) -> Package:
     if data.get("units") != "mm":
         raise PackageError('assembly.json units must be "mm"')
     _known_keys(data, {"schema", "name", "units", "frame", "source", "parts", "standard_parts", "tools", "holes",
-                       "fit_rules", "steps", "notes"} | ({"plan", "version", "patterns", "rules"} | later.TOP if new else set()), "assembly.json")
+                       "fit_rules", "steps", "notes"} | ({"plan", "version", "patterns", "rules", "gears", "stackups"} if new else set()), "assembly.json")
     _check_version(data.get("version"))
     for i, s in enumerate(data.get("steps") or []):
         if isinstance(s, dict) and "id" in s:
             _check_id(s["id"], f"steps[{i}]")
+            if new and str(s["id"]).partition(".")[0] in ("gear", "stackup"):
+                raise PackageError(f"steps[{i}]: {s['id']!r} is kept for what is found of gears and stackups")
     whole = _expand(data) if new else data
 
     parts: dict[str, Part] = {}
@@ -631,7 +698,7 @@ def _parse(root: Path, data: dict) -> Package:
     steps: list[Step] = []
     for i, s in enumerate(whole.get("steps") or []):
         where = _wrote(data["steps"], s, i, "steps")
-        if not isinstance(s, dict) or "id" not in s or s.get("action") not in {"state", "place", "hold", "insert"} | ({"join"} | later.ACTIONS if new else set()):
+        if not isinstance(s, dict) or "id" not in s or s.get("action") not in {"state", "place", "hold", "insert"} | ({"join", "connect"} | later.ACTIONS if new else set()):
             raise PackageError(f"{where}: needs id and action state|place|hold|insert")
         _known_keys(s, STEP_KEYS["all"] | STEP_KEYS.get(s["action"], set()) | ({"in"} | ({"with", "tool"} if s["action"] == "insert" else {"path", "located_by"} if s["action"] in ("place", "join") else set()) | later.STEP if new else set()), where)
         for k in ("in", "sub"):
@@ -657,6 +724,8 @@ def _parse(root: Path, data: dict) -> Package:
             if len(set(under)) != len(under):
                 raise PackageError(f"{where}.with: lists a part twice, or the screw itself")
         _check_way(s, parts, where)
+        if s["action"] == "connect":
+            _check_port(s, parts, where)
         if s["action"] == "hold":
             if not s.get("for_holes"):
                 raise PackageError(f"{where}: hold needs for_holes")
@@ -675,7 +744,8 @@ def _parse(root: Path, data: dict) -> Package:
     pkg = Package(root, str(data.get("name", "未命名")), data, parts, holes, steps,
                   _dim_tables(data.get("standard_parts") or {}, "standard_parts", new),
                   _dim_tables(data.get("tools") or {}, "tools", new),
-                  _fit_rules(data.get("fit_rules") or {}, new), _rules(data.get("rules") or {}), list(data.get("notes") or []), _stackups(data.get("stackups", []), parts))
+                  _fit_rules(data.get("fit_rules") or {}, new), _rules(data.get("rules") or {}), list(data.get("notes") or []), _stackups(data.get("stackups", []), parts),
+                  _gears(data.get("gears", []), parts, holes))
     for p in parts.values():
         if p.spec is not None and p.spec not in pkg.standard:
             raise PackageError(f"parts.{p.name}: unknown spec {p.spec!r}")
@@ -683,6 +753,8 @@ def _parse(root: Path, data: dict) -> Package:
         for k in ("removal_tool", "tool"):
             if s.raw.get(k) is not None and s.raw[k] not in pkg.tools:
                 raise PackageError(f"step {s.id}: unknown {k} {s.raw[k]!r}")
+        if s.action == "connect" and (not isinstance(s.raw["plug"], str) or s.raw["plug"] not in pkg.standard):
+            raise PackageError(f"step {s.id}: unknown plug {s.raw['plug']!r}, it belongs into standard_parts")
     _check_sequence(pkg)
     pkg.plan = _plan(data["plan"], steps) if "plan" in data else None
     pkg.later = later.of_package(pkg)

@@ -630,5 +630,14 @@ def _cut_checked(ring: bd.Shape, tool: bd.Solid, slack: float) -> bd.Shape | Non
     return bd.Compound(left) if left else None
 
 
+def cut_below(shape: bd.Shape, z: float) -> bd.Compound:
+    """What of a shape is above a height."""
+    b = shape.bounding_box()
+    if b.max.Z <= z:
+        return bd.Compound(children=[])
+    r = max(abs(v) for v in (b.min.X, b.max.X, b.min.Y, b.max.Y)) * 2 + 1
+    return bd.Compound(common_pieces(shape, cylinder_z(r, z, b.max.Z + 1)))
+
+
 def cylinder_z(r: float, z0: float, z1: float, x: float = 0.0, y: float = 0.0) -> bd.Solid:
     return bd.Pos(x, y, (z0 + z1) / 2) * bd.Cylinder(r, z1 - z0)

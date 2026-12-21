@@ -8,7 +8,7 @@ from synth import build, cyl, hole, plate
 from pac import requirements as req
 from pac.core import UNCHECKED
 from pac.engine import check_assembly, run_checks
-from pac.later import ACTIONS, RULE_KEYS, STEP, TOP
+from pac.later import ACTIONS, RULE_KEYS, STEP
 from pac.locating import Session
 from pac.package import PackageError, load
 from pac.store import issue
@@ -78,13 +78,6 @@ def test_part_that_comes_with_a_screw_is_not_a_stop(tmp_path):
     assert "ring" in Session(pkg).not_fixed("10", ("loose",)) and asked["before.10"]["ring"] == "loose" and asked["parts.ring"]["fixed"] == "with pin"
 
 
-@pytest.mark.parametrize("field", sorted(TOP))
-def test_table_that_is_not_used_yet_is_said(tmp_path, field):
-    r = check_assembly(described(tmp_path, lambda d: d.update({field: [GUESS] if field == "stackups" else {"x": 1}})), images=False)
-    assert f"说明里的 {field} 本版没有查" in r["verdict"]["why_not_pass"] and field in r["requirements"]["entries"]
-    assert r["counts"]["pass"] > 0                          # the actions do not depend on it
-
-
 @pytest.mark.parametrize("key", sorted(RULE_KEYS))
 def test_rule_that_is_not_used_yet_is_said(tmp_path, key):
     r = check_assembly(described(tmp_path, lambda d: d.update(rules={key: 1, "tip_min_gap": 2})), images=False)
@@ -128,7 +121,8 @@ BESIDE = {**PARTS, "scr": cyl(1, 7, 13, 6, 6)}
 
 
 def _plug(d):
-    d["steps"].insert(1, {"id": "5", "action": "connect", "plug": "usb"})
+    d["standard_parts"]["usb"] = {}
+    d["steps"].insert(1, {"id": "5", "action": "connect", "plug": "usb", "to": "top", "port": {"point": [0, 0, 10], "dir": [0, 0, -1], "source": "drawing"}})
 
 
 def _beside(root, change):
@@ -161,7 +155,7 @@ def test_part_whose_place_is_a_guess_is_judged_where_it_is_drawn(tmp_path):
     assert r["actions"]["9"]["as_drawn"] == [{"id": "h", "label": "多高", "value": 3.2, "range": [1.8, 4.3]}] and r["actions"]["1"]["as_drawn"] == []
     assert all("stackups" in i["depends_on"] for i in r["items"]) and issue(r, tmp_path / "report", "9.path")["as_drawn"][0]["id"] == "h"
     assert "多高：画的是 3.2，可能是 1.8–4.3（第 8、9 步）" in (tmp_path / "report" / "summary.md").read_text(encoding="utf-8")
-    assert r["verdict"]["whole"] != "pass" and "说明里的 stackups 本版没有查" in r["verdict"]["why_not_pass"]
+    assert next(i for i in r["items"] if i["id"] == "stackup.h")["depends_on"]
 
 
 @pytest.mark.parametrize("change, why", [

@@ -1,7 +1,7 @@
 """The exam: ten real problems of a robot arm, before and after most of them were solved.
 
 What is expected (exam/walle_arm.expected.json) was measured on the CAD model by scripts that do not use this engine.
-A problem the engine cannot see yet is an expected failure; the change that teaches it takes it out of NOT_YET.
+All ten have to be found, with the numbers that were measured.
 """
 import json
 import pickle
@@ -13,13 +13,12 @@ from pathlib import Path
 
 import pytest
 
-from pac.core import FAIL, PASS, UNCHECKED
+from pac.core import FAIL
 from pac.engine import run_checks, select_steps
 from pac.package import load
 
 HERE = Path(__file__).resolve().parent
 EXAM = json.loads((HERE / "exam" / "walle_arm.expected.json").read_text(encoding="utf-8"))
-NOT_YET = {7, 8, 9}
 
 
 @lru_cache
@@ -66,8 +65,7 @@ def at(details, path):
 
 
 @pytest.mark.parametrize("version", ["old", "new"])
-@pytest.mark.parametrize("problem", [pytest.param(p, id=str(p["n"]), marks=[pytest.mark.xfail(strict=True, raises=(KeyError, AssertionError))] if p["n"] in NOT_YET else [])
-                                     for p in EXAM["problems"]])
+@pytest.mark.parametrize("problem", [pytest.param(p, id=str(p["n"])) for p in EXAM["problems"]])
 def test_problem(checked, problem, version):
     steps = problem["step"][version]
     items = {k: v for s in (steps if isinstance(steps, list) else [steps]) for k, v in checked(version, s).items()}
@@ -114,7 +112,7 @@ def test_both_versions_are_described_alike():
 
 @pytest.mark.parametrize("version", ["old", "new"])
 def test_every_question_is_about_an_action_that_is_there(version):
-    """A slip in an id would be an expected failure for ever."""
+    """A slip in an id is told from a problem that was not found."""
     there = {s.id for s in arm(version).steps} | {f"gear.{g['id']}" for g in arm(version).data["gears"]} | {f"stackup.{s['id']}" for s in arm(version).data["stackups"]}
     asked = {n if n.startswith("stackup.") else n.rpartition(".")[0] for p in EXAM["problems"] for want in p[version] for n in want["items"]}
     assert asked <= there
@@ -122,17 +120,7 @@ def test_every_question_is_about_an_action_that_is_there(version):
         "locating", "entry", "press", "removal", "overrun", "head", "passage", "mesh", "float", "plug", "sc09_horn_top", "path"}
 
 
-@pytest.mark.parametrize("version", ["old", "new"])
-def test_what_is_not_found_yet_is_unchecked_and_not_judged_wrong(checked, version):
-    """Until a question is answered, its items are missing or unchecked, never the opposite of the answer."""
-    for p in EXAM["problems"]:
-        steps = p["step"][version]
-        items = {k: v for s in (steps if isinstance(steps, list) else [steps]) for k, v in checked(version, s).items()}          # None: all of them
-        for want in p[version]:
-            assert {items[n].status for n in want["items"] if n in items} <= {want["status"], UNCHECKED}, p["n"]
-
-
-PLACES = {"old": "26a 26c 27c", "new": "27c"}        # left: how it is held up, and the plug
+PLACES = {"old": "26a 26c", "new": ""}        # left: how it is held up
 
 
 @pytest.mark.parametrize("version", ["old", "new"])
@@ -152,5 +140,4 @@ def test_whole_arm_in_one_go(tmp_path):
     spent = json.loads(out.splitlines()[-1])
     assert spent["rc"] == 1 and spent["cpu_s"] < 400 and spent["mb"] < 1000, spent
     r = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
-    assert r["verdict"]["whole"] == FAIL and "gears" in " ".join(r["verdict"]["why_not_pass"])
-    assert not {i["step"] for i in r["items"] if i["status"] == PASS} & set(PLACES["new"].split())
+    assert r["verdict"]["whole"] == FAIL and {"gear.grip.mesh", "gear.grip.float", "stackup.sc09_horn_top", "27c.plug"} <= {i["id"] for i in r["items"] if i["status"] == FAIL}

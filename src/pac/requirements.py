@@ -63,6 +63,8 @@ def requirements(pkg: Package) -> dict[str, dict | list | None]:
                     "off_axis": {n: _beside(pkg.holes[n], r["axis"]) for n in r["through"]}}
             fixed.setdefault(s.part, "inserted")
             row |= {k: r[k] for k in ("with", "tool") if k in r}
+        elif s.action == "connect":
+            row |= {k: r[k] for k in ("plug", "to")} | {"port": {k: v for k, v in r["port"].items() if k != "note"}}
         row |= {k: r[k] for k in ("path", "located_by") if k in r}
         for n in s.brings:
             fixed.setdefault(n, f"with {s.part}")
@@ -80,7 +82,7 @@ def requirements(pkg: Package) -> dict[str, dict | list | None]:
     for table, rows in (("standard_parts", pkg.standard), ("tools", pkg.tools)):
         for n, row in rows.items():
             out[f"{table}.{n}"] = {k: v if isinstance(v, bool) else _dim(v, f"{table}.{n}.{k}") for k, v in row.items() if k not in ("label", "note")}
-    out |= {k: pkg.data[k] for k in later.used(pkg.data, later.TOP)}
+    out |= {k: pkg.data[k] for k in ("gears", "stackups") if k in pkg.data}
     if rest := {k: v for k, v in (pkg.data.get("rules") or {}).items() if k in later.RULE_KEYS}:
         out["rules"] = rest
     return tidy(out)

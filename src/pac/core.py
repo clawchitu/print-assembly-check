@@ -31,6 +31,10 @@ FAILURES = {
     ("entry", "fixed_offset"): CANNOT,
     ("entry", "loose_part"): HARD,
     ("locating", "no_locator"): HARD,
+    ("plug", "blocked"): CANNOT,
+    ("mesh", "mesh_shallow"): LOW,
+    ("float", "floats"): LOW,
+    ("stackup", "range_too_close"): LOW,
     ("overrun", "bottoms_out"): CANNOT,
     ("overrun", "tip_too_close"): LOW,
     ("head", "head_room_small"): LOW,
@@ -72,8 +76,8 @@ class Item:
 
     @property
     def check(self) -> str:
-        """Kind of check: the last part of the id."""
-        return self.id.rsplit(".", 1)[1]
+        """Kind of check: the last part of the id; what belongs to a guessed size has its name there."""
+        return "stackup" if self.id.startswith("stackup.") else self.id.rsplit(".", 1)[1]
 
     @property
     def reason(self) -> str | None:
