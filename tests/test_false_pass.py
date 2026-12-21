@@ -355,3 +355,30 @@ def test_wall_relief_that_returns_nothing_is_an_error(monkeypatch):
     monkeypatch.setattr(bd.Solid, "__sub__", lambda self, other: bd.Compound([]))
     with pytest.raises(ValueError):
         geom.cut_solids(box(0, 1, 0, 1, 0, 1), box(5, 6, 5, 6, 5, 6))
+
+
+@pytest.mark.parametrize("fits, want", [
+    (("loose", "self_tap"), "fixed"),       # through the fixed base into the part: the head pulls it in
+    (("self_tap", "loose"), "wobbly"),      # bites into the part only, its tip hangs in the fixed base
+])
+def test_screw_holds_what_is_between_head_and_thread(tmp_path, fits, want):
+    from pac.package import load
+    parts = {"one": plate(4, 6), "two": plate(0, 3)}
+    base, moving = ("one", "two") if want == "fixed" else ("two", "one")
+    root = build(tmp_path, parts, [hole("p", "one", 6, 4, fit=fits[0]), hole("q", "two", 3, 0, fit=fits[1])],
+                 before=[{"id": "2", "action": "place", "part": moving}], installed=[base],
+                 after=[{"id": "10", "action": "hold", "part": moving, "for_holes": ["q" if moving == "two" else "p"]}])
+    assert load(root)._held_before("10")[moving] == want
+
+
+@pytest.mark.parametrize("rear", ["square", "taper"])
+def test_shank_that_is_not_round_behind_the_front(tmp_path, rear):
+    back = {"square": box(-0.6, 0.6, -0.6, 0.6, 4, 11), "taper": bd.Pos(0, 0, 7.5) * bd.Cone(1.0, 0.4, 7)}[rear]
+    r = check(build(tmp_path, GOOD, HOLES, pin=cyl(1.0, -1, 4) + back))
+    assert r["pin"].status == r["path"].status == UNCHECKED and "a（a）" in r["pin"].summary
+
+
+def test_point_and_rounded_end_are_still_a_round_pin(tmp_path):
+    point = bd.Pos(0, 0, 0.75) * bd.Cone(0.1, 1.0, 1.5) + cyl(1.0, 1.5, 9.5) + bd.Pos(0, 0, 9.5) * bd.Sphere(1.0)
+    r = check(build(tmp_path, GOOD, HOLES, pin=point))
+    assert r["pin"].status == r["path"].status == PASS
