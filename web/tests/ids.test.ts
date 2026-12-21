@@ -131,10 +131,10 @@ it('孔号和零件内部名一样，说的是孔就写孔名；零件文件有�
   const m = edit((b) => {
     b.assembly.holes[1].id = 'link_a_l';
     b.report.items[0].summary = 'link_a_l 在模型里没找到，算不出容许量';
-    b.report.items[1].summary = '未查：pin_al：文件版本和说明不符；palm：文件缺';
+    b.report.items[1].summary = '未查：pin_al：文件版本和说明不符；palm：缺文件 x.step';
   });
   expect(m.issues[0].summary).toBe(`${m.bundle.assembly.holes![1].label}在模型里没找到，算不出容许量`);
-  expect(m.issues[1].summary).toBe('未查：左 A 销 Φ2×12：文件版本和说明不符；手掌 v3：文件缺');
+  expect(m.issues[1].summary).toBe('未查：左 A 销 Φ2×12：文件版本和说明不符；手掌 v3：缺文件 x.step');
 });
 it('没写名字的零件和孔，内部名换掉；别的零件标签正好是它，不动', () => {
   const m = edit((b) => {
