@@ -65,3 +65,11 @@ def test_loose_part_without_a_hold_step_is_not_treated_as_fixed(tmp_path):
     root = build(tmp_path, parts, [HOLES[0], hole("m", "link", 6, 4), HOLES[1]],
                  before=[{"id": "2", "action": "place", "part": "link"}])
     assert check(root)["entry"].status == UNCHECKED
+
+
+def test_holding_the_fixed_part_does_not_align_the_loose_one(tmp_path):
+    parts = {**GOOD, "link": box(-2, 2, -2, 2, 4, 6) - cyl(1.1, 3, 7)}
+    root = build(tmp_path, parts, [HOLES[0], hole("m", "link", 6, 4), HOLES[1]], insert={"aligned_by": "3"},
+                 before=[{"id": "2", "action": "place", "part": "link"},
+                         {"id": "3", "action": "hold", "part": "top", "for_holes": ["a"]}])
+    assert check(root)["entry"].status == UNCHECKED
