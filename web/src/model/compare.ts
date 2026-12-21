@@ -1,6 +1,6 @@
 // 两份报告按检查项对齐，和两版要求的差别。
 import { detailOf, fitName, playText } from './detail';
-import { type Issue, type Model, issuesOf, partLabel as labelIn, shortLabel, spaced, unseenActions } from './model';
+import { type Issue, type Model, issuesOf, partLabel as labelIn, spaced, unseenActions } from './model';
 import type { Bundle, RawAssembly } from './types';
 
 export type Group = 'changed' | 'appeared' | 'remains' | 'solved' | 'unchecked' | 'always_pass';
@@ -163,7 +163,7 @@ export function requirementChanges(left: Model, right: Model): Requirement[] {
   }
   for (const [k, p] of Object.entries(a.parts)) {
     const n = b.parts[k];
-    const name = shortLabel(p.label);
+    const name = partIn(a, k);
     if (!n) say(`说明里没有「${name}」了`);
     else if (p.kind !== n.kind || p.spec !== n.spec) say(`「${name}」的种类或规格改了`);
   }

@@ -131,7 +131,11 @@ export function shortLabel(label: string): string {
 
 export function partLabel(b: Bundle, part: string): string {
   const label = b.assembly.parts[part]?.label;
-  return label ? shortLabel(label) || label : '一个没写名字的零件';
+  if (!label) return '一个没写名字的零件';
+  // 括号里的备注去掉后和别的零件重名，就留着：分得清谁是谁全靠它
+  const short = shortLabel(label);
+  const twin = Object.entries(b.assembly.parts).some(([k, p]) => k !== part && shortLabel(p.label) === short);
+  return twin ? label : short || label;
 }
 
 /** 引擎在名字前后加空格，两边都是汉字时去掉；挨着字母数字的留着 */
@@ -160,7 +164,10 @@ const AT_START = '(?<=^|[；：，、（])';
 function nameParts(b: Bundle, text: string): string {
   const { parts, holes = [] } = b.assembly;
   const label = new Map(holes.map((h) => [String(h.id), h.label]));
-  for (const h of holes) for (const l of [h.label, h.id]) text = text.replaceAll(`${l}（${h.id}）`, () => h.label);
+  // 「标签（孔号）」去掉孔号。有一个就在谁的标签里时，这句话说的是谁分不出来，整份都不去，照引擎原句
+  const labels = [...Object.values(parts), ...holes].map((x) => x.label);
+  const tagged = new Map(holes.flatMap((h) => [h.label, h.id].map((l): [string, string] => [`${l}（${h.id}）`, h.label])));
+  if (tagged.size && ![...tagged.keys()].some((t) => labels.some((l) => l.includes(t)))) text = text.replace(new RegExp(oneOf([...tagged.keys()]), 'g'), (t) => tagged.get(t)!);
   if (holes.length) {
     const id = oneOf([...label.keys()]);
     const missing = new RegExp(`${AT_START}${id}(?:、${id})*(?= (?:在模型里没找到|没有哪根靠这一步对位的销穿过))`, 'g');
@@ -197,9 +204,9 @@ function complete(a: RawAssembly): RawAssembly {
   const each = <T extends object>(t?: Record<string, T>) => t && Object.fromEntries(Object.entries(t).map(([k, v]) => [k, sizes(v)]));
   return {
     ...a,
-    parts: Object.fromEntries(Object.entries(a.parts).map(([k, p]) => [k, { ...p, label: p.label ?? k }])),
+    parts: Object.fromEntries(Object.entries(a.parts).map(([k, p]) => [k, { ...p, label: String(p.label ?? '') || k }])),
     steps: a.steps.map((s) => ({ ...s, title: s.title ?? '没写名称' })),
-    holes: a.holes?.map((h) => ({ ...h, label: h.label ?? String(h.id), diameter: q(h.diameter) as typeof h.diameter })),
+    holes: a.holes?.map((h) => ({ ...h, label: String(h.label ?? '') || String(h.id), diameter: q(h.diameter) as typeof h.diameter })),
     ...(a.standard_parts && { standard_parts: each(a.standard_parts) }),
     ...(a.tools && { tools: each(a.tools) }),
   };
