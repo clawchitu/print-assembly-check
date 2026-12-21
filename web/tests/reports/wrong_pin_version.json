@@ -1,6 +1,6 @@
 {
  "schema": "pac.report/2",
- "report_id": "r-a122c5b63a2ac595",
+ "report_id": "r-f722ddcb791e89a6",
  "versions": {
   "engine": "0.1.0",
   "rules": 1,
@@ -8,10 +8,10 @@
  },
  "fingerprints": {
   "assembly": "757882a0dc5adf4be258ea540ceb211a5d8a05aa49bf008f73d8d919fe68f9b4",
-  "package": "e2f71e3aef2c2dbdc406bdec4a0917b3d27f2d77cd2b145c9697ecd1a8a04fb8"
+  "package": "0a507e34e2d3f3fc97db6dcc43eb2c7ebb7a724b522c9347094de93ec7d0bf1c"
  },
  "run": {
-  "checked_at": "2026-12-21T04:26:15+00:00",
+  "checked_at": "2026-12-21T05:04:42+00:00",
   "via": "python",
   "client": null,
   "by": null
@@ -109,7 +109,7 @@
    "label": "左 A 销 Φ2×12",
    "kind": "standard",
    "sha256_expected": "848edf18881824b3d6c5f9690cba6d6b40f3ef4490a68228cc199f7d7fc3f0be",
-   "sha256": "7b4e7ba7e72406f1ea140fc4094126ec29c40da1160eaa2f246329256bb2c29e",
+   "sha256": "1c42c0693eb13fc3aba0e58322b815ef27e0770674813df4de111d7e122ff886",
    "usable": false,
    "problem": "文件版本和说明不符（pin_al.step 的 sha256 对不上）"
   }
@@ -778,6 +778,28 @@
     "reason": "装配说明里没有这一步的做法"
    }
   ]
+ },
+ "actions": {
+  "13": {
+   "title": "第 13 步装完：右内连杆已用 2 颗舵盘螺丝装在舵盘上",
+   "action": "state",
+   "part": null
+  },
+  "14a": {
+   "title": "放左内连杆，齿咬上右内连杆",
+   "action": "place",
+   "part": "link_a_l"
+  },
+  "14b": {
+   "title": "扶住左内连杆，保持孔对位",
+   "action": "hold",
+   "part": "link_a_l"
+  },
+  "14c": {
+   "title": "Φ2×12 销从护板上面压下去，穿过护板、左内连杆、顶板",
+   "action": "insert",
+   "part": "pin_al"
+  }
  },
  "headline": "难装；左内连杆放入路线等 8 项没查",
  "verdict": {

@@ -1,17 +1,17 @@
 {
  "schema": "pac.report/2",
- "report_id": "r-0f9e57ba3fcf8205",
+ "report_id": "r-fe218e4c785dc052",
  "versions": {
   "engine": "0.1.0",
   "rules": 1,
   "assembly_schema": "pac.assembly/2"
  },
  "fingerprints": {
-  "assembly": "d2cf59b4e74591bb76bc3e2c2cf397886dc5c21d172d21ee36e4238063389698",
-  "package": "224101ca164af50494d3473b1c4557db2afc9abab393e428bcd15edac4a4e3c9"
+  "assembly": "4885ebc7d3908521a432768740a2b995f94b93b7ed6196ee6bdd0017814412a3",
+  "package": "675dea0269afc8561290bc37997405ddc3b5376674618001ca3f5350f284d542"
  },
  "run": {
-  "checked_at": "2026-12-21T04:26:49+00:00",
+  "checked_at": "2026-12-21T05:05:06+00:00",
   "via": "python",
   "client": null,
   "by": null
@@ -36,8 +36,8 @@
    "file": "palm.step",
    "label": "手掌 v3",
    "kind": "printed",
-   "sha256_expected": "baa67951d402ae31dc2cf85ea7ecc7bed1f8b63d358557db2b6faf499527c1dd",
-   "sha256": "baa67951d402ae31dc2cf85ea7ecc7bed1f8b63d358557db2b6faf499527c1dd",
+   "sha256_expected": "b4bdd8407f9a39ef774eb3f0a25748755a374c5e8fe10f71e4f42473127b96be",
+   "sha256": "b4bdd8407f9a39ef774eb3f0a25748755a374c5e8fe10f71e4f42473127b96be",
    "usable": true,
    "problem": null
   },
@@ -99,8 +99,8 @@
    "file": "link_a_l.step",
    "label": "左内连杆",
    "kind": "printed",
-   "sha256_expected": "1cd093c90b6f74f0a860d43f422d97d9ba6b190e48c484f758d2ce4b5df5d602",
-   "sha256": "1cd093c90b6f74f0a860d43f422d97d9ba6b190e48c484f758d2ce4b5df5d602",
+   "sha256_expected": "b6df6212a6bef7349abbbc82fc74fb4e4679815ec7264a4c705b4f3f8c861e44",
+   "sha256": "b6df6212a6bef7349abbbc82fc74fb4e4679815ec7264a4c705b4f3f8c861e44",
    "usable": true,
    "problem": null
   },
@@ -117,8 +117,8 @@
    "file": "clip.step",
    "label": "线夹（对照题加的）",
    "kind": "printed",
-   "sha256_expected": "c1eae173b3c165ddd5348e4a30105be83e5be83ec055f42d219c4967cf6792a0",
-   "sha256": "c1eae173b3c165ddd5348e4a30105be83e5be83ec055f42d219c4967cf6792a0",
+   "sha256_expected": "3f75f20c2f5cd41ddc5d7baad67048dd350aaed65f94eaa7b69123bfc184f8cd",
+   "sha256": "3f75f20c2f5cd41ddc5d7baad67048dd350aaed65f94eaa7b69123bfc184f8cd",
    "usable": true,
    "problem": null
   }
@@ -787,6 +787,28 @@
     "reason": "装配说明里没有这一步的做法"
    }
   ]
+ },
+ "actions": {
+  "13": {
+   "title": "第 13 步装完：右内连杆已用 2 颗舵盘螺丝装在舵盘上",
+   "action": "state",
+   "part": null
+  },
+  "14a": {
+   "title": "放左内连杆，齿咬上右内连杆",
+   "action": "place",
+   "part": "link_a_l"
+  },
+  "14b": {
+   "title": "扶住左内连杆，保持孔对位",
+   "action": "hold",
+   "part": "link_a_l"
+  },
+  "14c": {
+   "title": "Φ2×12 销从护板上面压下去，穿过护板、左内连杆、顶板",
+   "action": "insert",
+   "part": "pin_al"
+  }
  },
  "headline": "左 A 销 Φ2×12 被线夹挡住，装不上；另有 5 项没查",
  "verdict": {

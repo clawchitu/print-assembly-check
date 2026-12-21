@@ -1,17 +1,17 @@
 {
  "schema": "pac.report/2",
- "report_id": "r-29f8dc367c759c9d",
+ "report_id": "r-5a9ce0ee128775a8",
  "versions": {
   "engine": "0.1.0",
   "rules": 1,
   "assembly_schema": "pac.assembly/2"
  },
  "fingerprints": {
-  "assembly": "8b36642cb3c5e638f31c0bd74929cd0f9a0b93432c3f35c1a7abe8b1d1acaf75",
-  "package": "07896e8870b8124f19f046b98cd624d693eaad64276f114455ebbd97ed8e7631"
+  "assembly": "2dfafccd8fed9bbbbf5aeb2562805a30575865c72f498960bc649d7e872123c4",
+  "package": "0d4a9014f5ea4cb0ac3071fac40be1b0be85cbca5ddea0a720c4071284b8ab35"
  },
  "run": {
-  "checked_at": "2026-12-21T04:26:18+00:00",
+  "checked_at": "2026-12-21T05:04:44+00:00",
   "via": "python",
   "client": null,
   "by": null
@@ -36,8 +36,8 @@
    "file": "palm.step",
    "label": "手掌 v3",
    "kind": "printed",
-   "sha256_expected": "18d4c0ece81edf146d96ac48970137d9566068ccf97e7a6f3130ece718c1f73c",
-   "sha256": "18d4c0ece81edf146d96ac48970137d9566068ccf97e7a6f3130ece718c1f73c",
+   "sha256_expected": "74916b8834563c0f03ab2a26cb36370a02ff39581581f5e13bfd4d2c204adc41",
+   "sha256": "74916b8834563c0f03ab2a26cb36370a02ff39581581f5e13bfd4d2c204adc41",
    "usable": true,
    "problem": null
   },
@@ -778,6 +778,28 @@
     "reason": "装配说明里没有这一步的做法"
    }
   ]
+ },
+ "actions": {
+  "13": {
+   "title": "第 13 步装完：右内连杆已用 2 颗舵盘螺丝装在舵盘上",
+   "action": "state",
+   "part": null
+  },
+  "14a": {
+   "title": "放左内连杆，齿咬上右内连杆",
+   "action": "place",
+   "part": "link_a_l"
+  },
+  "14b": {
+   "title": "扶住左内连杆，保持孔对位",
+   "action": "hold",
+   "part": "link_a_l"
+  },
+  "14c": {
+   "title": "Φ2×12 销从护板上面压下去，穿过护板、左内连杆、顶板",
+   "action": "insert",
+   "part": "pin_al"
+  }
  },
  "headline": "左 A 销 Φ2×12 被手掌 v3 挡住，装不上；另有 3 项没查",
  "verdict": {

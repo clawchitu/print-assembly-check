@@ -1,6 +1,6 @@
 {
  "schema": "pac.report/2",
- "report_id": "r-c40df950ef4e146f",
+ "report_id": "r-8ce452bb0399be3d",
  "versions": {
   "engine": "0.1.0",
   "rules": 1,
@@ -11,7 +11,7 @@
   "package": "6ed530d75c91399bea9537936691d5dc4a74e685122e14f1e97f50feef1a78b4"
  },
  "run": {
-  "checked_at": "2026-12-21T04:26:21+00:00",
+  "checked_at": "2026-12-21T05:04:46+00:00",
   "via": "python",
   "client": null,
   "by": null
@@ -118,7 +118,7 @@
   "total_steps": 28,
   "checked_steps": 1,
   "unchecked_steps": 27,
-  "text": "共 28 步，查了 1 步（第 14 步），其余 27 步未查",
+  "text": "共 28 步，查了 1 步（第 14 步），其余 27 步未查，其中第 14 步只查了 14a、14c",
   "unchecked_kinds": [
    "视线",
    "打印后松紧"
@@ -452,7 +452,7 @@
      "cannot_remove": 1,
      "low_margin": 0
     },
-    "conclusion": "装上后拆不出；左内连杆放入路线等 8 项没查",
+    "conclusion": "装上后拆不出；左内连杆放入路线等 8 项没查（只查了动作 14a、14c）",
     "reason": null
    },
    {
@@ -779,7 +779,29 @@
    }
   ]
  },
- "headline": "装上后拆不出；左内连杆放入路线等 8 项没查",
+ "actions": {
+  "13": {
+   "title": "第 13 步装完：右内连杆已用 2 颗舵盘螺丝装在舵盘上",
+   "action": "state",
+   "part": null
+  },
+  "14a": {
+   "title": "放左内连杆，齿咬上右内连杆",
+   "action": "place",
+   "part": "link_a_l"
+  },
+  "14b": {
+   "title": "扶住左内连杆，保持孔对位",
+   "action": "hold",
+   "part": "link_a_l"
+  },
+  "14c": {
+   "title": "Φ2×12 销从护板上面压下去，穿过护板、左内连杆、顶板",
+   "action": "insert",
+   "part": "pin_al"
+  }
+ },
+ "headline": "装上后拆不出；左内连杆放入路线等 8 项没查（只查了动作 14a、14c）",
  "verdict": {
   "checked": "fail",
   "whole": "fail",
@@ -788,10 +810,11 @@
    "有 1 条不通过",
    "有 8 条未查",
    "其余 27 步未查",
+   "第 14 步只查了一部分",
    "有 7 个件只写了装完的状态，怎么装上的没查",
    "基准未确认"
   ],
-  "first_line": "共 28 步，查了 1 步（第 14 步），其余 27 步未查｜不通过 1（拆不出 1）｜未查 8｜通过 3｜视线、打印后松紧没查｜基准未确认，结果只供探索"
+  "first_line": "共 28 步，查了 1 步（第 14 步），其余 27 步未查，其中第 14 步只查了 14a、14c｜不通过 1（拆不出 1）｜未查 8｜通过 3｜视线、打印后松紧没查｜基准未确认，结果只供探索"
  },
  "overall": "fail",
  "overall_zh": "不通过",

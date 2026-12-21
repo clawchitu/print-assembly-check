@@ -1,6 +1,6 @@
 {
  "schema": "pac.report/2",
- "report_id": "r-d4f2feb8147cbb2b",
+ "report_id": "r-3aa61c8bd27c5edf",
  "versions": {
   "engine": "0.1.0",
   "rules": 1,
@@ -11,7 +11,7 @@
   "package": "ef976043416449c0649fd926acd64a74a50ac01c67c198ec495bf0e492c859e9"
  },
  "run": {
-  "checked_at": "2026-12-21T04:26:07+00:00",
+  "checked_at": "2026-12-21T05:04:35+00:00",
   "via": "python",
   "client": null,
   "by": null
@@ -178,6 +178,28 @@
     "reason": null
    }
   ]
+ },
+ "actions": {
+  "13": {
+   "title": "第 13 步装完：右内连杆已用 2 颗舵盘螺丝装在舵盘上",
+   "action": "state",
+   "part": null
+  },
+  "14a": {
+   "title": "放左内连杆，齿咬上右内连杆",
+   "action": "place",
+   "part": "link_a_l"
+  },
+  "14b": {
+   "title": "扶住左内连杆，保持孔对位",
+   "action": "hold",
+   "part": "link_a_l"
+  },
+  "14c": {
+   "title": "Φ2×12 销从护板上面压下去，穿过护板、左内连杆、顶板",
+   "action": "insert",
+   "part": "pin_al"
+  }
  },
  "headline": "难装，装上后拆不出；左内连杆放入路线等 3 项没查",
  "verdict": {

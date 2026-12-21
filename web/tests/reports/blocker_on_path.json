@@ -1,17 +1,17 @@
 {
  "schema": "pac.report/2",
- "report_id": "r-5638a3c11b36fcc4",
+ "report_id": "r-617560723d8ee03d",
  "versions": {
   "engine": "0.1.0",
   "rules": 1,
   "assembly_schema": "pac.assembly/2"
  },
  "fingerprints": {
-  "assembly": "f77a34c3a1aa03ca0fcf6d39b21a7e6ca6d71a813807114b9b5fcd2665d0dd94",
-  "package": "23ccc08bc7539ba8a2133a9a2b49ddc3895cfadfe40b3e9e313c2ef4346ef635"
+  "assembly": "fd150610f816a66ba01ec3fb472128dc4b80e61451287917c61ffa0a0bc064a8",
+  "package": "08927590ff72350a36183bb4b715e046b959d63133e0236333c37890700f3b72"
  },
  "run": {
-  "checked_at": "2026-12-21T04:26:33+00:00",
+  "checked_at": "2026-12-21T05:04:53+00:00",
   "via": "python",
   "client": null,
   "by": null
@@ -117,8 +117,8 @@
    "file": "clip.step",
    "label": "线夹（对照题加的）",
    "kind": "printed",
-   "sha256_expected": "c27e85eaad2360c8a62bfccdbd2d29c10e14302fc45e2bb2df48615d349ea592",
-   "sha256": "c27e85eaad2360c8a62bfccdbd2d29c10e14302fc45e2bb2df48615d349ea592",
+   "sha256_expected": "6e3bee4d590308945a399642b59495b0fb4cd9d7696f48455f356d1a2e814a39",
+   "sha256": "6e3bee4d590308945a399642b59495b0fb4cd9d7696f48455f356d1a2e814a39",
    "usable": true,
    "problem": null
   }
@@ -787,6 +787,28 @@
     "reason": "装配说明里没有这一步的做法"
    }
   ]
+ },
+ "actions": {
+  "13": {
+   "title": "第 13 步装完：右内连杆已用 2 颗舵盘螺丝装在舵盘上",
+   "action": "state",
+   "part": null
+  },
+  "14a": {
+   "title": "放左内连杆，齿咬上右内连杆",
+   "action": "place",
+   "part": "link_a_l"
+  },
+  "14b": {
+   "title": "扶住左内连杆，保持孔对位",
+   "action": "hold",
+   "part": "link_a_l"
+  },
+  "14c": {
+   "title": "Φ2×12 销从护板上面压下去，穿过护板、左内连杆、顶板",
+   "action": "insert",
+   "part": "pin_al"
+  }
  },
  "headline": "左 A 销 Φ2×12 被线夹挡住，装不上；另有 3 项没查",
  "verdict": {

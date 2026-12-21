@@ -1,17 +1,17 @@
 {
  "schema": "pac.report/2",
- "report_id": "r-548f51961ee460f3",
+ "report_id": "r-97c8dc4327c862ff",
  "versions": {
   "engine": "0.1.0",
   "rules": 1,
   "assembly_schema": "pac.assembly/2"
  },
  "fingerprints": {
-  "assembly": "1c3aea6f8c0cb3959cfe8f8a61517314014be678f87070fd8dbfb7586dc5eb18",
-  "package": "2217815494597c98446839b14aa16d3666b3f40a7856e8fc0f4c41d513feea30"
+  "assembly": "40d3bf549fe3c62024c09794afd06f241fed6952b07ea9c688adf83856e6c9c6",
+  "package": "8f46b7a817041989ab5293d95d0b3c54fe4bc432e89f7827567eeb20010af648"
  },
  "run": {
-  "checked_at": "2026-12-21T04:26:48+00:00",
+  "checked_at": "2026-12-21T05:05:06+00:00",
   "via": "python",
   "client": null,
   "by": null
@@ -36,8 +36,8 @@
    "file": "palm.step",
    "label": "手掌 v3",
    "kind": "printed",
-   "sha256_expected": "e4e696f1f236a5c24323a3c6cf118a7e719eb33b9bfbb295251869cebbf35190",
-   "sha256": "e4e696f1f236a5c24323a3c6cf118a7e719eb33b9bfbb295251869cebbf35190",
+   "sha256_expected": "c692a8b4214dc7c6f3f15207afad505804ca134df5213ed9caad522271399d33",
+   "sha256": "c692a8b4214dc7c6f3f15207afad505804ca134df5213ed9caad522271399d33",
    "usable": true,
    "problem": null
   },
@@ -99,8 +99,8 @@
    "file": "link_a_l.step",
    "label": "左内连杆",
    "kind": "printed",
-   "sha256_expected": "6ba8836d46e09d9e0d9d20e625fd3e7d9a8bcfca2edae11c790881a291a7c6f4",
-   "sha256": "6ba8836d46e09d9e0d9d20e625fd3e7d9a8bcfca2edae11c790881a291a7c6f4",
+   "sha256_expected": "6ac94dfd1c96f83e7f2341d49aeb352f18185979e92a45542a8e136edc05d588",
+   "sha256": "6ac94dfd1c96f83e7f2341d49aeb352f18185979e92a45542a8e136edc05d588",
    "usable": true,
    "problem": null
   },
@@ -778,6 +778,28 @@
     "reason": "装配说明里没有这一步的做法"
    }
   ]
+ },
+ "actions": {
+  "13": {
+   "title": "第 13 步装完：右内连杆已用 2 颗舵盘螺丝装在舵盘上",
+   "action": "state",
+   "part": null
+  },
+  "14a": {
+   "title": "放左内连杆，齿咬上右内连杆",
+   "action": "place",
+   "part": "link_a_l"
+  },
+  "14b": {
+   "title": "扶住左内连杆，保持孔对位",
+   "action": "hold",
+   "part": "link_a_l"
+  },
+  "14c": {
+   "title": "Φ2×12 销从护板上面压下去，穿过护板、左内连杆、顶板",
+   "action": "insert",
+   "part": "pin_al"
+  }
  },
  "headline": "装上后拆不出；左内连杆放入路线等 4 项没查",
  "verdict": {
