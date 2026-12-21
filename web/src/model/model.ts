@@ -129,7 +129,7 @@ export function shortLabel(label: string): string {
 
 export function partLabel(b: Bundle, part: string): string {
   const label = b.assembly.parts[part]?.label;
-  return label ? shortLabel(label) : '一个没写名字的零件';
+  return label ? shortLabel(label) : NO_PART;
 }
 
 /** 引擎在名字前后加空格，两边都是汉字时去掉；挨着字母数字的留着 */
@@ -139,33 +139,46 @@ export const tidy = (s: string) => s.replace(/(?<=[\u3400-\u9fff）」：；，�
 export const spaced = (name: string) => (/[\w)]$/.test(name) ? `${name} ` : name);
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const NO_PART = '一个没写名字的零件';
+const NO_HOLE = '没写名字的孔';
 
 /** 引擎的整句里偶尔夹着内部编号（零件名、孔号、文件名、动作号），换成人看得懂的名称 */
 export function forHumans(b: Bundle, text: string, names?: Names): string {
-  const out = tidy(nameParts(b, text.replace(/（[^（）]*\.(step|stp)[^（）]*）/gi, '')));
-  return names ? nameSteps(out, names) : out;
+  return tidy(quoted(b, text.replace(/（[^（）]*\.(step|stp)[^（）]*）/gi, ''), names));
 }
 
-/** 引擎写好的结论照抄，只把里面的编号换成页面上的叫法 */
-const quoted = (b: Bundle, text: string | undefined, names: Names) => nameSteps(nameParts(b, text ?? ''), names);
-
-/** 零件和孔的内部名换成标签。标签本身整段跳过：里面的「A」是名字的一部分，不是编号 */
-function nameParts(b: Bundle, text: string): string {
-  const { parts, holes = [] } = b.assembly;
-  const to = new Map<string, string>();
-  for (const p of Object.values(parts)) for (const l of [p.label, p.label.replace(/\s*（[^（）]*）$/, '')]) to.set(l, l);
-  for (const h of holes) to.set(h.label, h.label);
-  const labels = [...to.keys()].filter(Boolean);
-  for (const h of holes) to.set(`（${h.id}）`, '').set(h.id, h.label);
-  for (const name of Object.keys(parts)) to.set(name, partLabel(b, name));
-  // 整个编号才算，别的词里的一截不算。长的先认
-  const ids = [...to.keys()].filter((k) => k && !labels.includes(k));
-  const any = (list: string[]) => list.sort((x, y) => y.length - x.length).map(esc).join('|') || '(?!)';
-  const word = ids.filter((k) => !k.startsWith('（'));
-  return text.replace(new RegExp(`${any(labels)}|${any(ids.filter((k) => k.startsWith('（')))}|(?<![\\w.#-])(?:${any(word)})(?![\\w#-]|\\.\\w)`, 'g'), (k) => to.get(k) ?? k);
-}
+/** 引擎写好的结论照抄，只把里面的编号换成页面上的叫法。步骤和动作先认：换完只剩数字，后面不会再碰 */
+const quoted = (b: Bundle, text: string | undefined, names?: Names) => nameParts(b, names ? nameSteps(text ?? '', names) : (text ?? ''));
 
 const ID = '[\\w.#-]+';
+const HOLES_MISSING = new RegExp(`(${ID}(?:、${ID})*)(?= (?:在模型里没找到|没有哪根靠这一步对位的销穿过))`, 'g');
+const PART_TROUBLE = new RegExp(`(^|[；：，、（])(${ID})(?=：)`, 'g');
+/**
+ * 零件和孔的内部名换成标签。引擎写的本来就是标签，只在几处固定的说法里带编号：「标签（孔号）」「孔号 在模型里没找到」
+ * 「孔号 没有哪根……的销穿过」「零件名：文件有什么问题」。只有没写标签的，别处也会出现编号。
+ */
+function nameParts(b: Bundle, text: string): string {
+  const { parts, holes = [] } = b.assembly;
+  const holeOf = (id: string) => holes.find((h) => h.id === id)?.label;
+  for (const h of holes) for (const l of [h.label, h.id]) text = text.replaceAll(`${l}（${h.id}）`, () => h.label);
+  text = text
+    .replace(HOLES_MISSING, (_, ids: string) => ids.split('、').map((id) => holeOf(id) ?? id).join('、'))
+    .replace(PART_TROUBLE, (all, before: string, id: string) => (Object.hasOwn(parts, id) ? before + partLabel(b, id) : all));
+
+  const nameless = new Map<string, string>();
+  for (const [id, p] of Object.entries(parts)) if (p.label === NO_PART) nameless.set(id, NO_PART);
+  for (const h of holes) if (h.label === NO_HOLE) nameless.set(h.id, NO_HOLE);
+  // 光是数字的分不清是编号还是数，不换
+  const ids = [...nameless.keys()].filter((id) => !/^[\d.]*$/.test(id));
+  if (!ids.length) return text;
+  // 标签整段跳过：里面的「A」是名字的一部分，不是编号
+  const labels = [...Object.values(parts), ...holes].flatMap(({ label }) => [label, label.replace(/\s*（[^（）]*）$/, '')]).filter(Boolean);
+  const any = [...new Set([...labels, ...ids])].sort((x, y) => y.length - x.length).map(whole).join('|');
+  return text.replace(new RegExp(any, 'g'), (k) => (labels.includes(k) ? k : (nameless.get(k) ?? k)));
+}
+/** 字母数字开头结尾的，两边不能还连着字母数字 */
+const whole = (s: string) => `${/^[\w.#-]/.test(s) ? '(?<![\\w.#-])' : ''}${esc(s)}${/[\w.#-]$/.test(s) ? '(?![\\w#-]|\\.\\w)' : ''}`;
+
 const STEPS = new RegExp(`第 (${ID}(?:、${ID})*)( ……)? 步`, 'g');
 const ONLY = new RegExp(`只查了 ?(?:动作 )?(${ID}(?:、${ID})*)`, 'g');
 /** 步骤号、动作号只在引擎固定的两种说法里换：「第 A、B 步」和「只查了 A、B」。别处的字母可能是零件名 */
@@ -191,9 +204,9 @@ function complete(a: RawAssembly): RawAssembly {
   const each = <T extends object>(t?: Record<string, T>) => t && Object.fromEntries(Object.entries(t).map(([k, v]) => [k, sizes(v)]));
   return {
     ...a,
-    parts: Object.fromEntries(Object.entries(a.parts).map(([k, p]) => [k, { ...p, label: p.label ?? '一个没写名字的零件' }])),
+    parts: Object.fromEntries(Object.entries(a.parts).map(([k, p]) => [k, { ...p, label: p.label ?? NO_PART }])),
     steps: a.steps.map((s) => ({ ...s, title: s.title ?? '没写名称' })),
-    holes: a.holes?.map((h) => ({ ...h, label: h.label ?? '没写名字的孔', diameter: q(h.diameter) as typeof h.diameter })),
+    holes: a.holes?.map((h) => ({ ...h, label: h.label ?? NO_HOLE, diameter: q(h.diameter) as typeof h.diameter })),
     ...(a.standard_parts && { standard_parts: each(a.standard_parts) }),
     ...(a.tools && { tools: each(a.tools) }),
   };

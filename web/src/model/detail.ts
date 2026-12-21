@@ -144,7 +144,7 @@ export function evidenceOf(m: Model, issue: Issue): Evidence | null {
     const why = [l.basis_zh && forHumans(m.bundle, l.basis_zh), l.looser_than_default && '比引擎默认的松'].filter(Boolean).join('，');
     return `界限：${forHumans(m.bundle, l.label)} ${OP[l.op] ?? l.op} ${l.value} ${l.unit}${why ? `（${why}）` : ''}`;
   });
-  if (limits.some((t) => t.includes('直径间隙'))) limits.push('界限说的是直径间隙，是表里单边间隙的两倍');
+  if (issue.raw.limits?.some((l) => /间隙|过盈/.test(l.label))) limits.push('界限里的间隙、过盈按直径算，是表里单边间隙的两倍');
   if (!limits.length) return e;
   return e ? { ...e, foot: [...e.foot, ...limits] } : null;
 }

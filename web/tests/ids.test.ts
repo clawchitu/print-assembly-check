@@ -63,7 +63,7 @@ it('零件、孔的内部名正好是别人名字里的字，不改名字', () =
   const m = edit((b) => {
     const s = JSON.stringify(b).replaceAll('"palm"', '"A"').replaceAll('"palm.A_l.guard"', '"SC09"');
     Object.assign(b, JSON.parse(s));
-    b.report.items[0].summary = '左 A 销 Φ2×12 碰到 A，夹爪舵机 SC09 挡住，销在护板（SC09）里';
+    b.report.items[0].summary = '左 A 销 Φ2×12 碰到手掌 v3，夹爪舵机 SC09 挡住，销在护板（SC09）里';
   });
   expect(m.issues[0].summary).toBe('左 A 销 Φ2×12 碰到手掌 v3，夹爪舵机 SC09 挡住，销在护板里');
 });
@@ -92,4 +92,56 @@ it('能拆的都拆了也顶不出来，要照说；工具只能跟多远也写�
 it('单边间隙和直径界限放在一起时，写明差一倍', () => {
   const m = edit(() => {}, sampleBundle('原样'));
   expect(detailOf(m, get(m, '14c.press')).evidence!.foot.join()).toContain('是表里单边间隙的两倍');
+});
+
+// 第 2 轮评审给的用例
+const rename = (from: any, to: Record<string, string>) => {
+  let s = JSON.stringify({ report: from.report, assembly: from.assembly });
+  for (const [a, b] of Object.entries(to)) s = s.replaceAll(`"${a}"`, `"${b}"`);
+  return { ...structuredClone(from), ...JSON.parse(s) };
+};
+
+it('a 孔号是 1、2、3：句子里的数不能变成孔名', () => {
+  const b = rename(sampleBundle('原样'), { 'palm.A_l.guard': 'h-1', 'link_a_l.A': 'h-2', 'palm.A_l.deck': 'h-3' });
+  const at: any = { 'h-1': '1', 'h-2': '2', 'h-3': '3' };
+  for (const h of b.assembly.holes) h.id = at[h.id];
+  const m = buildModel(b);
+  expect.soft(m.firstLine).toBe(b.report.verdict.first_line);
+  expect.soft(headline(m, 14)).toContain('等 3 项没查');
+  const press = m.issues.find((i) => i.id === '14c.press')!;
+  expect.soft(press.summary).toMatch(/^2 处紧配合/);
+  expect.soft(press.suggestions![0].text).toContain('里的 1 处孔');
+  expect.soft(detailOf(m, m.issues.find((i) => i.id === '14c.entry')!).evidence!.foot.join()).toContain('÷ 2 +');
+});
+it('b 步骤号和零件内部名一样：步骤还是步骤', () => {
+  const b = rename(designBundle('legacy_v1'), { '14a': 'link_a_l', '14b': 'hold_link', '14c': 'pin_al' });
+  b.report.plan.steps = ['link_a_l', 'hold_link', 'pin_al'].map((id) => ({ id, name: '放', actions: [id], conclusion: 'x' }));
+  for (const i of b.report.items) i.plan_step = i.step;
+  b.report.verdict.first_line = '总步数未知（装配包里没有完整计划），查了 3 步：第 link_a_l、hold_link、pin_al 步｜不通过 4';
+  expect(buildModel(b).firstLine).toContain('第 1、2、3 步');
+});
+it('c 零件标签是孔号的开头：孔号不能漏出来', () => {
+  const b: any = structuredClone(sampleBundle('原样'));
+  b.assembly.parts.link_a_l.label = 'link_a_l';
+  Object.assign(b.report.items.find((i: any) => i.id === '14b.locating'), { status: 'unchecked', category: null, reason: 'link_a_l.A 在模型里没找到，算不出容许量' });
+  expect(buildModel(b).issues.find((i) => i.id === '14b.locating')!.reason).toBe('左内连杆在模型里没找到，算不出容许量');
+});
+
+it('孔号和零件内部名一样，说的是孔就写孔名；零件文件有问题时写零件名', () => {
+  const m = edit((b) => {
+    b.assembly.holes[1].id = 'link_a_l';
+    b.report.items[0].summary = 'link_a_l 在模型里没找到，算不出容许量';
+    b.report.items[1].summary = '未查：pin_al：文件版本和说明不符；palm：文件缺';
+  });
+  expect(m.issues[0].summary).toBe(`${m.bundle.assembly.holes![1].label}在模型里没找到，算不出容许量`);
+  expect(m.issues[1].summary).toBe('未查：左 A 销 Φ2×12：文件版本和说明不符；手掌 v3：文件缺');
+});
+it('没写名字的零件和孔，内部名换掉；别的零件标签正好是它，不动', () => {
+  const m = edit((b) => {
+    delete b.assembly.parts.palm.label;
+    delete b.assembly.holes[0].label;
+    b.assembly.parts.pin_al.label = 'palm 销';
+    b.report.items[0].summary = 'palm 销 碰到 palm，palm.A_l.guard 太紧';
+  });
+  expect(m.issues[0].summary).toBe('palm 销碰到一个没写名字的零件，没写名字的孔太紧');
 });
