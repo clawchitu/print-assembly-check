@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { issuesOf } from './model/model';
 import { loadSamples } from './pages/source';
 import { FAIL_TEXT, useModel } from './pages/useModel';
 import { reportPath, useRoute } from './route';
@@ -16,9 +15,11 @@ export function App() {
 
 function Samples() {
   const [list, setList] = useState<{ id: string; name: string }[]>([]);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
-    loadSamples().then(setList, () => {});
+    loadSamples().then(setList, () => setFailed(true));
   }, []);
+  if (failed) return <p>{FAIL_TEXT.offline}</p>;
   return (
     <ul>
       {list.map((s) => (
@@ -36,11 +37,15 @@ function Report({ id }: { id: string }) {
   if (got.state === 'loading') return <p>正在取报告…</p>;
   if (got.state === 'failed') return <p>{FAIL_TEXT[got.why]}</p>;
   const { model } = got;
-  const step = issuesOf(model, 14).length ? 14 : (model.issues[0]?.step ?? 0);
   return (
     <main style={{ maxWidth: 420, margin: '24px auto' }}>
-      <Verdict model={model} step={step} />
-      <IssueList model={model} step={step} openId={openId} onOpen={(i) => setOpenId(i?.id ?? null)} />
+      {/* 查过的步骤都列出来，不挑一步 */}
+      {model.steps.filter((s) => s.checked).map((s) => (
+        <section key={s.n}>
+          <Verdict model={model} step={s.n} />
+          <IssueList model={model} step={s.n} openId={openId} onOpen={(i) => setOpenId(i?.id ?? null)} />
+        </section>
+      ))}
     </main>
   );
 }

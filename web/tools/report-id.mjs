@@ -4,8 +4,9 @@
 // 引擎给了 report_id 以后直接用它的。
 import { createHash } from 'node:crypto';
 
-// 绝对路径、家目录、Windows 盘符。前面是字母或冒号的不算（https:// 这类网址）
-const LOCAL_PATH = /(?<![\w:/.])(\/(Users|home|private|tmp|var|root|Volumes|opt|mnt|media|etc|srv|usr)\/|~\/|[A-Za-z]:[\\/])/;
+// 绝对路径、家目录、Windows 盘符。网址先去掉再找，这样 file:///Users/ 和「模型:/Users/」都拦得住
+const URL = /https?:\/\/[^\s，。；）]+/g;
+const LOCAL_PATH = /(?<![\w.])(\/(Users|home|private|tmp|var|root|Volumes|opt|mnt|media|etc|srv|usr)\/|~\/|[A-Za-z]:[\\/])/;
 const strings = (v) => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(strings) : []);
 
 /** 去掉只在出报告那台机器上有意义的内容。 */
@@ -18,7 +19,7 @@ export function sanitize(report) {
     if (out.package.source) delete out.package.source.exported_by;
   }
   if (Array.isArray(out.images)) out.images = out.images.map((p) => String(p).split(/[\\/]/).pop());
-  const leak = strings(out).find((t) => LOCAL_PATH.test(t));
+  const leak = strings(out).find((t) => LOCAL_PATH.test(t.replace(URL, '')));
   if (leak) throw new Error(`报告里还有本机路径：${leak.slice(0, 120)}`);
   return out;
 }

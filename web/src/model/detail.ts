@@ -1,5 +1,6 @@
 // 一条问题展开以后写什么：正文、办法、还不知道的、证据。
 // 只搬报告里的数和话；没有的不写，不替引擎下结论。
+import { surelyClashes } from './interim';
 import { type Issue, type Model, forHumans, partLabel } from './model';
 
 export interface Cell {
@@ -30,7 +31,12 @@ export interface Detail {
 const mm = (v: unknown, digits = 2) => (typeof v === 'number' ? `${v.toFixed(digits)} mm` : '没写');
 const cell = (text: string, tone?: Cell['tone']): Cell => ({ text, tone });
 const FIT: Record<string, string> = { tight: '紧配合', slip: '滑配合', loose: '松，间隙大', self_tap: '自攻', clash: '过盈太大，压不进' };
-export const fitText = (fit: unknown) => (typeof fit === 'string' ? (FIT[fit] ?? '不认识的配合') : '没写');
+const fitName = (fit: unknown) => (typeof fit === 'string' ? (FIT[fit] ?? '不认识的配合') : '没写');
+/** 误差范围里最紧和最松不是一类时，两头都要写 */
+export const fitText = (l: any): string =>
+  l.fit === null ? '没找到孔'
+  : l.fit_at_loosest && l.fit_at_loosest !== l.fit ? `${fitName(l.fit)}到${fitName(l.fit_at_loosest)}之间`
+  : fitName(l.fit);
 const signed = (v: number) => `${v < 0 ? '-' : '+'}${Math.abs(v).toFixed(3)}`;
 
 export function holeLabel(m: Model, id: string): string {
@@ -49,11 +55,16 @@ export function entryLayer(m: Model, l: any): { seen: boolean; moving: boolean; 
   const seen = source.startsWith('第一层');
   const why = forHumans(m.bundle, String(l.why ?? source)) || '引擎没写原因';
   if (typeof l.expected_offset_mm !== 'number') return { seen, moving: false, off: null, why };
-  // 活动件的偏差来自定位那一项。认准它写的是哪一步，「以上」要跟着带过来
+  // 活动件的偏差来自定位那一项（可能再加上销和孔本来的偏差）。认准它写的是哪一步，「以上」要跟着带过来
   const from = /靠第 (\S+) 步定位/.exec(source)?.[1];
   const play = from ? m.issues.find((i) => i.check === 'locating' && i.raw.step === from)?.raw.details?.play : undefined;
   const moving = source.startsWith('活动件');
-  const off = moving && play?.max_free_mm === l.expected_offset_mm ? playText(play) : mm(l.expected_offset_mm);
+  if (!moving) return { seen, moving, off: mm(l.expected_offset_mm), why };
+  // 只查一个动作时报告里没有定位那一项，就看引擎自己的话里有没有「≥」；都看不出来就说明白
+  const said = m.issues.find((i) => i.raw.details?.layers?.includes(l))?.summary ?? '';
+  const open = play ? !!play.unbounded : said.includes(`≥${l.expected_offset_mm.toFixed(1)}`);
+  const known = play || said.includes(`能偏 ${l.expected_offset_mm.toFixed(2)} mm`);
+  const off = open ? `${l.expected_offset_mm.toFixed(1)} mm 以上` : `${mm(l.expected_offset_mm)}${known ? '' : '（可能不止）'}`;
   return { seen, moving, off, why };
 }
 
@@ -160,7 +171,7 @@ function fitsTable(d: any): Evidence | null {
       cell(l.label ?? '没写'),
       cell(typeof l.diameter === 'number' ? `Ø${l.diameter.toFixed(2)}` : '没写'),
       cell(mm(l.length_mm)),
-      cell(fitText(l.fit), l.fit === 'clash' ? 'bad' : undefined),
+      cell(fitText(l), surelyClashes(l) ? 'bad' : undefined),
       // 报告里是直径间隙，界面写单边
       cell(Array.isArray(l.clearance_mm) ? `${signed(l.clearance_mm[0] / 2)}～${signed(l.clearance_mm[1] / 2)}` : '没写'),
     ]),

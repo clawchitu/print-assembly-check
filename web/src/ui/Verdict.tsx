@@ -1,4 +1,4 @@
-import { type Model, MARK_LABEL, uncheckedSteps } from '../model/model';
+import { type Mark, type Model, MARK_LABEL, severity, uncheckedSteps } from '../model/model';
 import { type Tally, headline, tally } from '../model/verdict';
 import { StatusMark } from './StatusMark';
 import './verdict.css';
@@ -26,6 +26,7 @@ export function Verdict({ model, step, size = 20, showStep = true }: { model: Mo
         <span>{headline(model, step)}</span>
       </p>
       <Tallies list={tally(model, step)} size={size} />
+      <OtherSteps model={model} step={step} size={size} />
       <Coverage model={model} size={size} />
       {model.problems.map((p) => (
         <p key={p.part} className="verdict-problem">
@@ -36,13 +37,29 @@ export function Verdict({ model, step, size = 20, showStep = true }: { model: Mo
   );
 }
 
+/** 别的步骤查过、又不是全通过的，看这一步时也要提一句 */
+export function OtherSteps({ model, step, size = 20 }: { model: Model; step: number; size?: number }) {
+  const by = new Map<Mark, number[]>();
+  for (const s of model.steps) if (s.n !== step && s.checked && s.mark !== 'pass') by.set(s.mark, [...(by.get(s.mark) ?? []), s.n]);
+  if (!by.size) return null;
+  return (
+    <p className="tallies">
+      {[...by].sort((a, b) => severity(a[0]) - severity(b[0])).map(([mark, list]) => (
+        <span key={mark} className="tally">
+          <StatusMark mark={mark} size={size} />第 {list.join('、')} 步{mark === 'unchecked' ? '有没查的' : ` ${MARK_LABEL[mark]}`}
+        </span>
+      ))}
+    </p>
+  );
+}
+
 export function Coverage({ model, size = 20 }: { model: Model; size?: number }) {
   const rest = uncheckedSteps(model);
   if (model.planKnown && !rest) return null;
   return (
     <p className="verdict-rest">
       <StatusMark mark="unchecked" size={size} />
-      {model.planKnown ? `其余 ${rest} 步未查` : '一共几步没写，这里没列的都没查'}
+      {model.planKnown ? `其余 ${rest} 步未查` : '一共几步没写，报告里没有的步骤都没查'}
     </p>
   );
 }

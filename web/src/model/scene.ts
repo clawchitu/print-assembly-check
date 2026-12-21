@@ -165,9 +165,8 @@ export function labelsOf(m: Model, issue: Issue): Label[] {
       if (!h) return [];
       const bad = !!l.problems?.length;
       const text =
-        issue.check === 'fits' ? `${h.label}孔 Ø${Number(l.diameter).toFixed(2)}，${fitText(l.fit)}`
-        : bad && l.offset_mm > 0.01 ? `${h.label}孔偏 ${Number(l.offset_mm).toFixed(2)} mm`
-        : bad ? `${h.label}孔：${forHumans(m.bundle, l.problems[0])}` : `${h.label}孔`;
+        issue.check === 'fits' ? `${h.label}孔 Ø${Number(l.diameter).toFixed(2)}，${fitText(l)}`
+        : bad ? `${h.label}孔：${forHumans(m.bundle, l.problems[0]).replace(/^孔(?=偏|离|只)/, '')}` : `${h.label}孔`;
       return [{ at: mid(h.from, h.to), lines: [text], tone: bad ? 'bad' : 'ink' }];
     });
   }

@@ -18,7 +18,9 @@ export const interimCategory = (item: RawItem, all: RawItem[]): Category =>
   // 「过盈太大，压不进」也记在配合、压不压得动这两项里，但那是装不上，不是难装
   (checkOf(item.id) === 'press' || checkOf(item.id) === 'fits') && clashes(item, all) ? 'cannot_assemble' : (CATEGORY_BY_CHECK[checkOf(item.id)] ?? 'other');
 const clashes = (item: RawItem, all: RawItem[]) =>
-  all.some((i) => i.step === item.step && checkOf(i.id) === 'fits' && i.details?.layers?.some((l: { fit?: string }) => l.fit === 'clash'));
+  all.some((i) => i.step === item.step && checkOf(i.id) === 'fits' && i.details?.layers?.some(surelyClashes));
+/** 孔径有误差范围：最紧、最松两头都压不进才算压不进，只有一头是的话是「松紧定不下来」 */
+export const surelyClashes = (l: { fit?: string; fit_at_loosest?: string }) => l.fit === 'clash' && (l.fit_at_loosest ?? 'clash') === 'clash';
 export const checkOf = (id: string) => id.split('.').pop() ?? id;
 
 /** 界面上叫什么。报告里的包名只写了第 14 步，整套的名字没有字段。 */
