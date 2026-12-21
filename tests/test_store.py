@@ -8,7 +8,7 @@ from synth import build, hole, plate
 from pac import engine, store
 from pac.cli import main
 from pac.engine import check_assembly
-from pac.report import ReportError
+from pac.report import KEYS, ReportError
 
 PARTS = {"top": plate(7, 10), "low": plate(0, 3)}
 HOLES = [hole("a", "top", 10, 7), hole("b", "low", 3, 0)]
@@ -72,6 +72,35 @@ def test_another_report_put_under_an_id_is_not_taken_for_it(tmp_path, home):
     shutil.copy(home / "reports" / b["report_id"] / "report.json", home / "reports" / a["report_id"] / "report.json")
     with pytest.raises(ReportError, match="另一份"):
         store.find(a["report_id"])
+    assert check_assembly(tmp_path / "p", images=False)["store_problem"] is None
+    assert store.find(a["report_id"])[0]["report_id"] == a["report_id"]         # checking again puts it right
+
+
+def test_what_is_kept_is_what_was_found_not_what_is_in_the_folder_by_now(tmp_path, home):
+    r = made(tmp_path)
+    shutil.rmtree(home)
+    (tmp_path / "p" / "report" / "report.json").write_text("{}", encoding="utf-8")      # another check in the same folder
+    kept = {k: v for k, v in r.items() if k not in ("summary_zh", "files", "store_problem")}
+    store.keep(kept, tmp_path / "p" / "report")
+    assert store.find(r["report_id"])[0]["items"] == json.loads(json.dumps(r["items"]))
+
+
+@pytest.mark.parametrize("change", [
+    lambda d: d.update(images=5), lambda d: d.pop("image_problems"), lambda d: d.update(run=None), lambda d: d.update(image_problems=[1]),
+    lambda d: d.update(image_sha256=[]), lambda d: d["items"][0].update(images="x"), lambda d: d.pop("run")])
+def test_report_with_a_broken_part_that_is_not_in_its_id_is_refused(tmp_path, change):
+    made(tmp_path)
+    f = tmp_path / "p" / "report" / "report.json"
+    d = json.loads(f.read_text(encoding="utf-8"))
+    change(d)
+    f.write_text(json.dumps(d), encoding="utf-8")
+    with pytest.raises(ReportError, match="重新查一遍"):
+        store.find(str(f))
+
+
+def test_every_part_of_a_report_is_asked_for_when_it_is_read(tmp_path):
+    d = json.loads(json.dumps(made(tmp_path)))
+    assert set(KEYS) | {"schema", "report_id", "summary_zh", "files", "store_problem"} == set(d)
 
 
 def test_start_of_two_ids_is_not_guessed(tmp_path, home):
@@ -114,6 +143,18 @@ def test_check_goes_on_when_nothing_can_be_kept(tmp_path, home, capsys):
     assert main(["check", str(tmp_path / "p"), "--no-images"]) in (1, 2) and "没存进" in capsys.readouterr().err
 
 
+def test_home_of_somebody_who_is_not_there(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("PAC_HOME", "~nobody-here/x")
+    assert "PAC_HOME" in made(tmp_path)["store_problem"]
+    assert main(["reports"]) == 3 and "PAC_HOME" in capsys.readouterr().err
+
+
+def test_report_that_was_kept_but_not_logged_says_so(tmp_path, home):
+    (home / "log.jsonl").mkdir(parents=True)
+    r = made(tmp_path)
+    assert "存好了" in r["store_problem"] and store.find(r["report_id"])
+
+
 def test_long_report_only_names_what_passed(tmp_path):
     r = made(tmp_path)
     some = store.brief(r)
@@ -143,7 +184,12 @@ def test_prune_leaves_what_is_not_a_report(tmp_path, home):
     made(tmp_path)
     (home / "reports" / "mine").mkdir()
     (home / "reports" / "mine" / "report.json").write_text("{}", encoding="utf-8")
-    assert len(store.prune(0)) == 1 and (home / "reports" / "mine" / "report.json").exists()
+    kept = home / "reports" / store.listed()[0]["report_id"]
+    link = kept.with_name("r-" + "0" * 16)          # a link to another folder: neither it nor the folder goes
+    shutil.copytree(kept, tmp_path / "elsewhere")
+    link.symlink_to(tmp_path / "elsewhere")
+    assert store.prune(0) == ([kept.name], [link.name]) and (tmp_path / "elsewhere" / "report.json").exists()
+    assert (home / "reports" / "mine" / "report.json").exists()
 
 
 def test_broken_log_does_not_hide_a_report(tmp_path, home):

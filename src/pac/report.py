@@ -23,6 +23,10 @@ RULES = 1               # goes up with every change that gives the same input an
 NOT_THE_RESULT = ("report_id", "run", "images", "image_problems", "image_sha256", "meshes")
 
 
+KEYS = ("versions", "fingerprints", "run", "package", "step_filter", "inputs", "coverage", "plan", "actions", "headline", "verdict",
+        "overall", "overall_zh", "counts", "counts_by_category", "items", "notes", "images", "image_problems", "image_sha256")
+
+
 class ReportError(ValueError):
     """This is not a report, or not the one it says it is."""
 
@@ -55,6 +59,12 @@ def read_report(path: Path | str) -> dict:
         same = False
     if not same:
         raise ReportError(f"{path.name} 的内容和报告号对不上：报告被改过")
+    if any(k not in report for k in KEYS):
+        raise ReportError(f"{path.name} 是更早的版本写的，缺内容；重新查一遍")
+    names = [report["images"], report["image_problems"], *(i.get("images", []) for i in report["items"])]     # not in the id
+    if not (isinstance(report["run"], dict) and isinstance(report["image_sha256"], dict)
+            and all(isinstance(x, list) and all(isinstance(n, str) for n in x) for x in names)):
+        raise ReportError(f"{path.name} 里图片或调用记录的内容坏了；重新查一遍")
     return report
 
 

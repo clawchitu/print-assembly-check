@@ -11,7 +11,7 @@ from .core import Item
 from .locating import Session, check_hold
 from .package import Package, PackageError, belongs, load
 from .report import TITLE, build_report, run_info, summary_zh
-from .store import keep, write
+from .store import NotLogged, as_json, keep, write
 from .text import reason
 
 MADE_BY = "print-assembly-check"       # in every picture, to know our own again
@@ -116,7 +116,7 @@ def check_assembly(package_dir: str | Path, step: str | None = None, out_dir: st
     text = summary_zh(report)
     # both encoded before either is written
     files = {"summary.md": text.encode("utf-8"),
-             "report.json": (json.dumps(report, indent=2, ensure_ascii=False) + "\n").encode("utf-8")}
+             "report.json": as_json(report)}
     try:
         for name, data in files.items():
             write(out / name, data)
@@ -126,6 +126,8 @@ def check_assembly(package_dir: str | Path, step: str | None = None, out_dir: st
     if store:
         try:
             keep(report, out)
+        except NotLogged as exc:
+            problem = f"报告存好了，但这次检查没记进 log.jsonl：{reason(exc, out, package_dir)}"
         except OSError as exc:      # the result is there all the same
             problem = f"报告没存进本机的存放区，以后不能按报告号取：{reason(exc, out, package_dir)}"
     report["store_problem"] = problem

@@ -65,7 +65,7 @@ def check_assembly(package_dir: str, step: str | int | None = None, out_dir: str
 def get_report(report: str, issue: str | None = None) -> dict[str, Any]:
     """Look at a report again without checking anything again.
 
-    report: a report_id that check_assembly gave, the first 8 or more digits of one, or a folder with a report.json.
+    report: a report_id that check_assembly gave, the first 8 or more digits of one, a report.json or the folder it is in.
     issue: the id of one item, like "14c.removal": everything about it, with the numbers, the limits and where they
         come from, the points in the assembly, what to do about it, what it depends on, and its pictures.
         Empty = the same overview check_assembly gives.

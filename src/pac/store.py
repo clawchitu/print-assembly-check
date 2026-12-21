@@ -25,8 +25,19 @@ START = re.compile(r"(?:r-)?([0-9a-f]{8,16})")
 PICTURE = re.compile(r"section_[A-Za-z0-9._-]+\.png")
 
 
+class NotLogged(OSError):
+    """The report was kept, but not the line that says when it was checked."""
+
+
 def home() -> Path:
-    return Path(os.environ.get("PAC_HOME") or Path.home() / ".pac").expanduser()
+    try:
+        return Path(os.environ.get("PAC_HOME") or Path.home() / ".pac").expanduser()
+    except RuntimeError as exc:         # ~somebody who has no account here
+        raise OSError(f"PAC_HOME 用不了：{exc}") from exc
+
+
+def as_json(report: dict) -> bytes:
+    return (json.dumps(report, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
 
 
 def write(path: Path, data: bytes) -> None:
@@ -63,11 +74,12 @@ def _read(folder: Path) -> dict:
 
 def keep(report: dict, folder: Path, log: bool = True) -> Path:
     """Put the report written to `folder` into the store. One with the same id says the same: it only takes
-    its place when that one cannot be read or has fewer pictures."""
+    its place when that one cannot be read, is not the one its folder says or has fewer pictures."""
     at = home() / "reports" / report["report_id"]
     at.mkdir(parents=True, exist_ok=True)
     try:
-        there = len(_read(at)["images"])
+        old = _read(at)
+        there = len(old["images"]) if old["report_id"] == at.name else -1
     except ReportError:
         there = -1
     mine = pictures(report, folder)
@@ -75,22 +87,25 @@ def keep(report: dict, folder: Path, log: bool = True) -> Path:
         for p in mine:
             write(at / p.name, p.read_bytes())
         write(at / "summary.md", summary_zh(report).encode("utf-8"))
-        write(at / "report.json", (folder / "report.json").read_bytes())
+        write(at / "report.json", as_json(report))      # not the file: another check may have written there since
     if log:
         run, pack = report["run"], report["package"]
         line = {"report_id": report["report_id"], "checked_at": run.get("checked_at"), "via": run.get("via"), "package": pack["name"],
                 "version": (pack["version"] or {}).get("name"), "step": report["step_filter"], "overall": report["overall"],
                 "fingerprint": report["fingerprints"]["package"]}
-        with (home() / "log.jsonl").open("a", encoding="utf-8") as f:
-            f.write(json.dumps(line, ensure_ascii=False) + "\n")
+        try:
+            with (home() / "log.jsonl").open("a", encoding="utf-8") as f:
+                f.write(json.dumps(line, ensure_ascii=False) + "\n")
+        except OSError as exc:
+            raise NotLogged(*exc.args) from exc
     return at
 
 
 def listed() -> list[dict]:
     """Every report in the store, the one checked last first: its last line in the log, or only its id."""
-    last = {}
+    at, last = home(), {}
     try:
-        lines = (home() / "log.jsonl").read_text(encoding="utf-8", errors="replace").splitlines()
+        lines = (at / "log.jsonl").read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
         lines = []
     for n, text in enumerate(lines):
@@ -100,7 +115,7 @@ def listed() -> list[dict]:
         except (ValueError, KeyError, TypeError, RecursionError):
             pass
     try:
-        ids = [p.name for p in (home() / "reports").iterdir() if ID.fullmatch(p.name) and (p / "report.json").is_file()]
+        ids = [p.name for p in (at / "reports").iterdir() if ID.fullmatch(p.name) and (p / "report.json").is_file()]
     except OSError:
         ids = []
     return [last.get(i, (0, {"report_id": i}))[1] for i in sorted(ids, key=lambda i: last.get(i, (-1,))[0], reverse=True)]
@@ -112,7 +127,7 @@ def _said(rows: list[dict]) -> str:
 
 def find(ref: str) -> tuple[dict, Path]:
     """The report `ref` stands for and the folder it is in: a whole id, the first 8 or more digits of one,
-    or a folder with a report.json in it, which is then kept in the store too."""
+    or a report.json or the folder it is in, which is then kept in the store too."""
     ref = str(ref).strip()
     start = START.fullmatch(ref)
     if start:
@@ -127,6 +142,7 @@ def find(ref: str) -> tuple[dict, Path]:
             raise ReportError(f"{ref} 对上了 {len(rows)} 份报告，写长一点：{_said(rows[:5])}")
     try:
         folder = Path(ref).expanduser()
+        folder = folder.parent if folder.name == "report.json" else folder
         there = bool(ref) and (folder / "report.json").is_file()
     except (OSError, RuntimeError, ValueError):
         there = False
@@ -141,20 +157,24 @@ def find(ref: str) -> tuple[dict, Path]:
     raise ReportError(f"找不到报告 {ref}。" + (f"最近的几份：{_said(rows)}" if rows else "这台机器上还没有存过报告"))
 
 
-def prune(days: float) -> list[str]:
-    """Delete the reports that were last checked more than `days` ago: (their ids). The log stays."""
+def prune(days: float) -> tuple[list[str], list[str]]:
+    """Delete the reports that were last checked more than `days` ago: (their ids, those that could not be deleted).
+    The log stays."""
     before = _dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(days=days)
-    gone = []
+    gone, stuck = [], []
     for r in listed():
         at = home() / "reports" / r["report_id"]
         try:
-            when = _dt.datetime.fromisoformat(r["checked_at"])
-        except (KeyError, TypeError, ValueError):
-            when = _dt.datetime.fromtimestamp((at / "report.json").stat().st_mtime, _dt.timezone.utc)
-        if when < before:
-            shutil.rmtree(at)
-            gone.append(r["report_id"])
-    return gone
+            try:
+                when = _dt.datetime.fromisoformat(r["checked_at"])
+            except (KeyError, TypeError, ValueError):
+                when = _dt.datetime.fromtimestamp((at / "report.json").stat().st_mtime, _dt.timezone.utc)
+            if when < before:
+                shutil.rmtree(at)
+                gone.append(r["report_id"])
+        except OSError:         # a link to another folder, or one that must not be changed
+            stuck.append(r["report_id"])
+    return gone, stuck
 
 
 def brief(report: dict) -> dict:
