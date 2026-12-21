@@ -38,9 +38,9 @@ it('挡件换过了，不能说「零件没改」', () => {
 it('别的步骤里没查的也要抄', () => {
   const m = edit((b) => {
     b.assembly.steps.push({ id: '15a', action: 'place', part: 'link_a_r', title: '装外连杆框' });
-    b.report.items.push({ id: '15a.path', step: '15a', title: '放得进去吗', status: 'unchecked', summary: '未查：没查路线' });
+    b.report.items.push({ id: '15a.path', step: '15a', title: '放得进去吗', status: 'unchecked', summary: '未查：没查路线' }, { id: '15a.final_clear', step: '15a', title: '放到位', status: 'pass', summary: '好' });
   });
-  expect(copy(m, '14c.removal').split('【还没查的】')[1]).toContain('15');
+  expect(copy(m, '14c.removal').split('【还没查的】')[1]).toContain('第 15 步有 1 项没查');
 });
 // 必须修 3
 it('尺寸只写一个数、孔没写 label', () => {

@@ -30,9 +30,9 @@ const PUBLIC = path.resolve(import.meta.dirname, '../public');
 const read = (f) => JSON.parse(fs.readFileSync(path.join(src, f), 'utf8'));
 const raw = read('report.json');
 const id = reportId(raw);
-const report = { ...sanitize(raw), report_id: id };
+const report = sanitize(raw);
 const assembly = read('assembly.json');
-sanitize({ package: {}, assembly }); // 装配说明也不许带本机路径
+sanitize({ assembly }); // 装配说明也不许带本机路径
 
 const dir = path.join(PUBLIC, 'reports', id);
 fs.mkdirSync(dir, { recursive: true });

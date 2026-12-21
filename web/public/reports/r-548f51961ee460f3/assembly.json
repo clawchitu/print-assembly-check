@@ -1,6 +1,9 @@
 {
- "schema": "pac.assembly/1",
+ "schema": "pac.assembly/2",
  "name": "小布右手 第 14 步：左内连杆 + 左 A 销",
+ "version": {
+  "name": "手掌 v3（2026-12-13，盘 8c）"
+ },
  "units": "mm",
  "frame": "walle cad/stage1/arm.py 手部设计坐标：X 夹爪张开方向（0 是夹爪中线），Y 往前，Z 沿手腕轴（手背朝上）",
  "source": {
@@ -15,7 +18,7 @@
    "file": "palm.step",
    "kind": "printed",
    "label": "手掌 v3",
-   "sha256": "8a2b931c4ece39731131e21bbd97e0ed799ae359d7de329170aeec5e7bae9145"
+   "sha256": "e4e696f1f236a5c24323a3c6cf118a7e719eb33b9bfbb295251869cebbf35190"
   },
   "servo_gr": {
    "file": "servo_gr.step",
@@ -57,7 +60,7 @@
    "file": "link_a_l.step",
    "kind": "printed",
    "label": "左内连杆",
-   "sha256": "0fdf1892f9775e20542c910957601e8cecc1896b0a2262f82f4c28a1ed9f74ff"
+   "sha256": "6ba8836d46e09d9e0d9d20e625fd3e7d9a8bcfca2edae11c790881a291a7c6f4"
   },
   "pin_al": {
    "file": "pin_al.step",
@@ -65,12 +68,6 @@
    "label": "左 A 销 Φ2×12",
    "spec": "pin_d2x12",
    "sha256": "848edf18881824b3d6c5f9690cba6d6b40f3ef4490a68228cc199f7d7fc3f0be"
-  },
-  "clip": {
-   "file": "clip.step",
-   "kind": "printed",
-   "label": "线夹（对照题加的）",
-   "sha256": "c70e71a04e63e07ec78e92aa1a91bc7ae12dba1ded8f7429118c306bb74d7b3a"
   }
  },
  "standard_parts": {
@@ -192,6 +189,121 @@
   "tight_max_clearance": 0.05,
   "slip_max_clearance": 0.4
  },
+ "plan": [
+  {
+   "id": "1",
+   "name": "烫铜螺母（支架、舵机舱）"
+  },
+  {
+   "id": "2",
+   "name": "夹板贴硅胶垫"
+  },
+  {
+   "id": "3",
+   "name": "肘舵机装到大臂"
+  },
+  {
+   "id": "4",
+   "name": "肘舵机背面插两根线"
+  },
+  {
+   "id": "5",
+   "name": "扣上舵机舱"
+  },
+  {
+   "id": "6",
+   "name": "肘舵机装主舵盘"
+  },
+  {
+   "id": "7",
+   "name": "小臂装到肘舵盘"
+  },
+  {
+   "id": "8",
+   "name": "按上肘盖"
+  },
+  {
+   "id": "9",
+   "name": "手腕舵机放进小臂"
+  },
+  {
+   "id": "10",
+   "name": "手腕舵机装单臂舵盘"
+  },
+  {
+   "id": "11",
+   "name": "夹爪舵机放进手掌"
+  },
+  {
+   "id": "12",
+   "name": "夹爪舵盘装上拧中心螺丝"
+  },
+  {
+   "id": "13",
+   "name": "装右内连杆"
+  },
+  {
+   "id": "14",
+   "name": "装左内连杆",
+   "desc": "放左内连杆，齿咬上右内连杆；扶住，保持孔对位；Φ2×12 销从护板上面压下去"
+  },
+  {
+   "id": "15",
+   "name": "装两个外连杆框"
+  },
+  {
+   "id": "16",
+   "name": "装两块夹板"
+  },
+  {
+   "id": "17",
+   "name": "用手开合检查"
+  },
+  {
+   "id": "18",
+   "name": "手套到小臂上"
+  },
+  {
+   "id": "19",
+   "name": "装手掌底板"
+  },
+  {
+   "id": "20",
+   "name": "拧手腕舵盘螺丝盖手腕盖"
+  },
+  {
+   "id": "21",
+   "name": "肩舵机放进肩模块"
+  },
+  {
+   "id": "22",
+   "name": "肩舵机装主舵盘"
+  },
+  {
+   "id": "23",
+   "name": "按上肩盖"
+  },
+  {
+   "id": "24",
+   "name": "整只手臂装到肩模块上"
+  },
+  {
+   "id": "25",
+   "name": "肩舵机背面插两根线"
+  },
+  {
+   "id": "26",
+   "name": "肩模块装到支架"
+  },
+  {
+   "id": "27",
+   "name": "转接板装到支架背面"
+  },
+  {
+   "id": "28",
+   "name": "夹到桌边"
+  }
+ ],
  "steps": [
   {
    "id": "13",
@@ -204,8 +316,7 @@
     "horn_gr_screw",
     "gr_screws",
     "link_a_r",
-    "la_screws",
-    "clip"
+    "la_screws"
    ]
   },
   {

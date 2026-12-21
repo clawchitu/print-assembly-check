@@ -15,11 +15,17 @@ export const sampleBundle = (name: string): Bundle => {
 };
 export const sample = (name: string) => buildModel(sampleBundle(name));
 
-/** 设计定稿时用的 9 份真报告（那一版引擎的输出），验收的数字以它们为准 */
+/** 10 份真报告：第 14 步原样、8 种改法和没写完整计划的旧写法，由 tools/export_samples.py 跑出来 */
 export const DESIGN = fs.readdirSync(path.join(here, 'reports')).map((f) => f.replace('.json', ''));
 export const designReport = (name: string): RawReport => read(path.join(here, 'reports', `${name}.json`));
 export function designBundle(name: string): Bundle {
   const base = sampleBundle(name === 'fix_slip_boss' ? '试改 A' : name.includes('clip') || name.includes('blocker') ? '试改 B' : '原样');
   return { ...base, id: name, report: designReport(name) };
+}
+/** 按引擎写法改一步的结论；没有这一步就加上 */
+export function conclude(b: Bundle, n: number, conclusion: string, actions: string[] = []): void {
+  const rows = b.report.plan!.steps;
+  const at = rows.find((r) => Number(r.id) === n);
+  if (at) Object.assign(at, { conclusion, reason: null, actions: at.actions?.length ? at.actions : actions });
 }
 export const design = (name: string) => buildModel(designBundle(name));

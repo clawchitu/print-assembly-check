@@ -54,11 +54,17 @@ describe('要求变了', () => {
     expect(p.note).toContain('要求改了以后才有');
   });
 
-  it('界限、要查的动作改了，定位不到具体几条：整页只供参考', () => {
-    const now = edit('原样', (b) => { b.assembly.fit_rules.slip_max_clearance = 0.5; });
-    expect(requirementNotice(requirementChanges(A, now), comparePairs(A, now, 14))).toContain('下面的对比只供参考');
+  it('按报告写的「用到了什么」标：工具改了只标要用工具的，界限改了只标用到界限的', () => {
+    const marked = (fn: (b: any) => void) => {
+      const now = edit('原样', fn);
+      return comparePairs(A, now, 14).filter((p) => p.affected).map((p) => p.id).sort();
+    };
+    expect(marked((b) => { b.assembly.tools.hex_1p5.reach.value = 60; })).toEqual(['14b.locating', '14c.entry', '14c.removal']);
+    expect(marked((b) => { b.assembly.fit_rules.slip_max_clearance = 0.5; })).toEqual(['14c.entry', '14c.fits', '14c.path', '14c.press', '14c.removal']);
+  });
+  it('要查的动作改了，定位不到具体几条：整页只供参考', () => {
     const less = edit('原样', (b) => { b.assembly.steps = b.assembly.steps.filter((s: any) => s.id !== '14b'); });
-    expect(requirementChanges(A, less).some((c) => c.hole === null)).toBe(true);
+    expect(requirementNotice(requirementChanges(A, less), comparePairs(A, less, 14))).toContain('下面的对比只供参考');
   });
   it('同一版和自己比，这组是空的', () => expect(requirementChanges(A, A)).toEqual([]));
 });
@@ -66,7 +72,7 @@ describe('要求变了', () => {
 describe('对比的规矩', () => {
   it('引擎版本不同、不是同一套零件，都不比', () => {
     expect(incomparable(A, B)).toBe('');
-    expect(incomparable(A, edit('原样', (b) => { b.report.engine = 'x 9'; }))).toContain('不同版本的引擎');
+    expect(incomparable(A, edit('原样', (b) => { b.report.versions.engine = '9.9.9'; }))).toContain('不同版本的引擎');
     expect(incomparable(A, edit('原样', (b) => { b.report.package.name = '别的'; }))).toContain('不是同一套');
   });
   it('一边没查的，写清哪边没查、另一边怎么样', () => {

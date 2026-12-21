@@ -81,7 +81,6 @@ def export(name: str, out: Path) -> str:
     (dst / "meshes").mkdir(parents=True, exist_ok=True)
     root = BUILDS[name](out / ".packages" / name)
     report = check_assembly(root, step="14", out_dir=dst, images=True)
-    (dst / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1))
     text = (root / "assembly.json").read_text()
     (dst / "assembly.json").write_text(text)
     for part in json.loads(text)["parts"].values():

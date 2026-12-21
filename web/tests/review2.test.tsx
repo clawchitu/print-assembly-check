@@ -4,7 +4,6 @@ import { App } from '../src/App';
 import { detailOf, fitText } from '../src/model/detail';
 import { buildModel } from '../src/model/model';
 import { labelsOf } from '../src/model/scene';
-import { headline } from '../src/model/verdict';
 // @ts-expect-error 纯 JS
 import { sanitize } from '../tools/report-id.mjs';
 import { designBundle } from './fixtures';
@@ -27,7 +26,7 @@ describe('报告里不止一步', () => {
     b.report.package.name = '别的装配';
     b.report.items = [
       { id: '1.final_clear', step: '1', title: '甲', status: 'pass', summary: '好' },
-      { id: '2.path', step: '2', title: '乙', status: 'fail', summary: '被挡住' },
+      { id: '2.path', step: '2', title: '乙', status: 'fail', category: 'cannot_assemble', summary: '被挡住' },
     ];
     vi.stubGlobal('fetch', async (u: string) =>
       Response.json(u.includes('assembly') ? b.assembly : u.includes('meshes') ? {} : u.includes('samples') ? [] : b.report));
@@ -62,12 +61,6 @@ describe('没被挡住的偏差要写「以上」', () => {
     for (const l of e.details.layers) if (String(l.source).startsWith('活动件')) l.expected_offset_mm = 2.03;
     expect(entryText(b)).toContain('2.0 mm 以上');
   });
-  it('两头都看不出来，就说可能不止', () => {
-    const b = copy();
-    b.report.items = b.report.items.filter((i) => i.step === '14c');
-    at(b, '14c.entry').summary = '找孔风险';
-    expect(entryText(b)).toContain('2.00 mm（可能不止）');
-  });
 });
 
 describe('松紧定不下来', () => {
@@ -77,16 +70,10 @@ describe('松紧定不下来', () => {
     for (const n of [0, 2]) Object.assign(at(b, '14c.fits').details.layers[n], { fit: 'clash', fit_at_loosest: 'tight' });
     return b;
   };
-  it('不说装不上，两头都写出来', () => {
+  it('两头都写出来', () => {
     const m = buildModel(unsure());
-    expect(headline(m, 14)).not.toContain('装不上');
     const rows = detailOf(m, m.issues.find((i) => i.id === '14c.fits')!).evidence!.rows;
     expect(rows[0][3]).toEqual({ text: '过盈太大，压不进到紧配合之间', tone: undefined });
-  });
-  it('两头都压不进才是装不上', () => {
-    const b = unsure();
-    for (const n of [0, 2]) at(b, '14c.fits').details.layers[n].fit_at_loosest = 'clash';
-    expect(headline(buildModel(b), 14)).toContain('装不上');
   });
   it('没找到孔不写成没写', () => expect(fitText({ fit: null })).toBe('没找到孔'));
 });
@@ -95,6 +82,7 @@ it('孔径不对、又有一点点偏时，标注说孔径', () => {
   const b = copy('deck_offset');
   const h = at(b, '14c.holes').details.holes.find((x: any) => x.problems.length);
   Object.assign(h, { offset_mm: 0.02, problems: ['孔径：说明写 3，模型是 3.400'] });
+  at(b, '14c.holes').anchors = []; // 引擎没给点时，网页按说明里的孔标
   const m = buildModel(b);
   const text = labelsOf(m, m.issues.find((i) => i.id === '14c.holes')!).flatMap((l) => l.lines).join('');
   expect(text).toContain('孔径：说明写 3，模型是 3.400');

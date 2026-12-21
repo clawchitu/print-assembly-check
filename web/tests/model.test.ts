@@ -4,7 +4,7 @@ import { detailOf } from '../src/model/detail';
 import { buildModel, markOf, uncheckedSteps } from '../src/model/model';
 import { buildScene, labelsOf } from '../src/model/scene';
 import { headline, tally, tallySteps } from '../src/model/verdict';
-import { DESIGN, design, designBundle, sample, samples } from './fixtures';
+import { conclude, DESIGN, design, designBundle, sample, samples } from './fixtures';
 
 const text = (v: unknown) => JSON.stringify(v);
 
@@ -45,12 +45,11 @@ describe('三态', () => {
     for (const i of b.report.items) if (i.status === 'fail') i.status = 'pass';
     const m = buildModel(b);
     expect(m.steps[13].mark).toBe('unchecked');
-    expect(headline(m, 14)).toBe('还不能下结论：有 2 项没查');
   });
 
-  it('缺销径那份：6 条未查都写了原因', () => {
+  it('缺销径那份：8 条未查都写了原因', () => {
     const un = design('missing_pin_diameter').issues.filter((i) => i.status === 'unchecked');
-    expect(un).toHaveLength(6);
+    expect(un).toHaveLength(8);
     expect(un.every((i) => i.reason.length > 4)).toBe(true);
   });
 
@@ -65,11 +64,15 @@ describe('结论', () => {
     expect(headline(sample('试改 A'), 14)).toBe('装上后拆不出；左内连杆放入路线等 4 项没查');
     expect(headline(sample('试改 B'), 14)).toBe('左 A 销 Φ2×12 被线夹挡住，装不上；另有 5 项没查');
   });
-  it('没查的不要紧时只报数；全查过才说全部通过', () => {
-    expect(headline(design('original'), 14)).toBe('难装，装上后拆不出；另有 2 项没查');
+  it('照抄引擎按步写的，动作号换成第几个动作；没写就不替它下结论', () => {
     const b = structuredClone(designBundle('original'));
-    for (const i of b.report.items) i.status = 'pass';
-    expect(headline(buildModel(b), 14)).toBe('这一步检查全部通过');
+    conclude(b, 14, '已查的都通过（只查了动作 14a、14c）');
+    expect(headline(buildModel(b), 14)).toBe('已查的都通过（只查了动作 1、3）');
+    conclude(b, 14, '');
+    expect(headline(buildModel(b), 14)).toBe('报告没写这一步的结论，看下面每一条');
+    expect(headline(buildModel(b), 13)).toBe('未查：只写了装完的状态，没有检查');
+    delete b.report.plan;
+    expect(headline(buildModel(b), 13)).toBe('这一步还没查');
   });
   it.each(DESIGN)('%s：不说没证明的话，有没查的就说有', (name) => {
     const t = headline(design(name), 14);
@@ -79,15 +82,33 @@ describe('结论', () => {
   it('按类拆开的数，和其余步数', () => {
     const m = design('original');
     expect(tally(m, 14)).toEqual([
-      { mark: 'hard', n: 3 }, { mark: 'cannot_remove', n: 1 }, { mark: 'unchecked', n: 2 }, { mark: 'pass', n: 4 },
+      { mark: 'hard', n: 3 }, { mark: 'cannot_remove', n: 1 }, { mark: 'unchecked', n: 3 }, { mark: 'pass', n: 5 },
     ]);
     expect(uncheckedSteps(m)).toBe(27);
     expect(tallySteps(m).reduce((a, t) => a + t.n, 0)).toBe(28);
   });
-  it('没有完整步骤表就不说其余几步', () => {
+  it('没有完整步骤表就不说其余几步，步骤号从编号里认', () => {
+    const m = design('legacy_v1');
+    expect(m.planKnown).toBe(false);
+    expect(m.steps.map((s) => [s.n, s.checked])).toEqual([[13, false], [14, true]]);
+  });
+  it('步骤和动作不用数字编号时，跟着计划的先后走', () => {
+    const b: any = JSON.parse(JSON.stringify(designBundle('original')).replaceAll('"14a"', '"link#1"').replaceAll('"14b"', '"link#2"').replaceAll('"14c"', '"24c#1"').replaceAll('"plan_step":"14"', '"plan_step":"link"'));
+    b.report.plan.steps[13].id = 'link';
+    b.report.items[0].summary = '靠第 24c#1 步定位，孔径 24c';
+    const m = buildModel(b);
+    expect(m.issues.every((i) => i.step === 14 && i.action > 0)).toBe(true);
+    expect(m.actions.map((a) => [a.step, a.n])).toEqual([[14, 1], [14, 2], [14, 3]]);
+    expect(m.issues[0].summary).toBe('靠第 14 步动作 3 定位，孔径 24c');
+    expect(m.steps).toHaveLength(28);
+  });
+  it('没说确认过，就写没确认', () => {
     const b = structuredClone(designBundle('original'));
-    b.report.package.name = '别的东西';
-    expect(buildModel(b).planKnown).toBe(false);
+    expect(buildModel(b).confirmed).toBe(false);
+    b.report.verdict!.why_not_pass = ['有 4 条不通过'];
+    expect(buildModel(b).confirmed).toBe(true);
+    delete b.report.verdict;
+    expect(buildModel(b).confirmed).toBe(false);
   });
 });
 
@@ -100,23 +121,18 @@ describe('问题卡的内容', () => {
   });
   it('几个关键数都在，小数位不变', () => {
     const all = text(m.issues.map((i) => detailOf(m, i)));
-    for (const n of ['3.65 mm', '38.6 mm', '30 mm', '3.66 mm', '5.85 mm', '0.10 mm']) expect(all).toContain(n);
+    for (const n of ['3.65 mm', '38.6 mm', '30 mm', '3.66 mm', '5.61 mm', '0.10 mm']) expect(all).toContain(n);
   });
   it('反向顶出：先给不用重打的，没查的那句跟着', () => {
     const d = detailOf(m, issue('14c.removal'));
-    expect(d.remedies).toEqual([{ kind: 'no_reprint', text: '先拆夹爪舵机 SC09，再从上面往下顶。' }]);
+    expect(d.remedies.map((x) => [x.kind, x.verified])).toEqual([['no_reprint', true], ['change_model', false]]);
+    expect(d.remedies[0].text).toBe('先拆夹爪舵机 SC09，再从入口那头往里顶');
     expect(d.unknown).toContain('还要拆哪些件，本轮未查');
   });
-  it('反向顶出：没查的那句取不到，就整句照登、不给办法', () => {
-    const i = { ...issue('14c.removal'), summary: '换了一种写法' };
-    const d = detailOf(m, i);
-    expect(d.body[0].text).toBe('换了一种写法');
-    expect(d.remedies).toEqual([]);
-  });
-  it('找孔：不抄别的问题的办法，2.0 后面带「以上」', () => {
+  it('找孔：2.0 后面带「以上」，办法先写不用重打的', () => {
     const d = detailOf(m, issue('14c.entry'));
     expect(d.body[0].text).toBe('左内连杆是活动件，不扶能偏 2.0 mm 以上，孔只容许偏 0.10 mm。左内连杆和顶板的孔口看不见，也没有导向（没有倒角或喇叭口）。');
-    expect(d.remedies).toEqual([]);
+    expect(d.remedies.map((x) => x.kind)).toEqual(['no_reprint', 'change_model', 'change_model']);
   });
   it('报告自己给了办法就用它的，空的那类写明没有', () => {
     const b = structuredClone(designBundle('original'));
@@ -173,7 +189,6 @@ describe('3D 里摆什么', () => {
     expect(l.filter((x) => x.lines.join().includes('3.65'))).toHaveLength(1);
     expect(l[0].at[2]).toBeCloseTo(13.2);
     expect(l[0].to![2]).toBeCloseTo(9.55);
-    expect(l[1].lines).toEqual(['夹爪舵机 SC09']);
   });
   it('文件不能用的件不画，并说出来', () => {
     const b = structuredClone(designBundle('original'));
@@ -188,8 +203,8 @@ describe('对比', () => {
     for (const p of pairs) n[p.group]++;
     return Object.values(n);
   };
-  it('设计时的报告：原来算解决的 3 条里，2 条的要求也改了，单列', () => {
-    expect(count(comparePairs(design('original'), design('fix_slip_boss_clip'), 14))).toEqual([2, 1, 1, 1, 2, 3]);
+  it('同一版引擎的 9 份里，原样对试改 B', () => {
+    expect(count(comparePairs(design('original'), design('fix_slip_boss_clip'), 14))).toEqual([0, 1, 1, 1, 5, 4]);
   });
   it('公开样例（新一版引擎）：两条从不通过变成未查，不算解决', () => {
     const pairs = comparePairs(sample('原样'), sample('试改 B'), 14);

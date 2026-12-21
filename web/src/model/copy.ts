@@ -39,7 +39,7 @@ export function copyText(m: Model, issue: Issue, link?: string): string {
   section('引擎给的办法', [
     ...d.remedies.map((r) => `- ${r.kind === 'no_reprint' ? '不用重打' : '改模型'}（${r.verified ? '已验证' : '建议，未验证'}）：${r.text}`),
     ...(d.unknown ? [`- 还不知道的：${d.unknown}`] : []),
-    ...d.noRemedy.map((k) => `- 引擎没给${k === 'no_reprint' ? '不用重打' : '改模型'}的办法`),
+    ...(d.noRemedy.length === 2 ? ['- 引擎没给办法'] : d.noRemedy.map((k) => `- 引擎没给${k === 'no_reprint' ? '不用重打' : '改模型'}的办法`)),
   ]);
 
   const un = issuesOf(m, issue.step).filter((i) => i.status === 'unchecked' && i.id !== issue.id);
@@ -52,6 +52,7 @@ export function copyText(m: Model, issue: Issue, link?: string): string {
   const gaps = unseenActions(m, issue.step);
   const rest = uncheckedSteps(m);
   section('还没查的', [
+    ...(m.firstLine ? [`整份报告：${m.firstLine}`] : []),
     ...un.map((i) => `- 动作 ${i.action || '没写'}，${i.title}：${i.reason}`),
     ...(gaps.length ? [`- 这一步的动作 ${gaps.join('、')} 没查`] : []),
     ...others,

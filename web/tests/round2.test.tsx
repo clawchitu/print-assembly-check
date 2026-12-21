@@ -29,6 +29,7 @@ it('扶的那个件在同一根销上还有一段孔没列进 for_holes，它的
     Object.assign(h, { id: 'link_a_l.B', label: '左内连杆下段' });
     if (range) h.diameter.range = range;
     b.assembly.holes.push(h);
+    item(b, '14b.locating').depends_on.push(`holes.${h.id}`); // 引擎会这样列
     step(b, '14c').through.splice(2, 0, h.id);
   };
   expect(group(edit(two([1.5, 2.3])), edit((b) => { two()(b); item(b, '14b.locating').status = 'pass'; }), '14b.locating')).toBe('changed');
@@ -56,7 +57,16 @@ it('孔换了所在零件，写名字，不写内部编号', () => {
 // 建议 3
 it('两版都只查了一个动作，要说别的动作没查全', () => {
   const one = () => edit((b) => { b.report.items = b.report.items.filter((i: any) => i.step === '14c'); });
-  expect(compareCoverage(one(), one()).text).toContain('动作 1、2 没查全');
+  expect(compareCoverage(one(), one()).text).toContain('第 14 步的动作 1、2 没查');
+});
+it('只有一边查了某一步，不把另一边整步没查说成动作没查', () => {
+  const more = edit((b) => {
+    b.version = { name: '新版' };
+    b.assembly.steps.push({ id: '15a', action: 'place', part: 'link_a_r', title: '装外连杆框' });
+    b.report.items.push({ id: '15a.final_clear', step: '15a', title: '放到位', status: 'pass', summary: '好' });
+  });
+  const old = edit((b) => b.assembly.steps.push({ id: '15a', action: 'place', part: 'link_a_r', title: '装外连杆框' }));
+  expect(compareCoverage(old, more).text).toBe('原样查了第 14 步，新版查了第 14、15 步，其余 26 步未查');
 });
 // 老问题 1
 it('新格式的顶出方向，尺寸也标在工具伸进来的那一头', () => {
