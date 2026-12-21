@@ -14,9 +14,9 @@ X = 60.0
 SCREW = cyl(1.0, 6, 10, X, 0) + cyl(2.0, 10, 12, X, 0)
 
 
-def stack(root, range_=(4.5, 5.5), lid=14.0, slot=False, models=(), change=None, more=(), arm=1.1):
+def stack(root, range_=(4.5, 5.5), lid=14.0, slot=False, models=(), change=None, more=(), arm=1.1, arm_more=None):
     """A motor (0..4), a horn on it (5..8), and an arm (8..10) that a screw ties to the horn; a lid `lid` high over it all, on the same base."""
-    parts = {**BASE, "motor": box(X - 8, X + 8, -8, 8, 0, 4), "horn": box(X - 4, X + 4, -4, 4, 5, 8) - cyl(0.8, 4, 9, X, 0), "arm": box(X - 6, X + 20, -4, 4, 8, 10) - cyl(arm, 7, 11, X, 0),
+    parts = {**BASE, "motor": box(X - 8, X + 8, -8, 8, 0, 4), "horn": box(X - 4, X + 4, -4, 4, 5, 8) - cyl(0.8, 4, 9, X, 0), "arm": box(X - 6, X + 20, -4, 4, 8, 10) - cyl(arm, 7, 11, X, 0) + (arm_more or []),
              "lid": box(X - 20, X + 30, -10, 10, lid, lid + 2), "scr": SCREW, **dict(more)}
     holes = [*HOLES, *([] if slot else [hole("free", "arm", 0, 0, 2.2, "slip") | {"from": [X, 0, 10], "to": [X, 0, 8]}]), hole("grip", "horn", 0, 0, 1.6, "self_tap") | {"from": [X, 0, 8], "to": [X, 0, 5]}]
     build(root, parts, holes, through=["a", "b"], installed=[*BASE])
@@ -125,6 +125,20 @@ def test_between_the_two_ends(tmp_path):
         d["stackups"][0] |= {"dir": [1, 0, 0], "dim": {"value": 5, "source": "estimated", "range": [4.9, 40]}}
     i = stack(tmp_path, more={"rib": box(X + 25, X + 26, -4, 4, 8, 9)}, change=sideways)
     assert i.status == FAIL and closer(i)["arm", "rib", "high"] is None and i.details["closer"][0]["size_mm"] < 40
+
+
+@pytest.mark.parametrize("bump, want", [(0.03, FAIL), (0, PASS)])
+def test_thin_rib_on_what_it_slides_along(tmp_path, bump, want):
+    """The arm slides under a shelf, a foot 0.05 wide on it in a groove of the shelf; 13.33 mm on, a rib as thin hangs into the way of the foot."""
+    def sideways(d):
+        d["steps"][0]["installed"].append("shelf")
+        d["steps"] = [s for s in d["steps"] if s["id"] != "30"]
+        d["stackups"][0] |= {"dir": [1, 0, 0], "dim": {"value": 5, "source": "estimated", "range": [4.9, 20]}}
+    shelf = box(X + 19, X + 60, -4, 4, 10, 12) - box(X + 18, X + 61, -3, 3, 9, 11)
+    foot = box(X + 19.5, X + 19.55, -0.5, 0.5, 9.5, 10.5)
+    rib = box(X + 32.83, X + 32.88, -2, 2, 10.5 - bump, 11.5)
+    i = stack(tmp_path, more={"shelf": shelf + rib}, change=sideways, arm_more=foot)
+    assert i.status == want and (want == PASS or closer(i)["arm", "shelf", "high"] is None and i.details["closer"][0]["size_mm"] == pytest.approx(18.3, abs=0.06))
 
 
 def test_two_untied_parts_that_could_meet(tmp_path):

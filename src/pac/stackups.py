@@ -9,7 +9,7 @@ import math
 
 import build123d as bd
 
-from . import geom
+from . import geom, motion
 from .core import PASS, UNCHECKED, Item, _bad_parts, advice, failed, guarded, unchecked
 from .evidence import Evidence, anchor, design_limit, dimension, engine_limit, measured
 from .package import Package, Step
@@ -111,19 +111,28 @@ def _untied(pkg: Package, along: set[str], stay: set[str], across: set[str], bod
     return out
 
 
-def _worst(pkg: Package, m: str, f: str, bodies: dict[str, geom.Body], way: bd.Vector, end: float, enough: float) -> tuple[float, float, list[bd.Solid]]:
-    """Between the size as drawn and one end of its range: (least gap, how far moved there, what they have in common)."""
-    best, t = (math.inf, 0.0, []), abs(end)
+def _worst(pkg: Package, m: str, f: str, bodies: dict[str, geom.Body], way: bd.Vector, end: float, enough: float) -> tuple[float, float, list[bd.Solid], str]:
+    """Between the size as drawn and one end of its range: (least gap, how far moved there, what they have in common, what
+    is not shown to be clear)."""
+    best, t, shown = (math.inf, 0.0, []), abs(end), True
     side = math.copysign(1.0, end)
     while t > 0:            # from the end inwards; nothing comes nearer than it moves
         by = way * (side * t)
         if pieces := geom.common_pieces(bodies[f], bodies[m].shifted(*by)):
-            return 0.0, side * t, pieces
+            return 0.0, side * t, pieces, ""
         gap = pkg.parts[m].shape.moved(bd.Location(by)).distance_to(pkg.parts[f].shape)
         if gap < best[0] - 1e-6:
             best = (gap, side * t, [])
+        shown &= gap >= min(STEP, t)            # else something thin may be in between
         t -= max(STEP, gap - enough)
-    return best
+    if shown:
+        return *best, ""
+    plane = geom.axis_plane((0, 0, 0), tuple(way))      # there the way runs towards -Z
+    one, other = (motion.Part(geom.to_local(plane, pkg.parts[n].shape)) for n in (m, f))
+    found = motion.travel(one, other, pkg.parts[f].label, 0.0, -end)
+    if found.pieces:
+        return 0.0, -found.at, geom.common_pieces(bodies[f], bodies[m].shifted(*(way * -found.at))) or found.pieces, ""
+    return *best, found.reason
 
 
 def _stackup_item(pkg: Package, stack: dict, step: Step, iid: str, title: str, deps: list[str]) -> Item:
@@ -141,7 +150,7 @@ def _stackup_item(pkg: Package, stack: dict, step: Step, iid: str, title: str, d
     ends = {"low": dim.lo - dim.value, "high": dim.hi - dim.value}
     far = max(abs(d) for d in ends.values())
     loose, already = _untied(pkg, along, stay, across, bodies, limit + far), []
-    rows = []
+    rows, open_ = [], []
     for m in sorted(along):
         for f in sorted(stay):
             if _gap(bodies[m].box, bodies[f].box) > limit + far:
@@ -152,7 +161,8 @@ def _stackup_item(pkg: Package, stack: dict, step: Step, iid: str, title: str, d
                 continue
             now = pkg.parts[m].shape.distance_to(pkg.parts[f].shape)
             for end, d in ends.items():
-                gap, moved, pieces = _worst(pkg, m, f, bodies, way, d, limit) if d else (now, 0.0, [])
+                gap, moved, pieces, why = _worst(pkg, m, f, bodies, way, d, limit) if d else (now, 0.0, [], "")
+                open_ += [f"{pkg.parts[m].label} 和 {why}"] if why else []
                 if pieces or gap < min(now, limit) - CLOSER and not own:
                     rows.append({"part": m, "beside": f, "end": end, "size_mm": round(dim.value + moved, 3), "gap_mm": None if pieces else round(gap, 3), "gap_as_drawn_mm": round(now, 3),
                                  "overlap_mm3": round(sum(abs(p.volume) for p in pieces), 4), "exact": pkg.parts[m].model == pkg.parts[f].model == "exact", "_at": pieces})
@@ -190,8 +200,8 @@ def _stackup_item(pkg: Package, stack: dict, step: Step, iid: str, title: str, d
                       [f"实际会不会碰，要看 {label} 到底是多少"] + ([rest] if rest else []), proof,
                       {"value": value, "limit": limit, "short_by": round(limit - value, 3), "unit": "mm", "estimated_dim": label, "measure": label})
     plugs = [s.id for s in pkg.steps if s.action == "connect"]
-    if vague or loose or already or plugs:
-        why = [f"{told(r)}，模型不准，要对实物" for r in vague[:3]] + ([f"等 {len(vague)} 处"] if len(vague) > 3 else []) + ([rest] if rest else [])
+    if vague or loose or already or plugs or open_:
+        why = open_[:3] + [f"{told(r)}，模型不准，要对实物" for r in vague[:3]] + ([f"等 {len(vague)} 处"] if len(vague) > 3 else []) + ([rest] if rest else [])
         why += [f"{pkg.parts[m].label} 和 {pkg.parts[f].label} 按画的已经重叠，没法比" for m, f in already[:3]] + ([f"第 {'、'.join(plugs)} 步插的插头和线占的地方没算"] if plugs else [])
         return Item(iid, step.id, title, UNCHECKED, f"未查：{'；'.join(why)}", details, deps)
     return Item(iid, step.id, title, PASS, f"{label} 从 {dim.lo:g} 到 {dim.hi:g} 都不碰，也没有比画的更近、又不到 {limit:g} mm 的地方", details, deps)
