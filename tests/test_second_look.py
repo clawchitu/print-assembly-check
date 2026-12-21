@@ -8,9 +8,9 @@ from pac.core import FAIL, PASS, UNCHECKED
 from pac.geom import common_volume
 
 
-def screwed(root, shaft=2.0, d=2.0, core=1.6, wide=2.6, head=1.9, pin=None, **size):
+def screwed(root, shaft=2.0, d=2.0, core=1.6, wide=2.6, head=1.9, pin=None, said=None, **size):
     """A screw of `shaft` through a wide hole into a thread of size `d`, drawn as a hole of `core`."""
-    build(root, {"cover": plate(7, 10, wide), "base": plate(0, 3, core)}, [hole("a", "cover", 10, 7, wide, "loose"), hole("b", "base", 3, 0, d, "thread")],
+    build(root, {"cover": plate(7, 10, wide), "base": plate(0, 3, core)}, [hole("a", "cover", 10, 7, wide, "loose"), hole("b", "base", 3, 0, d, "thread", **(said or {}))],
           pin=pin or cyl(shaft / 2, -1, 10) + cyl(head, 10, 11.4), diameter={"value": shaft, "source": "drawing", **size})
     f = root / "assembly.json"
     f.write_text(json.dumps(json.loads(f.read_text(encoding="utf-8")) | {"schema": "pac.assembly/2"}), encoding="utf-8")
@@ -38,6 +38,20 @@ def test_real_screws_are_a_little_thin(tmp_path, nominal, measured):
 def test_size_of_a_screw_that_is_only_known_within_a_range(tmp_path, value, range_, status):
     i = screwed(tmp_path, value, range=range_, source="measured")["fits"]
     assert i.status == status, i.summary
+
+
+@pytest.mark.parametrize("sizes, status", [([2.0, 2.02], PASS), ([2.0, 2.5], UNCHECKED), ([2.4, 2.6], FAIL), ([1.6, 1.8], FAIL), ([1.6, 2.6], UNCHECKED)])
+def test_thread_whose_size_is_only_known_within_a_range(tmp_path, sizes, status):
+    i = screwed(tmp_path, 2.0, sum(sizes) / 2, source="measured", said={"source": "estimated", "range": sizes})["fits"]
+    assert i.status == status, i.summary
+
+
+def test_what_shows_that_a_screw_is_of_another_size(tmp_path):
+    """Also when the model of the screw is of no use; and it is not called a tight fit."""
+    for name, pin in (("a", None), ("b", cyl(1, -1, 10) + cyl(1.9, 10, 11.4))):
+        i = screwed(tmp_path / name, 2.2, pin=pin)["fits"]
+        assert i.status == FAIL and any(m["key"] == "thread_off.b" for m in i.evidence.measurements) and i.evidence.anchors
+        assert not any("紧" in x["text"] or "TypeError" in x["text"] for x in i.evidence.anchors) and "TypeError" not in str(i.unknowns)
 
 
 def test_wall_of_a_thread_gives_way_up_to_its_size(tmp_path):

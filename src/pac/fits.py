@@ -186,7 +186,7 @@ def _fits_item(sess, step, iid, title, deps, layers, why, pin) -> Item:
         rows = [_thread_off(sess.pkg, L, pin) for L in other]
         return failed(iid, sid, title, "fit_mismatch", "螺丝和螺纹不是一个规格：" + "、".join(
             f"{L['label']} 的螺纹公称 {mm(sess.pkg.holes[L['hole']].diameter.value)}，螺丝{'有一段' if L['thicker_mm'] else ''} {mm(pin.value + L['thicker_mm'])}" for L in other) + "。" + text, details, deps, [FIX_DESCRIPTION],
-                      evidence=lambda: _clearances(sess, step, other, pin, [x for _, x in rows], [m for m, _ in rows]))
+                      evidence=lambda: _clearances(sess, step, other, pin, [x for _, x in rows], [m for m, _ in rows], pressed=False))
     if open_ := [L["label"] for L in layers if L["same_size"] is None]:
         return Item(iid, sid, title, UNCHECKED, f"未查：螺丝的直径 {pin.describe()} 和 {'、'.join(open_)} 的螺纹公称差一点，是不是一个规格要量。" + text, details, deps)
     # wrong only if no size in the range gives the fit that was asked for
@@ -332,21 +332,21 @@ def _bounds(pkg, L: dict) -> list[dict]:
     return out + ([rule_limit(pkg, high[fit], "<=", h)] if fit in high else [])
 
 
-def _clearances(sess: Session, step: Step, layers: list[dict], pin: Dim, limits: list[dict], first: list[dict] = ()) -> Evidence:
+def _clearances(sess: Session, step: Step, layers: list[dict], pin: Dim, limits: list[dict], first: list[dict] = (), pressed: bool = True) -> Evidence:
     """What the fits of these layers come from."""
     pkg = sess.pkg
-    found, points = list(first), []
+    found, points, tight = list(first), [], bool(first) and pressed
     for L in layers:
         h = pkg.holes[L["hole"]]
         if L["length_mm"] is not None:
-            found.append(measured(f"tight_length.{h.id}" if first else f"length.{h.id}", f"{h.label} {'压入' if first else '插入'}长度",
-                                  _press_mm(L) if first else L["length_mm"], ref=f"holes.{h.id}"))
+            found.append(measured(f"tight_length.{h.id}" if tight else f"length.{h.id}", f"{h.label} {'压入' if tight else '插入'}长度",
+                                  _press_mm(L) if tight else L["length_mm"], ref=f"holes.{h.id}"))
         if L["thicker_mm"]:
             found.append(measured(f"pin_here.{h.id}", f"销在 {h.label} 里的那段直径", pin.value + L["thicker_mm"]))
         found.append(span(f"clearance.{h.id}", f"{h.label} 直径间隙", *L["clearance_mm"], ref=f"holes.{h.id}"))
-        points.append(anchor(middle(h), f"{h.label}：紧，压入 {_press_mm(L):.2f} mm" if first else
+        points.append(anchor(middle(h), f"{h.label}：紧，压入 {_press_mm(L):.2f} mm" if tight else
                              f"{h.label}：{FIT_ZH[L['fit']]}，直径间隙 {L['clearance_mm'][0]:+.3f}～{L['clearance_mm'][1]:+.3f} mm",
-                             h.part, f"{'tight_length' if first else 'clearance'}.{h.id}"))
+                             h.part, f"{'tight_length' if tight else 'clearance'}.{h.id}"))
     spec = pkg.parts[step.part].spec
     found.append(dimension("pin_diameter", "销径", pin, f"standard_parts.{spec}.diameter"))
     return Evidence([], [L["hole"] for L in layers], found, limits, points)

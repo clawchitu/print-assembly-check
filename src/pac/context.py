@@ -37,12 +37,14 @@ def _max_interference(declared: str, rules: dict) -> float:
 def of_one_size(screw: Dim, thread: Dim) -> bool | None:
     """A screw belongs to a thread of this size. A little thinner is how screws are made; thicker is another size.
     None: only some of the diameters it may have do, or it is a little thin and nobody measured it."""
-    least, most = thread.value - THREAD_UNDER - THREAD_UNDER_SHARE * thread.value - 5e-4, thread.value + THREAD_OVER + 5e-4
-    if screw.lo > most or screw.hi < least:
+    def fits(d: float, size: float) -> bool:
+        return size - THREAD_UNDER - THREAD_UNDER_SHARE * size - 5e-4 <= d <= size + THREAD_OVER + 5e-4
+    ends = [fits(d, size) for d in (screw.lo, screw.hi) for size in (thread.lo, thread.hi)]
+    if not any(ends) and (screw.lo > thread.hi or screw.hi < thread.lo):
         return False
-    if screw.source != "measured" and thread.value - screw.value > SAME_NOMINAL:       # M1.6 and M1.7 are two sizes
+    if screw.source != "measured" and thread.value - screw.value > SAME_NOMINAL + 5e-4:      # M1.6 and M1.7 are two sizes
         return None
-    return least <= screw.lo and screw.hi <= most or None
+    return all(ends) or None
 
 
 @dataclass(frozen=True)
@@ -359,8 +361,9 @@ class StepContext:
 
     def obstacle(self, name: str) -> bd.Shape:
         """An installed part as the moving pin sees it: the wall of a bore described as tight or
-        self-tapping gives way by the allowed interference, that of a thread up to its nominal size, and nothing else does. Only a thin ring of
-        the wall is taken off, so material inside the bore or beyond the allowance still blocks."""
+        self-tapping gives way by the allowed interference, that of a thread up to its nominal size, and
+        nothing else does. Only a thin ring of the wall is taken off, so material inside the bore or
+        beyond the allowance still blocks."""
         if name not in self._relieved:
             shape = self.local(name)
             for h in self.through:
