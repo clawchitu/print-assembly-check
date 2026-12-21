@@ -6,7 +6,7 @@ from typing import Any
 
 from . import geom
 from .context import ENGAGE_MIN, StepContext
-from .core import FAIL, PASS, UNCHECKED, Item, _bad_parts, unchecked
+from .core import PASS, UNCHECKED, Item, _bad_parts, advice, failed, unchecked
 from .locating import _hole_range, _untrusted
 from .package import Package, Step
 
@@ -45,7 +45,9 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
     room = [(h.label, _hole_range(h, ctx.matches[h.id])) for h in ctx.through if ctx.matches[h.id].found]
     if any(hi - tool_d.lo <= 0 for _, (_, hi) in room):
         thick = "、".join(n for n, (_, hi) in room if hi - tool_d.lo <= 0)
-        return Item(iid, sid, title, FAIL, f"顶不出来：{tool_label} 比 {thick} 的孔粗，伸不进去", {"tool": tool_label}, deps)
+        return failed(iid, sid, title, "tool_too_thick", f"顶不出来：{tool_label} 比 {thick} 的孔粗，伸不进去", {"tool": tool_label}, deps,
+                      # a wider hole would no longer hold the pin
+                      [advice("thinner_tool", f"换细一点的工具，要细过 {min(lo for _, (lo, _) in room):.2f} mm", reprint=False)])
     if any(lo - tool_d.hi <= 0 for _, (lo, _) in room):
         close = "、".join(n for n, (lo, _) in room if lo - tool_d.hi <= 0)
         return unchecked(iid, sid, title, f"{tool_label} 和 {close} 的孔差不多粗，按误差范围不一定伸得进去，要量", deps)
@@ -89,12 +91,12 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
             need = stroke(direction, obst)
             corridor = geom.cylinder_z(r_tool, world_lo, pb.min.Z + need)
             tool_len = pb.min.Z + need - world_lo
-            side = "从下面往上顶（销从入口那头退出）"
+            side = "从另一头往入口那头顶（销原路退出）"
         else:               # pin continues downwards, tool pushes from above
             need = stroke(direction, obst)
             corridor = geom.cylinder_z(r_tool, pb.max.Z - need, world_hi)
             tool_len = world_hi - (pb.max.Z - need)
-            side = "从上面往下顶（销从另一头穿出去）"
+            side = "从入口那头往里顶（销从另一头穿出去）"
         out = {"side": side, "stroke_mm": round(need, 3), "tool_length_needed_mm": round(tool_len, 2), "blocked_by": [], "doubts": []}
         for n in obst:
             vol, box = geom.common_volume(ctx.local(n), corridor)
@@ -153,19 +155,36 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
             after.append(t)
     details["after_removing"] = after
     blocked_txt = "；".join(
-        f"{t['side']}：" + "；".join(filter(None, [
+        f"{end}顶，" + "，".join(filter(None, [
             "、".join(f"{pkg.parts[b['part']].label}{_gap_txt(b)}" for b in t["blocked_by"]), t.get("tool_too_short")]))
-        for t in tries)
+        for end, t in zip(("从另一头", "从入口那头"), tries))
+    way = _channel(pkg, tries[0], hole_parts)
     good = [r for r in after if r["ok"]]
     if good:
         first = min(good, key=lambda r: (len(r["doubts"]) > 0, len(r["removed_first"])))
         rem = "、".join(pkg.parts[n].label for n in first["removed_first"])
-        more = "；" + "，".join(first["doubts"]) if first["doubts"] else ""
-        return Item(iid, sid, title, FAIL,
-                    f"不能直接顶出（{blocked_txt}）。先拆 {rem} 以后能{first['side']}；"
-                    f"拆 {rem} 之前还要拆哪些件本轮未查{more}", details, deps)
-    return Item(iid, sid, title, FAIL, (f"顶不出来，把能拆的挡路件都拆了也不行（{blocked_txt}）" if after else
-                                                f"顶不出来（{blocked_txt}）"), details, deps)
+        return failed(iid, sid, title, "blocked_removable", f"不能直接顶出：{blocked_txt}", details, deps,
+                      [advice("remove_first", f"先拆 {rem}，再{first['side'].partition('（')[0]}", reprint=False,
+                              verified=not first["doubts"]), *way],
+                      [f"拆 {rem} 之前还要拆哪些件，本轮未查", *first["doubts"], *([later.strip("（）")] if later else [])])
+    return failed(iid, sid, title, "blocked", ("顶不出来，把能拆的挡路件都拆了也不行：" if after else "顶不出来：") + blocked_txt,
+                  details, deps, way)
+
+
+def _channel(pkg: Package, t: dict, hole_parts: set[str]) -> list[dict]:
+    """What to change in the model so that the pin can be pushed back out the way it came in (attempt `t`)."""
+    tools = [b for b in t["blocked_by"] if "distance_from_pin_end_mm" in b]
+    if any(b["part"] in hole_parts and b["distance_from_pin_end_mm"] == 0 for b in tools):
+        return []           # the pin's own hole is in the way: it is the hole that is wrong
+    todo = []
+    if tools:
+        near = min(tools, key=lambda b: b["distance_from_pin_end_mm"])
+        todo.append(f"在销的另一头给顶出工具留通道（现在离销端 {near['distance_from_pin_end_mm']:.2f} mm 就是 {pkg.parts[near['part']].label}）")
+    todo += [f"给销留出退出的路（现在往回走 {b['pin_can_move_mm']:.2f} mm 就碰到 {pkg.parts[b['part']].label}）"
+             for b in t["blocked_by"] if "pin_can_move_mm" in b]
+    if "tool_too_short" in t:
+        todo.append(f"把工具要伸的路改短，或换长一点的工具（现在{t['tool_too_short']}）")
+    return [advice("tool_channel", "；".join(todo))]
 
 
 def _gap_txt(b: dict) -> str:

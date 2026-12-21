@@ -7,7 +7,7 @@ import build123d as bd
 
 from . import geom
 from .context import StepContext
-from .core import FAIL, PASS, UNCHECKED, Item, _bad_parts, guarded, unchecked
+from .core import FAIL, PASS, UNCHECKED, Item, _bad_parts, advice, failed, guarded, unchecked
 from .holes import HoleMatch
 from .package import Dim, Hole, Package, Step
 
@@ -144,9 +144,16 @@ def _untrusted(pin: Dim, holes: list[Hole]) -> str | None:
     return "、".join(bad) + " 是估的又没写误差范围，要复测" if bad else None
 
 
-def _probe_hint(pkg: Package, ins: Step) -> str:
-    tool = pkg.tools.get(ins.raw.get("removal_tool") or "", {}).get("label")
-    return f"先用 {tool} 探孔再换销" if tool else "先用比孔细的杆探孔再换销"
+def hold_advice(pkg: Package, ins: Step, parts: list[str]) -> list[dict]:
+    """What helps when `parts` can wander before the pin of `ins` is in."""
+    key = ins.raw.get("removal_tool") or ""
+    thick = pkg.spec_dim(pkg.tools, key, "diameter", f"tools.{key}")
+    holes = [pkg.holes[h].diameter for h in ins.raw["through"] if pkg.holes[h].part in parts]
+    # a tool that does not go into the hole cannot feel for it
+    tool = pkg.tools[key].get("label", key) if thick and all(thick.hi < min(d.lo, d.value) for d in holes) else None
+    who = "、".join(pkg.parts[n].label for n in dict.fromkeys(parts))
+    return [advice("hold_and_probe", f"扶稳，先用 {tool} 探孔再换销" if tool else "扶稳，先用比孔细的杆探孔再换销", reprint=False),
+            advice("add_locator", f"加定位台阶，让 {who} 放上去孔就对正")]
 
 
 class Session:
@@ -290,7 +297,6 @@ def _locating_item(sess: Session, step: Step, ins: Step, iid: str, title: str, d
     if not play["unbounded"] and worst["margin_mm"] + (lead.lo if lead else LEAD_GUESS) >= 0:
         return unchecked(iid, step.id, title, f"{label} 能横着跑 {free_s} mm，孔只容许偏 {worst['allowed_mm']:.2f} mm，"
                          "差的这一点要靠销头的倒角导进去，倒角没核实过", deps)
-    return Item(iid, step.id, title, FAIL,
-                f"{label} 不扶的时候能横着跑 {free_s} mm，孔只容许偏 {worst['allowed_mm']:.2f} mm："
-                f"没有有效定位，要靠手扶对孔（建议：扶稳，{_probe_hint(pkg, ins)}；改模型就加定位台阶）",
-                details, deps)
+    return failed(iid, step.id, title, "no_locator",
+                  f"{label} 不扶的时候能横着跑 {free_s} mm，孔只容许偏 {worst['allowed_mm']:.2f} mm："
+                  "没有有效定位，要靠手扶对孔", details, deps, hold_advice(pkg, ins, [step.part]), ["只算了平移，转动没查"])
