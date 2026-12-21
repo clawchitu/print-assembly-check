@@ -1,5 +1,7 @@
 // 报告 → 页面用的样子。页面和 3D 只认这里的类型，不直接碰引擎字段。
 import { interimPackageName } from './interim';
+import { writeOut } from './repeat';
+import { laterText } from './words';
 import type { Bundle, Change, PlanRow, RawAssembly, RawItem, RawStep } from './types';
 
 /** 引擎的四类，和它没归类的 */
@@ -117,7 +119,7 @@ function toStatus(s: string): Status {
 const leading = (id: string) => Number(/^\d+/.exec(id)?.[0] ?? 0);
 
 /** 确认过的要求里有、这次的说明里没有的步骤。没写完整计划时，步骤是从动作来的，没有动作的就是 */
-function isDropped(report: Bundle['report'], r: PlanRow): boolean {
+export function isDropped(report: Bundle['report'], r: PlanRow): boolean {
   if (report.baseline?.status !== 'changed') return false;
   const plan = report.requirements?.entries?.plan;
   return Array.isArray(plan) ? !plan.includes(r.id) : !r.actions?.length;
@@ -129,7 +131,7 @@ function agreedOf({ baseline: b, fingerprints }: Bundle['report']): Agreed {
 }
 
 /** 计划里每一步叫第几步。编号本来就是从小到大的数，照用（引擎的句子里写的也是它）；不是就按先后数 */
-function numberRows(report: Bundle['report']): Map<string, number> {
+export function stepNumbers(report: Bundle['report']): Map<string, number> {
   const rows = report.plan?.steps ?? [];
   // 确认过、现在说明里没有了的步骤，引擎排在最后：别的步骤怎么编号不看它们
   const kept = rows.filter((r) => !isDropped(report, r));
@@ -165,7 +167,17 @@ export function partLabel(b: Bundle, part: string): string {
   // 括号里的备注去掉后和别的零件重名，就留着：分得清谁是谁全靠它
   const short = shortLabel(label);
   const twin = Object.entries(b.assembly.parts).some(([k, p]) => k !== part && shortLabel(p.label) === short);
-  return twin ? label : short || label;
+  return (twin ? label : short || label) + whichOne(b.assembly.parts, part);
+}
+
+const squeeze = (s: string) => s.trim().split(/\s+/).join(' ');
+/** 标签和别的一模一样时，是其中第几个：成组的照编号 `#3`，不成组的按说明里的先后。不重名就是空的 */
+export function whichOne(all: Record<string, { label: string }>, id: string): string {
+  const same = Object.keys(all).filter((k) => squeeze(all[k].label) === squeeze(all[id].label));
+  if (same.length < 2) return '';
+  const base = id.replace(/#\d+$/, '');
+  const grouped = same.every((k) => k.startsWith(`${base}#`) && /^\d+$/.test(k.slice(base.length + 1)));
+  return `（第 ${grouped ? id.slice(base.length + 1) : same.indexOf(id) + 1} 个）`;
 }
 
 /** 引擎在名字前后加空格，两边都是汉字时去掉；挨着字母数字的留着 */
@@ -178,7 +190,7 @@ const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** 引擎的整句里偶尔夹着内部编号（零件名、孔号、文件名、动作号），换成人看得懂的名称 */
 export function forHumans(b: Bundle, text: string, names?: Names): string {
-  return tidy(quoted(b, text.replace(/（[^（）]*\.(step|stp)[^（）]*）/gi, ''), names));
+  return tidy(quoted(b, laterText(text).replace(/（[^（）]*\.(step|stp)[^（）]*）/gi, ''), names));
 }
 
 /** 引擎写好的结论照抄，只把里面的编号换成页面上的叫法。步骤和动作先认：换完只剩数字，后面不会再碰 */
@@ -203,6 +215,9 @@ function nameParts(b: Bundle, text: string): string {
     const missing = new RegExp(`${AT_START}${id}(?:、${id})*(?= (?:在模型里没找到|没有哪根靠这一步对位的销穿过))`, 'g');
     text = text.replace(missing, (ids) => ids.replace(new RegExp(`(?<=^|、)${id}(?=、|$)`, 'g'), (one) => label.get(one)!));
   }
+  // 几个零件标签一模一样时，引擎在标签后面加零件名「螺丝 screw#3」：换成第几个
+  const alike = new Map(Object.keys(parts).flatMap((k) => (whichOne(parts, k) ? [[`${squeeze(parts[k].label)} ${k}`, partLabel(b, k)]] : [])));
+  if (alike.size) text = text.replace(new RegExp(`${oneOf([...alike.keys()])}(?![\\w.#-]) ?`, 'g'), (t) => alike.get(t.trim())!);
   const trouble = new RegExp(`${AT_START}${oneOf(Object.keys(parts))}(?=：(?:缺文件|读不了|文件版本和说明不符|说明里没记文件指纹))`, 'g');
   return text.replace(trouble, (id) => partLabel(b, id));
 }
@@ -228,7 +243,8 @@ function nameSteps(text: string, { steps, actions }: Names): string {
 }
 
 /** 说明里允许简写：尺寸只写一个数就是「按模型」，孔、零件可以不写标签（引擎拿内部名当标签，这里一样）。这里补全，后面不用再判断 */
-function complete(a: RawAssembly): RawAssembly {
+function complete(given: RawAssembly): RawAssembly {
+  const a = writeOut(given);
   const q = (v: unknown) => (typeof v === 'number' ? { value: v, source: 'model' } : v);
   const sizes = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, q(v)])) as T;
   const each = <T extends object>(t?: Record<string, T>) => t && Object.fromEntries(Object.entries(t).map(([k, v]) => [k, sizes(v)]));
@@ -242,12 +258,19 @@ function complete(a: RawAssembly): RawAssembly {
   };
 }
 
+/** 没写完整计划时，引擎拿第一个动作的名称当步骤名：说明里没写名称的是动作号，成组的后面还带着「（1/4）」 */
+function nameOf(r: PlanRow, known?: boolean): string {
+  const first = known ? '' : (r.actions?.[0] ?? '');
+  const name = first.endsWith('#1') ? r.name.replace(/（1\/\d+）$/, '') : r.name;
+  return [r.id, first.split('#')[0], ...(r.actions ?? [])].includes(name) ? '' : name;
+}
+
 export function buildModel(given: Bundle): Model {
   const bundle = { ...given, assembly: complete(given.assembly) };
   const { report, assembly } = bundle;
   const seen = new Map<number, number>();
   const places = new Map<string, Place>();
-  const numbers = numberRows(report);
+  const numbers = stepNumbers(report);
   const names: Names = { steps: numbers, actions: places };
   const rowOf = new Map<string, string>(report.plan?.steps?.flatMap((r) => (r.actions ?? []).map((a): [string, string] => [a, r.id])));
   const stepOf = (action: string, planStep = rowOf.get(action)) => numbers.get(planStep ?? '') ?? leading(action);
@@ -301,7 +324,7 @@ export function buildModel(given: Bundle): Model {
   const plan = (report.plan?.steps ?? []).map((r) => ({
     n: numbers.get(r.id)!,
     // 说明里没写名称时，引擎拿动作号顶上
-    name: isDropped(report, r) ? '确认过的步骤，说明里没有了' : r.name === r.id || r.actions?.includes(r.name) ? '没写名称' : r.name,
+    name: isDropped(report, r) ? '确认过的步骤，说明里没有了' : nameOf(r, report.plan?.known) || '没写名称',
     desc: r.desc ?? '',
     // 有结果、但条条都没查的，结论里已经说了没查什么
     conclusion: quoted(bundle, r.conclusion, names) + (r.reason && !withItems.has(numbers.get(r.id)!) ? `：${forHumans(bundle, r.reason.replace(/^这次只查了第 .+ 步，没选这一步$/, '这次没选这一步').replace('基准里有，这次的说明里没有', '确认过的要求里有这一步，这次的说明里没有'), names)}` : ''),

@@ -1,19 +1,19 @@
 {
  "schema": "pac.report/2",
- "report_id": "r-ef6143897591ef46",
+ "report_id": "r-4d38f1cc9216d0a2",
  "versions": {
   "engine": "0.1.0",
   "rules": 1,
   "assembly_schema": "pac.assembly/2"
  },
  "fingerprints": {
-  "assembly": "46256768d753176ee85816426de11e0ef7fd13a82ba82f4787922baa6fb3be50",
-  "package": "748f6687d0b774e7a68914711573c8d4d375be35ce97bf45da34b057ea522eb2",
+  "assembly": "cb080896cefd827cfec18aa8fdb0d2bb27b68ff8220597e32ec1761b715ca318",
+  "package": "a09fb4284e6986536278759c76b5af6f9f20ab198a73324a63434f9c95fce479",
   "requirements": "3b7a3d8df88febd822b751d6c72d659ce308a4b55f0756defff2f2c475a8002f",
   "baseline": null
  },
  "run": {
-  "checked_at": "2026-12-21T05:38:13+00:00",
+  "checked_at": "2026-12-21T06:42:05+00:00",
   "via": "python",
   "client": null,
   "by": null
@@ -38,8 +38,8 @@
    "file": "palm.step",
    "label": "手掌 v3",
    "kind": "printed",
-   "sha256_expected": "e2a14f2e33524c227d84ddd659a8da6205912b67aa52b189b74b45d7fae90e95",
-   "sha256": "e2a14f2e33524c227d84ddd659a8da6205912b67aa52b189b74b45d7fae90e95",
+   "sha256_expected": "45088b07964303c09fdab413cec7d63a22fe5356d145694dfb0501c70f758f68",
+   "sha256": "45088b07964303c09fdab413cec7d63a22fe5356d145694dfb0501c70f758f68",
    "usable": true,
    "problem": null
   },
@@ -101,8 +101,8 @@
    "file": "link_a_l.step",
    "label": "左内连杆",
    "kind": "printed",
-   "sha256_expected": "347f7c68981c6da2aa1afd87efd8d4a74e5f5567f8f893110beddbc6d64dad68",
-   "sha256": "347f7c68981c6da2aa1afd87efd8d4a74e5f5567f8f893110beddbc6d64dad68",
+   "sha256_expected": "6301b2b5bc98ba7b3d873b65300211a1e004881aa4bd40a1dddb1a3d67a19574",
+   "sha256": "6301b2b5bc98ba7b3d873b65300211a1e004881aa4bd40a1dddb1a3d67a19574",
    "usable": true,
    "problem": null
   },
@@ -119,8 +119,8 @@
    "file": "clip.step",
    "label": "线夹（对照题加的）",
    "kind": "printed",
-   "sha256_expected": "a234797579243adf4c5ac6455e1ed79f6864334a01fd4f1b0c212aa8f40bdae0",
-   "sha256": "a234797579243adf4c5ac6455e1ed79f6864334a01fd4f1b0c212aa8f40bdae0",
+   "sha256_expected": "4f52df1272a53e1aeef8db705fc81bedb931d3261dd22f9a16e6f9c1ac67bc3a",
+   "sha256": "4f52df1272a53e1aeef8db705fc81bedb931d3261dd22f9a16e6f9c1ac67bc3a",
    "usable": true,
    "problem": null
   }
@@ -435,7 +435,14 @@
   "unchecked_kinds": [
    "视线",
    "打印后松紧"
-  ]
+  ],
+  "standing_unchecked": {
+   "total": 2,
+   "by_check": {
+    "sight": 1,
+    "print_fit": 1
+   }
+  }
  },
  "plan": {
   "known": true,
@@ -1096,22 +1103,26 @@
   "13": {
    "title": "第 13 步装完：右内连杆已用 2 颗舵盘螺丝装在舵盘上",
    "action": "state",
-   "part": null
+   "part": null,
+   "repeat_of": null
   },
   "14a": {
    "title": "放左内连杆，齿咬上右内连杆",
    "action": "place",
-   "part": "link_a_l"
+   "part": "link_a_l",
+   "repeat_of": null
   },
   "14b": {
    "title": "扶住左内连杆，保持孔对位",
    "action": "hold",
-   "part": "link_a_l"
+   "part": "link_a_l",
+   "repeat_of": null
   },
   "14c": {
    "title": "Φ2×12 销从护板上面压下去，穿过护板、左内连杆、顶板",
    "action": "insert",
-   "part": "pin_al"
+   "part": "pin_al",
+   "repeat_of": null
   }
  },
  "headline": "左 A 销 Φ2×12 被线夹挡住，装不上；另有 5 项没查",
@@ -1126,7 +1137,7 @@
    "有 8 个件只写了装完的状态，怎么装上的没查",
    "基准未确认"
   ],
-  "first_line": "共 28 步，查了 1 步（第 14 步），其余 27 步未查｜不通过 2（装不上 1、拆不出 1）｜未查 5｜通过 5｜视线、打印后松紧没查｜基准未确认，结果只供探索"
+  "first_line": "共 28 步，查了 1 步（第 14 步），其余 27 步未查｜不通过 2（装不上 1、拆不出 1）｜未查 5（其中视线、打印后松紧 2）｜通过 5｜基准未确认，结果只供探索"
  },
  "overall": "fail",
  "overall_zh": "不通过",

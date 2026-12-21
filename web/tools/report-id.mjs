@@ -33,9 +33,13 @@ export function sanitize(report) {
     out.package = pack;
   }
   if (Array.isArray(out.images)) out.images = out.images.map((p) => String(p).split(/[\\/]/).pop());
-  const leak = strings(out).find((t) => LOCAL_PATH.test(t.replace(URL, '')));
-  if (leak) throw new Error(`报告里还有本机路径：${leak.slice(0, 120)}`);
+  noLocalPath(out);
   return out;
+}
+
+export function noLocalPath(data) {
+  const leak = strings(data).find((t) => LOCAL_PATH.test(t.replace(URL, '')));
+  if (leak) throw new Error(`里面还有本机路径：${leak.slice(0, 120)}`);
 }
 
 export function reportId(report) {

@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from 'react';
+import { alike, whichText } from '../model/alike';
 import { type Issue, type Model, issuesOf } from '../model/model';
 import { Icon } from './icons';
 import { IssueCard } from './IssueCard';
@@ -17,14 +18,17 @@ export function IssueList({ model, step, openId, onOpen, footer }: {
   const bad = all.filter((i) => i.status === 'fail');
   const un = all.filter((i) => i.status === 'unchecked');
   const ok = all.filter((i) => i.status === 'pass');
-  const card = (i: Issue) => (
-    <IssueCard key={i.id} model={model} issue={i} open={openId === i.id} onToggle={() => onOpen(openId === i.id ? null : i)} footer={footer?.(i)} />
-  );
+  // 展开的是其中哪一颗，就写哪一颗的
+  const card = (same: Issue[]) => {
+    const open = same.find((x) => x.id === openId);
+    const i = open ?? same[0];
+    return <IssueCard key={same[0].id} model={model} issue={i} same={same} open={!!open} onToggle={() => onOpen(open ? null : i)} onPick={onOpen} footer={footer?.(i)} />;
+  };
   const passOpen = showPass || ok.some((i) => i.id === openId);
 
   return (
     <div className="issue-list">
-      {bad.map(card)}
+      {alike(model, bad).map(card)}
       {un.length > 0 && (
         <section className="group">
           <h3 className="group-head muted">
@@ -33,14 +37,14 @@ export function IssueList({ model, step, openId, onOpen, footer }: {
           </h3>
           <p className="small muted group-note">未查的不算通过。</p>
           <ul>
-            {un.map((i) => (
+            {alike(model, un).map((same) => [same[0], same] as const).map(([i, same]) => (
               <li key={i.id} className="unchecked-row" data-issue={i.id}>
                 <StatusMark mark="unchecked" />
                 <div className="muted">
                   <p>{i.title}</p>
                   <p className="small">没查的原因：{i.reason}</p>
                 </div>
-                {i.action > 0 && <span className="small muted nowrap">动作 {i.action}</span>}
+                {i.action > 0 && <span className={same.length > 1 ? 'small muted' : 'small muted nowrap'}>{whichText(model, same)}</span>}
               </li>
             ))}
           </ul>
@@ -58,7 +62,7 @@ export function IssueList({ model, step, openId, onOpen, footer }: {
               </span>
             </button>
           </h3>
-          {passOpen ? ok.map(card) : <p className="small muted group-note">{ok.map((i) => i.heading).join('，')}</p>}
+          {passOpen ? alike(model, ok).map(card) : <p className="small muted group-note">{[...new Set(ok.map((i) => i.heading))].join('，')}</p>}
         </section>
       )}
       {!all.length && <p className="group-note muted">这一步没有检查结果。</p>}

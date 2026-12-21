@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "add-report": "node tools/add-report.mjs"
+    "add-report": "node tools/add-report.mjs",
+    "add-compare": "node tools/add-compare.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",

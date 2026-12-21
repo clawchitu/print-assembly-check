@@ -1,4 +1,5 @@
 // 从哪里取报告。组件不直接用它，由页面传数据进去；以后换成接口只改这里。
+import type { RawCompare } from '../model/compare';
 import type { Bundle, MeshMap, RawAssembly, RawReport } from '../model/types';
 
 export interface Sample {
@@ -55,6 +56,17 @@ export async function loadBundle(id: string): Promise<Bundle> {
   ]);
   if (!Array.isArray(report?.items) || !report.package || !Array.isArray(assembly?.steps) || !assembly.parts || report.report_id !== id) throw new LoadError('broken');
   return { id, report, assembly, meshes: matching(report, meshes), version: list.find((s) => s.id === id) };
+}
+
+/** 两份报告的对比由引擎事先做好放进来（见 README）。没有就是 null，页面不自己比 */
+export async function loadCompare(left: string, right: string): Promise<RawCompare | null> {
+  if (!isReportId(left) || !isReportId(right)) throw new LoadError('bad_id');
+  const c = await getJson<RawCompare>(`reports/compare/${left}_${right}.json`).catch((e) => {
+    if (e instanceof LoadError && e.kind === 'not_found') return null;
+    throw e;
+  });
+  if (c && (c.base !== left || c.head !== right || typeof c.comparable !== 'boolean')) throw new LoadError('broken');
+  return c;
 }
 
 /** 模型要和报告查的是同一版。有一个对不上就都不画：图和结论不是一回事，比没有图更糟。 */

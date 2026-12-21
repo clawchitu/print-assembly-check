@@ -54,7 +54,7 @@ export function buildScene(m: Model, step: number, actionN: number, focus: Issue
   // 到这个动作为止装上了哪些件
   const present: string[] = [];
   for (const s of assembly.steps) {
-    const names = s.action === 'state' ? (s.installed ?? []) : s.part && s.action !== 'hold' ? [s.part] : [];
+    const names = s.action === 'state' ? (s.installed ?? []) : s.part && s.action !== 'hold' ? [s.part, ...(s.with ?? [])] : [];
     for (const n of names) if (!present.includes(n)) present.push(n);
     if (s.id === action.raw.id) break;
   }

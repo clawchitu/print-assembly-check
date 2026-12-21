@@ -1,19 +1,19 @@
 {
  "schema": "pac.report/2",
- "report_id": "r-adb2feb5a86484b5",
+ "report_id": "r-a9610121aeb9cfbb",
  "versions": {
   "engine": "0.1.0",
   "rules": 1,
   "assembly_schema": "pac.assembly/2"
  },
  "fingerprints": {
-  "assembly": "fbad4a3ba6dce2dfba1d2fdf77bbb0ffe36ea5b263670af61dc9bf7441751e2e",
-  "package": "fb4a5d6dfbd6d8a1bf6f6afc00cc9c36655415c506d10c8b7fdc34e788dfe94a",
+  "assembly": "b27b7088fe8e2b30d6a3d251566bbd36b1a28256782e3852389003573fe2d6be",
+  "package": "1d416787442542a0b1f9a93cc768762c7562331ff2b316b58d32b17b4b9fce32",
   "requirements": "d9f77c2295cc19077a50b01cec93706f131ad2c5637799c50d25da183b28fb29",
   "baseline": null
  },
  "run": {
-  "checked_at": "2026-12-21T05:37:47+00:00",
+  "checked_at": "2026-12-21T06:41:22+00:00",
   "via": "python",
   "client": null,
   "by": null
@@ -38,8 +38,8 @@
    "file": "palm.step",
    "label": "手掌 v3",
    "kind": "printed",
-   "sha256_expected": "d83442519987e69e1cce92ff68bf354ea35851e949595ac082ce63e61ce45c4b",
-   "sha256": "d83442519987e69e1cce92ff68bf354ea35851e949595ac082ce63e61ce45c4b",
+   "sha256_expected": "44b74a1488d7a084cd0a10ea7bc308fb887f42a4ef38604093404577d2fadf8b",
+   "sha256": "44b74a1488d7a084cd0a10ea7bc308fb887f42a4ef38604093404577d2fadf8b",
    "usable": true,
    "problem": null
   },
@@ -416,7 +416,14 @@
   "unchecked_kinds": [
    "视线",
    "打印后松紧"
-  ]
+  ],
+  "standing_unchecked": {
+   "total": 2,
+   "by_check": {
+    "sight": 1,
+    "print_fit": 1
+   }
+  }
  },
  "plan": {
   "known": true,
@@ -1077,22 +1084,26 @@
   "13": {
    "title": "第 13 步装完：右内连杆已用 2 颗舵盘螺丝装在舵盘上",
    "action": "state",
-   "part": null
+   "part": null,
+   "repeat_of": null
   },
   "14a": {
    "title": "放左内连杆，齿咬上右内连杆",
    "action": "place",
-   "part": "link_a_l"
+   "part": "link_a_l",
+   "repeat_of": null
   },
   "14b": {
    "title": "扶住左内连杆，保持孔对位",
    "action": "hold",
-   "part": "link_a_l"
+   "part": "link_a_l",
+   "repeat_of": null
   },
   "14c": {
    "title": "Φ2×12 销从护板上面压下去，穿过护板、左内连杆、顶板",
    "action": "insert",
-   "part": "pin_al"
+   "part": "pin_al",
+   "repeat_of": null
   }
  },
  "headline": "难装，装上后拆不出；左内连杆放入路线等 3 项没查",
@@ -1107,7 +1118,7 @@
    "有 7 个件只写了装完的状态，怎么装上的没查",
    "基准未确认"
   ],
-  "first_line": "共 28 步，查了 1 步（第 14 步），其余 27 步未查｜不通过 3（难装 2、拆不出 1）｜未查 3｜通过 6｜视线、打印后松紧没查｜基准未确认，结果只供探索"
+  "first_line": "共 28 步，查了 1 步（第 14 步），其余 27 步未查｜不通过 3（难装 2、拆不出 1）｜未查 3（其中视线、打印后松紧 2）｜通过 6｜基准未确认，结果只供探索"
  },
  "overall": "fail",
  "overall_zh": "不通过",
