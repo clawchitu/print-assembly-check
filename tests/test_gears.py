@@ -235,14 +235,14 @@ def put(root, d, n, shape):
     d["parts"][n]["sha256"] = digest(f)
 
 
-@pytest.mark.parametrize("written, seat, status", [("axis_hole", "slip", FAIL), ("axis", "slip", UNCHECKED), ("axis_hole", "tight", PASS), ("axis", "tight", PASS)])
+@pytest.mark.parametrize("written, seat, status", [("axis_hole", "slip", FAIL), ("axis", "slip", UNCHECKED), ("axis_hole", "tight", UNCHECKED), ("axis", "tight", PASS)])
 def test_tight_wheel_on_a_pin(tmp_path, written, seat, status):
     def change(d):
         fits(d, {"fit": "tight", "diameter": 2.0}, {"fit": seat, "diameter": 2.4 if seat == "slip" else 2.0})
         if written == "axis":
             d["gears"][0]["b"] = ON_AXIS
     i = pair(tmp_path, apart=11.95, bore=2.0, change=change)["gear.g.mesh"]
-    assert i.status == status and (status != UNCHECKED or "有松的地方" in i.reason) and (status != PASS or "按不晃算" in i.summary)
+    assert i.status == status and (status != UNCHECKED or ("有松的地方" if seat == "slip" else "说不清是谁托着谁") in i.reason) and (status != PASS or "按不晃算" in i.summary)
 
 
 def test_pin_through_a_wheel_that_is_not_said_to_be_on_it(tmp_path):
@@ -356,7 +356,7 @@ def screw(root, d, n, x, z, top, bottom):
     d["steps"].append({"id": n, "action": "insert", "part": n, "axis": {"point": [x, 0, z[1]], "dir": [0, 0, -1]}, "through": [f"{n}{top[0]}", f"{n}{bottom[0]}"]})
 
 
-@pytest.mark.parametrize("written, screwed, bore, status", [("axis_hole", False, 2.4, UNCHECKED), ("axis", False, 2.4, UNCHECKED), ("axis_hole", True, 2.4, PASS), ("axis", True, 2.4, PASS), ("axis_hole", False, 2.05, PASS)])
+@pytest.mark.parametrize("written, screwed, bore, status", [("axis_hole", False, 2.4, UNCHECKED), ("axis", False, 2.4, UNCHECKED), ("axis_hole", True, 2.4, UNCHECKED), ("axis", True, 2.4, PASS), ("axis_hole", False, 2.05, PASS)])
 def test_collar_on_a_loose_shaft(tmp_path, written, screwed, bore, status):
     """Tight in a collar the shaft is held only when the collar is held, too."""
     x = X + 11.95
@@ -492,6 +492,33 @@ def test_wheel_and_pin_go_together(tmp_path, how):
     r = on_two_pins(tmp_path, more)
     assert r["gear.g.float"].status == FAIL and {w["part"] for w in r["gear.g.float"].details["wheels"]} == {"one", "two"}
     assert r["gear.g.mesh"].status == FAIL and r["gear.g.mesh"].details["play_mm"] >= 0.2
+
+
+@pytest.mark.parametrize("fit", ["tight", "slip"])
+def test_pin_in_a_collar_and_a_hole_nobody_wrote_down(tmp_path, fit):
+    """Only the collar is named. The floor has a hole of 2.4 around the pin, so all of it can go up."""
+    x = X + 11.9
+
+    def more(d):
+        r = 1.0 if fit == "tight" else 1.05
+        put(tmp_path, d, "two", wheel(x, 7, 4, 8, r, 15))
+        add(tmp_path, d, "collar", cyl(2.5, 8.3, 9, x, 0) - cyl(1.0, 5, 20, x, 0))
+        d["steps"][0]["installed"].append("collar")
+        put(tmp_path, d, "axle", cyl(1.0, -1, 9, x, 0))
+        put(tmp_path, d, "floor", box(X - 20, X + 30, -15, 15, -4, 3.7) - cyl(1.2, -5, 5, x, 0) - cyl(1.0, -5, 5, X, 0))
+        d["holes"] = [h for h in d["holes"] if h["id"] != "seat"]
+        fits(d, {"fit": fit, "diameter": 2 * r}, {})
+        d["holes"].append({"id": "c", "part": "collar", "label": "c", "from": [x, 0, 9], "to": [x, 0, 8.3], "diameter": 2.0, "fit": "tight"})
+        pin_of(d)["axis"]["point"][2] = 9
+        pin_of(d)["through"] = ["c", "turn"]
+    r = on_two_pins(tmp_path, more)
+    for k in ("mesh", "float"):
+        assert r[f"gear.g.{k}"].status == UNCHECKED and "axle 还插在 floor 的孔里" in r[f"gear.g.{k}"].reason
+
+
+def test_wheel_that_is_said_to_be_fixed_is_named(tmp_path):
+    """Its float is not looked at, and the report says so."""
+    assert "one 说明里写成固定的轴，按不窜算，没查" in pair(tmp_path)["gear.g.float"].summary
 
 
 def test_loose_plate_does_not_hold_a_pin(tmp_path):

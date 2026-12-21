@@ -21,6 +21,7 @@ TIP_ANGLE = 50.0        # degrees to each side of the line between the axes in w
 TIP_TOL = 0.05          # mm: how far the tips may be from what the description says
 HEIGHTS = 5             # cuts across the wheels, spread over the height both have
 RING = 0.02             # mm: half of how thick such a cut is
+UNSAID = 1.0            # mm: a hole around a pin, wider and further off its axis than this, is not its seat
 BESIDE = 1.0            # mm: a pin on the same line that ends further from the wheel than this has nothing to do with it
 
 
@@ -77,7 +78,7 @@ def check_gear(sess, gear: dict, step: Step) -> list[Item]:
                 return unchecked(iid, step.id, title, str(why), deps)
         return run
     out = []
-    for key, title, deps, fn in (("mesh", "齿轮咬得够不够深", [*pair, *basis], _mesh_item), ("float", "齿轮沿轴能窜多少", [*there, *basis], _float_item)):
+    for key, title, deps, fn in (("mesh", "齿轮咬得够不够深", [*dict.fromkeys([*pair, *there]), *basis], _mesh_item), ("float", "齿轮沿轴能窜多少", [*there, *basis], _float_item)):
         iid = f"gear.{gear['id']}.{key}"
         out.append(guarded(iid, step.id, title, deps, lambda: said(fn)(iid, title, deps)))
     return out
@@ -221,7 +222,10 @@ def _wheel(pkg: Package, plane: bd.Plane, raw: dict, pins: list[Step]) -> Wheel:
         if not seats:
             raise Open(f"{hole.label} 里那根轴，说明里没写它还穿过哪个件，晃多少算不出" if all(pkg.holes[h].part == part.name for h in mine[0].raw["through"]) else
                        f"{hole.label} 里那根轴穿过的件都和 {part.label} 固定在一起，说不清是谁托着它")
+        _unsaid(pkg, plane, mine[0], own, at)
         held, doubt = _pin_held(pkg, mine[0], own)
+        if carries and held:
+            raise Open(f"{part.label} 和它的销 {pkg.parts[axle].label} 是一起的，销在 {seats[0].label} 里是紧的：说不清是谁托着谁。真的不转不动，就写成 axis")
         if not held:      # the axle moves in what carries it, too
             loose = [h for h in seats if h.fit in ("slip", "loose")]
             if not all(h.diameter.trusted for h in loose):
@@ -229,6 +233,20 @@ def _wheel(pkg: Package, plane: bd.Plane, raw: dict, pins: list[Step]) -> Wheel:
             wander = max(max(0.0, (h.diameter.hi - d.lo) / 2) for h in loose)
             play, may = (play, wander) if doubt else (play + wander, 0.0)
     return Wheel(part.name, raw["teeth"], shape, at.x, at.y, play, hole, held, doubt, may, axle=mine[0] if mine else None, seats=tuple(dict.fromkeys(h.part for h in seats)), carries=bool(mine) and carries)
+
+
+def _unsaid(pkg: Package, plane: bd.Plane, step: Step, own: set[str], at: geom.Bore) -> None:
+    """A pin that also runs in the hole of a part the description does not name may be loose there, and held by nothing else."""
+    pin = geom.to_local(plane, pkg.parts[step.part].shape).bounding_box()
+    for n in pkg.installed_at_end():
+        if n in own or n in step.brings or n in {pkg.holes[h].part for h in step.raw["through"]}:
+            continue
+        shape = geom.to_local(plane, pkg.parts[n].shape)
+        box = shape.bounding_box()
+        if box.min.X > at.x or box.max.X < at.x or box.min.Y > at.y or box.max.Y < at.y or box.min.Z >= pin.max.Z or box.max.Z <= pin.min.Z:
+            continue
+        if any(b.parallel and b.offset_from((at.x, at.y)) <= UNSAID and b.diameter <= pin.size.X + UNSAID and min(b.z1, pin.max.Z) - max(b.z0, pin.min.Z) > 0.1 for b in geom.bores(shape)):
+            raise Open(f"{pkg.parts[step.part].label} 还插在 {pkg.parts[n].label} 的孔里，第 {step.id} 步的 through 没写，说不清是谁托着它")
 
 
 def _pin_held(pkg: Package, step: Step, own: set[str]) -> tuple[bool, str]:
@@ -267,6 +285,8 @@ def _said_fixed(pkg: Package, plane: bd.Plane, name: str, shape: bd.Shape, at: g
         inside = parts <= own and all(pkg.holes[h].fit in GRIPS for h in s.raw["through"])         # it only holds the wheel itself together
         if not inside and not _pin_held(pkg, s, own)[0]:
             raise Open(f"{label} 的轴那里，第 {s.id} 步装的 {pkg.parts[s.part].label} 在别的件里有松的地方，晃多少没算进来：套在或压在它上面的，要写成 axis_hole")
+        if not inside and s.part != name and name in parts:
+            _unsaid(pkg, plane, s, own, at)
         if s.part != name and name not in parts and not any(pkg.holes[h].fit in CLAMPS for h in s.raw["through"]):
             raise Open(f"{label} 的轴那里有第 {s.id} 步装的 {pkg.parts[s.part].label}，没写它在 {label} 里是松是紧：套在或压在它上面的，要写成 axis_hole")
     used = {h for s in pkg.steps if s.action == "insert" for h in s.raw["through"]}
@@ -413,4 +433,4 @@ def _float_item(sess, gear: dict, step: Step, wheels, there: list[str], iid: str
             [f"{'、'.join(dict.fromkeys(pkg.parts[n].label for n in vague))} 模型不准或按画的已经重叠，要对实物"] if vague else []) + ([f"和 {'、'.join(dict.fromkeys(pkg.parts[n].label for n in open_))} 挨得太近，窜到哪里碰上算不准"] if open_ else []) + (
             [f"两边都有齿的一段只有 {a.face:.2f} mm 宽，窜开就对不上了"] if gone and not free_end else []) or ["旁边有示意模型，实物可能更近"]
         return Item(iid, step.id, title, UNCHECKED, f"未查：{say}，可{'；'.join(why)}", details, deps)
-    return Item(iid, step.id, title, PASS, f"{say}，不超过 {limit:g} mm（按别的件都不动算）", details, deps)
+    return Item(iid, step.id, title, PASS, f"{say}，不超过 {limit:g} mm（按别的件都不动算）" + "".join(f"。{pkg.parts[w.part].label} 说明里写成固定的轴，按不窜算，没查" for w in (a, b) if not w.hole), details, deps)
