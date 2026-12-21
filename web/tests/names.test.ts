@@ -72,3 +72,24 @@ it('孔的标签里有「间隙」，不当成按直径算的界限', () => {
   const m = buildModel(c);
   expect(detailOf(m, m.issues.find((i) => i.id === '14c.entry')!).evidence!.foot.join()).not.toContain('两倍');
 });
+
+// 收口前自审给的：没写标签的内部名撞上引擎的固定用字，一律不动
+it.each([
+  ['servo_gr', 'L', '顶不出来：1.5 L 形扳手比顶板的孔粗，伸不进去'],
+  ['servo_gr', 'x1', '不能直接顶出：从入口那头顶，x1 挡住销（销只能走 3.66 mm）'],
+  ['palm.A_l.deck', 'Ø2.00', '护板 Ø2.00 插入 2.76：紧配合'],
+  ['link_a_l.A', 'z', '孔只到 z -8.65'],
+])('%s 叫「%s」又没写标签', (from, to, text) => {
+  const b = rename({ [from]: to });
+  if (b.assembly.parts[to]) delete b.assembly.parts[to].label;
+  for (const h of b.assembly.holes) if (h.id === to) delete h.label;
+  expect(summary(b, '14c.fits', text)).toBe(text);
+});
+it('孔号写成 JSON 数字，页面照样打得开', () => {
+  const b: any = structuredClone(sampleBundle('原样'));
+  const s = JSON.stringify({ report: b.report, assembly: b.assembly }).replaceAll('"palm.A_l.deck"', '3');
+  Object.assign(b, JSON.parse(s));
+  const m = buildModel(b);
+  for (const i of m.issues) expect(JSON.stringify(detailOf(m, i))).not.toMatch(/没写名字|undefined/);
+  expect(reason(b, '14c.fits', '3 在模型里没找到，算不出容许量')).toBe('顶板在模型里没找到，算不出容许量');
+});

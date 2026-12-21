@@ -151,8 +151,8 @@ it('说明里的尺寸只写一个数、孔没起名字：不出 undefined，也
   expect(m.bundle.assembly.holes![0].diameter).toEqual({ value: 2, source: 'model' });
   const c = show(b, '14c.press');
   fireEvent.click(screen.getByRole('button', { name: /证据/ }));
-  expect(c.textContent).toContain('没写名字的孔');
-  expect(c.textContent).not.toMatch(/undefined|link_a_l/);
+  expect(c.textContent).toContain('有些零件或孔在说明里没写名字，这里显示的是说明里的代号。');
+  expect(c.textContent).not.toContain('undefined');
 });
 
 describe('第 1 轮', () => {

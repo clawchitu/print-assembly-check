@@ -68,6 +68,8 @@ export interface Model {
   steps: Step[];
   /** 装配包写没写全部步骤。没写就不能说「其余 N 步」 */
   planKnown: boolean;
+  /** 有零件或孔没写标签，页面上只能显示说明里的代号 */
+  codeNames: boolean;
   /** 零件尺寸和要求有没有人确认过。报告没说就是没有 */
   confirmed: boolean;
   /** 引擎写的整份报告的第一行，复制给 AI 时带上 */
@@ -129,7 +131,7 @@ export function shortLabel(label: string): string {
 
 export function partLabel(b: Bundle, part: string): string {
   const label = b.assembly.parts[part]?.label;
-  return label ? shortLabel(label) : NO_PART;
+  return label ? shortLabel(label) || label : '一个没写名字的零件';
 }
 
 /** 引擎在名字前后加空格，两边都是汉字时去掉；挨着字母数字的留着 */
@@ -139,8 +141,6 @@ export const tidy = (s: string) => s.replace(/(?<=[\u3400-\u9fff）」：；，�
 export const spaced = (name: string) => (/[\w)]$/.test(name) ? `${name} ` : name);
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const NO_PART = '一个没写名字的零件';
-const NO_HOLE = '没写名字的孔';
 
 /** 引擎的整句里偶尔夹着内部编号（零件名、孔号、文件名、动作号），换成人看得懂的名称 */
 export function forHumans(b: Bundle, text: string, names?: Names): string {
@@ -154,12 +154,12 @@ const quoted = (b: Bundle, text: string | undefined, names?: Names) => nameParts
 const oneOf = (ids: string[]) => `(?:${ids.sort((x, y) => y.length - x.length).map(esc).join('|')})`;
 const AT_START = '(?<=^|[；：，、（])';
 /**
- * 零件和孔的内部名换成标签。引擎写的本来就是标签，只在几处固定的说法里带编号：「标签（孔号）」「孔号 在模型里没找到」
+ * 零件和孔的内部名换成标签。引擎写的本来就是标签（没写标签的，内部名就是它唯一的名字，照样显示），只在几处固定的说法里带编号：「标签（孔号）」「孔号 在模型里没找到」
  * 「孔号 没有哪根……的销穿过」「零件名：文件有什么问题」。拿说明里的编号去对，不猜它长什么样：引擎不限制写法。
  */
 function nameParts(b: Bundle, text: string): string {
   const { parts, holes = [] } = b.assembly;
-  const label = new Map(holes.map((h) => [h.id, h.label]));
+  const label = new Map(holes.map((h) => [String(h.id), h.label]));
   for (const h of holes) for (const l of [h.label, h.id]) text = text.replaceAll(`${l}（${h.id}）`, () => h.label);
   if (holes.length) {
     const id = oneOf([...label.keys()]);
@@ -167,22 +167,8 @@ function nameParts(b: Bundle, text: string): string {
     text = text.replace(missing, (ids) => ids.replace(new RegExp(`(?<=^|、)${id}(?=、|$)`, 'g'), (one) => label.get(one)!));
   }
   const trouble = new RegExp(`${AT_START}${oneOf(Object.keys(parts))}(?=：(?:缺文件|读不了|文件版本和说明不符|说明里没记文件指纹))`, 'g');
-  text = text.replace(trouble, (id) => partLabel(b, id));
-
-  // 没写标签的，引擎在哪儿都写内部名
-  const nameless = new Map<string, string>();
-  for (const [id, p] of Object.entries(parts)) if (p.label === NO_PART) nameless.set(id, NO_PART);
-  for (const h of holes) if (h.label === NO_HOLE) nameless.set(h.id, NO_HOLE);
-  // 光是数字的分不清是编号还是数，不换
-  const ids = [...nameless.keys()].filter((id) => !/^[\d.]*$/.test(id));
-  if (!ids.length) return text;
-  // 标签整段跳过：里面的「A」是名字的一部分，不是编号
-  const labels = [...Object.values(parts), ...holes].flatMap(({ label }) => [label, label.replace(/\s*（[^（）]*）$/, '')]).filter(Boolean);
-  const any = [...new Set([...labels, ...ids])].sort((x, y) => y.length - x.length).map(whole).join('|');
-  return text.replace(new RegExp(any, 'g'), (k) => (labels.includes(k) ? k : (nameless.get(k) ?? k)));
+  return text.replace(trouble, (id) => partLabel(b, id));
 }
-/** 字母数字开头结尾的，两边不能还连着字母数字 */
-const whole = (s: string) => `${/^[\w.#-]/.test(s) ? '(?<![\\w.#-])' : ''}${esc(s)}${/[\w.#-]$/.test(s) ? '(?![\\w#-]|\\.\\w)' : ''}`;
 
 /** 步骤号的写法引擎有限制 */
 const ID = '[\\w.#-]+';
@@ -204,19 +190,16 @@ function nameSteps(text: string, { steps, actions }: Names): string {
     .replace(/(步动作 \d+)(?=[\u3400-\u9fff])/g, '$1 ');
 }
 
-/** 没写标签、但内部名里有汉字的，就是人起的名字，直接用 */
-const named = (id: string, none: string) => (/[\u3400-\u9fff]/.test(id) ? id : none);
-
-/** 说明里允许简写：尺寸只写一个数就是「按模型」，孔、零件、动作可以不起名字。这里补全，后面不用再判断 */
+/** 说明里允许简写：尺寸只写一个数就是「按模型」，孔、零件可以不写标签（引擎拿内部名当标签，这里一样）。这里补全，后面不用再判断 */
 function complete(a: RawAssembly): RawAssembly {
   const q = (v: unknown) => (typeof v === 'number' ? { value: v, source: 'model' } : v);
   const sizes = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, q(v)])) as T;
   const each = <T extends object>(t?: Record<string, T>) => t && Object.fromEntries(Object.entries(t).map(([k, v]) => [k, sizes(v)]));
   return {
     ...a,
-    parts: Object.fromEntries(Object.entries(a.parts).map(([k, p]) => [k, { ...p, label: p.label ?? named(k, NO_PART) }])),
+    parts: Object.fromEntries(Object.entries(a.parts).map(([k, p]) => [k, { ...p, label: p.label ?? k }])),
     steps: a.steps.map((s) => ({ ...s, title: s.title ?? '没写名称' })),
-    holes: a.holes?.map((h) => ({ ...h, label: h.label ?? named(h.id, NO_HOLE), diameter: q(h.diameter) as typeof h.diameter })),
+    holes: a.holes?.map((h) => ({ ...h, label: h.label ?? String(h.id), diameter: q(h.diameter) as typeof h.diameter })),
     ...(a.standard_parts && { standard_parts: each(a.standard_parts) }),
     ...(a.tools && { tools: each(a.tools) }),
   };
@@ -310,6 +293,7 @@ export function buildModel(given: Bundle): Model {
     actions,
     steps,
     planKnown: !!report.plan?.known,
+    codeNames: [...Object.values(given.assembly.parts), ...(given.assembly.holes ?? [])].some((x) => !x.label),
     firstLine: quoted(bundle, report.verdict?.first_line, names),
     confirmed: !!report.verdict?.why_not_pass && !report.verdict.why_not_pass.includes('基准未确认'),
     problems: Object.entries(report.inputs ?? {})

@@ -28,6 +28,7 @@ export function Verdict({ model, step, size = 20, showStep = true }: { model: Mo
       <Tallies list={tally(model, step)} size={size} />
       <OtherSteps model={model} step={step} size={size} />
       <Coverage model={model} step={step} size={size} />
+      {model.codeNames && <p className="verdict-names small muted">有些零件或孔在说明里没写名字，这里显示的是说明里的代号。</p>}
       {model.problems.map((p) => (
         <p key={p.part} className="verdict-problem">
           {p.text}。用到它的几项没有查。

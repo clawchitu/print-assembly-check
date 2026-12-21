@@ -136,12 +136,12 @@ it('孔号和零件内部名一样，说的是孔就写孔名；零件文件有�
   expect(m.issues[0].summary).toBe(`${m.bundle.assembly.holes![1].label}在模型里没找到，算不出容许量`);
   expect(m.issues[1].summary).toBe('未查：左 A 销 Φ2×12：文件版本和说明不符；手掌 v3：缺文件 x.step');
 });
-it('没写名字的零件和孔，内部名换掉；别的零件标签正好是它，不动', () => {
+it('没写名字的零件和孔，内部名就是名字，句子不动', () => {
   const m = edit((b) => {
     delete b.assembly.parts.palm.label;
     delete b.assembly.holes[0].label;
     b.assembly.parts.pin_al.label = 'palm 销';
     b.report.items[0].summary = 'palm 销 碰到 palm，palm.A_l.guard 太紧';
   });
-  expect(m.issues[0].summary).toBe('palm 销碰到一个没写名字的零件，没写名字的孔太紧');
+  expect(m.issues[0].summary).toBe('palm 销碰到 palm，palm.A_l.guard 太紧');
 });

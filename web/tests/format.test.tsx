@@ -47,9 +47,11 @@ describe('编号', () => {
     const m = plan(['13', '14a'], '查了 1 步（第 14a 步），其中第 14a 步只查了 14b', ['14a', '14b', '14c']);
     expect(m.firstLine).toBe('查了 1 步（第 2 步），其中第 2 步只查了动作 2');
   });
-  it('零件没写名字，结论里不露内部名', () => {
+  it('零件没写名字，结论照抄，另外说明这是代号', () => {
     const m = edit((b) => { delete b.assembly.parts.palm.label; conclude(b, 14, '销被 palm 挡住，装不上'); });
-    expect(headline(m, 14)).toBe('销被 一个没写名字的零件 挡住，装不上');
+    expect(headline(m, 14)).toBe('销被 palm 挡住，装不上');
+    expect(m.codeNames).toBe(true);
+    expect(edit().codeNames).toBe(false);
   });
 });
 

@@ -24,6 +24,7 @@
   white-space: nowrap;
 }
 .verdict-rest,
+.verdict-names,
 .verdict-base {
   flex-basis: 100%;
 }
