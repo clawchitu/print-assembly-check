@@ -9,9 +9,6 @@ import argparse
 import sys
 import traceback
 
-from .engine import check_assembly
-from .package import PackageError
-
 
 class _Parser(argparse.ArgumentParser):
     def error(self, message: str):
@@ -32,11 +29,12 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--no-images", action="store_true")
     a = ap.parse_args(argv)
     try:
+        from .engine import check_assembly      # here, so that a kernel that does not load exits with 4 too
         r = check_assembly(a.package_dir, step=a.step, out_dir=a.out, images=not a.no_images)
         print(r["summary_zh"])
         print(f"report: {r['files']['report']}")
         return {"pass": 0, "fail": 1, "unchecked": 2}[r["overall"]]
-    except (PackageError, ValueError) as exc:
+    except ValueError as exc:           # PackageError and OutputError are ValueErrors
         print(f"输入有问题：{exc}", file=sys.stderr)
         return 3
     except Exception:  # noqa: BLE001 - Python would exit with 1, which has a meaning here

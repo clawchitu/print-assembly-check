@@ -9,7 +9,7 @@ def reason(exc: Exception, *folders: Path) -> str:
     """What went wrong, without the folders of this computer: it ends up in files that are passed on.
     `folders` are the ones known to be in play; anything else that looks like a path loses its folders."""
     text = exc.strerror if isinstance(exc, OSError) and exc.strerror else str(exc)
-    known = {str(q) for f in (*folders, Path.home()) for q in (f, f.absolute(), f.resolve())} - {".", "/"}
+    known = {str(q) for f in (*folders, Path.home()) for q in (f.absolute(), f.resolve())} - {"/"}
     for k in sorted(known, key=len, reverse=True):
         text = re.sub(re.escape(k) + r"[\\/]?", "", text)
     text = re.sub(r"(?:[A-Za-z]:)?[\\/](?:[^\\/\s'\"]+[\\/])+", "", text)

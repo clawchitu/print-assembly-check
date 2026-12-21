@@ -291,6 +291,7 @@ def load(root: Path | str) -> Package:
     path = root / "assembly.json"
     try:
         data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_keys)
+        json.dumps(data, ensure_ascii=False).encode("utf-8")        # half a character ("\\ud800") could not be reported
     except PackageError:
         raise
     except (OSError, ValueError) as exc:     # ValueError: bad JSON or not UTF-8

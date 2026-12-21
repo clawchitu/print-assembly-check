@@ -102,7 +102,7 @@ def _draw(pkg: Package, s: Step, path: Path, missing: list[str]) -> None:
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         plt.close("all")            # a drawing that failed halfway leaves its figure behind
-        fig = plt.figure(figsize=(4.2 + 2.6 * len(layers), 6.2), dpi=130)
+        fig = plt.figure(figsize=(4.2 + 2.6 * len(layers), 6.2 + 0.24 * min(len(notes), 4)), dpi=130)
         gs = fig.add_gridspec(2, 1 + len(layers), height_ratios=[1, 1], width_ratios=[1.6] + [1] * len(layers))
         ax = fig.add_subplot(gs[:, 0])
         # wide enough to see the walls of the widest hole
@@ -121,7 +121,7 @@ def _draw(pkg: Package, s: Step, path: Path, missing: list[str]) -> None:
         for h in layers:
             (_, _), zz = ctx.hole_local(h)
             m = ctx.matches.get(h.id)
-            fit = FIT_ZH.get(h.fit, h.fit) if m and m.found else "没找到"
+            fit = FIT_ZH.get(h.fit, h.fit) if m and m.found else "没找到" if m else "没查"
             ax.annotate(f"{_text(h.label)} Φ{h.diameter.value:g} {fit}", xy=(w * 0.98, (zz[0] + zz[1]) / 2), ha="right",
                         va="center", fontsize=8, color="#222")
             if m and m.found and m.offset and m.offset > 0.05:
@@ -165,6 +165,6 @@ def _draw(pkg: Package, s: Step, path: Path, missing: list[str]) -> None:
         more = f"；另有 {len(notes) - 4} 处，见报告" if len(notes) > 4 else ""
         if notes:
             fig.text(0.5, 0.01, "\n".join(notes[:4]) + more, ha="center", va="bottom", fontsize=9, color="#b00020")
-        fig.tight_layout(rect=(0, 0.035 * min(len(notes), 4) + (0.01 if notes else 0), 1, 1))
+        fig.tight_layout(rect=(0, 0.24 * (min(len(notes), 4) + 0.5) / fig.get_figheight() if notes else 0, 1, 1))
         fig.savefig(path, metadata={"Software": MADE_BY})
         plt.close(fig)

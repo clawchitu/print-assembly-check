@@ -142,11 +142,12 @@ def _is_report(path: Path) -> bool:
         return False
 
 
-def _write(path: Path, text: str) -> None:
+def _write(path: Path, data: bytes) -> None:
     """All of it or nothing: half a report would not be recognised as ours the next time."""
-    part = path.with_name(path.name + ".part")
-    part.write_text(text, encoding="utf-8")
-    part.replace(path)
+    with tempfile.TemporaryDirectory(dir=path.parent, prefix=".pac-") as d:      # a name nobody else has
+        part = Path(d) / path.name
+        part.write_bytes(data)
+        part.replace(path)
 
 
 def check_assembly(package_dir: str | Path, step: str | None = None, out_dir: str | Path | None = None,
@@ -155,11 +156,13 @@ def check_assembly(package_dir: str | Path, step: str | None = None, out_dir: st
     (default: <package>/report) and returns the report with `summary_zh` and file paths added."""
     package_dir = _folder(package_dir)
     out = _folder(out_dir) if out_dir else package_dir / "report"
+    if out_dir:
+        _prepare(out)
     try:
         there = (package_dir / "assembly.json").is_file()
     except OSError as exc:
         raise PackageError(f"读不了装配包 {package_dir}：{exc.strerror or exc}") from exc
-    if there or out_dir:        # but no report folder next to a package that is not there
+    if there and not out_dir:   # no report folder next to a package that is not there
         _prepare(out)
     pkg = load(package_dir)
     items = run_checks(pkg, step)
@@ -173,9 +176,12 @@ def check_assembly(package_dir: str | Path, step: str | None = None, out_dir: st
             report["image_problems"] = [f"剖面图没画出来：{reason(exc, out, package_dir)}"]
     report["images"] = [p.name for p in drawn]          # the files may be passed on: no local paths in them
     text = summary_zh(report, pkg)
+    # both encoded before either is written
+    files = {"summary.md": text.encode("utf-8"),
+             "report.json": (json.dumps(report, indent=2, ensure_ascii=False) + "\n").encode("utf-8")}
     try:
-        _write(out / "summary.md", text)
-        _write(out / "report.json", json.dumps(report, indent=2, ensure_ascii=False) + "\n")
+        for name, data in files.items():
+            _write(out / name, data)
     except OSError as exc:
         raise OutputError(f"报告写不到输出文件夹 {out}：{exc.strerror or exc}") from exc
     report["summary_zh"] = text

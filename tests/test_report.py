@@ -139,6 +139,15 @@ def test_files_of_somebody_else_are_never_removed(tmp_path, name, text):
     assert [p.name for p in out.iterdir()] == [name] and (out / name).read_text(encoding="utf-8") == text
 
 
+def test_writing_the_report_leaves_other_files_alone(tmp_path):
+    root, out = build(tmp_path / "pkg", PARTS, HOLES), tmp_path / "out"
+    out.mkdir()
+    (out / "report.json.part").write_text("mine", encoding="utf-8")
+    check_assembly(root, out_dir=out, images=False)
+    assert sorted(p.name for p in out.iterdir()) == ["report.json", "report.json.part", "summary.md"]
+    assert (out / "report.json.part").read_text(encoding="utf-8") == "mine"
+
+
 def test_picture_of_somebody_else_is_not_written_over(tmp_path):
     root, out = build(tmp_path / "pkg", PARTS, HOLES), tmp_path / "out"
     out.mkdir()
@@ -177,7 +186,8 @@ def test_drawing_says_what_it_cannot_show(tmp_path, monkeypatch):
     assert "b Φ2.2 没找到" in text
     root = build(tmp_path / "gone", PARTS, HOLES)
     (root / "low.step").unlink()
-    assert "图里缺 low" in _texts(monkeypatch, root)
+    text = _texts(monkeypatch, root)
+    assert "图里缺 low" in text and "b Φ2.2 没查" in text and "没找到" not in text
 
 
 def test_control_characters_do_not_reach_the_terminal(tmp_path):
@@ -194,3 +204,17 @@ def test_folders_with_spaces_are_taken_out_of_reasons(tmp_path):
     assert reason(RuntimeError(f"cannot open '{f}/low.step'"), f) == "cannot open 'low.step'"
     assert "First" not in reason(RuntimeError(f"no room in {f}"), f)
     assert str(Path.home()) not in reason(RuntimeError(f"no room in {Path.home()}"))
+
+
+def test_name_of_a_folder_is_not_cut_out_of_words(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert reason(RuntimeError("no valid solids"), Path("a")) == "no valid solids"
+
+
+def test_half_a_character_is_refused_before_anything_is_written(tmp_path):
+    root = build(tmp_path / "pkg", PARTS, HOLES)
+    data = json.loads((root / "assembly.json").read_text(encoding="utf-8"))
+    (root / "assembly.json").write_text(json.dumps({**data, "notes": ["\ud800"]}), encoding="utf-8")
+    with pytest.raises(PackageError):
+        check_assembly(root)
+    assert list((root / "report").iterdir()) == []
