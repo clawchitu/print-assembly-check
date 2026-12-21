@@ -1,0 +1,156 @@
+"""report.json: what one check found, on which files, by which rules.
+
+The report id is a fingerprint of the result. The same files checked by the same rules give the same id, and
+a report that was changed afterwards no longer fits its id (`read_report` refuses it).
+"""
+from __future__ import annotations
+
+import datetime as _dt
+import hashlib
+import json
+import math
+from pathlib import Path
+
+from . import __version__
+from .core import FAIL, PASS, STATUS_ZH, UNCHECKED, Item
+from .package import Package, Step
+from .text import one_line
+
+SCHEMA = "pac.report/2"
+RULES = 1               # goes up with every change that gives the same input another status, category or number
+NOT_THE_RESULT = ("report_id", "run", "images", "image_problems", "image_sha256", "meshes")
+
+
+class ReportError(ValueError):
+    """This is not a report, or not the one it says it is."""
+
+
+def canonical(data) -> bytes:
+    return json.dumps(data, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+
+def report_id(report: dict) -> str:
+    """Neither when, where and by whom it was run nor the pictures count: they do not change what was found."""
+    core = {k: v for k, v in report.items() if k not in NOT_THE_RESULT}
+    core["package"] = {k: v for k, v in core["package"].items() if k != "folder"}
+    return "r-" + hashlib.sha256(canonical(core)).hexdigest()[:16]
+
+
+def read_report(path: Path | str) -> dict:
+    """Read a report.json, or the one in a folder. A report that does not fit its id is refused."""
+    path = Path(path)
+    path = path / "report.json" if path.is_dir() else path
+    try:
+        report = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_no_twins)
+    except (OSError, ValueError, RecursionError) as exc:
+        raise ReportError(f"读不了报告 {path.name}：{getattr(exc, 'strerror', None) or exc}") from exc
+    if not isinstance(report, dict) or report.get("schema") != SCHEMA:
+        raise ReportError(f"{path.name} 不是 {SCHEMA} 的报告；旧报告要重新查一遍")
+    try:
+        same = report_id(report) == report.get("report_id")
+    except (AttributeError, KeyError, ValueError, RecursionError):      # no package, half a character ("\ud800")
+        same = False
+    if not same:
+        raise ReportError(f"{path.name} 的内容和报告号对不上：报告被改过")
+    return report
+
+
+def _no_twins(pairs: list) -> dict:
+    """A key written twice shows a reader one value and a program the other."""
+    if len(dict(pairs)) != len(pairs):
+        raise ValueError("同一个键写了两遍")
+    return dict(pairs)
+
+
+def _tidy(x):
+    """Numbers as they go into the report: the last digits differ from one machine to the next."""
+    if isinstance(x, float) and math.isfinite(x):
+        return round(x, 6) + 0.0        # + 0.0: no -0.0
+    if isinstance(x, dict):
+        return {k: _tidy(v) for k, v in x.items()}
+    return [_tidy(v) for v in x] if isinstance(x, (list, tuple)) else x
+
+
+def overall(items: list[Item]) -> str:
+    st = {i.status for i in items}
+    if FAIL in st:
+        return FAIL
+    if UNCHECKED in st or not items:
+        return UNCHECKED
+    return PASS
+
+
+def run_info(via: str = "python", client: str | None = None, by: str | None = None) -> dict:
+    """When and through what it was run. `client` and `by` are what the caller says, nothing is looked up."""
+    def said(text):
+        return one_line(text)[:200] or None if text else None
+    return {"checked_at": _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"), "via": via,
+            "client": said(client), "by": said(by)}
+
+
+def _references(pkg: Package, step: Step, item: Item) -> list[str]:
+    """What an item depends on, as references into the description: `parts.<name>`, `standard_parts.<spec>`,
+    `tools.<name>`, `steps.<id>`, `holes.<id>`, `limits`, and `before.<id>`: which parts are in place
+    when that step starts and which of them are held fixed, by whatever order of steps. Rather one too many than one too few: a problem that
+    goes away while something here changed is not taken for solved."""
+    out, specs = [], []
+    for d in item.depends_on:
+        table, _, rest = d.partition(".")
+        if d in pkg.parts:
+            out.append(f"parts.{d}")
+        elif table == "standard_parts":
+            specs.append(next((s for s in pkg.standard if rest.startswith(f"{s}.")), None))
+        elif table == "tools" and rest in pkg.tools:
+            out.append(d)
+    out += [f"steps.{step.id}", f"before.{step.id}"]
+    if step.action == "insert" and item.check != "sight":
+        specs.append(pkg.parts[step.part].spec)     # every one of them first asks whether the pin is as described
+        out += [f"holes.{h}" for h in step.raw["through"]]
+        if item.check == "entry":
+            out += [f"{t}.{s}" for s in step.aligned_by for t in ("steps", "before")]
+        if item.check not in ("pin", "holes"):
+            out.append("limits")                    # also decides how much the wall of a tight bore gives way
+    elif step.action == "hold":
+        for s in pkg.steps:
+            if s.action == "insert" and step.id in s.aligned_by:
+                specs.append(pkg.parts[s.part].spec)
+                out += [f"steps.{s.id}", f"parts.{s.part}"] + [f"holes.{h}" for h in s.raw["through"] if pkg.holes[h].part == step.part]
+        out += [f"holes.{h}" for h in step.raw["for_holes"]]
+    out += [f"standard_parts.{s}" for s in specs if s in pkg.standard]
+    return list(dict.fromkeys(out))
+
+
+def _subject(step: Step) -> dict:
+    holes = step.raw["through"] if step.action == "insert" else step.raw["for_holes"] if step.action == "hold" else []
+    return {"part": step.part, "holes": list(holes)}
+
+
+def _entry(pkg: Package, item: Item) -> dict:
+    step = next(s for s in pkg.steps if s.id == item.step)
+    return {"id": item.id, "check": item.check, "step": item.step, "title": item.title, "status": item.status,
+            "status_zh": STATUS_ZH[item.status], "summary": item.summary, "reason": item.reason,
+            "subject": _subject(step), "depends_on": _references(pkg, step, item), "details": item.details}
+
+
+def build_report(pkg: Package, items: list[Item], step: str | None, run: dict | None = None) -> dict:
+    """The whole report but for the pictures; `report_id` does not depend on those."""
+    files = {p.file: p.sha256_found for p in pkg.parts.values()}
+    report = {
+        "schema": SCHEMA,
+        "versions": {"engine": __version__, "rules": RULES, "assembly_schema": pkg.data["schema"]},
+        "fingerprints": {"assembly": pkg.sha256,
+                         "package": hashlib.sha256(canonical({"assembly": pkg.sha256, "files": files})).hexdigest()},
+        "run": run or run_info(),
+        "package": {"name": pkg.name, "folder": pkg.root.resolve().name, "frame": pkg.data.get("frame"),
+                    "source": pkg.data.get("source")},
+        "step_filter": step,
+        "inputs": {n: {"file": p.file, "label": p.label, "kind": p.kind, "sha256_expected": p.sha256,
+                       "sha256": p.sha256_found, "usable": p.usable, "problem": p.problem} for n, p in pkg.parts.items()},
+        "overall": overall(items),
+        "overall_zh": STATUS_ZH[overall(items)],
+        "counts": {k: sum(1 for i in items if i.status == k) for k in (PASS, FAIL, UNCHECKED)},
+        "items": _tidy([_entry(pkg, i) for i in items]),
+        "notes": pkg.notes,
+        "images": [], "image_problems": [], "image_sha256": {},
+    }
+    return {"schema": SCHEMA, "report_id": report_id(report), **report}
