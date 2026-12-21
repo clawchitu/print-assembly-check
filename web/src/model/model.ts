@@ -117,7 +117,7 @@ function toStatus(s: string): Status {
 const leading = (id: string) => Number(/^\d+/.exec(id)?.[0] ?? 0);
 
 /** 确认过的要求里有、这次的说明里没有的步骤。没写完整计划时，步骤是从动作来的，没有动作的就是 */
-function isDropped(report: Bundle['report'], r: PlanRow): boolean {
+export function isDropped(report: Bundle['report'], r: PlanRow): boolean {
   if (report.baseline?.status !== 'changed') return false;
   const plan = report.requirements?.entries?.plan;
   return Array.isArray(plan) ? !plan.includes(r.id) : !r.actions?.length;

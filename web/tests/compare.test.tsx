@@ -101,6 +101,7 @@ describe('对比文件和报告对不上，不照着显示', () => {
     ['明明要停，写成不用停', (c) => { c.stop = false; }],
     ['少写了没有的条目', (c) => { c.coverage_change.dropped_items = ['14c.pin']; }],
     ['一条写了两遍', (c) => c.still.push(c.still[0])],
+    ['要求变了的挪进解决了', (c) => { const p = c.resolved[0]; p.requirements = ['limits']; }],
   ])('%s', (_n, spoil) => {
     const c = real();
     spoil(c);
@@ -179,6 +180,20 @@ describe('两版步骤分法不一样', () => {
     expect(new Set(c.pairs.map((p) => p.step))).toEqual(new Set([2, 3]));
     expect(c.notes).toEqual(['两版的步骤分法不一样，下面按新版的步骤排。']);
     expect(compareCoverage(l, r)).toMatch(/，其余 1 步未查$/);
+  });
+  it('同一个号不是同一步：不说「两版都只查了第 N 步」', () => {
+    expect(compareCoverage(plan(['link', 'prep']), plan(['prep', 'link']))).not.toContain('两版都');
+  });
+  it('新版说明里没有、只在确认过的要求里留着的步骤：按原来的号说', () => {
+    const l = plan(['base', 'prep', 'link']);
+    const b: any = structuredClone(plan(['base', 'link'], true).bundle);
+    b.report.plan.steps.push({ id: 'prep', name: '', actions: [], conclusion: '未查', reason: '基准里有，这次的说明里没有' });
+    b.report.baseline = { status: 'changed', changes: [] };
+    b.report.requirements.entries.plan = ['base', 'link'];
+    const r = buildModel(b);
+    const base = stubCompare(l, r);
+    const c = readCompare({ ...base, coverage_change: { ...base.coverage_change, dropped_steps: ['prep'] } }, l, r)!;
+    expect(why(c)).toContain('原来的第 2 步（先放左内连杆）原来查了，这次没查');
   });
   it('旧版才有的步骤：单独列，不混进新版同号的那一步', () => {
     const [l, r] = [plan(['base', 'prep', 'link']), plan(['base', 'link', 'tail'], true)];

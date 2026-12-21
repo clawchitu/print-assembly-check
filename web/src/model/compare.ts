@@ -1,7 +1,7 @@
 // 两版对比。归到哪一组、要求变没变、要不要停下来，都照引擎 `pac compare --json` 写的（见 docs/report-format.md「对比两份报告」），
 // 页面不自己比；这里只换成人话，并核对结果和两份报告对得上。
 import { detailOf, playText } from './detail';
-import { CATEGORY_LABEL, type Issue, type Model, spaced, stepNumbers, unseenActions } from './model';
+import { CATEGORY_LABEL, type Issue, type Model, isDropped, spaced, stepNumbers, unseenActions } from './model';
 import { changeText } from './requirements';
 import type { Change } from './types';
 import { same } from './words';
@@ -116,6 +116,8 @@ export function readCompare(c: RawCompare, left: Model, right: Model): Compariso
       const { id, marks = [], requirements = [] }: RawPair = typeof row === 'string' ? { id: row } : row;
       const [l, r] = [L.get(id), R.get(id)];
       if (!(l || r) || !fits(group, l, r) || !marksFit(group, marks, l, r)) return null;
+      // 要求变没变，决定算不算解决：两组的状态一样，只差这一样
+      if ((group === 'solved' && requirements.length) || (group === 'changed' && !requirements.length)) return null;
       for (const m of marks) marked.set(m, [...(marked.get(m) ?? []), id]);
       pairs.push({
         id, group, left: l ?? null, right: r ?? null, show: (r ?? l)!,
@@ -185,7 +187,10 @@ function noteOf(group: Group, marks: string[], asked: string[], l?: Issue, r?: I
 /** 这一版的第 n 步，在另一版里是第几步。没写计划的按同一个号；另一版没有就是 undefined */
 export function sameStep(from: Model, to: Model, n: number): number | undefined {
   const id = [...stepNumbers(from.bundle.report)].find(([, k]) => k === n)?.[0];
-  return id === undefined ? n : stepNumbers(to.bundle.report).get(id);
+  if (id === undefined) return n;
+  // 只在确认过的要求里留着、说明里已经没有的，不算还有
+  const { report } = to.bundle;
+  return report.plan?.steps.some((s) => s.id === id && !isDropped(report, s)) ? stepNumbers(report).get(id) : undefined;
 }
 
 // ───────── 一条里写什么 ─────────
@@ -217,18 +222,21 @@ export function compareCoverage(left: Model, right: Model): string {
   const [a, b] = [of(left), of(right)];
   const steps = [...new Set([...a, ...b])].sort((x, y) => x - y);
   const list = (x: number[]) => (x.length ? `第 ${x.join('、')} 步` : '一步都没查');
-  const seen = same(a, b) ? `两版都只查了${list(a)}` : `${spaced(versionName(left, 'left'))}查了${list(a)}，${spaced(versionName(right, 'right'))}查了${list(b)}`;
+  // 步骤分法不一样时，同一个号可能不是同一步，各说各的
+  const plan = (m: Model) => m.bundle.report.plan?.steps.map((s) => s.id);
+  const aligned = same(plan(left), plan(right));
+  const seen = aligned && same(a, b) ? `两版都只查了${list(a)}` : `${spaced(versionName(left, 'left'))}查了${list(a)}，${spaced(versionName(right, 'right'))}查了${list(b)}`;
   // 一步里只查了几个动作的，也要说
   const holes = steps.flatMap((n) => {
     const [l, r] = [a.includes(n) ? unseenActions(left, n) : [], b.includes(n) ? unseenActions(right, n) : []];
     const say = (name: string, gap: number[]) => (gap.length ? [`${name}第 ${n} 步的动作 ${gap.join('、')} 没查`] : []);
-    return same(l, r) ? say('', l) : [...say(spaced(versionName(left, 'left')), l), ...say(spaced(versionName(right, 'right')), r)];
+    return aligned && same(l, r) ? say('', l) : [...say(spaced(versionName(left, 'left')), l), ...say(spaced(versionName(right, 'right')), r)];
   });
   const who = [seen, ...holes].join('，');
   if (!left.planKnown || !right.planKnown) return `${who}，报告里没有的步骤都没查`;
   // 两版都没查的才算，步骤分法不一样时按新版的步骤数
   const rest = right.steps.filter((s) => !s.checked && !left.steps.find((x) => x.n === sameStep(right, left, s.n))?.checked).length;
-  if (!rest && same(a, b) && !holes.length) return '';
+  if (!rest && aligned && same(a, b) && !holes.length) return '';
   return rest ? `${who}，其余 ${rest} 步未查` : who;
 }
 
