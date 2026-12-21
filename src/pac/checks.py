@@ -1,13 +1,17 @@
 """The checks of a place step and of an insert step."""
 from __future__ import annotations
 
+from typing import Any
+
 import build123d as bd
 
 from . import geom
 from .context import StepContext, _undeclared_text
 from .core import FAIL, PASS, UNCHECKED, Item, _bad_parts, guarded, unchecked
+from .fits import _entry_item, _fits_item, _layers, _press_item
 from .locating import Session
 from .package import Package, Step
+from .removal import _removal_item
 
 
 def check_place(sess: Session, step: Step) -> list[Item]:
@@ -46,9 +50,14 @@ def check_insert(sess: Session, step: Step) -> list[Item]:
     everything = [step.part] + ctx.installed
     fit_deps = [step.part] + hole_parts + dims
     tool = [f"tools.{step.raw.get('removal_tool')}"]
+    layers: dict[str, Any] = {}
 
-    def todo(iid, title, deps):
-        return unchecked(iid, sid, title, "引擎还没做这一项", deps)
+    def with_layers(fn):
+        def run(iid, title, deps):
+            if not layers:
+                layers["v"] = _layers(sess, step)
+            return fn(sess, step, iid, title, deps, *layers["v"])
+        return run
 
     items = []
     for key, title, deps, fn in (
@@ -56,10 +65,11 @@ def check_insert(sess: Session, step: Step) -> list[Item]:
         ("holes", "孔和说明对得上（逐段）", list(dict.fromkeys(hole_parts + everything)),
          lambda *a: _holes_item(pkg, ctx, hole_parts, *a)),
         ("path", "整段直插：沿销轴一路压到底", everything, lambda *a: _path_item(pkg, ctx, *a)),
-        ("fits", "每层配合（按设计值）", fit_deps, todo),
-        ("press", "压不压得动：一根销几处紧配合", fit_deps, todo),
-        ("entry", "找孔：每层入口容许偏多少、实际会偏多少（含导向）", hole_parts + dims, todo),
-        ("removal", "反向顶出：刚装完这一步时能不能把销顶出来", everything + tool, todo),
+        ("fits", "每层配合（按设计值）", fit_deps, with_layers(_fits_item)),
+        ("press", "压不压得动：一根销几处紧配合", list(dict.fromkeys(fit_deps + everything)), with_layers(_press_item)),
+        ("entry", "找孔：每层入口容许偏多少、实际会偏多少（含导向）", list(dict.fromkeys(hole_parts + dims + everything)), with_layers(_entry_item)),
+        ("removal", "反向顶出：刚装完这一步时能不能把销顶出来", everything + tool,
+         lambda *a: _removal_item(pkg, ctx, step, *a)),
     ):
         iid = f"{sid}.{key}"
         items.append(guarded(iid, sid, title, deps, lambda: fn(iid, title, deps)))
@@ -78,6 +88,10 @@ def _pin_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: str, 
     if ctx.pin_problems:
         return Item(iid, step.id, title, FAIL, "；".join(ctx.pin_problems), {"problems": ctx.pin_problems}, deps)
     spec = pkg.parts[step.part].spec
+    guess = [zh for k, zh in (("diameter", "直径"), ("length", "长度"))
+             if (d := pkg.spec_dim(pkg.standard, spec, k, f"standard_parts.{spec}")) and not d.trusted]
+    if guess:
+        return unchecked(iid, step.id, title, f"销的{'、'.join(guess)}是估的又没写误差范围，要复测", deps)
     lost = [zh for k, zh in (("diameter", "直径"), ("length", "长度"))
             if pkg.spec_dim(pkg.standard, spec, k, f"standard_parts.{spec}") is None]
     if lost:

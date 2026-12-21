@@ -13,20 +13,41 @@ def status(r):
     return {k: v.status for k, v in r.items()}
 
 
-def test_original_can_be_pressed_straight_in(results):
+def test_original_reports_double_tight_and_blocked_removal(results):
     r = results("original")
     assert list(r) == STEP14
+    assert r["14c.press"].status == FAIL
+    assert r["14c.press"].details["tight_layers"] == ["palm.A_l.guard", "palm.A_l.deck"]
+    assert "压入力未查" in r["14c.press"].summary
+    rem = r["14c.removal"]
+    assert rem.status == FAIL
+    blockers = {b["part"] for t in rem.details["direct"] for b in t["blocked_by"]}
+    assert blockers == {"servo_gr"}
+    tool_gap = next(b for b in rem.details["direct"][0]["blocked_by"] if b["what"] == "工具进不去")
+    assert abs(tool_gap["distance_from_pin_end_mm"] - 3.65) < 0.02     # not the 1.85 in README 6.12
+    assert any(a["ok"] and a["removed_first"] == ["servo_gr"] for a in rem.details["after_removing"])
     # what the original gets right is reported as right
     assert r["14c.path"].status == PASS and r["14c.holes"].status == PASS and r["14a.final_clear"].status == PASS
     # line of sight and printed fit are explicitly not checked, never passed
     assert r["14c.sight"].status == UNCHECKED and r["14c.print_fit"].status == UNCHECKED
 
 
-def test_locating_boss_holds_the_link(results):
+def test_guard_slip_removes_double_tight_only(results):
+    base, r = status(results("original")), status(results("guard_slip"))
+    assert base["14c.press"] == FAIL and r["14c.press"] == PASS
+    layers = {L["hole"]: L["fit"] for L in results("guard_slip")["14c.fits"].details["layers"]}
+    assert layers == {"palm.A_l.guard": "slip", "link_a_l.A": "slip", "palm.A_l.deck": "tight"}
+    assert {k: v for k, v in r.items() if k != "14c.press"} == {k: v for k, v in base.items() if k != "14c.press"}
+
+
+def test_locating_boss_lowers_find_hole_risk_and_keeps_double_tight(results):
     base, r = results("original"), results("locating_boss")
     assert base["14b.locating"].status == FAIL and r["14b.locating"].status == PASS
+    assert base["14c.entry"].status == FAIL and r["14c.entry"].status == PASS
     assert r["14b.locating"].details["play"]["max_free_mm"] <= 0.06
     assert base["14b.locating"].details["play"]["max_free_mm"] >= 2.0
+    assert r["14c.press"].status == FAIL and len(r["14c.press"].details["tight_layers"]) == 2
+    assert r["14c.removal"].status == FAIL
 
 
 def test_deck_offset_reports_where_straight_insertion_is_first_blocked(results):
@@ -62,7 +83,6 @@ def test_wrong_pin_version_marks_only_geometry_of_the_pin_unchecked(results):
     affected = {"14c.pin", "14c.path", "14c.fits", "14c.press", "14c.removal"}
     for k in affected:
         assert r[k] == UNCHECKED, k
-    for k in ("14c.pin", "14c.path"):
         assert "sha256" in results("wrong_pin_version")[k].summary
     for k in set(STEP14) - affected:
         assert r[k] == base[k], k

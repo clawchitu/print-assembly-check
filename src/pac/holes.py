@@ -25,6 +25,7 @@ DIAMETER_TOL = 0.01   # mm: declared vs. modelled diameter
 WALL_MISSING_MAX = 0.05   # estimated: share of the wall that may be open, enough for a small cross hole
 WALL_SLICE = 1.0          # mm, estimated: the wall is also judged over its worst 1 mm ...
 WALL_SLICE_MAX = 0.35     # ... so that a long good bore cannot average away a short stretch with half a wall
+GUIDE_SLOPE = 0.5         # estimated: depth over width; a flatter cone does not lead a pin into the hole
 SEARCH_RADIUS = 1.5   # mm: look this far off-axis for a misplaced bore before saying "no hole"
 
 
@@ -136,14 +137,15 @@ def _wall_gap(part_local: bd.Shape, r: float, x: float, y: float, found: tuple[f
 def _chamfer(part_local: bd.Shape, x: float, y: float, r: float, z_end: float, side: int) -> tuple[float, float]:
     """Radial size of the cone that widens the bore at one end (side +1 = entry, -1 = exit), and the
     height where the opening ends (`z_end` itself when there is no cone)."""
-    best, end = 0.0, z_end
+    best, end, steep = 0.0, z_end, True
     for c in cones(part_local):
         near, far = (c.z0, c.z1) if side > 0 else (c.z1, c.z0)
         if (math.hypot(c.x - x, c.y - y) <= POSITION_TOL and abs(near - z_end) <= 0.05 and
                 c.r_min <= r + 0.02 and c.wide_up == (side > 0)):
             if c.r_max - r > best:
                 best, end = c.r_max - r, far
-    return best, end
+                steep = c.z1 - c.z0 >= GUIDE_SLOPE * (c.r_max - c.r_min)
+    return (best if steep else 0.0), end
 
 
 def _overlap(a0: float, a1: float, b0: float, b1: float) -> float:
