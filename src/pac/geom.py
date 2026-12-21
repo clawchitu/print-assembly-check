@@ -247,8 +247,10 @@ def open_bore(part: bd.Shape, radius: float, z0: float, z1: float, x: float = 0.
     return vol == 0.0
 
 
-def wall_missing(part: bd.Shape, radius: float, z0: float, z1: float, x: float = 0.0, y: float = 0.0) -> float:
-    """Share (0..1) of a bore's wall that has no material behind it: slots, cut-away sides, cross holes.
+def wall_missing(part: bd.Shape, radius: float, z0: float, z1: float, x: float = 0.0,
+                 y: float = 0.0) -> tuple[float, list[tuple[float, float]]]:
+    """Share (0..1) of a bore's wall that has no material behind it (slots, cut-away sides, cross
+    holes), and the heights (z0, z1) of every gap.
 
     A cylindrical face can span the full circle at one height and be cut away at the others, so the
     faces alone do not say whether there is a wall. This takes a thin ring just outside the bore and
@@ -260,8 +262,9 @@ def wall_missing(part: bd.Shape, radius: float, z0: float, z1: float, x: float =
     for s in part.solids():
         ring = ring - s
         if not ring.solids():
-            return 0.0
-    return sum(s.volume for s in ring.solids()) / full
+            return 0.0, []
+    boxes = [s.bounding_box() for s in ring.solids()]
+    return sum(s.volume for s in ring.solids()) / full, [(b.min.Z, b.max.Z) for b in boxes]
 
 
 def cylinder_z(r: float, z0: float, z1: float, x: float = 0.0, y: float = 0.0) -> bd.Solid:

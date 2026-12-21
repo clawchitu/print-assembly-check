@@ -124,19 +124,21 @@ def _wall_gap(part_local: bd.Shape, r: float, x: float, y: float, found: tuple[f
 
     Judged over the declared span, over the whole wall that was found (later checks take the pin's
     grip from it), and slice by slice."""
-    whole = wall_missing(part_local, r, *found, x, y)
-    if whole < 1e-3:
+    whole, gaps = wall_missing(part_local, r, *found, x, y)
+    if not gaps:
         return None
-    share = max(whole, wall_missing(part_local, r, *declared, x, y))
+    share = max(whole, wall_missing(part_local, r, *declared, x, y)[0])
     if share > WALL_MISSING_MAX:
         return f"缺 {share:.0%}"
     z0, z1 = found
-    n = max(1, round((z1 - z0) / WALL_SLICE))
-    for i in range(n):
-        a, b = z0 + (z1 - z0) * i / n, z0 + (z1 - z0) * (i + 1) / n
-        part = wall_missing(part_local, r, a, b, x, y)
-        if part > WALL_SLICE_MAX:
-            return f"z {a:.1f}–{b:.1f} 这一截缺 {part:.0%}"
+    for g0, g1 in gaps:
+        # slices start at the gap itself, so the answer does not depend on where it sits in the bore
+        for i in range(max(1, math.ceil(2 * (g1 - g0) / WALL_SLICE) - 1)):
+            a = max(z0, min(g0 + i * WALL_SLICE / 2, z1 - WALL_SLICE))
+            b = min(z1, a + WALL_SLICE)
+            part, _ = wall_missing(part_local, r, a, b, x, y)
+            if part > WALL_SLICE_MAX:
+                return f"z {a:.1f}–{b:.1f} 这一截缺 {part:.0%}"
     return None
 
 
