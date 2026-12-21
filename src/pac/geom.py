@@ -20,6 +20,7 @@ from OCP.BRepAdaptor import BRepAdaptor_Surface
 from OCP.BRep import BRep_Tool
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
 from OCP.BRepMesh import BRepMesh_IncrementalMesh
+from OCP.BRepTools import BRepTools
 from OCP.GeomAbs import GeomAbs_Cone, GeomAbs_Cylinder, GeomAbs_Plane
 from OCP.gp import gp_Trsf, gp_Vec
 from OCP.TopAbs import TopAbs_REVERSED
@@ -59,7 +60,7 @@ def load_step(path: Path) -> bd.Shape:
         raise ValueError("has surfaces that do not belong to a solid")
     key = digest(path)              # by content: the same file is read for many packages
     if key not in _FAULTS:
-        _FAULTS[key] = next((f for x in solids if (f := fault_of(x))), "")
+        _FAULTS[key] = next((f for x in solids if (f := misread(x) or fault_of(x))), "")
     if _FAULTS[key]:
         raise ValueError(_FAULTS[key])
     return shape
@@ -90,6 +91,20 @@ def fault_of(solid: bd.Solid) -> str:
         if crossed is not None:
             break
     return "" if crossed is False else "a solid runs through itself" if crossed else "cannot tell whether a solid runs through itself"
+
+
+def misread(solid: bd.Solid) -> str:
+    """Where a swept rod turns a round corner, its face is a slice of a ball drawn as a surface of revolution. The kernel
+    writes it as it is, but at some corners reads the rest of the ball instead: a ball of material is missing, in a solid
+    that is sound otherwise. Such a rest is more than half a turn, and what the corner needs never is; a part that was
+    really made with more than half a turn looks the same, so nobody can say."""
+    for f in solid.faces():
+        if f.geom_type != bd.GeomType.REVOLUTION:
+            continue
+        u0, u1, _, _ = BRepTools.UVBounds_s(f.wrapped)
+        if math.pi + 1e-3 < u1 - u0 < 2 * math.pi - 1e-3 and sum(BRep_Tool.Degenerated_s(e.wrapped) for w in f.wires() for e in w.edges()) >= 2:
+            return "a round corner may have been read the wrong way round"
+    return ""
 
 
 def triangles(solid: bd.Shape, tol: float) -> list[np.ndarray] | None:

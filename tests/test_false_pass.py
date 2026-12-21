@@ -1,5 +1,6 @@
 """Situations that must never come out as "pass": each one did in an early version of the engine."""
 import json
+import math
 import time
 
 import build123d as bd
@@ -510,6 +511,39 @@ def test_solid_that_runs_through_itself_is_not_used(tmp_path):
 def test_sound_solids_are_used(tmp_path, shape):
     bd.export_step(shape, str(tmp_path / "s.step"))
     assert geom.load_step(tmp_path / "s.step").volume == pytest.approx(shape.volume, rel=1e-6)
+
+
+def bent(turn, tip=0.0):
+    """A rod of radius 1 with one round corner at (10, 0, 0)."""
+    end = (10 + 10 * math.cos(math.radians(turn)), 10 * math.sin(math.radians(turn)), 0)
+    return bd.Rot(0, tip, 0) * bd.sweep(bd.Plane.YZ * bd.Circle(1), path=bd.Polyline((0, 0, 0), (10, 0, 0), end), transition=bd.Transition.ROUND)
+
+
+@pytest.mark.parametrize("tip", [0, 40])
+@pytest.mark.parametrize("turn", [-150, -90, -30, 30, 60, 90, 150])
+def test_round_corner_that_is_read_the_wrong_way_round(tmp_path, turn, tip):
+    """The kernel takes the rest of the ball at some corners, and what lies there would be in the way of nothing."""
+    rod, f = bent(turn, tip), tmp_path / "s.step"
+    bd.export_step(rod, str(f))
+    read = bd.import_step(str(f))
+    if read.volume == pytest.approx(rod.volume, rel=1e-6):
+        assert geom.load_step(f).volume == pytest.approx(rod.volume, rel=1e-6)
+    else:
+        assert read.solids()[0].is_valid and rod.volume - read.volume == pytest.approx(4 / 3 * math.pi, rel=1e-3)
+        with pytest.raises(ValueError, match="wrong way round"):
+            geom.load_step(f)
+
+
+@pytest.mark.parametrize("arc, used", [(90, True), (180, True), (270, False), (360, True)])
+def test_turned_part_with_both_tips(tmp_path, arc, used):
+    """An egg, or a slice of it: with more than half a turn it looks like the wrong side of a corner."""
+    half = bd.Plane.XZ * (bd.Ellipse(3, 5) & bd.Pos(5, 0) * bd.Rectangle(10, 10))
+    bd.export_step(bd.revolve(half, axis=bd.Axis.Z, revolution_arc=arc), str(tmp_path / "s.step"))
+    if used:
+        assert geom.load_step(tmp_path / "s.step").volume == pytest.approx(60 * math.pi * arc / 360, rel=1e-3)
+    else:
+        with pytest.raises(ValueError, match="wrong way round"):
+            geom.load_step(tmp_path / "s.step")
 
 
 def thread(turns, pitch=0.5, ridge=0.24):
