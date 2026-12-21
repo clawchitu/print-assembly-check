@@ -82,6 +82,8 @@ export function Viewer3D(props: Viewer3DProps) {
   // 换动作、换版本：零件对象留着，只改显隐、位置、颜色
   const parts = scene.parts;
   const [shown, setShown] = useState<typeof parts | null>(null);
+  // 新零件还在下载时，画面上仍是旧的：标注、切面、镜头都等它到了再换，不拿新的标注指着旧的零件
+  const loaded = shown === parts;
   useEffect(() => {
     if (!viewer || !parts.length) return;
     let live = true;
@@ -100,42 +102,45 @@ export function Viewer3D(props: Viewer3DProps) {
 
   const axis = scene.axis;
   useEffect(() => {
-    if (!viewer) return;
+    if (!viewer || !loaded) return;
     if (!section || !axis) return viewer.setSection(null);
     const normal = cutNormal(axis.dir);
     viewer.setSection({ point: axis.point.map((p, i) => p + normal[i] * cutAt) as Vec3, normal });
-  }, [viewer, section, cutAt, axis]);
+  }, [viewer, loaded, section, cutAt, axis]);
 
   useEffect(() => viewer?.setExplode(explode ? 1 : 0), [viewer, explode]);
 
   // 镜头：第一次直接就位，之后转过去
   const playing = playback !== null;
-  const flown = useRef(false);
+  const flown = useRef<unknown[] | null>(null);
   const insetKey = `${insets.top},${insets.right},${insets.bottom},${insets.left}`;
   useEffect(() => {
-    if (!viewer || !shown || still) return;
+    if (!viewer || !loaded || still) return;
+    // 只换零件（同一个角度切换两版）时镜头不动
+    const key = [viewer, viewKey, explode, insetKey, closeUp, playing && parts];
+    if (flown.current?.every((x, i) => x === key[i])) return;
     const go = (ms: number) => {
       const l = scene.labels[0];
       const focus = closeUp > 1 && l ? { at: l.to ? (l.at.map((p, i) => (p + l.to![i]) / 2) as Vec3) : l.at, zoom: closeUp } : undefined;
       const view: View = viewer.fitView(AZ, EL, { focus, route: playing });
       viewer.flyTo(view, ms);
     };
-    go(flown.current ? 420 : 0);
-    flown.current = true;
-  }, [viewer, shown !== null, viewKey, explode, insetKey, closeUp, still, playing && parts]);
+    go(flown.current?.[0] === viewer ? 420 : 0);
+    flown.current = key;
+  }, [viewer, loaded, viewKey, explode, insetKey, closeUp, still, playing && parts]);
 
   useEffect(() => {
-    if (!viewer || !shown) return;
+    if (!viewer || !loaded) return;
     if (playback === 'play') viewer.play(scene.parts.some((p) => p.isNew && p.from) ? 1800 : 700, () => cb.current.onPlayed?.());
     else if (playback === 'pause') viewer.pause();
     else viewer.settle();
-  }, [viewer, playback, shown]);
+  }, [viewer, playback, loaded, shown]);
 
   const noModel = !parts.length;
   return (
     <div className="viewer">
       <div className="viewer-host" ref={host} hidden={state === 'failed' || noModel} />
-      {viewer && state === 'ready' && !explode && !noModel && playback === null && <LabelLayer viewer={viewer} labels={scene.labels} />}
+      {viewer && loaded && state === 'ready' && !explode && !noModel && playback === null && <LabelLayer viewer={viewer} labels={scene.labels} />}
       {(state !== 'ready' || noModel) && (
         <div className="viewer-note" style={{ top: insets.top, right: insets.right, bottom: insets.bottom, left: insets.left }}>
           {noModel ? null : state === 'loading' ? (
