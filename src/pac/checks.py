@@ -19,7 +19,7 @@ def check_place(sess: Session, step: Step) -> list[Item]:
     deps = [step.part] + [n for n in pkg.installed_before(step.id) if n != step.part]
     title = "放到位后和已装件不重叠"
     iid = f"{step.id}.final_clear"
-    return [guarded(sess, iid, step.id, title, deps, lambda: _final_clear_item(pkg, step, iid, title, deps)),
+    return [guarded(iid, step.id, title, deps, lambda: _final_clear_item(pkg, step, iid, title, deps)),
             unchecked(f"{step.id}.path", step.id, "放得进去吗：从外面放到位的路线",
                       "只看了放到位以后重不重叠，没查放进去的路线", deps)]
 
@@ -72,7 +72,7 @@ def check_insert(sess: Session, step: Step) -> list[Item]:
          lambda *a: _removal_item(pkg, ctx, step, *a)),
     ):
         iid = f"{sid}.{key}"
-        items.append(guarded(sess, iid, sid, title, deps, lambda: fn(iid, title, deps)))
+        items.append(guarded(iid, sid, title, deps, lambda: fn(iid, title, deps)))
     items.append(unchecked(f"{sid}.sight", sid, "视线：压销时看不看得见下面的孔", "视线本轮不做（第二轮做）", []))
     items.append(unchecked(f"{sid}.print_fit", sid, "打印出来以后的松紧",
                            "没有同机同料的试片数据，只报了设计值", fit_deps))

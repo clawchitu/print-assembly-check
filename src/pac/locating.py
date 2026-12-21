@@ -142,7 +142,7 @@ class Session:
 def check_hold(sess: Session, step: Step) -> list[Item]:
     iid, title = f"{step.id}.locating", "定位：不扶的时候孔会跑多远"
     deps = [step.part] + [n for n in sess.pkg.installed_before(step.id) if n != step.part]
-    return [guarded(sess, iid, step.id, title, deps, lambda: _locating_item(sess, step, iid, title, deps))]
+    return [guarded(iid, step.id, title, deps, lambda: _locating_item(sess, step, iid, title, deps))]
 
 
 def _locating_item(sess: Session, step: Step, iid: str, title: str, deps: list[str]) -> Item:

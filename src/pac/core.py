@@ -30,7 +30,7 @@ def unchecked(id_: str, step: str, title: str, why: str, deps: list[str]) -> Ite
     return Item(id_, step, title, UNCHECKED, f"未查：{why}", {"reason": why}, deps)
 
 
-def guarded(sess: "Session", id_: str, step: str, title: str, deps: list[str], fn) -> Item:
+def guarded(id_: str, step: str, title: str, deps: list[str], fn) -> Item:
     """Run one check; a geometry-kernel error makes that check unchecked instead of losing the report."""
     try:
         return fn()
