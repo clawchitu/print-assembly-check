@@ -53,29 +53,32 @@ def _section_polys(shape: bd.Shape, cut: bd.Face, proj):
 
 def render_sections(pkg: Package, step: str | None, out: Path) -> tuple[list[Path], list[str]]:
     """Draw every insert step: (files written, what could not be drawn). A step that cannot be drawn does
-    not take the others with it, and its old picture does not stay behind as if it were new."""
+    not take the others with it."""
     from .engine import select_steps
     files, problems = [], []
     for s in select_steps(pkg, step):
         if s.action != "insert":
             continue
         path = out / f"section_{s.id}.png"
-        path.unlink(missing_ok=True)
+        if path.exists():           # our own old pictures are gone by now
+            problems.append(f"第 {s.id} 步的图没画：文件夹里已经有别的 {path.name}，不覆盖")
+            continue
         missing = [n for n in [s.part, *pkg.installed_before(s.id)] if not pkg.parts[n].usable]
         if missing:
             problems.append(f"第 {s.id} 步的图缺 {'、'.join(pkg.parts[n].label for n in dict.fromkeys(missing))}")
         if s.part in missing:
             continue
         try:
-            _draw(pkg, s, path)
+            _draw(pkg, s, path, list(dict.fromkeys(missing)))
             files.append(path)
         except Exception as exc:  # noqa: BLE001 - a failed drawing only loses the picture, never a check result
-            problems.append(f"第 {s.id} 步的图没画出来：{reason(exc)}")
+            problems.append(f"第 {s.id} 步的图没画出来：{reason(exc, out, pkg.root)}")
     return files, problems
 
 
-def _draw(pkg: Package, s: Step, path: Path) -> None:
+def _draw(pkg: Package, s: Step, path: Path, missing: list[str]) -> None:
     from .context import StepContext
+    from .engine import MADE_BY
     plt = _setup_matplotlib()
     from matplotlib.collections import PolyCollection
     from matplotlib.patches import Circle
@@ -86,14 +89,19 @@ def _draw(pkg: Package, s: Step, path: Path) -> None:
     colors = {n: _lighter(PALETTE[i % len(PALETTE)], 0.25 + 0.3 * (i // len(PALETTE) % 3)) for i, n in enumerate(names)}
     colors[ctx.moving] = _lighter(PIN_COLOR, 0.05)
     # where the pin at home and a part are in the same place; the give of a tight bore is not shown
-    clash = [ctx.obstacle(n) & ctx.pin for n in names if n != ctx.moving and
-             geom.common_volume(ctx.obstacle(n), ctx.pin)[0] > 0]
+    clash, notes = [], [f"图里缺 {_text(pkg.parts[n].label)}（文件用不了）" for n in missing]
+    for n in names:
+        vol, box = geom.common_volume(ctx.obstacle(n), ctx.pin) if n != ctx.moving else (0.0, None)
+        if vol > 0:         # said in words too: the cuts may miss it
+            clash.append(ctx.obstacle(n) & ctx.pin)
+            notes.append(f"销和 {_text(pkg.parts[n].label)} 重叠，在 {box.min.Z:.1f}～{box.max.Z:.1f} mm")
     pb = ctx.pin_box
     zs = [z for h in ctx.through for z in ctx.hole_local(h)[1]]
     z_lo, z_hi = min(pb.min.Z, min(zs)) - 6, max(pb.max.Z, max(zs)) + 4
     layers = ctx.through
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
+        plt.close("all")            # a drawing that failed halfway leaves its figure behind
         fig = plt.figure(figsize=(4.2 + 2.6 * len(layers), 6.2), dpi=130)
         gs = fig.add_gridspec(2, 1 + len(layers), height_ratios=[1, 1], width_ratios=[1.6] + [1] * len(layers))
         ax = fig.add_subplot(gs[:, 0])
@@ -113,7 +121,7 @@ def _draw(pkg: Package, s: Step, path: Path) -> None:
         for h in layers:
             (_, _), zz = ctx.hole_local(h)
             m = ctx.matches.get(h.id)
-            fit = FIT_ZH.get(h.fit, h.fit)
+            fit = FIT_ZH.get(h.fit, h.fit) if m and m.found else "没找到"
             ax.annotate(f"{_text(h.label)} Φ{h.diameter.value:g} {fit}", xy=(w * 0.98, (zz[0] + zz[1]) / 2), ha="right",
                         va="center", fontsize=8, color="#222")
             if m and m.found and m.offset and m.offset > 0.05:
@@ -154,6 +162,9 @@ def _draw(pkg: Package, s: Step, path: Path) -> None:
                 title = f"{_text(h.label, 14)}（入口下 {-zc:.2f}）放销前" if row == 0 else "装上销以后"
                 a2.set_title(title, fontsize=8)
         fig.suptitle(f"{_text(pkg.name, 40)}：第 {s.id} 步逐层剖面（虚线 = 说明写的孔）", fontsize=10)
-        fig.tight_layout()
-        fig.savefig(path)
+        more = f"；另有 {len(notes) - 4} 处，见报告" if len(notes) > 4 else ""
+        if notes:
+            fig.text(0.5, 0.01, "\n".join(notes[:4]) + more, ha="center", va="bottom", fontsize=9, color="#b00020")
+        fig.tight_layout(rect=(0, 0.035 * min(len(notes), 4) + (0.01 if notes else 0), 1, 1))
+        fig.savefig(path, metadata={"Software": MADE_BY})
         plt.close(fig)

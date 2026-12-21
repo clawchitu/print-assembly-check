@@ -1,6 +1,8 @@
 """End to end: an MCP client calls check_assembly over stdio, as an AI agent would."""
 import asyncio
+import hashlib
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -42,7 +44,40 @@ def test_client_sees_why_there_is_no_result(tmp_path):
                 out = str(tmp_path / "out")
                 return [await s.call_tool("check_assembly", a) for a in (
                     {"package_dir": str(tmp_path / "nothing"), "out_dir": out},
-                    {"package_dir": str(BASE), "step": "99", "out_dir": out})]
+                    {"package_dir": str(BASE), "step": 99, "out_dir": out})]
     missing, no_step = asyncio.run(go())
     assert missing.is_error and "assembly.json" in missing.content[0].text
     assert no_step.is_error and "没有第 99 步" in no_step.content[0].text
+
+
+def test_kernel_output_stays_out_of_the_protocol(tmp_path):
+    """The geometry kernel prints about a broken STEP file; stdout may only carry protocol messages."""
+    root = tmp_path / "pkg"
+    root.mkdir()
+    (root / "a.step").write_text("ISO-10303-21;\nHEADER;\nbroken", encoding="utf-8")
+    sha = hashlib.sha256((root / "a.step").read_bytes()).hexdigest()
+    (root / "assembly.json").write_text(json.dumps({
+        "schema": "pac.assembly/1", "units": "mm", "parts": {"a": {"file": "a.step", "sha256": sha}},
+        "steps": [{"id": "1", "action": "place", "part": "a"}]}), encoding="utf-8")
+    calls = [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+                "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}},
+             {"jsonrpc": "2.0", "method": "notifications/initialized"},
+             {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
+                "name": "check_assembly", "arguments": {"package_dir": str(root)}}}]
+    p = subprocess.Popen([sys.executable, "-m", "pac.mcp_server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                         stderr=subprocess.PIPE, text=True, encoding="utf-8")
+    try:
+        for c in calls:
+            p.stdin.write(json.dumps(c) + "\n")
+            p.stdin.flush()
+        seen = []
+        while not seen or seen[-1].get("id") != 2:
+            line = p.stdout.readline()
+            assert line, p.stderr.read()
+            seen.append(json.loads(line))           # raises on anything that is not a message
+        assert seen[-1]["result"]["structuredContent"]["overall"] == "unchecked"
+        p.stdin.close()
+        assert p.stdout.read() == ""
+    finally:
+        p.kill()
+        p.wait()

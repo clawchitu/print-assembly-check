@@ -257,7 +257,7 @@ def _load_shape(part: Part, f: Path) -> str | None:
             return f"文件版本和说明不符（{part.file} 的 sha256 对不上）"
         part.shape = load_step(f)
     except Exception as exc:  # noqa: BLE001 - any read or kernel failure makes only this part unusable
-        return f"读不了 {part.file}：{reason(exc)}"
+        return f"读不了 {part.file}：{reason(exc, f.parent)}"
     return None
 
 

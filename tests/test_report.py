@@ -1,5 +1,6 @@
 """What is written next to the checks: files that can be passed on, and drawings that never stand in for a result."""
 import json
+from pathlib import Path
 
 import build123d as bd
 import pytest
@@ -7,8 +8,9 @@ from synth import box, build, hole, plate
 
 from pac import sections
 from pac.cli import main
-from pac.engine import check_assembly
+from pac.engine import OutputError, check_assembly
 from pac.package import PackageError
+from pac.text import reason
 
 PARTS = {"top": plate(7, 10), "low": plate(0, 3)}
 HOLES = [hole("a", "top", 10, 7), hole("b", "low", 3, 0)]
@@ -125,3 +127,70 @@ def test_collision_shows_in_the_drawing(tmp_path):
     ok = check_assembly(build(tmp_path / "ok", PARTS, HOLES))
     bad = check_assembly(build(tmp_path / "bad", {**PARTS, "mid": box(-10, 10, -10, 10, 4, 6)}, HOLES))
     assert bad["overall"] == "fail" and _black(bad["images"][0]) > _black(ok["images"][0]) + 1500
+
+
+@pytest.mark.parametrize("name,text", [("report.json", '{"mine": 1}'), ("report.json", "[]"), ("summary.md", "my notes")])
+def test_files_of_somebody_else_are_never_removed(tmp_path, name, text):
+    root, out = build(tmp_path / "pkg", PARTS, HOLES), tmp_path / "out"
+    out.mkdir()
+    (out / name).write_text(text, encoding="utf-8")
+    with pytest.raises(OutputError):
+        check_assembly(root, out_dir=out)
+    assert [p.name for p in out.iterdir()] == [name] and (out / name).read_text(encoding="utf-8") == text
+
+
+def test_picture_of_somebody_else_is_not_written_over(tmp_path):
+    root, out = build(tmp_path / "pkg", PARTS, HOLES), tmp_path / "out"
+    out.mkdir()
+    (out / "section_9.png").write_text("mine", encoding="utf-8")
+    r = check_assembly(root, out_dir=out)
+    assert r["images"] == [] and "不覆盖" in r["summary_zh"] and (out / "section_9.png").read_text(encoding="utf-8") == "mine"
+
+
+def test_result_of_the_last_run_goes_even_without_a_list_or_a_package(tmp_path):
+    root, out = build(tmp_path / "pkg", PARTS, HOLES), tmp_path / "out"
+    check_assembly(root, out_dir=out)
+    (out / "report.json").unlink()                  # stopped after drawing, before the report
+    check_assembly(root, out_dir=out, images=False)
+    assert sorted(p.name for p in out.iterdir()) == ["report.json", "summary.md"]
+    with pytest.raises(PackageError):
+        check_assembly(tmp_path / "nowhere", out_dir=out)
+    assert list(out.iterdir()) == []
+
+
+def _texts(monkeypatch, root):
+    """Every text in the drawing of the only insert step."""
+    from matplotlib.figure import Figure
+    from matplotlib.text import Text
+    seen = []
+    save = Figure.savefig
+    monkeypatch.setattr(Figure, "savefig", lambda self, *a, **k: (seen.extend(t.get_text() for t in self.findobj(Text)), save(self, *a, **k)))
+    check_assembly(root)
+    return " | ".join(seen)
+
+
+def test_drawing_says_what_it_cannot_show(tmp_path, monkeypatch):
+    block = box(-3, 3, 0.3, 5, 4, 6)                # beside the cut, between the layers
+    text = _texts(monkeypatch, build(tmp_path / "hit", {**PARTS, "block": block}, HOLES))
+    assert "销和 block 重叠，在 -6.0～-4.0 mm" in text
+    text = _texts(monkeypatch, build(tmp_path / "none", {**PARTS, "low": box(-10, 10, -10, 10, -9, -6)}, HOLES))
+    assert "b Φ2.2 没找到" in text
+    root = build(tmp_path / "gone", PARTS, HOLES)
+    (root / "low.step").unlink()
+    assert "图里缺 low" in _texts(monkeypatch, root)
+
+
+def test_control_characters_do_not_reach_the_terminal(tmp_path):
+    root = build(tmp_path, PARTS, HOLES)
+    data = json.loads((root / "assembly.json").read_text(encoding="utf-8"))
+    data["notes"] = ["\x1b[2J\x1b[H结果：通过"]
+    (root / "assembly.json").write_text(json.dumps(data), encoding="utf-8")
+    text = check_assembly(root, images=False)["summary_zh"]
+    assert "\x1b" not in text and "结果：通过" in text
+
+
+def test_folders_with_spaces_are_taken_out_of_reasons(tmp_path):
+    f = tmp_path / "First Last" / "my pkg"
+    assert reason(RuntimeError(f"cannot open '{f}/low.step'"), f) == "cannot open 'low.step'"
+    assert "First" not in reason(RuntimeError(f"no room in {f}"), f)
+    assert str(Path.home()) not in reason(RuntimeError(f"no room in {Path.home()}"))
