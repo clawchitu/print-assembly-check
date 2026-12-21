@@ -7,6 +7,9 @@ both bores sit at the same XY. Here every declared hole carries its own axial
 span, and a bore matches only if it is coaxial with the declared hole *and*
 overlaps that span, so two segments of one part on one axis are matched
 independently.
+
+Adapted from OpenAI community-plugins, plugins/physical-engineering/scripts/verify_geometry.py
+(Apache-2.0, commit 7df7a41). Modified: see `match` and THIRD_PARTY_NOTICES.md.
 """
 from __future__ import annotations
 
@@ -15,10 +18,11 @@ from dataclasses import dataclass, field
 
 import build123d as bd
 
-from .geom import Bore, bores, cones, open_bore
+from .geom import Bore, bores, cones, open_bore, wall_missing
 
 POSITION_TOL = 0.05   # mm: bore axis must be this close to the declared axis to count as "the" hole
 DIAMETER_TOL = 0.01   # mm: declared vs. modelled diameter
+WALL_MISSING_MAX = 0.05   # share of the wall that may be open (a small cross hole); more is not a full hole
 SEARCH_RADIUS = 1.5   # mm: look this far off-axis for a misplaced bore before saying "no hole"
 
 
@@ -53,7 +57,12 @@ def _merge(segs: list[Bore]) -> tuple[float, float, float, float, float]:
 
 def match(hole_id: str, part_local: bd.Shape, decl_xy: tuple[float, float], decl_z: tuple[float, float],
           decl_d: float, part_bores: list[Bore] | None = None) -> HoleMatch:
-    """Find the bore for one declared hole. Everything is in the insertion's local frame (axis = Z)."""
+    """Find the bore for one declared hole. Everything is in the insertion's local frame (axis = Z).
+
+    Modified from verify_geometry._hole_match: matches by axis and axial span instead of a unique XY
+    position, reports what is wrong with a bore instead of only "no match", and checks the wall by
+    probing the material behind it (`wall_missing`) instead of comparing face areas.
+    """
     z_lo, z_hi = min(decl_z), max(decl_z)
     length = z_hi - z_lo
     allb = part_bores if part_bores is not None else bores(part_local)
@@ -62,6 +71,11 @@ def match(hole_id: str, part_local: bd.Shape, decl_xy: tuple[float, float], decl
     m = HoleMatch(hole_id, False)
     if not coax:
         off = [b for b in near if math.hypot(b.x - decl_xy[0], b.y - decl_xy[1]) <= SEARCH_RADIUS]
+        tilted = [b for b in allb if not b.parallel and b.offset_from(decl_xy) <= SEARCH_RADIUS and
+                  _overlap(b.z0, b.z1, z_lo, z_hi) > 0]
+        if not off and tilted:
+            m.problems.append("这里的孔是斜的，和说明写的轴线不平行")
+            return m
         if not off:
             m.problems.append(f"在说明写的位置附近 {SEARCH_RADIUS} mm 内没找到孔")
             return m
@@ -86,9 +100,19 @@ def match(hole_id: str, part_local: bd.Shape, decl_xy: tuple[float, float], decl
     # a declared end may sit on the part's face, i.e. at the far end of a chamfer
     if bottom > z_lo + POSITION_TOL or top < z_hi - POSITION_TOL:
         m.problems.append(f"孔只到 z {z0:.2f}–{z1:.2f}，说明写 {z_lo:.2f}–{z_hi:.2f}")
-    m.is_open = open_bore(part_local, d / 2, max(z0, z_lo), min(z1, z_hi), x, y)
+    walls = sorted((b.z0, b.z1) for b in group)
+    end = walls[0][1]
+    for a, b in walls[1:]:
+        if a > end + POSITION_TOL:
+            m.problems.append(f"孔壁在 z {end:.2f}–{a:.2f} 断开了：是两段孔，要分成两条写")
+        end = max(end, b)
+    # over the whole declared span: neither a film at an end nor a plug in the chamfer may hide in a tolerance
+    m.is_open = open_bore(part_local, d / 2, z_lo, z_hi, x, y)
     if not m.is_open:
         m.problems.append("孔里有料（被封住或有薄膜）")
+    gone = wall_missing(part_local, d / 2, z0, z1, x, y)
+    if gone > WALL_MISSING_MAX:
+        m.problems.append(f"孔壁不完整，缺 {gone:.0%}（开了槽，或一边被切掉）")
     return m
 
 

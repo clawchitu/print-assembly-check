@@ -1,8 +1,9 @@
 """Low-level geometry helpers on top of build123d / OpenCascade.
 
 Parts of this file are adapted from OpenAI community-plugins
-`plugins/physical-engineering/scripts/` (`engineering.py`; Apache-2.0, commit 7df7a41). See THIRD_PARTY_NOTICES.md. Changes are marked
-"Modified:" next to each adapted function.
+`plugins/physical-engineering/scripts/` (`engineering.py`, `assembly_fit.py`,
+`verify_geometry.py`; Apache-2.0, commit 7df7a41). See THIRD_PARTY_NOTICES.md.
+Changes are marked "Modified:" next to each adapted function.
 """
 from __future__ import annotations
 
@@ -63,6 +64,8 @@ def common_volume(a: bd.Shape, b: bd.Shape) -> tuple[float, bd.BoundBox | None]:
             if not op.IsDone() or op.Shape().IsNull():
                 raise ValueError("incomplete boolean during collision test")
             common = bd.Compound.cast(op.Shape())
+            if not common.is_valid:
+                raise ValueError("invalid boolean result during collision test")
             v = sum(abs(s.volume) for s in common.solids())
             if v > VOLUME_EPS:
                 vol += v
@@ -103,7 +106,10 @@ class Bore:
 
     @property
     def offset(self) -> float:
-        return math.hypot(self.x, self.y)
+        return self.offset_from((0.0, 0.0))
+
+    def offset_from(self, xy: tuple[float, float]) -> float:
+        return math.hypot(self.x - xy[0], self.y - xy[1])
 
 
 def _cylinders(part: bd.Shape, inward: bool) -> list[Bore]:
@@ -135,32 +141,48 @@ def _cylinders(part: bd.Shape, inward: bool) -> list[Bore]:
         span = surface.LastUParameter() - surface.FirstUParameter()
         parallel = abs(abs(dv.Z) - 1) < 1e-6
         bb = face.bounding_box()
-        b = Bore(p.X(), p.Y(), 2 * cyl.Radius(), bb.min.Z, bb.max.Z, parallel)
+        # where the axis is at the middle of the face (the axis' own origin can be anywhere along it)
+        t = ((bb.min.Z + bb.max.Z) / 2 - p.Z()) / dv.Z if abs(dv.Z) > 1e-3 else 0.0
+        b = Bore(p.X() + t * dv.X, p.Y() + t * dv.Y, 2 * cyl.Radius(), bb.min.Z, bb.max.Z, parallel)
         if abs(span - 2 * math.pi) <= 1e-5:
             full.append(b)
         elif parallel:
-            arcs.append((b, span))
+            arcs.append((b, math.atan2(radial.Y, radial.X), span))     # middle of the arc and its width
     return full + _join_arcs(arcs)
 
 
-def _join_arcs(arcs: list[tuple[Bore, float]]) -> list[Bore]:
+def _all_round(arcs: list[tuple[float, float]]) -> bool:
+    """Whether arcs (middle, width) cover the full circle together. Overlapping arcs count once."""
+    spans = []
+    for a, w in arcs:
+        lo = (a - w / 2) % (2 * math.pi)
+        spans += [(lo, lo + w), (lo - 2 * math.pi, lo - 2 * math.pi + w)]
+    reach = 0.0
+    for lo, hi in sorted(spans):
+        if lo > reach + 1e-4:
+            break
+        reach = max(reach, hi)
+    return reach >= 2 * math.pi - 1e-4
+
+
+def _join_arcs(arcs: list[tuple[Bore, float, float]]) -> list[Bore]:
     """Arcs on one cylinder that together go all the way round, over the heights where they do."""
-    groups: list[list[tuple[Bore, float]]] = []
-    for b, span in arcs:
+    groups: list[list[tuple[Bore, float, float]]] = []
+    for b, mid_angle, span in arcs:
         for g in groups:
             o = g[0][0]
             if math.hypot(b.x - o.x, b.y - o.y) < 1e-4 and abs(b.diameter - o.diameter) < 1e-4:
-                g.append((b, span))
+                g.append((b, mid_angle, span))
                 break
         else:
-            groups.append([(b, span)])
+            groups.append([(b, mid_angle, span)])
     out = []
     for g in groups:
-        zs = sorted({round(z, 6) for b, _ in g for z in (b.z0, b.z1)})
+        zs = sorted({round(z, 6) for b, _, _ in g for z in (b.z0, b.z1)})
         run = None
         for z0, z1 in zip(zs, zs[1:]):
             mid = (z0 + z1) / 2
-            closed = sum(s for b, s in g if b.z0 < mid < b.z1) >= 2 * math.pi - 1e-4
+            closed = _all_round([(a, w) for b, a, w in g if b.z0 < mid < b.z1])
             if closed:
                 run = (run[0], z1) if run else (z0, z1)
             if run and (not closed or z1 == zs[-1]):
@@ -223,6 +245,23 @@ def open_bore(part: bd.Shape, radius: float, z0: float, z1: float, x: float = 0.
     probe = bd.Pos(x, y, (z0 + z1) / 2) * bd.Cylinder(max(radius - 0.005, 1e-3), max(z1 - z0 - 0.01, 1e-3))
     vol, _ = common_volume(part, probe)
     return vol == 0.0
+
+
+def wall_missing(part: bd.Shape, radius: float, z0: float, z1: float, x: float = 0.0, y: float = 0.0) -> float:
+    """Share (0..1) of a bore's wall that has no material behind it: slots, cut-away sides, cross holes.
+
+    A cylindrical face can span the full circle at one height and be cut away at the others, so the
+    faces alone do not say whether there is a wall. This takes a thin ring just outside the bore and
+    measures what is left of it once the part is cut out. It replaces the wall-area comparison in
+    verify_geometry._hole_match.
+    """
+    ring = cylinder_z(radius + 0.025, z0, z1, x, y) - cylinder_z(radius + 0.005, z0 - 1, z1 + 1, x, y)
+    full = ring.volume
+    for s in part.solids():
+        ring = ring - s
+        if not ring.solids():
+            return 0.0
+    return sum(s.volume for s in ring.solids()) / full
 
 
 def cylinder_z(r: float, z0: float, z1: float, x: float = 0.0, y: float = 0.0) -> bd.Solid:
