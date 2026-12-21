@@ -20,7 +20,10 @@ ENGAGE_MIN = 0.1        # mm: a pin that overlaps a declared hole by less than t
 BISECT_TOL = 0.01       # mm: first contact is located to this resolution
 SPEC_TOL = 0.02         # mm: modelled pin diameter vs. standard_parts
 LENGTH_TOL = 0.05       # mm: modelled pin length vs. standard_parts
-THREAD_PLAY = 0.25      # mm, estimated: sizes of a screw and a thread that differ by more do not belong together
+THREAD_OVER = 0.02      # mm, estimated: a screw is never thicker than the size of its thread; this much is rounding
+THREAD_UNDER = 0.1      # mm, estimated: how much thinner a screw may measure than the size of its thread, plus the next
+SAME_NOMINAL = 0.05     # mm, estimated: two sizes from a drawing that differ by more are not the same nominal size
+THREAD_UNDER_SHARE = 0.02   # share of the size, estimated: together a little more than the loosest usual tolerance
 
 
 THREAD_CORE = 0.75      # share, estimated: a thread may be drawn as a plain hole this much narrower than its size
@@ -29,6 +32,17 @@ THREAD_CORE = 0.75      # share, estimated: a thread may be drawn as a plain hol
 def _max_interference(declared: str, rules: dict) -> float:
     """Diametral interference a described fit may have; 0 = none."""
     return rules.get(f"{declared}_max_interference", 0.0)
+
+
+def of_one_size(screw: Dim, thread: Dim) -> bool | None:
+    """A screw belongs to a thread of this size. A little thinner is how screws are made; thicker is another size.
+    None: only some of the diameters it may have do, or it is a little thin and nobody measured it."""
+    least, most = thread.value - THREAD_UNDER - THREAD_UNDER_SHARE * thread.value - 5e-4, thread.value + THREAD_OVER + 5e-4
+    if screw.lo > most or screw.hi < least:
+        return False
+    if screw.source != "measured" and thread.value - screw.value > SAME_NOMINAL:       # M1.6 and M1.7 are two sizes
+        return None
+    return least <= screw.lo and screw.hi <= most or None
 
 
 @dataclass(frozen=True)
@@ -345,7 +359,7 @@ class StepContext:
 
     def obstacle(self, name: str) -> bd.Shape:
         """An installed part as the moving pin sees it: the wall of a bore described as tight or
-        self-tapping gives way by the allowed interference, and nothing else does. Only a thin ring of
+        self-tapping gives way by the allowed interference, that of a thread up to its nominal size, and nothing else does. Only a thin ring of
         the wall is taken off, so material inside the bore or beyond the allowance still blocks."""
         if name not in self._relieved:
             shape = self.local(name)
@@ -355,7 +369,7 @@ class StepContext:
                     continue
                 give = _max_interference(h.fit, self.pkg.fit_rules) / 2
                 if h.fit == "thread":               # the screw is drawn at its full size, the thread as a hole
-                    give = max(0.0, max((s.hi for s in self.segments if s.z0 < m.z1 and s.hi <= h.diameter.hi + THREAD_PLAY), default=0.0) - m.diameter) / 2 + 0.01
+                    give = max(0.0, h.diameter.value + THREAD_OVER - m.diameter) / 2
                 if not m.drawn:                     # said to be there: cut it out as said
                     shape = geom.cut_solids(shape, geom.cylinder_z(m.diameter / 2 + give, m.z0, m.z1, m.x, m.y))
                     continue
