@@ -1,7 +1,7 @@
 // 一条问题展开以后写什么：正文、办法、还不知道的、证据。
 // 只搬报告里的数和话；没有的不写，不替引擎下结论。
 import { surelyClashes } from './interim';
-import { type Issue, type Model, forHumans, partLabel } from './model';
+import { type Issue, type Model, forHumans, partLabel, tidy } from './model';
 
 export interface Cell {
   text: string;
@@ -117,19 +117,20 @@ function entryBody(m: Model, d: any): Detail['body'] | null {
   return [{ text: text.join('') }];
 }
 
-function blockText(m: Model, b: any): string {
+const blockText = (m: Model, b: any) => tidy(blockRaw(m, b));
+function blockRaw(m: Model, b: any): string {
   const who = partLabel(m.bundle, b.part);
   if (typeof b.distance_from_pin_end_mm === 'number') return `${who} 挡住工具，离销端 ${mm(b.distance_from_pin_end_mm)}`;
   if (typeof b.pin_can_move_mm === 'number') return `${who} 挡住销，销只能走 ${mm(b.pin_can_move_mm)}`;
   return `${who}：${b.what ?? '挡住'}`;
 }
 
-const sideTrouble = (m: Model, side: any): string[] => [...(side.blocked_by ?? []).map((b: any) => blockText(m, b)), side.tool_too_short].filter(Boolean);
+const sideTrouble = (m: Model, side: any): string[] => [...(side.blocked_by ?? []).map((b: any) => blockText(m, b)), side.tool_too_short].filter(Boolean).map(tidy);
 
 function removal(m: Model, issue: Issue, d: any): Partial<Detail> {
   const direct: any[] = d.direct ?? [];
   // 「还要先拆哪些件没查」只写在整句里。取不到这句就整句照登，不能让办法看着像已经验证过
-  const unknown = /拆 [^；。]*还要拆哪些件本轮未查/.exec(issue.summary)?.[0];
+  const unknown = /拆 ?[^；。]*还要拆哪些件本轮未查/.exec(issue.summary)?.[0];
   const doubtful = [...direct, ...(d.after_removing ?? [])].some((x) => x.doubts?.length);
   if (issue.status !== 'fail' || !direct.length || !unknown || doubtful) return {};
   // 不止一种拆法就不替引擎挑，整句照登
@@ -142,10 +143,10 @@ function removal(m: Model, issue: Issue, d: any): Partial<Detail> {
   }
   const remedies: Remedy[] =
     ok.length === 1
-      ? [{ kind: 'no_reprint', text: `先拆${ok[0].removed_first.map((p: string) => partLabel(m.bundle, p)).join('、')}，再${stripParen(ok[0].side)}。` }]
+      ? [{ kind: 'no_reprint', text: tidy(`先拆${ok[0].removed_first.map((p: string) => partLabel(m.bundle, p)).join('、')}，再${stripParen(ok[0].side)}。`) }]
       : [];
   const who = [...new Set(direct.flatMap((x) => (x.blocked_by ?? []).map((b: any) => partLabel(m.bundle, b.part))))];
-  const short = who.length ? `不能直接顶出：${who.join('、')} 挡着。` : '';
+  const short = who.length ? tidy(`不能直接顶出：${who.join('、')} 挡着。`) : '';
   return { body, short, remedies, unknown: `${unknown.replace(/（.*?）/g, '').replace('本轮未查', '，本轮未查')}。` };
 }
 const stripParen = (s: string) => String(s ?? '').replace(/（.*?）/g, '');

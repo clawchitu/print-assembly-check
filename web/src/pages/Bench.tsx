@@ -1,5 +1,5 @@
 import { type ReactNode, Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { CATEGORY_LABEL, type Issue, type Model, markOf } from '../model/model';
+import { CATEGORY_LABEL, type Issue, type Model, issuesOf, markOf } from '../model/model';
 import { comparePath, go, homePath, reportPath } from '../route';
 import { ActionNote } from '../ui/ActionNote';
 import { ActionTabs } from '../ui/ActionTabs';
@@ -237,6 +237,9 @@ function PlayButton({ p, disabled, compact }: { p: Player; disabled: boolean; co
 function Glance({ model, p, onMore, hint }: { model: Model; p: Player; onMore: () => void; hint: boolean }) {
   const i = p.issue;
   const step = model.steps.find((s) => s.n === p.step);
+  // 下面还有地方，露出接着的一条不通过，让人知道不止这一条
+  const bad = issuesOf(model, p.step).filter((x) => x.status === 'fail');
+  const next = bad.length > 1 && i ? [bad[(bad.findIndex((x) => x.id === i.id) + 1) % bad.length]] : bad.filter((x) => x.id !== i?.id).slice(0, 1);
   return (
     <div className="glance">
       {i ? (
@@ -260,6 +263,17 @@ function Glance({ model, p, onMore, hint }: { model: Model; p: Player; onMore: (
           <p className="small muted">{step?.checked ? `动作 ${p.action}：${model.actions.find((a) => a.step === p.step && a.n === p.action)?.raw.title ?? ''}` : step?.desc}</p>
         </div>
       )}
+      {next.map((n) => (
+        <button key={n.id} className="issue-head glance-next" onClick={() => p.open(n)}>
+          <StatusMark mark={markOf(n)} />
+          <span className="issue-title">
+            {n.category && <b className="issue-cat">{CATEGORY_LABEL[n.category]}</b>}
+            {n.heading}
+          </span>
+          {n.action > 0 && <span className="small muted">动作 {n.action}</span>}
+          <Icon name="down" />
+        </button>
+      ))}
       <button className="glance-more link" onClick={onMore}>展开看全部<Icon name="up" /></button>
       {hint && <p className="glance-hint small muted">长按格子，看那一步是哪一类。</p>}
     </div>

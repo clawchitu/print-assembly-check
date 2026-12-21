@@ -106,6 +106,12 @@ export function partLabel(b: Bundle, part: string): string {
   return label ? shortLabel(label) : '一个没写名字的零件';
 }
 
+/** 引擎在名字前后加空格，两边都是汉字时去掉；挨着字母数字的留着 */
+export const tidy = (s: string) => s.replace(/(?<=[\u3400-\u9fff）」：；，、。]) +(?=[\u3400-\u9fff（「])/g, '');
+
+/** 后面紧跟汉字时，字母数字结尾的名字要空一格 */
+export const spaced = (name: string) => (/[\w)]$/.test(name) ? `${name} ` : name);
+
 /** 引擎的整句里偶尔夹着内部编号（零件名、孔号、文件名、动作号），换成人看得懂的名称 */
 export function forHumans(b: Bundle, text: string, actionNo?: Map<string, number>): string {
   let out = text.replace(/（[^（）]*\.(step|stp)[^（）]*）/gi, '');
@@ -113,7 +119,7 @@ export function forHumans(b: Bundle, text: string, actionNo?: Map<string, number
   for (const name of Object.keys(b.assembly.parts).sort((x, y) => y.length - x.length)) {
     out = out.replace(new RegExp(`(?<![\\w.])${name}(?![\\w.])`, 'g'), partLabel(b, name));
   }
-  return out.replace(/第? ?(\d+[a-z]) ?步?/g, (all, id) => {
+  return tidy(out).replace(/第? ?(\d+[a-z]) ?步?/g, (all, id) => {
     const n = actionNo?.get(id);
     return n ? `第 ${parseStep(id)} 步动作 ${n}` : all;
   });

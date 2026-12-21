@@ -170,3 +170,8 @@
 .glance-hint {
   padding: 0 16px 0 42px;
 }
+.glance-next {
+  margin-top: 8px;
+  padding: 0 16px;
+  border-top: 1px solid var(--line);
+}

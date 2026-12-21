@@ -1,10 +1,17 @@
 // 一句话结论和按类拆开的数。
-import { type Issue, type Mark, type Model, issuesOf, markOf, partLabel, severity } from './model';
+import { type Issue, type Mark, type Model, issuesOf, markOf, partLabel, severity, spaced } from './model';
 
-/** 这几项都通过了才敢说「能装上」 */
-const MUST_PASS = new Set(['final_clear', 'path', 'holes', 'pin', 'fits']);
-/** 压不压得动：不通过只是难装（压不进的另归「装不上」），但没查就不知道能不能装上 */
-const provesAssembly = (i: Issue) => (i.check === 'press' ? i.status !== 'unchecked' : i.status === 'pass');
+/** 不通过就会装不上的检查：没查时要点名，别的没查只报数 */
+const DECIDES: Record<string, string> = {
+  final_clear: '到位后碰不碰',
+  path: '放入路线',
+  holes: '孔的位置',
+  pin: '销的尺寸',
+  fits: '配合松紧',
+  press: '压不压得动',
+  entry: '找孔',
+};
+const MAX = 30;
 
 export interface Tally {
   mark: Mark;
@@ -24,31 +31,46 @@ export function tallySteps(m: Model): Tally[] {
   return [...n].map(([mark, k]) => ({ mark, n: k })).sort((a, b) => severity(a.mark) - severity(b.mark));
 }
 
+/**
+ * 一句话结论，引擎的 headline 用同一套规则：「已证的结论；没查的点名」。
+ * 前半只写不通过的，不写「能装上」「压得进去」；后半点名最靠前的一条要紧的没查项，其余收成数。
+ */
 export function headline(m: Model, step: number): string {
   const own = issuesOf(m, step);
   if (!own.length) return '这一步还没查';
   if (m.bundle.report.headline) return m.bundle.report.headline;
   const has = (k: Mark) => own.some((i) => markOf(i) === k);
-  const unchecked = own.some((i) => i.status === 'unchecked');
+  const un = own.filter((i) => i.status === 'unchecked').sort((a, b) => a.action - b.action);
+  const join = (a: string, b: string) => (b ? `${a}；${b}` : a);
 
   if (has('cannot_assemble')) {
     const hit = own.find((i) => i.category === 'cannot_assemble' && i.raw.details?.first_contact?.part);
     const contact = hit?.raw.details?.first_contact;
-    const part = hit && m.actions.find((a) => a.raw.id === hit.raw.step)?.raw.part;
-    if (!contact || !part) return '装不上';
-    const by = partLabel(m.bundle, contact.part);
-    return `装不上：${partLabel(m.bundle, part)} 半路被${by}挡住`;
+    const part = hit && partOf(m, hit);
+    const rest = un.length ? `另有 ${un.length} 项没查` : '';
+    if (!contact) return join('装不上', rest);
+    const by = `被${spaced(partLabel(m.bundle, contact.part))}挡住，装不上`;
+    const full = join(`${part ? spaced(part) : ''}${by}`, rest);
+    return full.length > MAX ? join(by, rest) : full;
   }
 
-  const bad = [
-    has('other') && '有不通过的项',
-    has('hard') && '难装',
-    has('cannot_remove') && '装上拆不出',
-    has('low_margin') && '余量小',
-  ].filter(Boolean) as string[];
-  const gate = own.filter((i) => MUST_PASS.has(i.check) || i.check === 'press');
-  const sure = gate.length > 0 && gate.every(provesAssembly);
-  // 有一项没查，就不能说「能装上」
-  if (!bad.length) return unchecked ? '查过的没发现问题，还有没查的' : '查过的都通过';
-  return sure ? `能装上，但${bad.join('，')}` : `${bad.join('，')}；能不能装上还没查全`;
+  const bad = [has('other') && '有不通过的项', has('hard') && '难装', has('cannot_remove') && '装上后拆不出', has('low_margin') && '余量小'].filter(Boolean).join('，');
+  if (!un.length) return bad || '这一步检查全部通过';
+  const key = un.find((i) => i.check in DECIDES);
+  const tail = un.length > 1 ? `等 ${un.length} 项没查` : '没查';
+  const say = (name: boolean) => {
+    const rest = key ? spaced(named(m, key, name)) + tail : `${bad ? '另' : ''}有 ${un.length} 项没查`;
+    return bad ? `${bad}；${rest}` : `还不能下结论：${rest}`;
+  };
+  return say(true).length > MAX ? say(false) : say(true);
+}
+
+const partOf = (m: Model, i: Issue) => {
+  const part = m.actions.find((a) => a.raw.id === i.raw.step)?.raw.part;
+  return part ? partLabel(m.bundle, part) : '';
+};
+function named(m: Model, i: Issue, withPart: boolean): string {
+  if (i.check !== 'path') return DECIDES[i.check];
+  const insert = m.actions.find((a) => a.raw.id === i.raw.step)?.raw.action === 'insert';
+  return `${withPart ? spaced(partOf(m, i)) : ''}${insert ? '插入路线' : '放入路线'}`;
 }
