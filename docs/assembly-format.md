@@ -14,6 +14,7 @@
 - `source`：`measured` 实测 / `drawing` 图纸 / `model` 模型里的设计值 / `estimated` 估的。
 - `range`：可能的范围。判断按最坏的一端算。**估的又没写范围的，相关项报未查（要复测）。**
 - 写成对象时 `value`、`source` 都要有，`value` 大于 0。
+- `value` 离 `range` 最近的一端不能超过 `value` 的 10%：差这么远多半是抄错了行。真差这么多，就把实测值写成 `value`。
 - 只写一个数字等于 `{"value": 数字, "source": "model"}`。
 
 ## 字段

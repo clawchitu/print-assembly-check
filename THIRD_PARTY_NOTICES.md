@@ -10,6 +10,10 @@
 | Here | From | Change |
 |---|---|---|
 | `src/pac/geom.py` `digest` | `engineering.py` `digest` | none |
+| `src/pac/geom.py` `common_volume` | `assembly_fit.py` `boolean_solids`, `measure_pair` | returns total common volume + bounds only; intersects solid by solid; skips the boolean when bounding boxes are disjoint; ignores volumes below 1e-4 mm³ |
+| `src/pac/geom.py` `_cylinders` (`bores`, `shafts`) | `verify_geometry.py` `_cylinders` | works in a caller-given local frame; returns a small dataclass; records whether the bore is parallel to the local axis; also finds shafts; joins a wall split into arcs |
+| `src/pac/geom.py` `open_bore` | idea of `verify_geometry.py` `_through_hole_match` probe | one probe per axial segment, fixed 0.005 mm inset |
+| `src/pac/holes.py` `match` | replaces `verify_geometry.py` `_hole_match` | matches each declared hole by axis **and axial span**, so two coaxial bores of one part (guard + deck of the palm) are matched separately instead of being rejected as a non-unique XY position; reports a misplaced bore with its offset instead of only "no match" |
 
 ## 小布同学 xiaobu-robot (CC BY-NC-SA 4.0)
 

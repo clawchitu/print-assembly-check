@@ -1,0 +1,75 @@
+"""Segment-by-segment hole matching (the change against physical-engineering's XY-unique matcher)."""
+import build123d as bd
+
+from pac.holes import match
+
+
+def plate_pair(offset_lower=0.0, membrane=False):
+    """One part, two plates on the same axis with Φ2 bores: z 10–13 and 0–3 (a gap between)."""
+    top = bd.Pos(0, 0, 11.5) * bd.Box(10, 10, 3)
+    bot = bd.Pos(0, 0, 1.5) * bd.Box(10, 10, 3)
+    post = bd.Pos(4, 4, 6.5) * bd.Box(2, 2, 13)
+    s = top + bot + post
+    s -= bd.Pos(0, 0, 11.5) * bd.Cylinder(1.0, 3)
+    if membrane:
+        s -= bd.Pos(offset_lower, 0, 1.0) * bd.Cylinder(1.0, 2.0)   # stops 1 mm short of the top face
+    else:
+        s -= bd.Pos(offset_lower, 0, 1.5) * bd.Cylinder(1.0, 3)
+    return s
+
+
+def test_two_coaxial_segments_of_one_part_match_independently():
+    s = plate_pair()
+    up = match("top", s, (0, 0), (13, 10), 2.0)
+    low = match("low", s, (0, 0), (3, 0), 2.0)
+    assert up.ok and low.ok
+    assert (round(up.z0, 2), round(up.z1, 2)) == (10.0, 13.0)
+    assert (round(low.z0, 2), round(low.z1, 2)) == (0.0, 3.0)
+
+
+def test_offset_segment_is_found_and_reported_with_its_offset():
+    low = match("low", plate_pair(offset_lower=0.3), (0, 0), (3, 0), 2.0)
+    assert low.found and not low.ok
+    assert abs(low.offset - 0.3) < 1e-6
+    assert any("0.30" in p for p in low.problems)
+
+
+def test_blind_segment_is_not_open():
+    low = match("low", plate_pair(membrane=True), (0, 0), (3, 0), 2.0)
+    assert not low.ok
+    assert any("只到" in p or "有料" in p for p in low.problems)
+
+
+def test_thin_membrane_inside_the_bore_is_found():
+    s = plate_pair() + bd.Pos(0, 0, 1.5) * bd.Cylinder(1.0, 0.1)
+    low = match("low", s, (0, 0), (3, 0), 2.0)
+    assert not low.ok
+
+
+def test_entry_chamfer_is_measured_and_may_be_part_of_the_declared_span():
+    s = bd.Box(10, 10, 3) - bd.Cylinder(1.0, 3) - bd.Pos(0, 0, 1.25) * bd.Cone(1.0, 1.5, 0.5)
+    m = match("a", s, (0, 0), (1.5, -1.5), 2.0)
+    assert m.ok and abs(m.entry_chamfer - 0.5) < 0.01
+
+
+def test_wall_split_into_two_half_cylinders_is_one_bore():
+    whole = bd.Box(10, 10, 3) - bd.Cylinder(1.0, 3)
+    left = whole & (bd.Pos(-5, 0, 0) * bd.Box(10, 20, 10))
+    right = whole & (bd.Pos(5, 0, 0) * bd.Box(10, 20, 10))
+    m = match("a", bd.Compound([*left.solids(), *right.solids()]), (0, 0), (1.5, -1.5), 2.0)
+    assert m.ok and (round(m.z0, 2), round(m.z1, 2)) == (-1.5, 1.5)
+
+
+def test_half_a_wall_is_not_a_hole():
+    half = (bd.Box(10, 10, 3) - bd.Cylinder(1.0, 3)) & (bd.Pos(5, 0, 0) * bd.Box(10, 20, 10))
+    assert not match("a", half, (0, 0), (1.5, -1.5), 2.0).found
+
+
+def test_wrong_diameter_is_reported():
+    up = match("top", plate_pair(), (0, 0), (13, 10), 2.2)
+    assert any("孔径" in p for p in up.problems)
+
+
+def test_missing_hole_is_reported():
+    m = match("none", plate_pair(), (3.0, -3.0), (13, 10), 2.0)
+    assert not m.found
