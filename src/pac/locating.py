@@ -18,16 +18,14 @@ LEAD_GUESS = 0.05       # mm, estimated: lead-in of a pin tip when the descripti
 
 
 def lateral_play(pkg: Package, step: Step, part: str, axis_plane: bd.Plane, limit: float = PLAY_LIMIT,
-                 wobbly_stops: bool = False) -> dict:
+                 moving: set[str] = frozenset()) -> dict:
     """How far `part` can slide sideways (perpendicular to the pin axis) before it is stopped.
     This is what holds a hole in place before the pin is in. Rotation is not searched.
 
     Rings of growing radius are tested all the way round until one is blocked in every direction.
     The answer is on the safe side: a free spot counts even if the part could not slide there, and
-    parts that can move themselves are not taken as a stop. With `wobbly_stops`, parts held by a pin
-    with clearance do count, as if they stood exactly where they are drawn."""
-    loose = set(pkg.loose_before(step.id)) | (set() if wobbly_stops else set(pkg.wobbly_before(step.id)))
-    names = [n for n in pkg.installed_before(step.id) if n != part and n not in loose]
+    parts that can move themselves (`moving`) are not taken as a stop."""
+    names = [n for n in pkg.installed_before(step.id) if n != part and n not in moving]
     shape = axis_plane.to_local_coords(pkg.parts[part].shape)
     others = {n: axis_plane.to_local_coords(pkg.parts[n].shape) for n in names}
     boxes = {n: o.bounding_box() for n, o in others.items()}
@@ -117,7 +115,7 @@ def lateral_play(pkg: Package, step: Step, part: str, axis_plane: bd.Plane, limi
     return {"max_free_mm": round(hi if hi is not None else limit, 3), "unbounded": hi is None,
             "direction_deg": None if angle is None else round(math.degrees(angle) % 360, 1),
             "stopped_by": sorted(stops) if hi is not None else [], "searched_to_mm": limit,
-            "not_a_stop": sorted(loose - {part}), "rotation": "未查"}
+            "not_a_stop": sorted(set(moving) - {part}), "rotation": "未查"}
 
 
 def _insert_for_hold(pkg: Package, hold: Step) -> Step | None:
@@ -151,6 +149,17 @@ def _probe_hint(pkg: Package, ins: Step) -> str:
     return f"先用 {tool} 探孔再换销" if tool else "先用比孔细的杆探孔再换销"
 
 
+def _spread(start: set[str], groups: list[set[str]]) -> set[str]:
+    """`start`, plus every group that shares a part with it, and so on."""
+    held, before = set(start), None
+    while before != held:
+        before = set(held)
+        for g in groups:
+            if g & held:
+                held |= g
+    return held
+
+
 class Session:
     """Caches per-step results that other steps reuse (e.g. locating play feeds the insert checks)."""
 
@@ -158,13 +167,66 @@ class Session:
         self.pkg = pkg
         self._play: dict[tuple[str, bool], dict] = {}
         self._ctx: dict[str, StepContext] = {}
+        self._held: dict[str, dict[str, str]] = {}
 
     def ctx(self, step: Step) -> StepContext:
         if step.id not in self._ctx:
             self._ctx[step.id] = StepContext(self.pkg, step)
         return self._ctx[step.id]
 
+    def _grips(self, ins: Step) -> set[str]:
+        """Parts the pin of `ins` sits in without play, measured: a sound pin in a sound bore that is
+        tight even at the loose end of both ranges. What the description calls the fit is not enough."""
+        pkg = self.pkg
+        ctx, pin = self.ctx(ins), _pin_diameter(pkg, ins)
+        if not pkg.parts[ins.part].usable or pin is None or not pin.trusted or ctx.pin_problems:
+            return set()
+        away = {h.id for h in ctx.not_reached + ctx.passed}
+        out = set()
+        for h in ctx.through:
+            m = ctx.matches.get(h.id)
+            if (m and m.ok and h.diameter.trusted and h.id not in away and
+                    _hole_range(h, m)[1] - pin.lo <= pkg.fit_rules["tight_max_clearance"]):
+                out.add(h.part)
+        return out
+
+    def held(self, step_id: str) -> dict[str, str]:
+        """How each placed or inserted part is held when `step_id` starts: fixed / wobbly / loose.
+
+        Fixed: listed in a `state` step, placed with `secured_by`, or sitting without play on a pin that
+        sits without play in a fixed part; such a pin is fixed too. Wobbly: tied to a fixed part by a pin
+        in any other way. That includes a part clamped under a screw head: whether the head really
+        presses on it is not checked, so it is not taken for granted. Loose: tied to nothing fixed."""
+        if step_id not in self._held:
+            fixed: set[str] = set()
+            seen: list[str] = []
+            pins = []
+            for s in self.pkg.steps:
+                if s.id == step_id:
+                    break
+                if s.action == "state":
+                    fixed |= set(s.installed)
+                elif s.action == "place":
+                    seen.append(s.part)
+                    if s.raw.get("secured_by"):
+                        fixed.add(s.part)
+                elif s.action == "insert":
+                    seen.append(s.part)
+                    pins.append(s)
+            if fixed >= set(seen):
+                self._held[step_id] = dict.fromkeys(seen, "fixed")
+                return self._held[step_id]
+            firm = _spread(fixed, [self._grips(s) | {s.part} for s in pins])
+            some = _spread(firm, [{self.pkg.holes[h].part for h in s.raw["through"]} | {s.part} for s in pins])
+            self._held[step_id] = {n: "fixed" if n in firm else "wobbly" if n in some else "loose" for n in seen}
+        return self._held[step_id]
+
+    def not_fixed(self, step_id: str, how: tuple[str, ...] = ("loose", "wobbly")) -> set[str]:
+        return {n for n, h in self.held(step_id).items() if h in how}
+
     def play(self, hold: Step, wobbly_stops: bool = False) -> dict | None:
+        """With `wobbly_stops`, parts tied down with some play count as a stop too, as if they stood
+        exactly where they are drawn."""
         pkg = self.pkg
         deps = [hold.part] + [n for n in pkg.installed_before(hold.id) if n != hold.part]
         if _bad_parts(pkg, deps):
@@ -179,7 +241,8 @@ class Session:
             allowed = [_allowed_offset(m.diameter, pin, m.entry_chamfer) for m in ctx.matches.values()
                        if m.found] if pin else []
             self._play[key] = lateral_play(pkg, hold, hold.part, ctx.plane,
-                                           max([PLAY_LIMIT] + [a + 0.5 for a in allowed]), wobbly_stops)
+                                           max([PLAY_LIMIT] + [a + 0.5 for a in allowed]),
+                                           self.not_fixed(hold.id, ("loose",) if wobbly_stops else ("loose", "wobbly")))
         return self._play[key]
 
 
@@ -242,12 +305,12 @@ def _locating_item(sess: Session, step: Step, iid: str, title: str, deps: list[s
         return Item(iid, step.id, title, PASS,
                     f"{label} 最多能横着跑 {free_s} mm，不超过孔容许的 {worst['allowed_mm']:.2f} mm："
                     "放上去孔就基本对正（只算平移，转动没查）", details, deps)
-    wobbly = pkg.wobbly_before(step.id)
+    wobbly = sess.not_fixed(step.id, ("wobbly",))
     if wobbly:
         second = sess.play(step, wobbly_stops=True)
         if second and "error" not in second and not second["unbounded"] and margins(second)["margin_mm"] >= 0:
-            return unchecked(iid, step.id, title, "要靠 " + "、".join(pkg.parts[n].label for n in ([n for n in second["stopped_by"] if n in wobbly] or wobbly)) +
-                             " 挡住，可它自己也只是被有间隙的销带着，会一起动，这份间隙还没算", deps)
+            return unchecked(iid, step.id, title, "要靠 " + "、".join(pkg.parts[n].label for n in ([n for n in second["stopped_by"] if n in wobbly] or sorted(wobbly))) +
+                             " 挡住，可它自己没有紧固在固定件上（销有间隙，或者只靠螺丝头压着），会不会一起动没算", deps)
         margins(play)
     lead = pkg.spec_dim(pkg.standard, pkg.parts[ins.part].spec, "tip_chamfer", f"standard_parts.{pkg.parts[ins.part].spec}")
     if not play["unbounded"] and worst["margin_mm"] + (lead.lo if lead else LEAD_GUESS) >= 0:
