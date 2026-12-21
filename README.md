@@ -1,38 +1,42 @@
+[English](README.en.md) | 中文
+
 # print-assembly-check
 
-3D 打印件的装配检查：打印之前先在电脑里装一遍，把「装不上、压不动、拆不出、找不到孔」报出来。
+[![ci](https://github.com/clawchitu/print-assembly-check/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/clawchitu/print-assembly-check/actions/workflows/ci.yml)
+[![license](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+
+**3D 打印件的装配检查：打印之前先在电脑里装一遍。** 装不上、压不动、找不到孔、拆不出来，都先报出来。
 给 AI 用（本地 MCP），也给人看（中文摘要 + 剖面图）。
 
-现在是第一周：只做一根销——小布同学右手第 14 步的左 A 销。
+![一根 Φ2 销穿过护板、连杆、顶板的剖面图](docs/images/section_14c.png)
 
-## 它查什么
+上图是仓库自带的例子：把一根 Φ2×12 的销压过三层零件。它查出三个问题：
 
-对一个「沿轴压销」的步骤：
+- 护板和顶板两处都是紧配合，要同时压过去。
+- 中间的连杆没有定位，不用手扶住，孔就会跑偏，销可能找不到孔。
+- 销装进去以后顶不出来，下面被舵机挡着。
 
-| 检查 | 怎么判断 |
-|---|---|
-| 销和说明对得上 | 模型里的销在不在说明写的轴线上，直径、长度和规格一不一致 |
-| 孔和说明对得上 | 沿销轴**逐段**找孔（同一零件同一根轴上的两段孔分开对），量孔径、位置、有没有被封住；销还穿过没写进说明的孔时报未查 |
-| 整段直插 | 沿销轴扫销的实际外形，从入口上方一路压到底；只有写了紧配合、自攻的孔壁允许有一点过盈；第一次碰到东西的位置二分定位到 0.01 mm |
-| 每层配合 | 孔径对销径（按最坏情况），分紧 / 滑 / 松；只按设计值，没有试片数据不报打印后松紧 |
-| 压不压得动 | 一根销有几处紧配合、各多长；**不猜压入力** |
-| 找孔 | 每层入口能容许偏多少；活动件不扶的时候能横着跑多远（真的在模型里推它）；孔口有没有导向 |
-| 反向顶出 | 两个方向：工具伸不伸得进、销退不退得出、工具够不够长；不行就一层层试拆挡路的件再查；只看刚装完这一步时 |
-| 视线 | 本周不做，报「未查」 |
+## 五分钟跑起来
 
-每一项都是 **通过 / 不通过 / 未查**。缺数据、文件版本不对、算不出来的，一律未查；未查不算通过。
-
-## 用法
+要先装 [uv](https://docs.astral.sh/uv/)。它会自己准备 Python 3.12。
 
 ```bash
+git clone https://github.com/clawchitu/print-assembly-check
+cd print-assembly-check
 uv sync
-uv run pac check fixtures/walle_step14 --step 14          # 中文摘要 + report/ 下的 report.json、剖面图
-uv run pytest -q -n 4                                       # 对照题、反例、假通过的回归测试都在这里
+uv run pac check fixtures/walle_step14 --step 14
 ```
 
-### 接到 AI（MCP）
+终端里是中文摘要。`fixtures/walle_step14/report/` 里是 `report.json`、`summary.md` 和剖面图。
 
-本地 stdio 服务，只有一个工具 `check_assembly(package_dir, step=None, out_dir=None, images=True)`。
+退出码：0 全部通过，1 有不通过，2 没有不通过但有未查，3 输入或参数有问题，4 程序自己出错。3 和 4 都没有检查结果。
+现在有压销步骤时最好也是 2，因为视线和打印后的松紧还不会查，一律报未查。
+
+想从一个更小的例子学怎么写装配包，看 [examples/](examples/)。
+
+## 接到 AI（MCP）
+
+本机 stdio 服务，现在有一个动作 `check_assembly(package_dir, step, out_dir, images)`。在 AI 客户端的 MCP 配置里加：
 
 ```json
 {
@@ -45,20 +49,45 @@ uv run pytest -q -n 4                                       # 对照题、反例
 }
 ```
 
-一次调用返回：总结果、每一项的三态结果、中文摘要，以及写出来的 `report.json`、`summary.md`、`section_<步骤>.png`（沿销轴剖开 + 每层横剖）的路径。
+检查全在你的电脑上算，不上传文件。但接的如果是云端 AI，它会读到结果里的尺寸，也可能读到剖面图和零件文件。
+
+## 能查什么
+
+现在只查一类动作：**沿一根直轴，把销或螺丝压进去**。
+
+| 检查 | 怎么判断 |
+|---|---|
+| 销、孔和说明对得上 | 模型里的位置、直径、长度和说明一不一致；同一零件同一根轴上的几段孔分开对；孔有没有被封住 |
+| 整段直插 | 沿轴一路压到底，第一次碰到东西的位置精确到 0.01 mm |
+| 每层配合 | 按尺寸范围里最坏的情况，分紧、滑、松 |
+| 压不压得动 | 几处紧配合会同时压、各多长 |
+| 找孔 | 每层入口容许偏多少，销和活动件实际会偏多少 |
+| 反向顶出 | 工具伸不伸得进、够不够长，销退不退得出，要先拆哪些件 |
+
+每一项都是 **通过 / 不通过 / 未查**。缺数据、文件版本不对、算不出来的，一律未查。**未查不算通过。**
+
+## 不能查什么
+
+- 转着装、斜着装、卡扣、线和插头。
+- 件放到位的路线：只看放好以后重不重叠。
+- 视线、打印出来以后的松紧：还不会查，每一步都报未查。
+- 压入力：不猜。「压不压得动」通过，只表示没有几处紧配合同时压、过盈没超限，不表示力气够。
+- 手够不够得着：不查，报告里也不会提。
+- 强度、寿命、运动起来会不会碰。
+- 活动件只算平移，不算绕着别的点转。
+
+已知的小缺口记在 [docs/TODO.md](docs/TODO.md)。它是打印前的一道筛子，不能代替试装。
 
 ## 装配包
 
-一个文件夹：零件 STEP + `assembly.json`。格式见 [docs/assembly-format.md](docs/assembly-format.md)。
+一个文件夹：零件 STEP（摆在装好后的位置）+ `assembly.json`（尺寸、孔、步骤）。格式见 [docs/assembly-format.md](docs/assembly-format.md)。
+结论靠这份说明，说明写错，结论就跟着错。
 
-## 局限（第一周）
+## 参与
 
-- 只查沿一根直轴的插入；不查转着装、斜着装。
-- 定位只查平移，不查绕别的点的转动。
-- 视线、手够不够用、工具转不转得动都没做。
-- 打印偏差没有试片数据时只报设计值。
+[CONTRIBUTING.md](CONTRIBUTING.md) 写了怎么跑测试、怎么提 PR。最想收到的是**误报通过的例子**：实际装不上，它却说能装。
+改动记在 [CHANGELOG.md](CHANGELOG.md)，安全问题看 [SECURITY.md](SECURITY.md)。
 
 ## 许可
 
-代码 Apache-2.0（`LICENSE`）。部分几何代码改编自 OpenAI community-plugins 的 physical-engineering（Apache-2.0），见 `THIRD_PARTY_NOTICES.md`。
-`fixtures/` 里的模型来自小布同学（xiaobu-robot），CC BY-NC-SA 4.0，**不能商用**。
+Apache-2.0，包括 `fixtures/` 里的例子零件，可以商用。借来的代码和零件的出处见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

@@ -1,0 +1,15 @@
+name: 出错 / Bug
+description: 崩溃、装不上、命令跑不起来 / crash, installation, command does not run
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: 做了什么，发生了什么 / What you did and what happened
+      description: 附命令和完整报错；路径里有名字的先抹掉 / command and full error; remove private paths first
+    validations: {required: true}
+  - type: input
+    id: env
+    attributes:
+      label: 系统和版本或提交号 / System and version or commit
+    validations: {required: true}

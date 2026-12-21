@@ -5,11 +5,25 @@ description = "Check whether 3D-printed parts can actually be assembled: inserti
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 license = "Apache-2.0"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md", "LICENSES/*"]
+authors = [{ name = "print-assembly-check contributors" }]
+keywords = ["3d-printing", "assembly", "cad", "step", "build123d", "dfa", "mcp"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Manufacturing",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering",
+]
 dependencies = [
     "build123d==0.14.0",
     "mcp>=2.3,<3",
     "matplotlib>=3.8",
 ]
+
+[project.urls]
+Homepage = "https://github.com/clawchitu/print-assembly-check"
+Issues = "https://github.com/clawchitu/print-assembly-check/issues"
+Changelog = "https://github.com/clawchitu/print-assembly-check/blob/main/CHANGELOG.md"
 
 [dependency-groups]
 dev = [
