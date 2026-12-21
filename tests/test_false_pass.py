@@ -3,6 +3,7 @@ import json
 import time
 
 import build123d as bd
+import numpy as np
 import pytest
 from synth import box, build, check, cyl, hole, plate
 
@@ -531,6 +532,46 @@ def test_small_lobe_is_found(tmp_path, d, at):
     bd.export_step(bd.Pos(at, 0, 0) * shape, str(tmp_path / "s.step"))
     with pytest.raises(ValueError):
         geom.load_step(tmp_path / "s.step")
+
+
+def test_lobe_next_to_many_holes_is_found(tmp_path):
+    """The lobe has a handful of triangles, the holes next to it have fifty thousand."""
+    outline = [(100, 30), (108, 34), (108, 30), (100, 34), (100, 60), (0, 60), (0, 0), (100, 0)]
+    holes = [bd.Wire.make_circle(0.8, bd.Plane((5 + i % 20 * 2.2, 5 + i // 20 * 2.2, 0))) for i in range(420)]
+    face = bd.Face(bd.Wire.make_polygon([(*p, 0) for p in outline], close=True), holes)
+    grille = bd.Pos(-107, -32, 3.5) * bd.Solid.extrude(face, bd.Vector(0, 0, 3))
+    r = check(build(tmp_path, {**GOOD, "grille": grille}, HOLES))
+    assert r["path"].status == UNCHECKED
+
+
+@pytest.mark.parametrize("rise, crosses", [(0, True), (10, False)])
+def test_tube_that_comes_back_through_itself(tmp_path, rise, crosses):
+    """No face ends where it crosses, and most of the tube is sound."""
+    way = bd.Spline((0, 0, 0), (40, 0, 0), (60, 20, 0), (40, 40, rise), (20, 20, rise), (20, -20, rise))
+    bd.export_step(bd.sweep(bd.Plane(way @ 0, z_dir=way % 0) * bd.Circle(1), way), str(tmp_path / "s.step"))
+    if crosses:
+        with pytest.raises(ValueError, match="runs through itself"):
+            geom.load_step(tmp_path / "s.step")
+    else:
+        geom.load_step(tmp_path / "s.step")
+
+
+def test_slit_between_the_triangles_is_not_a_fault(tmp_path):
+    """The triangles of two faces of this sound block do not quite meet, and a line that goes through there counts wrong."""
+    block = bd.Box(20, 20, 20)
+    for at, turn, tool in (((0.6213, -5.8825, -3.8347), (90, 83.9499, 45), bd.Cylinder(2.1068, 30)), ((-8.6137, -1.1346, -7.177), (45, 0, 45), bd.Cylinder(3.1696, 30)),
+                           ((-2.0231, -7.3006, -4.2841), (45, 90, 90), bd.Sphere(4.3959))):
+        block -= bd.Pos(*at) * bd.Rot(*turn) * tool
+    bd.export_step(block, str(tmp_path / "s.step"))
+    assert geom.load_step(tmp_path / "s.step").volume == pytest.approx(block.volume, rel=1e-6)
+
+
+def test_a_count_that_does_not_end_at_nothing_says_nothing():
+    """Two plates over each other; without the underside of the upper one, lines go in twice and come out once."""
+    lower, upper = (geom.triangles(bd.Pos(0, 0, z) * bd.Box(40, 40, 1), 0.01) for z in (0, 2))
+    assert geom.runs_through_itself(lower + upper, 0.01) is False
+    open_below = [f for f in upper if not np.allclose(f[:, :, 2], 1.5)]
+    assert len(open_below) == 5 and geom.runs_through_itself(lower + open_below, 0.01) is None
 
 
 def test_island_in_a_hole_drawn_as_one_solid_is_not_used(tmp_path):

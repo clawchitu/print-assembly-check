@@ -28,7 +28,8 @@ from OCP.TopoDS import TopoDS_Shape
 VOLUME_EPS = 1e-4  # mm^3
 SKIN_TOL = 0.01     # mm: how far the triangles that stand in for a skin are from it, at most; for a small solid ...
 SKIN_SHARE = 2e-4   # ... this share of its size
-SKIN_RAYS = 6000    # places on the skin of a solid that are looked at
+FACE_RAYS = 8       # places on each face that are looked at, and ...
+BESIDE = 5          # ... how much further beside a crossing each time, from how far the triangles may be off up to the size of the solid
 GAP_BIN = 0.1       # mm: resolution at which gaps in a hole wall are added up
 
 
@@ -66,14 +67,19 @@ def fault_of(solid: bd.Solid) -> str:
     if not solid.is_valid:
         return "a solid is not valid"
     tol = min(SKIN_TOL, SKIN_SHARE * solid.bounding_box().diagonal)
-    skin = triangles(solid, tol)
-    if skin is None:
-        return "a face cannot be drawn"
-    return "a solid runs through itself" if runs_through_itself(skin, tol) else ""
+    crossed = None
+    for t in (tol, tol / 4):            # finer triangles, when those of two faces do not quite meet and nobody can count
+        faces = triangles(solid, t)
+        if faces is None:
+            return "a face cannot be drawn"
+        crossed = runs_through_itself(faces, t)
+        if crossed is not None:
+            break
+    return "" if crossed is False else "a solid runs through itself" if crossed else "cannot tell whether a solid runs through itself"
 
 
-def triangles(solid: bd.Shape, tol: float) -> np.ndarray | None:
-    """The skin as triangles (n, 3, 3), counter-clockwise seen from outside, no further than `tol` from it."""
+def triangles(solid: bd.Shape, tol: float) -> list[np.ndarray] | None:
+    """The skin, face by face, as triangles (n, 3, 3), counter-clockwise seen from outside, no further than `tol` from it."""
     BRepMesh_IncrementalMesh(solid.wrapped, tol, False, 0.5, False)
     out = []
     for f in solid.faces():
@@ -81,25 +87,31 @@ def triangles(solid: bd.Shape, tol: float) -> np.ndarray | None:
         t = BRep_Tool.Triangulation_s(f.wrapped, loc)
         if t is None:
             return None
-        nodes = [t.Node(i + 1).Transformed(loc.Transformation()) for i in range(t.NbNodes())]
-        corners = np.array([(p.X(), p.Y(), p.Z()) for p in nodes])[np.array([t.Triangle(i + 1).Get() for i in range(t.NbTriangles())]) - 1]
+        move = loc.Transformation()
+        m = np.array([[move.Value(i, j) for j in range(1, 5)] for i in range(1, 4)])
+        nodes = np.array([(p.X(), p.Y(), p.Z()) for p in map(t.Node, range(1, t.NbNodes() + 1))]) @ m[:, :3].T + m[:, 3]
+        corners = nodes[np.array([k.Get() for k in map(t.Triangle, range(1, t.NbTriangles() + 1))]) - 1]
         out.append(corners[:, ::-1] if f.wrapped.Orientation() == TopAbs_REVERSED else corners)
-    return np.concatenate(out)
+    return out
 
 
-def runs_through_itself(skin: np.ndarray, tol: float) -> bool:
-    """Go straight through from many places on the skin and count: into the solid is +1, out of it -1. Anything but 0 and 1
-    in between is a part that is there twice, or inside out."""
+def runs_through_itself(faces: list[np.ndarray], tol: float) -> bool | None:
+    """Go straight through and count: into the solid is +1, out of it -1. Anything but 0 and 1 in between is a part that is
+    there twice, or inside out. Such a part ends where the skin crosses itself, or it is all that a closed piece of skin has
+    in it: so it is enough to look next to every crossing, and from a few places on each face. None: where the count came
+    out wrong it did not end at 0 either, so there is a slit between the triangles."""
+    skin = np.concatenate(faces)
+    some = np.concatenate([f[np.linspace(0, len(f) - 1, min(FACE_RAYS, len(f))).astype(int)].mean(1) for f in faces])
+    at = np.concatenate([some, beside_crossings(skin, tol)])
     a, b = 0.302, 0.731                 # askew, so that no wall of a usual part is looked at along its face
     turn = np.array([[1, 0, 0], [0, math.cos(a), -math.sin(a)], [0, math.sin(a), math.cos(a)]]) @ np.array([[math.cos(b), 0, math.sin(b)], [0, 1, 0], [-math.sin(b), 0, math.cos(b)]])
-    t = (skin - skin.reshape(-1, 3).mean(0)) @ turn.T
+    middle = skin.reshape(-1, 3).mean(0)
+    t, at = (skin - middle) @ turn.T, (at - middle) @ turn.T
     up = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])[:, 2]
     t, up = t[np.abs(up) > 1e-12], up[np.abs(up) > 1e-12]
     lo, hi, sign = t.min(1), t.max(1), np.sign(up)
-    at = t[np.linspace(0, len(t) - 1, min(SKIN_RAYS, len(t))).astype(int)].mean(1)
-    at = at[np.argsort(at[:, 0])]       # those that are looked at together are close to each other
-    strips = np.array_split(at, math.ceil(math.sqrt(len(at) / 64)))
-    for p in (q for s in strips for q in np.array_split(s[np.argsort(s[:, 1])], math.ceil(len(s) / 64))):
+    slit = False
+    for p in (at[k] for k in clusters(at[:, :2])):      # those that are looked at together are close to each other
         k = np.nonzero(np.all((lo[:, :2] <= p[:, :2].max(0)) & (hi[:, :2] >= p[:, :2].min(0)), axis=1))[0]
         c, x, y = t[k], p[:, None, 0], p[:, None, 1]
         side = [(c[:, j, 0] - c[:, i, 0]) * (y - c[:, i, 1]) - (c[:, j, 1] - c[:, i, 1]) * (x - c[:, i, 0]) for i, j in ((0, 1), (1, 2), (2, 0))]
@@ -108,10 +120,52 @@ def runs_through_itself(skin: np.ndarray, tol: float) -> bool:
         for row, here in zip(z, over):
             n = np.nonzero(here)[0]
             n = n[np.argsort(-row[n])]                  # from above; where two skins are as close as the triangles are off, nobody knows
-            times = np.cumsum(sign[k][n])[:-1][row[n][:-1] - row[n][1:] > 2.1 * tol]
+            count = np.cumsum(sign[k][n])
+            times = count[:-1][row[n][:-1] - row[n][1:] > 2.1 * tol]
             if len(times) and (times.min() < 0 or times.max() > 1):
-                return True
-    return False
+                if count[-1] == 0:
+                    return True
+                slit = True
+    return None if slit else False
+
+
+def clusters(at: np.ndarray, size: int = 64) -> list[np.ndarray]:
+    """Which of these places are close to each other: lists of at most about `size`."""
+    out = [np.arange(len(at))]
+    for axis in range(at.shape[1]):
+        left = at.shape[1] - axis
+        out = [q for k in out for q in np.array_split(k[np.argsort(at[k, axis])], math.ceil((len(k) / size) ** (1 / left)))]
+    return [k for k in out if len(k)]
+
+
+def beside_crossings(skin: np.ndarray, tol: float) -> np.ndarray:
+    """Places next to where an edge of one triangle goes through another one: on the side that both have their backs to, and
+    on the side that both face. If the skin really crosses itself there, one of the two is there twice or inside out."""
+    lo, hi = skin.min(1), skin.max(1)
+    near = clusters(skin.mean(1))
+    clo, chi = (np.array([f(v[k], axis=0) for k in near]) for f, v in ((np.min, lo), (np.max, hi)))
+    normal = np.cross(skin[:, 1] - skin[:, 0], skin[:, 2] - skin[:, 0])
+    size = np.linalg.norm(normal, axis=1)
+    normal = normal / np.maximum(size, 1e-300)[:, None]
+    far = tol * BESIDE ** np.arange(1, 1 + math.ceil(math.log(np.linalg.norm(hi.max(0) - lo.min(0)) / tol, BESIDE)))
+    out = [np.empty((0, 3))]
+    for i, k in enumerate(near):
+        others = np.concatenate([near[j] for j in np.nonzero(np.all((clo <= chi[i]) & (chi >= clo[i]), axis=1))[0]])
+        others = others[np.all((lo[others] <= chi[i]) & (hi[others] >= clo[i]), axis=1)]
+        e, t = np.nonzero(np.all((lo[k][:, None] <= hi[others]) & (hi[k][:, None] >= lo[others]), axis=2))
+        e, t = k[e], others[t]                  # edges of e through t; the other way round comes when it is the turn of t
+        e, t = (v[(e != t) & (size[e] > 0) & (size[t] > 0)] for v in (e, t))
+        for a, b in ((0, 1), (1, 2), (2, 0)):
+            p, q, c, n = skin[e, a], skin[e, b], skin[t], normal[t]
+            dp, dq = (np.einsum("ij,ij->i", v - c[:, 0], n) for v in (p, q))
+            w = np.nonzero((dp * dq < 0) & (np.minimum(np.abs(dp), np.abs(dq)) > 1e-9))[0]
+            x = p[w] + (q[w] - p[w]) * (dp[w] / (dp[w] - dq[w]))[:, None]
+            c, n, slack = c[w], n[w], -1e-9 * size[t[w]]
+            inside = np.all([np.einsum("ij,ij->i", np.cross(c[:, (j + 1) % 3] - c[:, j], x - c[:, j]), n) >= slack for j in range(3)], axis=0)
+            both = normal[e[w]][inside] + n[inside]
+            both /= np.maximum(np.linalg.norm(both, axis=1), 1e-9)[:, None]
+            out += [x[inside] + s * both for s in (*far, *-far)]
+    return np.concatenate(out)
 
 
 def common_volume(a: bd.Shape | Body, b: bd.Shape | Body) -> tuple[float, bd.BoundBox | None]:
