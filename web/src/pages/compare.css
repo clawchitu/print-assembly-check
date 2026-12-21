@@ -27,11 +27,12 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
+  /* 放不下就折行：「不算通过」不能被截掉或盖住 */
+  white-space: normal;
+  line-height: 1.35;
 }
 .compare-cover b {
   font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .pane {
   position: relative;

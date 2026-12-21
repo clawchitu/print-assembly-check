@@ -87,7 +87,7 @@ it.each([
 });
 it('孔号写成 JSON 数字，页面照样打得开', () => {
   const b: any = structuredClone(sampleBundle('原样'));
-  const s = JSON.stringify({ report: b.report, assembly: b.assembly }).replaceAll('"palm.A_l.deck"', '3');
+  const s = JSON.stringify({ report: b.report, assembly: b.assembly }).replaceAll(/"palm\.A_l\.deck"(?!:)/g, '3');
   Object.assign(b, JSON.parse(s));
   const m = buildModel(b);
   for (const i of m.issues) expect(JSON.stringify(detailOf(m, i))).not.toMatch(/没写名字|undefined/);

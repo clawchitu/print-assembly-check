@@ -4,6 +4,7 @@ import { buildModel } from '../src/model/model';
 import { matching } from '../src/pages/source';
 import { IssueList } from '../src/ui/IssueList';
 import { StatusMark } from '../src/ui/StatusMark';
+import { agreedText } from '../src/model/requirements';
 import { Verdict } from '../src/ui/Verdict';
 import { DESIGN, design, designBundle } from './fixtures';
 
@@ -30,7 +31,7 @@ describe('结论和问题卡', () => {
     expect(t).toContain(`未查 ${m.bundle.report.counts!.unchecked}`);
     expect(t).toContain(`通过 ${m.bundle.report.counts!.pass}`);
     expect(t).toContain(name === 'legacy_v1' ? '一共几步没写' : '其余 27 步未查');
-    expect(t).toContain('零件尺寸和要求还没确认，结果只供参考，不算通过');
+    expect(t).toContain(agreedText(m));
     expect(t).not.toContain('全部通过');
     expect(t).not.toMatch(/link_a|palm|servo_gr|pin_al|14[abc]|\.step|undefined|NaN/);
   });

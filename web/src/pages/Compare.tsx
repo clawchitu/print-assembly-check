@@ -2,6 +2,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { GROUPS, GROUP_LABEL, type Pair, compareCoverage, comparePairs, incomparable, pairText, requirementChanges, requirementNotice, versionName } from '../model/compare';
 import { CATEGORY_LABEL, type Issue, type Mark, type Model, markOf, spaced, worst, unseenActions } from '../model/model';
 import { buildScene } from '../model/scene';
+import { agreedText } from '../model/requirements';
 import { headline, tally } from '../model/verdict';
 import { comparePath, go, reportPath } from '../route';
 import type { Viewer } from '../three/viewer';
@@ -9,7 +10,7 @@ import { IssueBody } from '../ui/IssueCard';
 import { type Stop, Sheet } from '../ui/Sheet';
 import { StatusMark } from '../ui/StatusMark';
 import { Switch } from '../ui/Switch';
-import { Tallies, UNCONFIRMED } from '../ui/Verdict';
+import { Tallies } from '../ui/Verdict';
 import { Icon } from '../ui/icons';
 import { Notice } from './Notice';
 import { Stage3D } from './Stage3D';
@@ -177,13 +178,18 @@ function Both({ left, right, issueId, issueFooter }: { left: Model; right: Model
       ))}
     </div>
   );
-  const confirmed = left.confirmed && right.confirmed;
-  const coverage = (cover.text || !confirmed) && <p className="compare-cover"><StatusMark mark="unchecked" size={narrow ? 16 : 20} /><span>{cover.text && <b>{cover.text}</b>}{!confirmed && <span className="muted">{cover.text && '。'}{UNCONFIRMED}</span>}</span></p>;
+  const [oldAsk, newAsk] = [agreedText(left), agreedText(right)];
+  const locked = left.agreed.state === 'locked' && right.agreed.state === 'locked';
+  // 两版说法不一样时，写在各自的小卡里，顶上一行放不下
+  const apart = oldAsk !== newAsk;
+  const asked = locked && left.agreed.key !== right.agreed.key ? '两版各自锁定了要求，但不是同一份' : apart ? '' : oldAsk;
+  const coverage = (cover.text || asked) && <p className="compare-cover">{(cover.text || !locked) && <StatusMark mark="unchecked" size={narrow ? 16 : 20} />}<span>{cover.text && <b>{cover.text}</b>}{asked && <span className="muted">{cover.text && '。'}{asked}</span>}</span></p>;
   const mini = (s: Side, name = true) => (
     <>
       {name && <p><b>{versionName(model(s), s)}</b>　<span className="small muted">{model(s).versionNote}</span></p>}
       <p className="mini-line">{headline(model(s), step)}</p>
       <Tallies list={tally(model(s), step)} size={18} />
+      {apart && <p className="small muted">{agreedText(model(s))}</p>}
     </>
   );
 

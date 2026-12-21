@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { copyText } from '../src/model/copy';
-import { DESIGN, design, sample } from './fixtures';
+import { buildModel } from '../src/model/model';
+import { DESIGN, design, sample, sampleBundle } from './fixtures';
 
 const text = (m: ReturnType<typeof sample>, id: string) => copyText(m, m.issues.find((i) => i.id === id)!);
 
@@ -18,7 +19,10 @@ describe('复制给我的 AI', () => {
   it('没有的段落整段不出，不写未知充数', () => {
     const m = sample('原样');
     expect(text(m, '14c.pin')).not.toContain('引擎给的办法');
-    expect(text(m, '14c.press')).not.toContain('不许改');
+    const old = sampleBundle('原样');
+    delete old.report.requirements;
+    delete old.report.baseline;
+    expect(text(buildModel(old), '14c.press')).not.toContain('不许改');
     expect(text(m, '14c.sight')).not.toContain('【数值】');
   });
 

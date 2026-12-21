@@ -1,17 +1,19 @@
 {
  "schema": "pac.report/2",
- "report_id": "r-8e5a17ccc5d913ca",
+ "report_id": "r-adb2feb5a86484b5",
  "versions": {
   "engine": "0.1.0",
   "rules": 1,
   "assembly_schema": "pac.assembly/2"
  },
  "fingerprints": {
-  "assembly": "5b52a2d6b0003b910461606c7d7c3c5e6dec7eaf6d1d4e4632896e86d58ef9da",
-  "package": "683632a349e2e0114607ee426f064fb727891f862bf559eb441c8f08d4149031"
+  "assembly": "fbad4a3ba6dce2dfba1d2fdf77bbb0ffe36ea5b263670af61dc9bf7441751e2e",
+  "package": "fb4a5d6dfbd6d8a1bf6f6afc00cc9c36655415c506d10c8b7fdc34e788dfe94a",
+  "requirements": "d9f77c2295cc19077a50b01cec93706f131ad2c5637799c50d25da183b28fb29",
+  "baseline": null
  },
  "run": {
-  "checked_at": "2026-12-21T05:04:35+00:00",
+  "checked_at": "2026-12-21T05:37:47+00:00",
   "via": "python",
   "client": null,
   "by": null
@@ -36,8 +38,8 @@
    "file": "palm.step",
    "label": "手掌 v3",
    "kind": "printed",
-   "sha256_expected": "63faf1dd0c8ca5075f10b3bbca6e55ce0aa87375d3a4de0f457227175196d8e6",
-   "sha256": "63faf1dd0c8ca5075f10b3bbca6e55ce0aa87375d3a4de0f457227175196d8e6",
+   "sha256_expected": "d83442519987e69e1cce92ff68bf354ea35851e949595ac082ce63e61ce45c4b",
+   "sha256": "d83442519987e69e1cce92ff68bf354ea35851e949595ac082ce63e61ce45c4b",
    "usable": true,
    "problem": null
   },
@@ -113,6 +115,298 @@
    "usable": true,
    "problem": null
   }
+ },
+ "requirements": {
+  "entries": {
+   "plan": [
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8",
+    "9",
+    "10",
+    "11",
+    "12",
+    "13",
+    "14",
+    "15",
+    "16",
+    "17",
+    "18",
+    "19",
+    "20",
+    "21",
+    "22",
+    "23",
+    "24",
+    "25",
+    "26",
+    "27",
+    "28"
+   ],
+   "limits": {
+    "tight_max_clearance": 0.05,
+    "slip_max_clearance": 0.4,
+    "tight_max_interference": 0.1,
+    "self_tap_max_interference": 0.7
+   },
+   "steps.13": {
+    "action": "state",
+    "part": null,
+    "installed": [
+     "gr_screws",
+     "horn_gr",
+     "horn_gr_screw",
+     "la_screws",
+     "link_a_r",
+     "palm",
+     "servo_gr"
+    ]
+   },
+   "steps.14a": {
+    "action": "place",
+    "part": "link_a_l",
+    "secured_by": null
+   },
+   "before.14a": {
+    "palm": "fixed",
+    "servo_gr": "fixed",
+    "horn_gr": "fixed",
+    "horn_gr_screw": "fixed",
+    "gr_screws": "fixed",
+    "link_a_r": "fixed",
+    "la_screws": "fixed"
+   },
+   "steps.14b": {
+    "action": "hold",
+    "part": "link_a_l",
+    "for_holes": [
+     "link_a_l.A"
+    ]
+   },
+   "before.14b": {
+    "palm": "fixed",
+    "servo_gr": "fixed",
+    "horn_gr": "fixed",
+    "horn_gr_screw": "fixed",
+    "gr_screws": "fixed",
+    "link_a_r": "fixed",
+    "la_screws": "fixed",
+    "link_a_l": "loose"
+   },
+   "steps.14c": {
+    "action": "insert",
+    "part": "pin_al",
+    "through": [
+     "palm.A_l.guard",
+     "link_a_l.A",
+     "palm.A_l.deck"
+    ],
+    "aligned_by": [
+     "14b"
+    ],
+    "removal_tool": "hex_1p5",
+    "approach_mm": 20.0,
+    "direction": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "off_axis": {
+     "palm.A_l.guard": 0.0,
+     "link_a_l.A": 0.0,
+     "palm.A_l.deck": 0.0
+    }
+   },
+   "before.14c": {
+    "palm": "fixed",
+    "servo_gr": "fixed",
+    "horn_gr": "fixed",
+    "horn_gr_screw": "fixed",
+    "gr_screws": "fixed",
+    "link_a_r": "fixed",
+    "la_screws": "fixed",
+    "link_a_l": "loose"
+   },
+   "parts.palm": {
+    "file": "palm.step",
+    "kind": "printed",
+    "spec": null,
+    "fixed": "state"
+   },
+   "parts.servo_gr": {
+    "file": "servo_gr.step",
+    "kind": "bought",
+    "spec": null,
+    "fixed": "state",
+    "sha256": "5d9578b06c040e582fa1f00c376fe52976f989c9d8d02598ffe095facf3222ba"
+   },
+   "parts.horn_gr": {
+    "file": "horn_gr.step",
+    "kind": "bought",
+    "spec": null,
+    "fixed": "state",
+    "sha256": "ceeb6c0f19bada1bba799a11a0d8a580f5ad21a5b8f3aa39d1c1fe377b450c4f"
+   },
+   "parts.horn_gr_screw": {
+    "file": "horn_gr_screw.step",
+    "kind": "bought",
+    "spec": null,
+    "fixed": "state",
+    "sha256": "6edd2a644b1efb6f82ab9ed8e219008540bf78c8ee4e78647ad0df6281016999"
+   },
+   "parts.gr_screws": {
+    "file": "gr_screws.step",
+    "kind": "bought",
+    "spec": null,
+    "fixed": "state",
+    "sha256": "eb6ce8ca697c56ff7598484dde18ccb19a8ef1ec8ca2241c72f0273c90c7bb87"
+   },
+   "parts.link_a_r": {
+    "file": "link_a_r.step",
+    "kind": "printed",
+    "spec": null,
+    "fixed": "state"
+   },
+   "parts.la_screws": {
+    "file": "la_screws.step",
+    "kind": "bought",
+    "spec": null,
+    "fixed": "state",
+    "sha256": "4d51955430a1682f188b172cecc38e786854593a0152efb25e95effa62783ca5"
+   },
+   "parts.link_a_l": {
+    "file": "link_a_l.step",
+    "kind": "printed",
+    "spec": null,
+    "fixed": "placed"
+   },
+   "parts.pin_al": {
+    "file": "pin_al.step",
+    "kind": "standard",
+    "spec": "pin_d2x12",
+    "fixed": "inserted",
+    "sha256": "848edf18881824b3d6c5f9690cba6d6b40f3ef4490a68228cc199f7d7fc3f0be"
+   },
+   "holes.palm.A_l.guard": {
+    "part": "palm",
+    "fit": "slip",
+    "purpose": "左 A 销上端压紧",
+    "diameter": {
+     "source": "model",
+     "range": null
+    },
+    "bore": 1,
+    "reaches": [
+     1
+    ],
+    "at": null,
+    "ends": [
+     "open",
+     "open"
+    ],
+    "beyond": [
+     0.0,
+     0.0
+    ]
+   },
+   "holes.link_a_l.A": {
+    "part": "link_a_l",
+    "fit": "slip",
+    "purpose": "左内连杆绕销转",
+    "diameter": {
+     "source": "model",
+     "range": null
+    },
+    "bore": 1,
+    "reaches": [
+     1
+    ],
+    "at": null,
+    "ends": [
+     "open",
+     "open"
+    ],
+    "beyond": [
+     0.0,
+     0.0
+    ]
+   },
+   "holes.palm.A_l.deck": {
+    "part": "palm",
+    "fit": "tight",
+    "purpose": "左 A 销下端压紧",
+    "diameter": {
+     "source": "model",
+     "range": null
+    },
+    "bore": 2,
+    "reaches": [
+     2
+    ],
+    "at": null,
+    "ends": [
+     "open",
+     "open"
+    ],
+    "beyond": [
+     0.0,
+     0.0
+    ]
+   },
+   "standard_parts.pin_d2x12": {
+    "diameter": {
+     "value": 2.0,
+     "source": "drawing",
+     "range": [
+      2.002,
+      2.008
+     ]
+    },
+    "length": {
+     "value": 12.0,
+     "source": "drawing",
+     "range": [
+      11.8,
+      12.0
+     ]
+    },
+    "tip_chamfer": {
+     "value": 0.24,
+     "source": "estimated",
+     "range": null
+    }
+   },
+   "tools.hex_1p5": {
+    "diameter": {
+     "value": 1.73,
+     "source": "drawing",
+     "range": [
+      1.7,
+      1.73
+     ]
+    },
+    "reach": {
+     "value": 40.0,
+     "source": "estimated",
+     "range": [
+      30.0,
+      50.0
+     ]
+    }
+   }
+  }
+ },
+ "baseline": {
+  "status": "none",
+  "fingerprint": null,
+  "accepted_by": null,
+  "accepted_at": null,
+  "changes": []
  },
  "coverage": {
   "total_steps": 28,

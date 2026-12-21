@@ -2,6 +2,7 @@
 import { detailOf, fitName, playText } from './detail';
 import { type Issue, type Model, issuesOf, partLabel as labelIn, spaced, unseenActions } from './model';
 import type { Bundle, RawAssembly } from './types';
+import { SIZE_KEY, STEP_KEY, showSize } from './words';
 
 export type Group = 'changed' | 'appeared' | 'remains' | 'solved' | 'unchecked' | 'always_pass';
 export interface Pair {
@@ -83,8 +84,6 @@ export interface Requirement {
   refs: string[] | null;
 }
 
-const SOURCE: Record<string, string> = { measured: '实测', drawing: '图纸', model: '模型', estimated: '估的' };
-export const sourceName = (s: unknown): string => (typeof s === 'string' ? (SOURCE[s] ?? '没写清来源') : '没写来源');
 const same = (a: unknown, b: unknown) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
 const sorted = (v: any): any =>
   Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v;
@@ -92,19 +91,8 @@ const sorted = (v: any): any =>
 const WORDS = new Set(['label', 'name', 'title', 'note', 'id']);
 const strip = (v: any): any =>
   Array.isArray(v) ? v.map(strip) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k]) => !WORDS.has(k)).map(([k, x]) => [k, strip(x)])) : v;
-const show = (v: any): string =>
-  v === undefined || v === null ? '没写'
-  : typeof v === 'object' && 'value' in v ? `${v.value}${v.range ? `（${v.range[0]}～${v.range[1]}）` : ''}，${sourceName(v.source)}`
-  : String(v);
-
 const partIn = (a: RawAssembly, p: string) => labelIn({ assembly: a } as Bundle, p);
 const HOLE_KEY: Record<string, string> = { purpose: '用途', diameter: '孔径', from: '起点', to: '终点', part: '所在零件' };
-const SIZE_KEY: Record<string, string> = { diameter: '直径', length: '长度', reach: '能伸多长', tip_chamfer: '倒角' };
-const STEP_KEY: Record<string, string> = {
-  action: '做法', part: '零件', through: '要穿过的孔', for_holes: '要对准的孔', axis: '插入的方向和位置', approach_mm: '从多高开始插',
-  aligned_by: '靠哪一步对位', removal_tool: '拆卸工具', secured_by: '靠什么固定',
-};
-
 /** 只影响用到这个动作的检查；别的（谁固定、装哪件）会改变后面每一步开始时装着什么、固没固定 */
 const OWN_ONLY = new Set(['for_holes', 'axis', 'approach_mm', 'aligned_by', 'removal_tool']);
 
@@ -144,7 +132,7 @@ export function requirementChanges(left: Model, right: Model): Requirement[] {
       } else if (k === 'from' || k === 'to') {
         const text = `${h.label}孔在说明里的${HOLE_KEY[k]}改了`;
         say(text, [`holes.${h.id}`]);
-      } else add([`holes.${h.id}`], `${h.label}孔的${HOLE_KEY[k] ?? '写法'}`, show(x[k]), show(y[k]));
+      } else add([`holes.${h.id}`], `${h.label}孔的${HOLE_KEY[k] ?? '写法'}`, showSize(x[k]), showSize(y[k]));
     }
   }
 
@@ -158,7 +146,7 @@ export function requirementChanges(left: Model, right: Model): Requirement[] {
         continue;
       }
       const [x, y] = [strip(p), strip(n)];
-      for (const d of keys(x, y)) if (!same(x[d], y[d])) add([`${table}.${k}`], `${name}的${SIZE_KEY[d] ?? '尺寸'}`, show(x[d]), show(y[d]));
+      for (const d of keys(x, y)) if (!same(x[d], y[d])) add([`${table}.${k}`], `${name}的${SIZE_KEY[d] ?? '尺寸'}`, showSize(x[d]), showSize(y[d]));
     }
   }
   for (const [k, p] of Object.entries(a.parts)) {

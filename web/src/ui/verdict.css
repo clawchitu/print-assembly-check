@@ -25,8 +25,23 @@
 }
 .verdict-rest,
 .verdict-names,
+.verdict-changes,
 .verdict-base {
   flex-basis: 100%;
+}
+.verdict-changes summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  color: var(--accent);
+  cursor: pointer;
+}
+.verdict-changes ul {
+  max-height: 30vh;
+  margin: 0;
+  padding-left: 1.2em;
+  overflow: auto;
+  font-weight: 400;
 }
 .verdict-problem {
   flex-basis: 100%;

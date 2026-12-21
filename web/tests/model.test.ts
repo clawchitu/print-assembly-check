@@ -104,11 +104,11 @@ describe('结论', () => {
   });
   it('没说确认过，就写没确认', () => {
     const b = structuredClone(designBundle('original'));
-    expect(buildModel(b).confirmed).toBe(false);
-    b.report.verdict!.why_not_pass = ['有 4 条不通过'];
-    expect(buildModel(b).confirmed).toBe(true);
-    delete b.report.verdict;
-    expect(buildModel(b).confirmed).toBe(false);
+    expect(buildModel(b).agreed.state).toBe('none');
+    b.report.baseline = { status: '以后才有的状态' };
+    expect(buildModel(b).agreed.state).toBe('none');
+    delete b.report.baseline;
+    expect(buildModel(b).agreed.state).toBe('none');
   });
 });
 
