@@ -25,6 +25,11 @@ def _setup_matplotlib():
     return plt
 
 
+def _lighter(color: str, by: float) -> tuple[float, ...]:
+    rgb = [int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    return tuple(c + (1 - c) * by for c in rgb)
+
+
 def _section_polys(shape: bd.Shape, cut: bd.Face, proj):
     """Triangles of the cut face, projected to 2D with `proj(Vector) -> (u, v)`."""
     sec = shape & cut
@@ -69,6 +74,8 @@ def _draw(pkg: Package, s: Step, path: Path) -> None:
     names = [n for n in ctx.installed + [ctx.moving] if pkg.parts[n].usable]
     colors = {n: PALETTE[i % len(PALETTE)] for i, n in enumerate(names)}
     colors[ctx.moving] = PIN_COLOR
+    # opaque: with transparency the edges of the triangles show through
+    colors = {n: _lighter(c, 0.05 if n == ctx.moving else 0.25) for n, c in colors.items()}
     pb = ctx.pin_box
     zs = [z for h in ctx.through for z in ctx.hole_local(h)[1]]
     z_lo, z_hi = min(pb.min.Z, min(zs)) - 6, max(pb.max.Z, max(zs)) + 4
@@ -84,8 +91,7 @@ def _draw(pkg: Package, s: Step, path: Path) -> None:
         for n in names:
             tris = _section_polys(ctx.local(n), cut, lambda v: (v.X, v.Z))
             if tris:
-                ax.add_collection(PolyCollection(tris, facecolors=colors[n], edgecolors=colors[n], linewidths=0.3,
-                                                 alpha=0.95 if n == ctx.moving else 0.75, label=pkg.parts[n].label))
+                ax.add_collection(PolyCollection(tris, facecolors=colors[n], edgecolors=colors[n], linewidths=0.3, label=pkg.parts[n].label))
         for h in layers:
             (_, _), zz = ctx.hole_local(h)
             m = ctx.matches.get(h.id)
@@ -117,8 +123,7 @@ def _draw(pkg: Package, s: Step, path: Path) -> None:
                         continue
                     tris = _section_polys(ctx.local(n), cut2, lambda v: (v.X, v.Y))
                     if tris:
-                        a2.add_collection(PolyCollection(tris, facecolors=colors[n], edgecolors=colors[n], linewidths=0.3,
-                                                         alpha=0.95 if n == ctx.moving else 0.75))
+                        a2.add_collection(PolyCollection(tris, facecolors=colors[n], edgecolors=colors[n], linewidths=0.3))
                 a2.add_patch(Circle((0, 0), h.diameter.value / 2, fill=False, ls="--", lw=0.8, color="#222"))
                 a2.plot([0], [0], "+", color="#222", ms=6)
                 a2.set_xlim(-r, r)
