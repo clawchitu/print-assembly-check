@@ -167,6 +167,13 @@ it('开剖面：被切掉的那半先画、画在最底下；关掉就没有', a
       }
     }
   }
+  // 有问题的件，被切掉的那半也偏红；别的件不偏
+  for (const n of nodes.values()) {
+    const { r, g } = n.ghost.fill.material.color;
+    if (n.part.role === 'fail') expect(r / g).toBeGreaterThan(1.1);
+    else expect(r / g).toBeLessThan(1.05);
+  }
+  expect([...nodes.values()].some((n: any) => n.part.role === 'fail')).toBe(true);
   // 拆开看时影子跟着自己的件走
   await draw({ section: true, explode: true });
   for (const n of nodes.values()) expect(n.ghost.group.position).toEqual(n.group.position);
@@ -175,4 +182,16 @@ it('开剖面：被切掉的那半先画、画在最底下；关掉就没有', a
   r.rerender(<Viewer3D {...common} section scene={buildScene(B, 14, 3, null)} viewKey="a" />);
   await wait();
   expect(under.children).toHaveLength(nodes.size);
+});
+
+it('没有装入方向、原地淡入的件：淡入完才有影子', async () => {
+  const scene = buildScene(sample('原样'), 14, 3, null);
+  const parts = scene.parts.map((p) => (p.isNew ? { ...p, from: null } : p));
+  render(<Viewer3D {...common} section scene={{ ...scene, parts } as typeof scene} viewKey="a" />);
+  await wait();
+  const fresh = [...(v as any).nodes.values()].find((n: any) => n.part.isNew);
+  act(() => v.play(700, () => {}));
+  expect(fresh.ghost.group.visible).toBe(false);
+  act(() => v.settle());
+  expect(fresh.ghost.group.visible).toBe(true);
 });
