@@ -21,6 +21,7 @@ const count = (c: Comparison) => {
 };
 const pair = (c: Comparison, id: string) => c.pairs.find((p) => p.id === id)!;
 const why = (c: Comparison) => c.stop.map((r) => r.text);
+const UNKNOWN = '引擎还写了别的要停的原因，这个页面不认识，用 pac compare 看原文';
 const DIRECTIONS = samples.flatMap((a) => samples.filter((b) => b !== a).map((b): [string, string] => [a.name, b.name]));
 
 describe('公开样例', () => {
@@ -64,7 +65,7 @@ describe('引擎的每种说法都写成人话', () => {
     const c = own('missing_pin_diameter', 'original');
     expect(pair(c, '14c.press').note).toMatch(/^原来那版没查这一项，不能说是这次改坏的，但一样要处理。/);
     expect(pair(c, '14c.pin')).toMatchObject({ group: 'unchecked' });
-    expect(pair(c, '14c.pin').note).toMatch(/^原来没查，这次通过，没有可比的。/);
+    expect(pair(c, '14c.pin').note).toMatch(/^原来没查，这次通过，没法比。/);
   });
   it('牵涉到的地方多了', () => expect(pair(own('original', 'deck_offset'), '14c.removal').note).toMatch(/^牵涉到的零件或孔比原来多了。/));
   it('更重了、少了一条、少查了步骤、基准换了、引擎不同', () => {
@@ -74,15 +75,19 @@ describe('引擎的每种说法都写成人话', () => {
     const c = readCompare({
       ...base, stop: true, baseline_changed: true, engine_differs: true,
       still: base.still!.map((p) => (p.id === '14c.removal' ? { ...p, marks: ['worse'] } : p)),
-      unchecked: base.unchecked!.map((p) => (p.id === '14c.pin' ? { ...p, marks: ['regressed', 'dropped'] } : p)),
       coverage_change: { dropped_steps: ['14'], dropped_items: ['14c.pin'] },
     }, A, now)!;
-    expect(why(c)).toEqual(['1 条原来通过，这次没查成', '第 14 步原来查了，这次没查', '1 条原来有，新的这份报告里没有了', '1 条比原来更重', '两版按的不是同一份确认过的要求']);
+    expect(why(c)).toEqual(['1 条原来通过，这次没查成', '第 14 步原来查了，这次没查', '1 条原来有，新的这份报告里没有了', '1 条比原来更严重', '两版确认过的要求不是同一份，或者只有一版确认过']);
     expect(pair(c, '14c.pin').note).toBe('原来通过，新的这份报告里没有这一条，不能当它还通过。');
-    expect(pair(c, '14c.removal').note).toBe('比原来更重：原来拆不出，现在拆不出。');
+    expect(pair(c, '14c.removal').note).toBe('比原来更严重：原来拆不出，现在拆不出。');
     expect(c.notes).toEqual(['两份不是同一版引擎查的，规则版本一样，可以比。']);
   });
-  it('说要停、原因不认识：也要停', () => expect(why(readCompare(stubCompare(A, A, { stop: true }), A, A)!)).toEqual(['引擎说要先让人看，原因这个页面不认识']));
+  it('说要停、原因不认识：也要停', () => expect(why(readCompare(stubCompare(A, A, { stop: true }), A, A)!)).toEqual([UNKNOWN]));
+  it('引擎写的原因比页面认得的多：说还有别的', () => {
+    const c = structuredClone(sampleCompare('原样', '试改 A'));
+    c.stop_reasons!.push('以后才有的原因');
+    expect(why(readCompare(c, A, sample('试改 A'))!).at(-1)).toBe(UNKNOWN);
+  });
 });
 
 describe('对比文件和报告对不上，不照着显示', () => {
@@ -92,6 +97,9 @@ describe('对比文件和报告对不上，不照着显示', () => {
     ['把没查的说成一直通过', (c) => c.always_pass.push(c.unchecked.pop())],
     ['少了一条', (c) => c.unchecked.pop()],
     ['多了报告里没有的', (c) => c.always_pass.push('14z.path')],
+    ['没说原来通过、这次没查成', (c) => { for (const p of c.unchecked) p.marks = []; }],
+    ['明明要停，写成不用停', (c) => { c.stop = false; }],
+    ['少写了没有的条目', (c) => { c.coverage_change.dropped_items = ['14c.pin']; }],
     ['一条写了两遍', (c) => c.still.push(c.still[0])],
   ])('%s', (_n, spoil) => {
     const c = real();
@@ -111,7 +119,7 @@ describe('对比页', () => {
   it('新冒出来的排前面，未查那组里不通过的一边露出类别，没有内部编号', () => {
     const { container } = render(<Compare compare={sampleCompare('原样', '试改 B')} left={A} right={B} issueId={null} />);
     const t = container.textContent!;
-    expect(t.indexOf('先让人看一眼再接着改　4 件事')).toBeGreaterThan(-1);
+    expect(t.indexOf('先别接着改，有 4 件事要人看')).toBeGreaterThan(-1);
     expect(container.querySelector('.pairs')!.textContent!.indexOf('新冒出来 1')).toBe(0);
     expect(container.querySelector('[data-pair="14c.press"]')!.textContent).toContain('原样难装');
     expect(t).not.toMatch(INTERNAL);
@@ -131,7 +139,7 @@ describe('对比页', () => {
   });
   it('没有要停的，也说还不通过的要处理', () => {
     const { container } = render(<Compare compare={designCompare('original', 'locating_boss')} left={design('original')} right={design('locating_boss')} issueId={null} />);
-    expect(container.querySelector('.stop')!.textContent).toBe('和原来比，没有变坏的地方。还不通过的照旧要处理。');
+    expect(container.querySelector('.stop')!.textContent).toBe('和原来比，没有变坏的地方。还不通过的、没查的，照旧要处理。');
   });
   it('还没比过：给出两行命令，不自己比', () => {
     const { container } = render(<Compare compare={null} left={A} right={B} issueId={null} />);
@@ -147,18 +155,42 @@ describe('对比页', () => {
     expect(container.textContent).toContain('不同版本的检查规则');
     rerender(<Compare compare={no} left={A} right={B} issueId={null} />);
     expect(container.textContent).toContain('没有一条检查对得上');
+    rerender(<Compare compare={{ ...no, not_comparable_reason: '以后才有的原因' }} left={A} right={B} issueId={null} />);
+    expect(container.textContent).toContain('引擎说：以后才有的原因');
   });
-  it('两版步骤分法不一样：按新版的步骤排，旧版用它自己的那一步', () => {
-    const plan = (ids: string[]) => {
-      const b: any = structuredClone(sampleBundle('原样'));
-      b.report.plan = { known: true, steps: ids.map((id) => ({ id, name: id === 'link' ? '装左内连杆' : '别的', actions: id === 'link' ? ['14a', '14b', '14c'] : [], conclusion: id === 'link' ? '这步的结论' : '未查', reason: null })) };
-      for (const i of b.report.items) i.plan_step = 'link';
-      return buildModel(b);
-    };
-    const [l, r] = [plan(['base', 'link']), plan(['base', 'extra', 'link'])];
+});
+
+describe('两版步骤分法不一样', () => {
+  const NAME: Record<string, string> = { prep: '先放左内连杆', link: '压销' };
+  /** 编号不是数字，页面按先后数。drop：新版没有 prep 这一步，也没有它的条目 */
+  const plan = (ids: string[], drop = false) => {
+    const b: any = structuredClone(sampleBundle('原样'));
+    b.report.plan = { known: true, steps: ids.map((id) => ({ id, name: NAME[id] ?? '别的', actions: id === 'prep' ? ['14a'] : id === 'link' ? ['14b', '14c'] : [], conclusion: NAME[id] ? '这步的结论' : '未查', reason: null })) };
+    if (drop) {
+      b.report.items = b.report.items.filter((i: any) => i.step !== '14a');
+      b.assembly.steps = b.assembly.steps.filter((i: any) => i.id !== '14a');
+    }
+    for (const i of b.report.items) i.plan_step = i.step === '14a' ? 'prep' : 'link';
+    return buildModel(b);
+  };
+  it('同一步在两版里号不同：按新版的号排', () => {
+    const [l, r] = [plan(['prep', 'link']), plan(['base', 'prep', 'link'])];
     const c = readCompare(stubCompare(l, r), l, r)!;
-    expect(new Set(c.pairs.map((p) => p.step))).toEqual(new Set([3]));
+    expect(new Set(c.pairs.map((p) => p.step))).toEqual(new Set([2, 3]));
     expect(c.notes).toEqual(['两版的步骤分法不一样，下面按新版的步骤排。']);
+    expect(compareCoverage(l, r)).toMatch(/，其余 1 步未查$/);
+  });
+  it('旧版才有的步骤：单独列，不混进新版同号的那一步', () => {
+    const [l, r] = [plan(['base', 'prep', 'link']), plan(['base', 'link', 'tail'], true)];
+    const base = stubCompare(l, r);
+    const raw = { ...base, coverage_change: { ...base.coverage_change, dropped_steps: ['prep'] } };
+    const c = readCompare(raw, l, r)!;
+    expect(pair(c, '14a.final_clear').step).toBe(-2);
+    expect(pair(c, '14c.pin').step).toBe(2);
+    expect(why(c)).toContain('原来的第 2 步（先放左内连杆）原来查了，这次没查');
+    const { container } = render(<Compare compare={raw} left={l} right={r} issueId="14a.final_clear" />);
+    expect(container.querySelector('.step-head h2')!.textContent).toBe('原来的第 2 步　先放左内连杆');
+    expect([...container.querySelectorAll('.pair')].map((p) => p.getAttribute('data-pair')).sort()).toEqual(['14a.final_clear', '14a.path']);
   });
 });
 

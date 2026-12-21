@@ -181,7 +181,7 @@
 .stop > details > summary::-webkit-details-marker {
   display: none;
 }
-.stop[open] .group-more svg {
+.stop > details[open] > summary svg:last-child {
   transform: rotate(180deg);
 }
 .group-sub {
@@ -193,4 +193,11 @@
 .stop li summary {
   padding: 4px 0;
   cursor: pointer;
+}
+.stop-first {
+  display: block;
+  font-weight: 400;
+}
+.stop > details[open] .stop-first {
+  display: none;
 }

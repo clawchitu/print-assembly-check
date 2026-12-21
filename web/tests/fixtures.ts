@@ -40,10 +40,15 @@ export const sampleCompare = (a: string, b: string): RawCompare => {
 export const designCompare = (a: string, b: string): RawCompare => read(path.join(here, 'compare', `${a}..${b}.json`));
 /** 手改过的报告没有引擎结果，按状态拼一份，只用来看页面画得对不对 */
 export function stubCompare(l: Model, r: Model, extra: Partial<RawCompare> = {}): RawCompare {
-  const out: any = { base: l.id, head: r.id, comparable: true, stop: false, new: [], still: [], resolved: [], unchecked: [], always_pass: [] };
+  const gone: string[] = [];
+  const out: any = { base: l.id, head: r.id, comparable: true, coverage_change: { dropped_steps: [], dropped_items: gone }, new: [], still: [], resolved: [], unchecked: [], always_pass: [] };
   for (const id of new Set([...r.issues, ...l.issues].map((i) => i.id))) {
     const [a, b] = [l, r].map((m) => m.issues.find((i) => i.id === id)?.status);
-    out[b === 'fail' ? (a === 'fail' ? 'still' : 'new') : b === 'pass' && a === 'fail' ? 'resolved' : b === 'pass' && a === 'pass' ? 'always_pass' : 'unchecked'].push({ id, marks: [], requirements: [] });
+    const g = b === 'fail' ? (a === 'fail' ? 'still' : 'new') : b === 'pass' && a === 'fail' ? 'resolved' : b === 'pass' && a === 'pass' ? 'always_pass' : 'unchecked';
+    const marks = [g === 'new' && a !== 'pass' && 'was_unchecked', g === 'unchecked' && (a === 'pass' ? 'regressed' : a === 'fail' ? 'lost' : b === 'pass' && 'no_baseline'), !b && 'dropped'].filter(Boolean);
+    if (!b) gone.push(id);
+    out[g].push({ id, marks, requirements: [] });
   }
+  out.stop = !!(out.new.length || gone.length || out.unchecked.some((p: any) => p.marks.includes('regressed') || p.marks.includes('lost')));
   return { ...out, ...extra };
 }

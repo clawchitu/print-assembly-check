@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Bench } from './pages/Bench';
-import { Compare } from './pages/Compare';
+import { Compare, OnlyOne } from './pages/Compare';
 import { Home } from './pages/Home';
 import { Notice } from './pages/Notice';
 import { addRecent, readRecent } from './pages/recent';
@@ -65,7 +65,7 @@ function Pair({ left, right, issue }: { left: string; right: string; issue: stri
   const [a, b, c] = [useModel(left), useModel(right), useCompare(left, right)];
   if (a.state === 'failed') return <Failed id={left} why={a.why} which="左边这份报告" />;
   if (b.state === 'failed') return <Failed id={right} why={b.why} which="右边这份报告" />;
-  if (c.state === 'failed') return <Notice title="对比打不开"><p>{FAIL_TEXT[c.why].replaceAll('报告', '对比')}</p></Notice>;
   if (a.state === 'loading' || b.state === 'loading' || c.state === 'loading') return <Loading />;
+  if (c.state === 'failed') return <Notice title="对比打不开"><p>{FAIL_TEXT[c.why].replaceAll('报告', '对比')}</p><OnlyOne left={a.model} right={b.model} /></Notice>;
   return <Compare compare={c.compare} left={a.model} right={b.model} issueId={issue} issueFooter={footer} />;
 }
