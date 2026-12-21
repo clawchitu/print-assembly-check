@@ -55,7 +55,7 @@ def build_report(pkg: Package, items: list[Item], step: str | None) -> dict:
         "schema": "pac.report/1",
         "engine": f"print-assembly-check {__version__}",
         "generated_at": _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"),
-        "package": {"name": pkg.name, "root": str(pkg.root), "source": pkg.data.get("source")},
+        "package": {"name": pkg.name, "folder": pkg.root.resolve().name, "source": pkg.data.get("source")},
         "step_filter": step,
         "inputs": {n: {"file": p.file, "sha256_expected": p.sha256, "usable": p.usable, "problem": p.problem}
                    for n, p in pkg.parts.items()},
@@ -74,6 +74,7 @@ def summary_zh(report: dict, pkg: Package) -> str:
              "",
              f"结果：**{report['overall_zh']}**（通过 {c[PASS]}，不通过 {c[FAIL]}，未查 {c[UNCHECKED]}）。"
              "未查的不算通过。",
+             *([f"只查了第 {report['step_filter']} 步，其余步骤没查。"] if report["step_filter"] else []),
              ""]
     bad_inputs = [f"- {n}：{v['problem']}" for n, v in report["inputs"].items() if v["problem"]]
     if bad_inputs:
@@ -88,8 +89,8 @@ def summary_zh(report: dict, pkg: Package) -> str:
     lines.append("")
     if report.get("images"):
         lines += ["剖面图：", *[f"- {Path(p).name}" for p in report["images"]], ""]
-    if report.get("image_error"):
-        lines += [report["image_error"], ""]
+    if report["image_problems"]:
+        lines += ["剖面图有问题（不影响上面的结论）：", *[f"- {p}" for p in report["image_problems"]], ""]
     if report["notes"]:
         lines += ["备注：", *[f"- {n}" for n in report["notes"]], ""]
     return "\n".join(lines)
@@ -104,16 +105,18 @@ def check_assembly(package_dir: str | Path, step: str | None = None, out_dir: st
     report = build_report(pkg, items, step)
     out = Path(out_dir) if out_dir else Path(package_dir) / "report"
     out.mkdir(parents=True, exist_ok=True)
-    report["images"] = []
+    drawn, report["image_problems"] = [], []
     if images:
         try:
             from .sections import render_sections
-            report["images"] = [str(p) for p in render_sections(pkg, step, out)]
+            drawn, report["image_problems"] = render_sections(pkg, step, out)
         except Exception as exc:  # noqa: BLE001 - a failed drawing must not lose the check results
-            report["image_error"] = f"剖面图没画出来：{exc}"
+            report["image_problems"] = [f"剖面图没画出来：{exc}"]
+    report["images"] = [p.name for p in drawn]          # the files may be passed on: no local paths in them
     text = summary_zh(report, pkg)
     (out / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     (out / "summary.md").write_text(text, encoding="utf-8")
     report["summary_zh"] = text
+    report["images"] = [str(p) for p in drawn]
     report["files"] = {"report": str(out / "report.json"), "summary": str(out / "summary.md")}
     return report

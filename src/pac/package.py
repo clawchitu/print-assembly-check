@@ -7,6 +7,7 @@ that depends on it reports "unchecked" instead of guessing.
 from __future__ import annotations
 
 import json
+import re
 import math
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -342,6 +343,8 @@ def _parse(root: Path, data: dict) -> Package:
         where = f"steps[{i}]"
         if not isinstance(s, dict) or "id" not in s or s.get("action") not in ("state", "place", "hold", "insert"):
             raise PackageError(f"{where}: needs id and action state|place|hold|insert")
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", str(s["id"])):      # it names files too
+            raise PackageError(f"{where}: id may only have letters, digits, '.', '_' and '-', up to 64")
         _known_keys(s, STEP_KEYS["all"] | STEP_KEYS[s["action"]], where)
         for n in s.get("installed", []) + ([s["part"]] if s.get("part") else []):
             if n not in parts:
