@@ -633,7 +633,7 @@ def _parse(root: Path, data: dict) -> Package:
     pkg = Package(root, str(data.get("name", "未命名")), data, parts, holes, steps,
                   _dim_tables(data.get("standard_parts") or {}, "standard_parts", new),
                   _dim_tables(data.get("tools") or {}, "tools", new),
-                  _fit_rules(data.get("fit_rules") or {}), list(data.get("notes") or []), _stackups(data.get("stackups") or [], parts))
+                  _fit_rules(data.get("fit_rules") or {}), list(data.get("notes") or []), _stackups(data.get("stackups", []), parts))
     for p in parts.values():
         if p.spec is not None and p.spec not in pkg.standard:
             raise PackageError(f"parts.{p.name}: unknown spec {p.spec!r}")

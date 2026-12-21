@@ -1,6 +1,7 @@
 """Fields a description may use before the engine can: whatever uses one is unchecked, never judged without it."""
 import json
 
+import build123d as bd
 import pytest
 from synth import build, cyl, hole, plate
 
@@ -10,6 +11,7 @@ from pac.engine import check_assembly, run_checks
 from pac.later import ACTIONS, FITS, HOLE, STEP, TABLE, TOP
 from pac.locating import Session
 from pac.package import PackageError, load
+from pac.store import issue
 
 PARTS = {"top": plate(7, 10), "low": plate(0, 3), "ring": plate(10.2, 11, 2.4, 3)}
 HOLES = [hole("a", "top", 10, 7), hole("b", "low", 3, 0)]
@@ -120,44 +122,6 @@ def _head(d):           # the screw in place has a head, its model has none
     d["standard_parts"]["s"] = {"diameter": MM | {"value": 2}, "length": MM | {"value": 6}, "head_diameter": MM | {"value": 5.5}}
 
 
-def _undrawn(on):
-    return lambda d: d["holes"].append(hole("c", on, 12, 10.5) | {"from": [6, 6, 12], "to": [6, 6, 10.5], "modelled": False})
-
-
-def _plug(d):
-    d["steps"].insert(1, {"id": "5", "action": "connect", "plug": "usb"})
-
-
-@pytest.mark.parametrize("change, field", [
-    (_head, "head_diameter"), (_undrawn("lid"), "modelled"), (_undrawn("scr"), "modelled"), (_plug, "connect"),
-    (lambda d: d.update(stackups=[{"id": "h", "moves": "low"}]), "stackups"), (lambda d: d.update(stackups=[{"id": "h", "moves": ["x", "lid"]}]), "stackups"),
-    (lambda d: d["parts"]["low"].update(model="envelope", kind="bought"), "model"),
-    (lambda d: d["steps"][1].update(located_by=["top"]), "located_by")])
-def test_what_is_said_of_a_part_reaches_every_action_it_is_there_for(tmp_path, change, field):
-    build(tmp_path, BESIDE | {"lid": plate(10.5, 12, 13, half=9)}, HOLES[:2], before=[{"id": "8", "action": "place", "part": "lid"}])
-    f = tmp_path / "assembly.json"
-    d = json.loads(f.read_text(encoding="utf-8")) | {"schema": "pac.assembly/2"}
-    change(d)
-    f.write_text(json.dumps(d), encoding="utf-8")
-    pkg = load(tmp_path)
-    assert all(field in pkg.later[n] for n in ("8", "9")) and {i.status for i in run_checks(pkg)} == {UNCHECKED}
-
-
-@pytest.mark.parametrize("value", ["yes", None, 1])
-def test_tool_is_straight_or_not(tmp_path, value):
-    with pytest.raises(PackageError, match="straight: must be true or false"):
-        load(described(tmp_path, lambda d: d["tools"]["rod"].update(straight=value)))
-
-
-MM = {"source": "drawing"}
-BESIDE = {**PARTS, "scr": cyl(1, 7, 13, 6, 6)}
-
-
-def _head(d):           # the screw in place has a head, its model has none
-    d["parts"]["scr"]["spec"] = "s"
-    d["standard_parts"]["s"] = {"diameter": MM | {"value": 2}, "length": MM | {"value": 6}, "head_diameter": MM | {"value": 5.5}}
-
-
 def _plug(d):
     d["steps"].insert(1, {"id": "5", "action": "connect", "plug": "usb"})
 
@@ -177,11 +141,28 @@ def test_what_is_said_of_a_part_reaches_every_action_it_is_there_for(tmp_path, c
     assert all(field in pkg.later[n] for n in ("8", "9")) and {i.status for i in run_checks(pkg)} == {UNCHECKED}
 
 
-def test_screw_in_place_that_is_drawn_with_its_head(tmp_path):
-    def change(d):
-        _head(d)
-        d["standard_parts"]["s"]["head_diameter"]["value"] = 2.0
-    assert not load(_beside(tmp_path, change)).later
+HEADED = cyl(1, 0, 8) + cyl(2.2, 8, 10)
+
+
+@pytest.mark.parametrize("shape, said, hidden", [
+    (HEADED, {"head_diameter": 4.4, "head_height": 2}, []),
+    (cyl(1, 0, 10), {"head_diameter": 4.4}, ["head_diameter"]),
+    (HEADED, {"head_diameter": [4.4, 4.0, 5.4]}, ["head_diameter"]),                    # it may be bigger than drawn
+    (HEADED, {"head_diameter": 4.4, "head_height": 3}, ["head_height"]),
+    (HEADED, {"head_diameter": 4.4, "width": 3}, ["width"]),                            # nobody can tell what that is
+    (cyl(2, 0, 1) - cyl(1.1, -1, 2), {"outer_diameter": 4, "inner_diameter": 2.2, "thickness": 1}, [])])
+@pytest.mark.parametrize("tilt", [0, 45])
+def test_model_that_shows_what_is_said_of_it(tmp_path, shape, said, hidden, tilt):
+    """Another screw, off to the side, put in before; how it lies must not matter."""
+    turn = bd.Pos(40, 0, 0) * bd.Rot(0, tilt, 0)
+    start, down = turn.position, bd.Plane(turn).z_dir * -1
+    own = hole("own", "ring", 0, 0) | {"from": list(start - down * 8), "to": list(start - down * 5)}
+    build(tmp_path, {**PARTS, "scr": turn * shape}, [*HOLES, own], through=["a", "b"], before=[{"id": "3", "action": "insert", "part": "scr", "axis": {"point": list(start - down * 8), "dir": list(down)}, "through": ["own"]}])
+    f = tmp_path / "assembly.json"
+    d = json.loads(f.read_text(encoding="utf-8")) | {"schema": "pac.assembly/2"}
+    d["standard_parts"]["scr"] |= {k: MM | ({"value": v[0], "range": v[1:]} if isinstance(v, list) else {"value": v}) for k, v in said.items()}
+    f.write_text(json.dumps(d), encoding="utf-8")
+    assert load(tmp_path).later.get("9", []) == hidden
 
 
 @pytest.mark.parametrize("value", ["yes", None, 1])
@@ -197,6 +178,7 @@ def test_part_whose_place_is_a_guess_is_judged_where_it_is_drawn(tmp_path):
     """And that is said, of the action and of the whole."""
     r = check_assembly(_beside(tmp_path, lambda d: d.update(stackups=[GUESS | {"moves": ["scr", "low"]}])), images=False)
     assert r["actions"]["9"]["as_drawn"] == [{"id": "h", "label": "多高", "value": 3.2, "range": [1.8, 4.3]}] and r["actions"]["1"]["as_drawn"] == []
+    assert all("stackups" in i["depends_on"] for i in r["items"]) and issue(r, tmp_path / "report", "9.path")["as_drawn"][0]["id"] == "h"
     assert "多高：画的是 3.2，可能是 1.8–4.3（第 8、9 步）" in (tmp_path / "report" / "summary.md").read_text(encoding="utf-8")
     assert r["verdict"]["whole"] != "pass" and "说明里的 stackups 本版没有查" in r["verdict"]["why_not_pass"]
 
@@ -207,3 +189,9 @@ def test_part_whose_place_is_a_guess_is_judged_where_it_is_drawn(tmp_path):
 def test_guessed_place_that_is_written_wrong(tmp_path, change, why):
     with pytest.raises(PackageError, match=why):
         load(described(tmp_path, lambda d: d.update(stackups=[GUESS | change])))
+
+
+@pytest.mark.parametrize("value", [{}, "", 0, False, None])
+def test_guessed_places_are_a_list(tmp_path, value):
+    with pytest.raises(PackageError, match="expected a list"):
+        load(described(tmp_path, lambda d: d.update(stackups=value)))

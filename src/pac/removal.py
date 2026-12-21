@@ -87,10 +87,12 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
         return need
 
     @lru_cache(maxsize=None)
-    def around_tool(n: str) -> tuple[float, float] | None:
-        """Heights a part takes up where the tool and the hand holding it have to be."""
-        far = 1e4
-        _, box = geom.common_volume(ctx.local(n), geom.cylinder_z(r_tool + HAND_ROOM + (MODEL_SLACK if pkg.parts[n].model == "schematic" else 0), -far, far))
+    def around_tool(n: str, sure: bool = False) -> tuple[float, float] | None:
+        """Heights a part takes up where the tool and the hand holding it have to be. One that is not drawn as it is may
+        be there; `sure`: only if it is with its surface that much further in."""
+        far, model = 1e4, pkg.parts[n].model
+        more = 0.0 if model == "exact" else -MODEL_SLACK if sure else MODEL_SLACK if model == "schematic" else 0.0
+        _, box = geom.common_volume(ctx.local(n), geom.cylinder_z(r_tool + HAND_ROOM + more, -far, far))
         return (box.min.Z, box.max.Z) if box else None
 
     def attempt(direction: int, removed: list[str]) -> dict:
@@ -140,7 +142,8 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
         out_by = {n: direction * (edge - (e[0] if direction > 0 else e[1])) for n in obst if (e := around_tool(n))}         # 0 or less: how far each stays behind
         outmost = [n for n, v in out_by.items() if v > -1e-6]
         ends = [0.0 - abs(pb.min.Z - edge if direction > 0 else edge - pb.max.Z)]           # the end of the pin counts too
-        at_least = max(ends + [v - (0 if pkg.parts[n].model == "exact" else MODEL_SLACK) for n, v in out_by.items()])
+        sure_by = {n: direction * (edge - (e[0] if direction > 0 else e[1])) for n in obst if (e := around_tool(n, True))}
+        at_least = max(ends + [v - (0 if pkg.parts[n].model == "exact" else MODEL_SLACK) for n, v in sure_by.items()])
         at_most = max(ends + [v + (MODEL_SLACK if pkg.parts[n].model == "schematic" else 0) for n, v in out_by.items()])
         if tool_len + at_least <= reach.lo < tool_len + at_most:
             out["doubts"].append(f"工具够不够长只差 {MODEL_SLACK:g} mm 以内，最外面的件不是准确的模型，要对实物")

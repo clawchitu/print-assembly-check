@@ -212,5 +212,6 @@ def issue(report: dict, folder: Path, name: str) -> dict:
     for i in report["items"]:
         if i["id"] == name:
             return {"report_id": report["report_id"], "first_line": report["verdict"]["first_line"], **i,
+                    "as_drawn": report["actions"][i["step"]].get("as_drawn", []),
                     "image_paths": [str(p) for p in pictures(report, folder) if p.name in (i.get("images") or [])]}
     raise ReportError(f"报告 {report['report_id']} 里没有 {name}。有这些：{'、'.join(i['id'] for i in report['items'])}")

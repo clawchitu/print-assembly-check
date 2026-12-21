@@ -295,7 +295,8 @@ def run_info(via: str = "python", client: str | None = None, by: str | None = No
 
 def _references(pkg: Package, step: Step, item: Item) -> list[str]:
     """What an item depends on, as references into the description: `parts.<name>`, `standard_parts.<spec>`,
-    `tools.<name>`, `steps.<id>`, `holes.<id>`, `limits`, and `before.<id>`: which parts are in place
+    `tools.<name>`, `steps.<id>`, `holes.<id>`, `limits`, `stackups` (a part that is there is where a guess puts it), and
+    `before.<id>`: which parts are in place
     when that step starts and whether each is fixed, tied to a fixed one by a pin, or
     neither, as the order of the steps makes it. Rather one too many than one too few: a problem that
     goes away while something here changed is not taken for solved."""
@@ -326,7 +327,7 @@ def _references(pkg: Package, step: Step, item: Item) -> list[str]:
                 out.append(f"tools.{s.raw.get('removal_tool')}")
                 out += [f"steps.{s.id}", f"parts.{s.part}"] + [f"holes.{h}" for h in s.raw["through"] if pkg.holes[h].part == step.part]
         out += [f"holes.{h}" for h in step.raw["for_holes"]]
-    out += [f"standard_parts.{s}" for s in specs if s in pkg.standard]
+    out += [f"standard_parts.{s}" for s in specs if s in pkg.standard] + (["stackups"] if as_drawn(pkg, step) else [])
     return [r for r in dict.fromkeys(out) if r != "tools.None"]
 
 

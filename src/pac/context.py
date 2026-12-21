@@ -235,8 +235,9 @@ class StepContext:
             if not self.pkg.parts[n].usable:
                 continue
             known = [m for h, m in self.matches.items() if self.pkg.holes[h].part == n and m.found]
+            near = r_pin + 0.5 + (MODEL_SLACK if self.pkg.parts[n].model == "schematic" else 0.0)
             for b in geom.bores(self.local(n)):
-                if (not b.parallel or b.offset > SEARCH_RADIUS or b.diameter / 2 > r_pin + 0.5 or
+                if (not b.parallel or b.offset > SEARCH_RADIUS or b.diameter / 2 > near or
                         b.z1 - max(b.z0, self.pin_box.min.Z) <= 0.1):
                     continue
                 if any(min(b.z1, m.z1) - max(b.z0, m.z0) > 0 for m in known):
@@ -339,15 +340,18 @@ class StepContext:
         (radius, from, to): it can be wider in one place than in another. `solid`: what goes there is, in the middle."""
         rows = [look(self.pkg, n, self.local(n), rods, use, solid) for n in rough_parts(self.pkg, names)]
         for r in rows:          # there is a hole where the model has none: it may let it through
-            if r["verdict"] == "blocks" and (said := self._undrawn_near(r["part"], max(rod[0] for rod in rods))):
+            if r["verdict"] == "blocks" and (said := self._undrawn_on(r["part"], rods)):
                 r.update(verdict="unsure", undrawn=said)
         return rows
 
-    def _undrawn_near(self, name: str, r: float) -> str | None:
+    def _undrawn_on(self, name: str, rods: list[tuple[float, float, float]]) -> str | None:
+        """A hole nobody drew that one of the rods may go through: along it, over it, and not too narrow."""
         for h in self.pkg.holes.values():
             if h.part == name and not h.modelled:
-                ends = [self.plane.to_local_coords(bd.Vector(*p)) for p in (h.start, h.end)]
-                if min(math.hypot(p.X, p.Y) for p in ends) < r + h.diameter.value / 2:
+                a, b = (self.plane.to_local_coords(bd.Vector(*p)) for p in (h.start, h.end))
+                d = b - a
+                if abs(d.Z) > 0.99 * d.length and any(min(z1, max(a.Z, b.Z)) > max(z0, min(a.Z, b.Z)) and max(h.diameter.hi, h.diameter.value) > 2 * r - 0.5 and
+                                                      min(math.hypot(p.X, p.Y) for p in (a, b)) < r + h.diameter.value / 2 for r, z0, z1 in rods):
                     return h.label
         return None
 

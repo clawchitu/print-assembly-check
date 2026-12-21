@@ -33,14 +33,16 @@ def both(root, extra, model, name="block", **kw):
     return check(rough(root / "exact", extra, {}, **kw)), check(rough(root / "rough", extra, {name: model}, **kw))
 
 
-@pytest.mark.parametrize("beside, want", [(0, UNCHECKED), (6, FAIL)])
-def test_hole_that_is_said_but_not_drawn_may_let_it_through(tmp_path, beside, want):
+@pytest.mark.parametrize("start, end, d, want", [
+    ([0, 0, 24], [0, 0, 14], 3, UNCHECKED), ([6, 0, 24], [6, 0, 14], 3, FAIL), ([0, 0, 24], [0, 0, 14], 0.5, FAIL),
+    ([8, 0, 19], [0, 0, 19], 3, FAIL), ([0, 0, 500], [0, 0, 490], 3, FAIL)])         # beside it, too narrow, across it, far away
+def test_hole_that_is_said_but_not_drawn_may_let_it_through(tmp_path, start, end, d, want):
     """The pin's way goes through a hull 5 mm thick, and the description has a hole there (or next to it)."""
     root = rough(tmp_path, {"block": box(-8, 8, -8, 8, 14, 24)}, {"block": "envelope"})
     f = root / "assembly.json"
-    d = json.loads(f.read_text(encoding="utf-8"))
-    d["holes"].append(hole("c", "block", 24, 14, 3) | {"from": [beside, 0, 24], "to": [beside, 0, 14], "modelled": False})
-    f.write_text(json.dumps(d), encoding="utf-8")
+    data = json.loads(f.read_text(encoding="utf-8"))
+    data["holes"].append(hole("c", "block", 24, 14, d) | {"from": start, "to": end, "modelled": False})
+    f.write_text(json.dumps(data), encoding="utf-8")
     r = check(root)["path"]
     assert r.status == want and ("没画的孔（c）" in r.summary) == (want == UNCHECKED)
 
@@ -226,3 +228,22 @@ def test_model_is_a_word_we_know_and_not_for_printed_parts(tmp_path):
 def test_it_is_something_a_person_agrees_to(tmp_path):
     a, b = (check_assembly(rough(tmp_path / m, {"block": box(20, 22, 0, 2, 0, 2)}, {"block": m}), images=False) for m in ("exact", "envelope"))
     assert "model" not in a["requirements"]["entries"]["parts.block"] and b["requirements"]["entries"]["parts.block"]["model"] == "envelope"
+
+
+@pytest.mark.parametrize("model, drawn, real", [("schematic", 11.2, 11.2), ("schematic", 10.0, 10.9), ("envelope", 10.0, 10.9)])
+def test_tower_that_may_be_outside_the_room_for_the_hand(tmp_path, model, drawn, real):
+    """The tool with the hand around it takes 10.85: a real tower just outside is not in the way of anything."""
+    def tower(x):
+        return {"block": box(x, 13, -3, 3, -60, 60)}
+    truth = check(rough(tmp_path / "real", tower(real), {}, tool_reach=30.0))["removal"]
+    r = check(rough(tmp_path / "m", tower(drawn), {"block": model}, tool_reach=30.0))["removal"]
+    assert truth.status == PASS and r.status == UNCHECKED, r.summary
+    near = check(rough(tmp_path / "near", tower(9.0), {"block": model}, tool_reach=30.0))["removal"]
+    assert near.status == FAIL                  # that one is there, whatever it looks like
+
+
+def test_hole_in_a_sketch_that_nobody_listed(tmp_path):
+    """Drawn 3.6, so the real one may be 2.6 and the pin goes through it."""
+    ring = {"ring": plate(12, 14, 3.6)}
+    exact, r = both(tmp_path, ring, "schematic", "ring")
+    assert exact["holes"].status == PASS and r["holes"].status == UNCHECKED and "没写的孔" in r["holes"].summary
