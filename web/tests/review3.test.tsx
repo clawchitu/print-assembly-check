@@ -67,6 +67,16 @@ describe('会偏多少，只抄引擎对这一段孔说的原话', () => {
     Object.assign(b.report.items.find((i: any) => i.id === '14b.locating').details.play, { max_free_mm: 0.713, unbounded: false });
     expect(body(b)).toContain('2.0 mm 以上');
   });
+  it.each([['没写名字，引擎用编号', undefined], ['名字里有标点', '左侧：A；上']])('%s，也认得出原话', (_n, label) => {
+    const b = copy();
+    const e = entry(b);
+    for (const h of b.assembly.holes) {
+      if (h.id !== 'link_a_l.A') continue;
+      e.summary = e.summary.replaceAll(`${h.label} 是活动件`, `${label ?? h.id} 是活动件`);
+      h.label = label;
+    }
+    expect(body(b)).toContain('2.0 mm 以上');
+  });
   it('定位那条说的是另一根销，没有上限', () => {
     const b = copy();
     const e = entry(b);

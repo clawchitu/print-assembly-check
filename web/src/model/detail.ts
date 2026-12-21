@@ -58,13 +58,15 @@ export function entryLayer(m: Model, l: any): { seen: boolean; moving: boolean; 
   const moving = source.startsWith('活动件');
   if (!moving) return { seen, moving, off: mm(l.expected_offset_mm), why };
   // 偏多少、有没有「以上」，只抄引擎对这一段孔说的原话。定位那一条说的可能是另一根销，不能拿来套。
-  const label = holeLabel(m, l.hole);
+  // 引擎的话里用的是孔的名字，没写名字就用编号；整串去找，不用截
+  const name = m.bundle.assembly.holes?.find((h) => h.id === l.hole)?.label ?? l.hole;
   const said = m.issues
     .filter((i) => i.raw.details?.layers?.includes(l))
-    .flatMap((i) => [...i.raw.summary.matchAll(/([^；：。]*?) 是活动件，不扶能偏 (≥?)([\d.]+) mm/g)])
-    .find((x) => x[1] === label && Math.abs(Number(x[3]) - l.expected_offset_mm) < 0.051);
+    .flatMap((i) => i.raw.summary.split(`${name} 是活动件，不扶能偏 `).slice(1))
+    .map((rest) => /^(≥?)([\d.]+) mm/.exec(rest))
+    .find((x) => x && Math.abs(Number(x[2]) - l.expected_offset_mm) < 0.051);
   const off =
-    said ? `${said[3]} mm${said[2] ? ' 以上' : ''}`
+    said ? `${said[2]} mm${said[1] ? ' 以上' : ''}`
     : l.status === 'pass' ? mm(l.expected_offset_mm) // 引擎不会让没有上限的通过
     : `${mm(l.expected_offset_mm)}（可能不止）`;
   return { seen, moving, off, why };
