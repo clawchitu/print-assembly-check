@@ -164,66 +164,6 @@ class Package:
         return list(dict.fromkeys(self.installed_before(last.id) + last.installed +
                                   ([last.part] if last.action in ("place", "insert") else [])))
 
-    def loose_before(self, step_id: str) -> list[str]:
-        """Placed parts that nothing holds yet when `step_id` starts (see `_held_before`)."""
-        return [n for n, how in self._held_before(step_id).items() if how == "loose"]
-
-    def wobbly_before(self, step_id: str) -> list[str]:
-        """Placed parts held only by a pin that has clearance: they stay, but not in one exact spot."""
-        return [n for n, how in self._held_before(step_id).items() if how == "wobbly"]
-
-    def _held_before(self, step_id: str) -> dict[str, str]:
-        """How each placed part is held when `step_id` starts: fixed / wobbly / loose.
-
-        A part is fixed when its place step says how it stays put (`secured_by`) or a `state` step lists
-        it. A pin or screw passes that on from one part it goes through to the others: a pin that is
-        tight in both parts holds firmly, and so does a screw for what lies between its head and the last
-        hole it bites into; anything else leaves play. A pin through loose parts only holds nothing. The
-        pin itself is judged the same way: it stands firm only where it is tight."""
-        fixed: set[str] = set()
-        placed: list[str] = []                 # and inserted
-        pins: list[dict[str, bool]] = []       # per insert: part -> does the pin grip it (the pin grips itself)
-        clamped: list[set[str]] = []           # per insert: parts from the screw's head to its last thread, and the screw
-        for s in self.steps:
-            if s.id == step_id:
-                break
-            if s.action == "state":
-                fixed |= set(s.installed)
-            elif s.action == "place":
-                placed.append(s.part)
-                if s.raw.get("secured_by"):
-                    fixed.add(s.part)
-            elif s.action == "insert":
-                holes = [self.holes[h] for h in s.raw["through"]]
-                placed.append(s.part)
-                pins.append({s.part: True, **{p: any(h.part == p and h.fit in ("tight", "self_tap") for h in holes)
-                                              for p in {h.part for h in holes}}})
-                last = max((i for i, h in enumerate(holes) if h.fit == "self_tap"), default=-1)
-                clamped.append({h.part for h in holes[:last + 1]} | ({s.part} if last >= 0 else set()))
-        else:
-            raise KeyError(step_id)
-
-        def spread(start: set[str], firm: bool) -> set[str]:
-            held, before = set(start), None
-            while before != held:
-                before = set(held)
-                for grip, clamp in zip(pins, clamped):
-                    on = held & set(grip)
-                    if not on:
-                        continue
-                    if not firm:
-                        held |= set(grip)
-                        continue
-                    if clamp & held:
-                        held |= clamp
-                    if any(grip[p] for p in on):
-                        held |= {p for p, g in grip.items() if g}
-            return held
-
-        firm = spread(fixed, True)
-        some = spread(firm, False)
-        return {n: "fixed" if n in firm else "wobbly" if n in some else "loose" for n in dict.fromkeys(placed)}
-
     def spec_dim(self, table: dict[str, dict], key: str | None, field_: str, where: str) -> Dim | None:
         """A dimension from the standard-part or tool table, or None when it is missing."""
         if not key or key not in table or field_ not in table[key]:

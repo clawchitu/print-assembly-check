@@ -357,18 +357,48 @@ def test_wall_relief_that_returns_nothing_is_an_error(monkeypatch):
         geom.cut_solids(box(0, 1, 0, 1, 0, 1), box(5, 6, 5, 6, 5, 6))
 
 
-@pytest.mark.parametrize("fits, want", [
-    (("loose", "self_tap"), "fixed"),       # through the fixed base into the part: the head pulls it in
-    (("self_tap", "loose"), "wobbly"),      # bites into the part only, its tip hangs in the fixed base
-])
-def test_screw_holds_what_is_between_head_and_thread(tmp_path, fits, want):
+def held_by(root):
+    from pac.locating import Session
     from pac.package import load
-    parts = {"one": plate(4, 6), "two": plate(0, 3)}
-    base, moving = ("one", "two") if want == "fixed" else ("two", "one")
-    root = build(tmp_path, parts, [hole("p", "one", 6, 4, fit=fits[0]), hole("q", "two", 3, 0, fit=fits[1])],
-                 before=[{"id": "2", "action": "place", "part": moving}], installed=[base],
-                 after=[{"id": "10", "action": "hold", "part": moving, "for_holes": ["q" if moving == "two" else "p"]}])
-    assert load(root)._held_before("10")[moving] == want
+    return Session(load(root)).held("10")
+
+
+@pytest.mark.parametrize("name, d, fit, want", [
+    ("grip", (2.0, 2.0), ("tight", "tight"), "fixed"),
+    ("tap", (1.6, 1.6), ("self_tap", "self_tap"), "fixed"),
+    ("slip", (2.2, 2.0), ("slip", "tight"), "wobbly"),
+    ("slip in the base", (2.0, 2.2), ("tight", "slip"), "wobbly"),
+    ("under a head", (2.4, 1.6), ("loose", "self_tap"), "wobbly"),
+    ("only called tight", (3.0, 2.0), ("tight", "tight"), "wobbly"),
+])
+def test_what_holds_a_part_is_measured(tmp_path, name, d, fit, want):
+    parts = {"one": plate(4, 6, d[0]), "base": plate(0, 3, d[1])}
+    root = build(tmp_path, parts, [hole("p", "one", 6, 4, d[0], fit[0]), hole("q", "base", 3, 0, d[1], fit[1])],
+                 before=[{"id": "2", "action": "place", "part": "one"}], installed=["base"],
+                 after=[{"id": "10", "action": "hold", "part": "one", "for_holes": ["p"]}])
+    assert held_by(root)["one"] == want
+
+
+def test_part_between_two_threads_is_not_clamped(tmp_path):
+    base = plate(7, 10, 1.6) + plate(0, 3, 1.6)
+    parts = {"base": base + box(-12, -10, -10, 10, 0, 10), "frame": plate(4, 6, 4.0)}
+    holes = [hole("g", "base", 10, 7, 1.6, "self_tap"), hole("f", "frame", 6, 4, 4.0, "loose"), hole("d", "base", 3, 0, 1.6, "self_tap")]
+    root = build(tmp_path, parts, holes, before=[{"id": "2", "action": "place", "part": "frame"}], installed=["base"],
+                 after=[{"id": "10", "action": "hold", "part": "frame", "for_holes": ["f"]}])
+    assert held_by(root) == {"frame": "wobbly", "pin": "fixed"}
+
+
+@pytest.mark.parametrize("wrong", ["file", "range", "position"])
+def test_grip_that_cannot_be_measured_holds_nothing_firmly(tmp_path, wrong):
+    dim = {"range": [1.95, 2.15]} if wrong == "range" else {}
+    pin = cyl(1.0, 3.5, 11) if wrong == "position" else None      # does not reach the base
+    root = build(tmp_path, {"one": plate(4, 6, 2.0), "base": plate(0, 3, 2.0)},
+                 [hole("p", "one", 6, 4, 2.0, "tight"), hole("q", "base", 3, 0, 2.0, "tight", **dim)], pin=pin,
+                 before=[{"id": "2", "action": "place", "part": "one"}], installed=["base"],
+                 after=[{"id": "10", "action": "hold", "part": "one", "for_holes": ["p"]}])
+    if wrong == "file":
+        (root / "pin.step").write_text((root / "one.step").read_text())
+    assert held_by(root)["one"] == "wobbly"
 
 
 @pytest.mark.parametrize("rear", ["square", "taper"])

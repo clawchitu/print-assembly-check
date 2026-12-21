@@ -51,6 +51,10 @@ def build(root, parts, holes, *, through=None, installed=None, before=(), after=
         bd.export_step(shape, str(root / f"{n}.step"))
         data["parts"][n] = {"file": f"{n}.step", "sha256": hashlib.sha256((root / f"{n}.step").read_bytes()).hexdigest()}
     data["parts"]["pin"]["spec"] = "pin"
+    for n in {s["part"] for s in (*before, *after) if s["action"] == "insert"}:      # further Φ2 pins
+        data["parts"][n]["spec"] = n
+        data["standard_parts"][n] = {"diameter": {"value": 2.0, "source": "drawing"},
+                                     "length": {"value": round(parts[n].bounding_box().size.Z, 3), "source": "drawing"}}
     (root / "assembly.json").write_text(json.dumps(data), encoding="utf-8")
     return root
 
