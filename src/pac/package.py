@@ -231,6 +231,8 @@ def _dim_tables(raw: Any, where: str, new: bool) -> dict[str, dict]:
     for name, row in raw.items():
         _known_keys(row, TABLE_KEYS[where] | (later.TABLE[where] if new else set()), f"{where}.{name}")
         for k, v in row.items():
+            if k == "straight" and not isinstance(v, bool):
+                raise PackageError(f"{where}.{name}.straight: must be true or false")
             if k not in ("label", "note", "straight"):
                 parse_dim(v, f"{where}.{name}.{k}")
     return raw

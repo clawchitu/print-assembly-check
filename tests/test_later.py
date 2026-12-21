@@ -110,3 +110,41 @@ def test_part_that_comes_with_the_screw_is_installed_by_it(tmp_path):
     assert pkg.installed_at_end() == ["top", "low", "pin", "ring"]
     with pytest.raises(PackageError, match="unknown part 'nut'"):
         load(described(tmp_path / "x", lambda d: d["steps"][1].update({"with": ["nut"]})))
+
+
+MM = {"source": "drawing"}
+BESIDE = {**PARTS, "scr": cyl(1, 7, 13, 6, 6)}
+
+
+def _head(d):           # the screw in place has a head, its model has none
+    d["parts"]["scr"]["spec"] = "s"
+    d["standard_parts"]["s"] = {"diameter": MM | {"value": 2}, "length": MM | {"value": 6}, "head_diameter": MM | {"value": 5.5}}
+
+
+def _undrawn(on):
+    return lambda d: d["holes"].append(hole("c", on, 12, 10.5) | {"from": [6, 6, 12], "to": [6, 6, 10.5], "modelled": False})
+
+
+def _plug(d):
+    d["steps"].insert(1, {"id": "5", "action": "connect", "plug": "usb"})
+
+
+@pytest.mark.parametrize("change, field", [
+    (_head, "head_diameter"), (_undrawn("lid"), "modelled"), (_undrawn("scr"), "modelled"), (_plug, "connect"),
+    (lambda d: d.update(stackups=[{"id": "h", "moves": "low"}]), "stackups"), (lambda d: d.update(stackups=[{"id": "h", "moves": ["x", "lid"]}]), "stackups"),
+    (lambda d: d["parts"]["low"].update(model="envelope", kind="bought"), "model"),
+    (lambda d: d["steps"][1].update(located_by=["top"]), "located_by")])
+def test_what_is_said_of_a_part_reaches_every_action_it_is_there_for(tmp_path, change, field):
+    build(tmp_path, BESIDE | {"lid": plate(10.5, 12, 13, half=9)}, HOLES[:2], before=[{"id": "8", "action": "place", "part": "lid"}])
+    f = tmp_path / "assembly.json"
+    d = json.loads(f.read_text(encoding="utf-8")) | {"schema": "pac.assembly/2"}
+    change(d)
+    f.write_text(json.dumps(d), encoding="utf-8")
+    pkg = load(tmp_path)
+    assert all(field in pkg.later[n] for n in ("8", "9")) and {i.status for i in run_checks(pkg)} == {UNCHECKED}
+
+
+@pytest.mark.parametrize("value", ["yes", None, 1])
+def test_tool_is_straight_or_not(tmp_path, value):
+    with pytest.raises(PackageError, match="straight: must be true or false"):
+        load(described(tmp_path, lambda d: d["tools"]["rod"].update(straight=value)))

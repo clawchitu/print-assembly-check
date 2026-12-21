@@ -97,7 +97,7 @@ def test_what_is_not_found_yet_is_unchecked_and_not_judged_wrong(version):
     """Until a question is answered, its items are missing or unchecked, never the opposite of the answer."""
     for p in EXAM["problems"]:
         steps = p["step"][version]
-        items = {k: v for s in (steps if isinstance(steps, list) else [steps]) for k, v in checked(version, s).items()} if steps else {}
+        items = {k: v for s in (steps if isinstance(steps, list) else [steps]) for k, v in checked(version, s).items()}          # None: all of them
         for want in p[version]:
             assert {items[n].status for n in want["items"] if n in items} <= {want["status"], UNCHECKED}, p["n"]
 
