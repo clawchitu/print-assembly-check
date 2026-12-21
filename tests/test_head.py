@@ -42,6 +42,12 @@ def test_wall_on_one_side_counts(tmp_path):
     assert turned(tmp_path / "c")["head"].details["at_least"]
 
 
+def test_thin_rim_on_the_seat_counts(tmp_path):
+    """0.04 high, 2.2 from the axis, under the edge of a head that might be bigger."""
+    i = turned(tmp_path, {"rim": box(2.2, 3, -3, 3, 10, 10.04)})["head"]
+    assert i.status == FAIL and i.details["room_diameter_mm"] == pytest.approx(0.6, abs=0.03)
+
+
 def test_package_says_how_much_room(tmp_path):
     assert turned(tmp_path / "a", {"well": well(5.5)}, rules={"head_recess_extra": 2})["head"].status == FAIL
     assert turned(tmp_path / "b", {"well": well(4.5)}, rules={"head_recess_extra": 0.5})["head"].status == PASS

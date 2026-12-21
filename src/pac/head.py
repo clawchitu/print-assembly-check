@@ -18,7 +18,7 @@ from .text import mm
 
 HEAD_REACH = 4.0        # mm, estimated: looked this far around a head; more is reported as "≥"
 HEAD_STEP = 0.005       # mm: the room around a head is found to this resolution
-OFF_SEAT = 0.05         # mm: the face the head sits on is not beside it
+OFF_SEAT = 0.001        # mm: the face the head sits on is not beside it; anything that stands up from it is
 HANDLE = 60.0           # mm, estimated: how long the handle of a screwdriver is
 SIDES = 24              # directions from which it might be brought in below what is in the way
 HANDLE_REACH = 10.0     # mm, estimated: half of a handle whose size nobody said
