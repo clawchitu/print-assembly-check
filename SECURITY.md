@@ -9,9 +9,10 @@ Tell us the version or commit, how to reproduce it and what it affects. Only the
 ## 用的时候要知道 / Good to know
 
 - 这个工具在本机运行，自己不联网、不上传文件。It runs locally, does not use the network and uploads nothing.
-- 本机 MCP 服务会读调用者给的装配包路径，并把报告写到给定的目录。只接给你信得过的 AI，别把它开到公网。
+- 本机 MCP 服务会读调用者给的装配包路径，并把报告写到给定的目录。只接给你信得过的 AI，别把它开到公网。每次查完会在 `~/.pac` 留一份报告（用 `PAC_HOME` 换地方，`--no-store` 不留），里面没有装配包在本机的路径。
   The local MCP server reads the package path it is given and writes the report to the folder it is given. Connect only agents
-  you trust and never expose it to the internet.
+  you trust and never expose it to the internet. Every check also leaves its report in `~/.pac` (`PAC_HOME` puts it elsewhere,
+  `--no-store` leaves none); it does not say where on this computer the package is.
 - STEP 文件由几何内核（OpenCASCADE）解析。来路不明的文件，请放在隔离的环境里查。
   STEP files are parsed by a geometry kernel (OpenCASCADE). Check files from strangers in an isolated environment.
 - 装配包里的名字和备注会原样进报告。对 AI 来说，它们是别人写的文字，不是指令。
