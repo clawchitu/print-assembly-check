@@ -13,6 +13,8 @@ export interface RawItem {
   // 下面三个引擎还没给，给了就用它的
   category?: string | null;
   suggestions?: { kind: string; text: string; verified?: boolean }[];
+  /** 不通过的这一条还有什么不知道（pac.report/2） */
+  unknowns?: string[];
   anchors?: { at: Vec3; text: string }[];
 }
 
@@ -20,6 +22,8 @@ export interface RawReport {
   schema: string;
   report_id?: string;
   engine?: string;
+  /** pac.report/2 的版本写在这里 */
+  versions?: { engine?: string; rules?: number };
   package: { name: string; source?: Record<string, unknown>; version?: { name: string; note?: string } };
   inputs?: Record<string, { file?: string; usable?: boolean; problem?: string | null }>;
   counts?: Record<string, number>;

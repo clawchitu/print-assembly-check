@@ -2,7 +2,9 @@
 
 看引擎写出来的检查报告：哪一步装不上、被谁挡、怎么办。纯静态页面，没有后端，不上传任何文件。
 
-正在一块一块做：现在能按编号看结论和问题卡；3D、步骤播放、两版对比、手机版在后面的 PR。
+能做的：按编号打开报告；3D 转、切剖面、按动作播放；点一条问题，3D 标出位置；两版对比；把一条问题复制给自己的 AI。桌面和手机都能用。
+
+还不能做：在网页上直接上传零件检查。报告要先用引擎查出来。
 
 ```bash
 cd web
@@ -10,6 +12,7 @@ npm ci
 npm run dev        # 打开终端里给的地址
 npm test           # 单元测试
 npm run build      # 类型检查 + 打包到 dist/
+                   # npm run dev 时打开 /demo/index.html，看三个可复用组件在 320、380、760 宽下的样子
 ```
 
 需要 Node 22 以上。
@@ -29,7 +32,29 @@ npm run add-report -- <文件夹> --name 试改C --note 说明  # 同时列进�
 
 ## 部署
 
-地址是 `/r/<编号>`、`/r/<编号>#<问题号>`、`/r/<编号>..<编号>`。静态托管要把找不到的路径都回退到 `index.html`。
+纯静态，放到任何静态托管都行，不要后端、数据库和环境变量。
+
+1. `npm ci && npm run build`，得到 `dist/`。上传整个文件夹：`index.html`、`assets/`、`meshes/`、`reports/`。
+2. 找不到的路径回退到 `index.html`，状态码 200。报告的地址是 `/r/<编号>`、`/r/<编号>#<问题号>`、`/r/<编号>..<编号>`，磁盘上没有这些文件。
+3. 缓存：`assets/`、`meshes/` 的文件名跟着内容走，可以缓存一年（`immutable`）；`index.html` 和 `reports/` 每次都要问一下有没有新的（`no-cache`）。
+4. 开压缩（gzip 或 brotli）。`.glb` 已经压过，不用再压。类型给 `model/gltf-binary`，没有的话 `application/octet-stream` 也行。
+5. 不放在域名根下时，打包用 `npm run build -- --base=/子路径/`。
+
+nginx 的例子：
+
+```nginx
+root /path/to/dist;
+gzip on;
+gzip_types text/css application/javascript application/json;
+location /assets/ { add_header Cache-Control "public, max-age=31536000, immutable"; try_files $uri =404; }
+location /meshes/ { add_header Cache-Control "public, max-age=31536000, immutable"; try_files $uri =404; }
+location /reports/ { add_header Cache-Control "no-cache"; try_files $uri =404; }
+location / { add_header Cache-Control "no-cache"; try_files $uri /index.html; }
+```
+
+放好以后看三处：打开 `/`；直接打开 `/r/<样例编号>` 并刷新；打开一个不存在的编号，页面要说没找到。
+
+页面不连外网，不带统计。「最近打开过的」只存在看的人自己的浏览器里。
 
 ## 代码怎么放
 
@@ -38,6 +63,7 @@ npm run add-report -- <文件夹> --name 试改C --note 说明  # 同时列进�
 | `src/model/` | 报告 → 页面用的数据。纯函数，全部有测试 |
 | `src/model/interim.ts` | 引擎还没给的字段，先在这一处补 |
 | `src/ui/` | 组件。只吃数据，不发请求、不碰路由 |
+| `src/three/` | 3D：读模型、剖面封口、描边、镜头。没人动时不画 |
 | `src/pages/` | 页面和取数据 |
 | `public/reports/`、`public/meshes/` | 公开样例 |
 | `tests/reports/` | 设计定稿时的 9 份真报告，验收数字以它们为准 |
