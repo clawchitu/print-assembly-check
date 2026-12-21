@@ -59,9 +59,22 @@ def original(dst: Path) -> Path:
     return _copy(dst)
 
 
+def legacy_v1(dst: Path) -> Path:
+    """The same package in the first format, which has no plan and no version."""
+    root = _copy(dst)
+    data = _json(root)
+    data["schema"] = "pac.assembly/1"
+    del data["plan"], data["version"]
+    _write(root, data)
+    return root
+
+
 def guard_slip(dst: Path) -> Path:
     """Only the guard bore opened to Φ2.2 (slip), as README 6.12 item 2 proposes."""
-    root = _copy(dst)
+    return _open_guard(_copy(dst))
+
+
+def _open_guard(root: Path) -> Path:
     palm = _load(root, "palm") - _cyl(1.1, GUARD[0] - 0.5, GUARD[1] + 0.5)
     _save(root, "palm", palm)
     data = _json(root)
@@ -120,7 +133,10 @@ def wrong_pin_version(dst: Path) -> Path:
 def blocker_on_path(dst: Path) -> Path:
     """A clip bridging over the pin entry, 2.8 mm above the guard: nothing collides once the pin
     is home, but the pin cannot get there."""
-    root = _copy(dst)
+    return _add_clip(_copy(dst))
+
+
+def _add_clip(root: Path) -> Path:
     post = bd.Pos(AX - 7.0, AY, (GUARD[1] + 29.5) / 2) * bd.Box(2.0, 4.0, 29.5 - GUARD[1])
     arm = bd.Pos(AX - 3.0, AY, 28.75) * bd.Box(10.0, 4.0, 1.5)
     _save(root, "clip", post + arm)
@@ -131,7 +147,18 @@ def blocker_on_path(dst: Path) -> Path:
     return root
 
 
+def fix_slip_boss(dst: Path) -> Path:
+    """A repair of the original: the guard slips and the link sits on a boss. The pin still cannot come out."""
+    return _open_guard(locating_boss(dst))
+
+
+def fix_slip_boss_clip(dst: Path) -> Path:
+    """The same repair, with a clip put where the pin has to pass."""
+    return _add_clip(fix_slip_boss(dst))
+
+
 VARIANTS = {
+    "legacy_v1": legacy_v1,
     "original": original,
     "guard_slip": guard_slip,
     "locating_boss": locating_boss,
@@ -139,4 +166,6 @@ VARIANTS = {
     "missing_pin_diameter": missing_pin_diameter,
     "wrong_pin_version": wrong_pin_version,
     "blocker_on_path": blocker_on_path,
+    "fix_slip_boss": fix_slip_boss,
+    "fix_slip_boss_clip": fix_slip_boss_clip,
 }

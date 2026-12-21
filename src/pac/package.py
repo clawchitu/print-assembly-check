@@ -21,7 +21,7 @@ import build123d as bd
 from .geom import digest, load_step
 from .text import reason
 
-SCHEMA = "pac.assembly/1"
+SCHEMAS = ("pac.assembly/1", "pac.assembly/2")        # /2 = /1 and more fields, all of them optional
 FITS = {"tight", "slip", "loose", "self_tap"}
 STEP_KEYS = {"all": {"id", "action", "title", "note"}, "state": {"installed"}, "place": {"part", "secured_by"},
              "hold": {"part", "for_holes"},
@@ -62,6 +62,11 @@ class Dim:
         if self.range:
             s += f"，{self.range[0]:g}–{self.range[1]:g}"
         return s + "）"
+
+
+def belongs(action: str, step: str) -> bool:
+    """Is this action, 14a, part of that step, 14? "1" does not take 14a."""
+    return action == step or bool(step[-1:].isdigit() and re.fullmatch(re.escape(step) + "[A-Za-z]+", action))
 
 
 def _is_number(x: Any) -> bool:
@@ -154,6 +159,15 @@ class Package:
     fit_rules: dict[str, float]
     notes: list[str]
     sha256: str = ""                # of assembly.json
+    plan: list[dict] | None = None  # every step of the whole assembly; None = the description does not say
+
+    def plan_step(self, action: str) -> str:
+        """The step of the plan an action belongs to; without a plan, 14a, 14b and 14c are taken to be step 14."""
+        for s in self.plan or []:
+            if belongs(action, s["id"]):
+                return s["id"]
+        m = re.fullmatch(r"(.*[0-9])[A-Za-z]+", action)
+        return m.group(1) if m else action
 
     def installed_before(self, step_id: str) -> list[str]:
         """Parts in place when `step_id` starts."""
@@ -220,6 +234,45 @@ def _fit_rules(raw: dict) -> dict[str, float]:
     if rules["tight_max_clearance"] > rules["slip_max_clearance"]:
         raise PackageError("fit_rules: tight_max_clearance must not exceed slip_max_clearance")
     return rules
+
+
+def _check_id(raw: Any, where: str) -> None:
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", str(raw)):          # it names files too
+        raise PackageError(f"{where}: id may only have letters, digits, '.', '_' and '-', up to 64")
+
+
+def _check_version(raw: Any) -> None:
+    if raw is None:
+        return
+    if not isinstance(raw, dict) or not isinstance(raw.get("name"), str) or not isinstance(raw.get("note", ""), str):
+        raise PackageError("version: needs a name, and may have a note")
+    _known_keys(raw, {"name", "note"}, "version")
+
+
+def _plan(raw: Any, steps: list[Step]) -> list[dict]:
+    """The whole plan. Every action has to belong to exactly one of its steps, or it would drop out of the count."""
+    if not isinstance(raw, list) or not raw:
+        raise PackageError("plan: must list the steps of the whole assembly")
+    out: list[dict] = []
+    for i, p in enumerate(raw):
+        where = f"plan[{i}]"
+        if not isinstance(p, dict) or "id" not in p or not isinstance(p.get("name"), str) or not isinstance(p.get("desc", ""), str):
+            raise PackageError(f"{where}: needs id and name, and may have a desc")
+        _known_keys(p, {"id", "name", "desc"}, where)
+        _check_id(p["id"], where)
+        out.append({"id": str(p["id"]), "name": p["name"], "desc": p.get("desc", "")})
+    if len({p["id"].lower() for p in out}) != len(out):
+        raise PackageError("plan: duplicate step ids (upper and lower case count as the same)")
+    last = 0
+    for s in steps:
+        mine = [p["id"] for p in out if belongs(s.id, p["id"])]
+        if len(mine) != 1:
+            raise PackageError(f"step {s.id}: belongs to " + (f"{len(mine)} steps of the plan ({', '.join(mine)})" if mine else "no step of the plan"))
+        at = next(i for i, p in enumerate(out) if p["id"] == mine[0])
+        if at < last:
+            raise PackageError(f"step {s.id}: comes after {out[last]['id']} in steps, but before it in the plan")
+        last = at
+    return out
 
 
 def _check_sequence(pkg: Package) -> None:
@@ -306,7 +359,7 @@ def load(root: Path | str) -> Package:
         json.dumps(data, ensure_ascii=False).encode("utf-8")        # half a character ("\\ud800") could not be reported
     except PackageError:
         raise
-    except (OSError, ValueError) as exc:     # ValueError: bad JSON or not UTF-8
+    except (OSError, ValueError, RecursionError) as exc:     # ValueError: bad JSON or not UTF-8; or nested without end
         raise PackageError(f"cannot read {path}: {exc}") from exc
     try:
         pkg = _parse(root, data)
@@ -320,12 +373,13 @@ def load(root: Path | str) -> Package:
 
 
 def _parse(root: Path, data: dict) -> Package:
-    if data.get("schema") != SCHEMA:
-        raise PackageError(f"assembly.json schema must be {SCHEMA!r}")
+    if data.get("schema") not in SCHEMAS:
+        raise PackageError(f"assembly.json schema must be one of {', '.join(SCHEMAS)}")
     if data.get("units") != "mm":
         raise PackageError('assembly.json units must be "mm"')
     _known_keys(data, {"schema", "name", "units", "frame", "source", "parts", "standard_parts", "tools", "holes",
-                       "fit_rules", "steps", "notes"}, "assembly.json")
+                       "fit_rules", "steps", "notes"} | ({"plan", "version"} if data["schema"] == SCHEMAS[1] else set()), "assembly.json")
+    _check_version(data.get("version"))
 
     parts: dict[str, Part] = {}
     for name, p in (data.get("parts") or {}).items():
@@ -362,8 +416,7 @@ def _parse(root: Path, data: dict) -> Package:
         where = f"steps[{i}]"
         if not isinstance(s, dict) or "id" not in s or s.get("action") not in ("state", "place", "hold", "insert"):
             raise PackageError(f"{where}: needs id and action state|place|hold|insert")
-        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", str(s["id"])):      # it names files too
-            raise PackageError(f"{where}: id may only have letters, digits, '.', '_' and '-', up to 64")
+        _check_id(s["id"], where)
         _known_keys(s, STEP_KEYS["all"] | STEP_KEYS[s["action"]], where)
         for n in s.get("installed", []) + ([s["part"]] if s.get("part") else []):
             if n not in parts:
@@ -405,4 +458,5 @@ def _parse(root: Path, data: dict) -> Package:
         if tool is not None and tool not in pkg.tools:
             raise PackageError(f"step {s.id}: unknown removal_tool {tool!r}")
     _check_sequence(pkg)
+    pkg.plan = _plan(data["plan"], steps) if "plan" in data else None
     return pkg

@@ -308,7 +308,7 @@ def _clearances(sess: Session, step: Step, layers: list[dict], pin: Dim, limits:
         found.append(span(f"clearance.{h.id}", f"{h.label} 直径间隙", *L["clearance_mm"], ref=f"holes.{h.id}"))
         points.append(anchor(middle(h), f"{h.label}：紧，压入 {_press_mm(L):.2f} mm" if first else
                              f"{h.label}：{FIT_ZH[L['fit']]}，直径间隙 {L['clearance_mm'][0]:+.3f}～{L['clearance_mm'][1]:+.3f} mm",
-                             h.part, found[-2 if first else -1]["key"]))
+                             h.part, f"{'tight_length' if first else 'clearance'}.{h.id}"))
     spec = pkg.parts[step.part].spec
     found.append(dimension("pin_diameter", "销径", pin, f"standard_parts.{spec}.diameter"))
     return Evidence([], [L["hole"] for L in layers], found, limits, points)

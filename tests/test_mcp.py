@@ -29,6 +29,9 @@ def test_check_assembly_over_stdio(tmp_path):
     assert data["overall"] == "fail"
     assert data["report_id"] == json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))["report_id"]
     assert json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))["run"]["client"].startswith("mcp ")
+    written = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
+    assert {k: data[k] for k in ("first_line", "whole", "why_not_pass")} == {k: written["verdict"][k] for k in ("first_line", "whole", "why_not_pass")}
+    assert data["headline"] == written["headline"] != data["first_line"]
     ids = {i["id"]: i["status"] for i in data["items"]}
     assert ids["14c.press"] == "fail" and ids["14c.sight"] == "unchecked"
     assert (tmp_path / "report.json").is_file() and (tmp_path / "summary.md").is_file()

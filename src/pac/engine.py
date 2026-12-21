@@ -10,8 +10,8 @@ from pathlib import Path
 from .checks import check_insert, check_place
 from .core import CATEGORY_ZH, FAIL, PASS, UNCHECKED, Item
 from .locating import Session, check_hold
-from .package import Package, PackageError, load
-from .report import build_report, conclusions, plan_step, run_info
+from .package import Package, PackageError, belongs, load
+from .report import build_report, run_info
 from .text import one_line, reason
 
 TITLE = "# 装配检查："
@@ -28,8 +28,7 @@ def select_steps(pkg: Package, step: str | None):
     if step is None:
         return steps
     # "14" also selects 14a, 14b ...; "1" must not select 14a
-    pref = [s for s in steps if s.id == step or
-            (step[-1:].isdigit() and re.fullmatch(re.escape(step) + "[A-Za-z]+", s.id))]
+    pref = [s for s in steps if belongs(s.id, step)]
     if not pref:
         known = ", ".join(s.id for s in steps)
         raise ValueError(f"没有第 {step} 步（有：{known}）")
@@ -49,43 +48,50 @@ def run_checks(pkg: Package, step: str | None = None) -> list[Item]:
     return items
 
 
-def summary_zh(report: dict, pkg: Package, items: list[Item]) -> str:
+def summary_zh(report: dict, pkg: Package) -> str:
     c, kinds = report["counts"], [f"{CATEGORY_ZH[k]} {n}" for k, n in report["counts_by_category"].items() if n]
-    says = conclusions(pkg, items)
+    plan = {s["id"]: s for s in report["plan"]["steps"] if s["checked"]}
     steps = {s.id: s.title for s in pkg.steps}
-    lines = [TITLE + f"{one_line(report['package']['name'])}",
+    lines = [TITLE + f"{_md(report['package']['name'])}",
              "",
-             f"结果：**{report['overall_zh']}**（通过 {c[PASS]}，不通过 {c[FAIL]}"
+             report["verdict"]["first_line"],
+             "",
+             f"整套：**{report['verdict']['whole_zh']}**。查过的：**{report['overall_zh']}**（通过 {c[PASS]}，不通过 {c[FAIL]}"
              f"{'（' + '、'.join(kinds) + '）' if kinds else ''}，未查 {c[UNCHECKED]}）。未查的不算通过。",
              "",
-             report["headline"] + "。",
+             _md(report["headline"]) + "。",
              *([f"只查了第 {report['step_filter']} 步，其余步骤没查。"] if report["step_filter"] else []),
              ""]
-    bad_inputs = [f"- {one_line(n)}：{one_line(v['problem'])}" for n, v in report["inputs"].items() if v["problem"]]
+    bad_inputs = [f"- {_md(n)}：{_md(v['problem'])}" for n, v in report["inputs"].items() if v["problem"]]
     if bad_inputs:
         lines += ["输入有问题（受影响的项标了未查）：", *bad_inputs, ""]
     cur = group = None
     for it in report["items"]:
         if it["step"] != cur:
             cur = it["step"]
-            if plan_step(cur) != group:
-                group = plan_step(cur)
-                if len(says) > 1:
-                    lines += ([""] if lines[-1] else []) + [f"**第 {group} 步：{says[group]}**", ""]
-            lines += ([""] if lines[-1] else []) + [f"## 第 {cur} 步：{one_line(steps.get(cur, ''))}", ""]
+            if it["plan_step"] != group:
+                group = it["plan_step"]
+                if len(plan) > 1 and group in plan:
+                    lines += ([""] if lines[-1] else []) + [f"**第 {group} 步 {_md(plan[group]['name'])}：{_md(plan[group]['conclusion'])}**", ""]
+            lines += ([""] if lines[-1] else []) + [f"## 第 {cur} 步：{_md(steps.get(cur, ''))}", ""]
         mark = {"pass": "✅", "fail": "❌", "unchecked": "⬜"}[it["status"]]
-        lines.append(f"- {mark} {it['category_zh'] or it['status_zh']}｜{one_line(it['title'])}：{one_line(it['summary'])}")
-        lines += [f"  - {_way(s)}：{one_line(s['text'])}" for s in it["suggestions"]]
-        lines += [f"  - 还不知道：{one_line(u)}" for u in it["unknowns"]]
+        lines.append(f"- {mark} {it['category_zh'] or it['status_zh']}｜{_md(it['title'])}：{_md(it['summary'])}")
+        lines += [f"  - {_way(s)}：{_md(s['text'])}" for s in it["suggestions"]]
+        lines += [f"  - 还不知道：{_md(u)}" for u in it["unknowns"]]
     lines.append("")
     if report.get("images"):
         lines += ["剖面图：", *[f"- {Path(p).name}" for p in report["images"]], ""]
     if report["image_problems"]:
-        lines += ["剖面图有问题（不影响上面的结论）：", *[f"- {one_line(p)}" for p in report["image_problems"]], ""]
+        lines += ["剖面图有问题（不影响上面的结论）：", *[f"- {_md(p)}" for p in report["image_problems"]], ""]
     if report["notes"]:
-        lines += ["备注：", *[f"- {one_line(n)}" for n in report["notes"]], ""]
+        lines += ["备注：", *[f"- {_md(n)}" for n in report["notes"]], ""]
     lines += [f"报告号 {report['report_id']}", ""]
     return "\n".join(lines)
+
+
+def _md(text) -> str:
+    """Text from a package where a "*" or a "[" of its own would change what the page looks like."""
+    return re.sub(r"([\\*`<\[])", r"\\\1", one_line(text))
 
 
 def _way(s: dict) -> str:
@@ -165,7 +171,7 @@ def check_assembly(package_dir: str | Path, step: str | None = None, out_dir: st
     for i in report["items"]:       # the picture is of the pin and its holes
         i["images"] = [n for n in report["images"] if n == f"section_{i['step']}.png"]
     report["image_sha256"] = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in drawn}
-    text = summary_zh(report, pkg, items)
+    text = summary_zh(report, pkg)
     # both encoded before either is written
     files = {"summary.md": text.encode("utf-8"),
              "report.json": (json.dumps(report, indent=2, ensure_ascii=False) + "\n").encode("utf-8")}

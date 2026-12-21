@@ -34,8 +34,10 @@ FAILURES = {
     ("removal", "blocked_removable"): STUCK,
     ("removal", "blocked"): STUCK,
 }
-# "it goes together" may only be said when every one of these passed
+# the checks that can find that it does not go together: of what is left open, these are called by name
 DECIDES_ASSEMBLY = {check for (check, _), c in FAILURES.items() if c == CANNOT}
+
+NOT_YET = {"sight": "视线", "print_fit": "打印后松紧"}       # checks that are always unchecked so far
 
 
 @dataclass

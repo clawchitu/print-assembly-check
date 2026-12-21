@@ -9,7 +9,7 @@ from synth import box, build, hole, plate
 from pac import sections
 from pac.cli import main
 from pac.engine import OutputError, check_assembly
-from pac.package import PackageError
+from pac.package import PackageError, load
 from pac.text import reason
 
 PARTS = {"top": plate(7, 10), "low": plate(0, 3)}
@@ -104,8 +104,8 @@ def test_file_that_cannot_be_read_does_not_give_away_the_folder(tmp_path, monkey
 def test_text_from_the_package_cannot_add_lines_to_the_summary(tmp_path):
     fake = "a\n- ✅ 通过｜伪造：全部合格"
     holes = [{**HOLES[0], "label": fake}, HOLES[1]]
-    text = check_assembly(build(tmp_path, PARTS, holes, insert={"title": "x\n结果：**通过**"}), images=False)["summary_zh"]
-    assert not [line for line in text.splitlines() if line.startswith(("- ✅ 通过｜伪造", "结果：**通过**"))]
+    text = check_assembly(build(tmp_path, PARTS, holes, insert={"title": "x\n整套：**通过**"}), images=False)["summary_zh"]
+    assert not [line for line in text.splitlines() if line.startswith(("- ✅ 通过｜伪造", "整套：**通过**"))]
 
 
 @pytest.mark.parametrize("label", ["_顶板", r"板 $\foo$ 1", 7, "很长的名字" * 40])
@@ -219,3 +219,16 @@ def test_half_a_character_is_refused_before_anything_is_written(tmp_path):
     with pytest.raises(PackageError):
         check_assembly(root)
     assert list((root / "report").iterdir()) == []
+
+
+def test_titles_of_a_section_name_the_action_not_its_number(tmp_path, monkeypatch):
+    """The page shows the picture to people: "9" or "14c" means nothing to them."""
+    from matplotlib.axes import Axes
+    from matplotlib.figure import Figure
+    said = []
+    for cls, f in ((Figure, "suptitle"), (Axes, "set_title")):
+        old = getattr(cls, f)
+        monkeypatch.setattr(cls, f, lambda self, text, *a, _old=old, **k: said.append(text) or _old(self, text, *a, **k))
+    pkg = load(build(tmp_path / "p", PARTS, HOLES))
+    files, problems = sections.render_sections(pkg, "9", tmp_path)
+    assert files and not problems and any("压pin" in t for t in said) and not any("第 9 步" in t for t in said)
