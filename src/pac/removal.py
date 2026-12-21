@@ -55,16 +55,20 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
     spans = [tuple(sorted(ctx.hole_local(h)[1])) for h in ctx.through]
     spans += [(m.z0, m.z1) for m in ctx.matches.values() if m.found]
 
+    top = max(s.z1 for s in ctx.segments)
+
     def stroke(direction: int, obst: list[str]) -> float:
         """How far the pin has to go until it is in no bore any more."""
         need = (max(z for s in spans for z in s) - pb.min.Z if direction > 0 else pb.max.Z - min(z for s in spans for z in s)) + 0.5
-        todo = [(b, s) for n in obst for b in all_bores[n] for s in ctx.segments if b[2] / 2 <= s.hi / 2 + 0.5]
+        # a point or a rounded end belongs to the cylinder next to it
+        pin = [(pb.min.Z if s is ctx.segments[0] else s.z0, max(pb.max.Z, s.z1) if s.z1 >= top else s.z1, s.hi) for s in ctx.segments]
+        todo = [(b, s) for n in obst for b in all_bores[n] for s in pin if b[2] / 2 <= s[2] / 2 + 0.5]
         moved = True
         while moved:            # out of one bore, a thicker part of the pin may have come into another
             moved = False
-            for (z0, z1, _), s in todo:
-                if min(s.z1 + direction * need, z1) - max(s.z0 + direction * need, z0) > ENGAGE_MIN:
-                    need = (z1 - s.z0 if direction > 0 else s.z1 - z0) + 0.5
+            for (z0, z1, _), (low, high, _) in todo:
+                if min(high + direction * need, z1) - max(low + direction * need, z0) > ENGAGE_MIN:
+                    need = (z1 - low if direction > 0 else high - z0) + 0.5
                     moved = True
         return need
 

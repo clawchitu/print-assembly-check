@@ -3,8 +3,6 @@ from __future__ import annotations
 
 import math
 
-import build123d as bd
-
 from . import geom
 from .context import ENGAGE_MIN, SPEC_TOL, Segment, StepContext, _undeclared_text
 from .core import FAIL, PASS, UNCHECKED, Item, _bad_parts, unchecked
@@ -51,7 +49,8 @@ def _layers(sess: Session, step: Step) -> tuple[list[dict], str | None, Dim | No
                     "thicker_mm": round(thick, 3), "short_mm": None if shank is None else round(_shortest(sess, step, m), 3),
                     "measured": whole, "tight_parts": grips, "surely_tight_parts": sure,
                     # in a chamfer is not in the hole
-                    "reached": None if engaged is None else h not in ctx.not_reached and _shortest(sess, step, m, False) >= ENGAGE_MIN, "z": [round(m.z0, 3), round(m.z1, 3)]})
+                    "reached": None if engaged is None else h not in ctx.not_reached and _shortest(sess, step, m, False) >= ENGAGE_MIN, "z": [round(m.z0, 3), round(m.z1, 3)],
+                    "mouth": round(m.mouth, 3)})
     return out, None, pin
 
 
@@ -100,10 +99,10 @@ def _longest_hits(sess: Session, step: Step, n: Dim | None) -> list[str]:
     more = max(n.hi, n.value) - ctx.pin_box.size.Z
     if more <= 0.01:
         return []
-    # the tip as it is drawn, further on: only its first cylinder, a collar behind it does not move with it
+    # the first cylinder at its thickest, down to where the longest tip ends: a point or chamfer is not
+    # taken off, and a collar further back does not move with the tip
     lead = ctx.segments[0]
-    low = ctx.pin_box.min.Z - more
-    tip = (bd.Pos(0, 0, -more) * ctx.pin) & geom.cylinder_z(lead.hi / 2 + SPEC_TOL, low - 1, max(lead.z0, low + 0.01))
+    tip = geom.cylinder_z(lead.hi / 2, ctx.pin_box.min.Z - more, lead.z0)
     return [sess.pkg.parts[p].label for p in ctx.installed if sess.pkg.parts[p].usable and
             geom.common_volume(ctx.obstacle(p), tip)[0] > 0]
 
@@ -117,6 +116,7 @@ def _shortest(sess: Session, step: Step, m, short: bool = True) -> float:
 
 
 def _fit_class(clearance: float, declared: str, rules: dict) -> str:
+    clearance = round(clearance, 6)         # 1.55 - 1.5 is a hair more than 0.05
     if declared == "self_tap" and -rules["self_tap_max_interference"] <= clearance < 0:
         return "self_tap"      # a thread-forming screw is meant to bite; any other screw or pin is not
     if clearance < -rules["tight_max_interference"]:
@@ -264,12 +264,12 @@ def _near_path(sess: Session, ctx: StepContext, sid: str) -> list[str]:
     return [n for n in ctx.installed if n in loose and n not in named and geom.common_volume(ctx.local(n), room)[0] > 0]
 
 
-def _sway(pin: list[Segment], layers: list[dict], i: int, drift) -> float:
-    """How far off the axis the pin can be when its tip comes to layer i (inf: nothing holds it). Only the
+def _sway(pin: list[Segment], tip: float, layers: list[dict], i: int, drift) -> float:
+    """How far off the axis the pin can be when its tip comes to the mouth of layer i (inf: nothing holds it). Only the
     holes it is in at that moment count, with the part of the pin that is in them then; a hole in a part
     that can move holds the pin no better than the part itself is held (`drift`)."""
     L = layers[i]
-    up = L["z"][1] + L["entry_chamfer_mm"] - pin[0].z0       # how far the pin still is from home
+    up = L["mouth"] - tip           # how far the pin still is from home
     out = math.inf
     for M in layers[:i]:
         if M["fit"] is None:
@@ -294,6 +294,7 @@ def _entry_item(sess: Session, step: Step, iid, title, deps, layers, why, pin) -
     # without a usable model of the pin a plain long one stands in; that can show a risk, never rule it out
     no_model = bool(_bad_parts(pkg, [step.part]) or ctx.pin_problems)
     shape = [Segment(-1e6, 1e6, pin.lo, pin.hi)] if no_model else ctx.segments
+    tip = -1e6 if no_model else ctx.pin_box.min.Z
 
     def hold_of(part: str) -> Step | None:
         return next((h for h in reversed(holds) if h.part == part), None)
@@ -356,7 +357,7 @@ def _entry_item(sess: Session, step: Step, iid, title, deps, layers, why, pin) -
                     fails.append(f"{L['label']} 是活动件，不扶能偏 {free} mm，只容许 {allowed:.2f} mm")
         # the pin is only as centred as the holes it is in by then let it be
         if row["status"] == PASS and i > 0:
-            sway = _sway(shape, layers, i, drift)
+            sway = _sway(shape, tip, layers, i, drift)
             if sway > allowed + 1e-6:
                 row.update(status=UNCHECKED, sway_mm=round(sway, 3) if math.isfinite(sway) else None)
                 swaying.append(L["label"])
