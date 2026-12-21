@@ -169,7 +169,9 @@ def _items(**status):
 
 @pytest.mark.parametrize("status, want", [
     ({"path": PASS, "press": PASS}, "这一步检查全部通过"),
-    ({"path": PASS, "sight": UNCHECKED}, "还不能下结论：另有 1 项没查"),
+    ({"path": PASS, "sight": UNCHECKED}, "已查的都通过；视线没查"),
+    ({"path": PASS, "print_fit": UNCHECKED, "sight": UNCHECKED}, "已查的都通过；视线、打印后松紧没查"),
+    ({"removal": UNCHECKED, "sight": UNCHECKED}, "还不能下结论：另有 2 项没查"),
     ({"path": UNCHECKED, "sight": UNCHECKED}, "还不能下结论：pin 插入路线等 2 项没查"),
     ({"path": PASS, "press": PASS, "removal": "blocked"}, "装上后拆不出"),
     ({"path": PASS, "press": PASS, "removal": "blocked", "sight": UNCHECKED}, "装上后拆不出；另有 1 项没查"),
@@ -242,10 +244,10 @@ def test_headline_of_many_steps_keeps_the_worst(tmp_path):
     many.append(failed("6.removal", "6", "", "blocked", "", {}, []))        # hard and stuck is worse than hard
     text = headline(pkg, many + [Item("8.sight", "8", "", UNCHECKED, "")])
     assert "第 7 步：装不上" in text and "第 6 步" in text and "第 3 步" in text and "第 4 步" not in text
-    assert text.endswith("另有 2 步有不通过；其他步骤还有 1 项没查")
+    assert text.endswith("另有 2 步有不通过；其他步骤还有 1 项没查（其中视线 1）")
     six = [failed(f"{n}.press", str(n), "", "double_tight", "", {}, []) for n in range(1, 7)]
-    assert headline(pkg, [*six, *(Item(f"{n}.sight", str(n), "", UNCHECKED, "") for n in range(1, 7))]).endswith("另有 1 步有不通过；其他步骤还有 1 项没查")
-    assert headline(pkg, [Item("8.sight", "8", "", UNCHECKED, "")]) == "还不能下结论：另有 1 项没查"
+    assert headline(pkg, [*six, *(Item(f"{n}.sight", str(n), "", UNCHECKED, "") for n in range(1, 7))]).endswith("另有 1 步有不通过；其他步骤还有 1 项没查（其中视线 1）")
+    assert headline(pkg, [Item("8.sight", "8", "", UNCHECKED, "")]) == "已查的都通过；视线没查"
     assert headline(pkg, [Item("8.path", "8", "", PASS, "")]) == "这一步检查全部通过"
 
 

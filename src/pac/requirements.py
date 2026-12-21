@@ -119,7 +119,7 @@ def _bore(pkg: Package, h: Hole) -> dict:
 
     def end(z: float, side: int, past: bool) -> str:
         probe = geom.cylinder_z(0.4 * d, *sorted((z + side * POSITION_TOL, z + side * 3 * POSITION_TOL)))
-        return "goes_on" if past else "closed" if geom.common_volume(shape, probe)[0] > 0 else "open"
+        return "closed" if geom.common_volume(shape, probe)[0] > 0 else "goes_on" if past else "open"
     more = [top, -size - bottom]
     for k, (z, side) in enumerate(((top, 1), (bottom, -1))):
         # the opening ends where its chamfer does; said without the chamfer, the hole goes on, and nobody looks in there

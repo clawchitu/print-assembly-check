@@ -45,8 +45,8 @@ def test_plan_of_step_14(reports):
     assert row["conclusion"] in r["headline"] and {i["plan_step"] for i in r["items"]} == {"14"}
     assert r["package"]["version"]["name"].startswith("手掌 v3")
     v = r["verdict"]
-    assert v["first_line"] == ("共 28 步，查了 1 步（第 14 步），其余 27 步未查｜不通过 4（难装 3、拆不出 1）｜未查 3｜通过 5｜"
-                               "视线、打印后松紧没查｜基准未确认，结果只供探索")
+    assert v["first_line"] == ("共 28 步，查了 1 步（第 14 步），其余 27 步未查｜不通过 4（难装 3、拆不出 1）｜未查 3（其中视线、打印后松紧 2）｜通过 5｜"
+                               "基准未确认，结果只供探索")
     assert (v["whole"], v["checked"], v["whole_zh"]) == (FAIL, FAIL, "不通过")
     assert v["why_not_pass"] == ["有 4 条不通过", "有 3 条未查", "其余 27 步未查", "有 7 个件只写了装完的状态，怎么装上的没查", "基准未确认"]
     assert r["summary_zh"].splitlines()[2] == v["first_line"] and "整套：**不通过**" in r["summary_zh"]
@@ -163,7 +163,12 @@ def test_several_steps_without_a_failure_say_what_is_left_open(tmp_path):
     assert headline(pkg, _pass(pkg, ["7", "9"]) + left) == "还不能下结论：第 10 步的x 放入路线等 2 项没查"
     pkg.parts["x"].label = "名字特别特别特别特别特别特别特别长的一个件"
     assert headline(pkg, _pass(pkg, ["7", "9"]) + left) == "还不能下结论：第 10 步的放入路线等 2 项没查"
-    assert headline(pkg, _pass(pkg, ["7", "9"]) + [Item("9.sight", "9", "", UNCHECKED, "")]) == "还不能下结论：另有 1 项没查"
+    assert headline(pkg, _pass(pkg, ["7", "9"]) + [Item("9.sight", "9", "", UNCHECKED, "")]) == "已查的都通过；视线没查；其余 3 步未查"
+    both = headline(pkg, _pass(pkg, ["7", "9"]) + [Item("9.sight", "9", "", UNCHECKED, ""), left[0]])
+    assert both.startswith("还不能下结论：第 10 步的") and "已查的都通过" not in both        # a path is not one of the standing two
+    assert headline(pkg, _pass(pkg, ["7", "9"])) == "已查的都通过；其余 3 步未查"
+    pkg.plan = [{"id": n, "name": n, "desc": ""} for n in ("7", "9")]
+    assert headline(pkg, _pass(pkg, ["7", "9"])) == "已查的都通过"
 
 
 def test_plan_in_another_order_than_the_actions_is_refused(tmp_path):

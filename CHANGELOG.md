@@ -12,6 +12,7 @@ Nothing has been released yet. The first release waits until the checks pass the
 - 装配包格式 `pac.assembly/2`：零件 STEP、尺寸和来源、孔、步骤，加上版本名和整套装配的完整计划。`/1` 照样能读。
 - 沿一根直轴压销或螺丝的检查：销和孔对说明、整段直插、每层配合、几处紧配合同时压、找孔、反向顶出；活动件的定位。
 - 三种结果：通过、不通过、未查。未查不算通过。
+- 成组的螺丝和孔只写一条（`patterns`、`repeat`），逐颗检查，摘要里相同的合并成一行。视线、打印后松紧这两样还不会查的，在第一行单独数。
 - 命令行 `pac check` 和本机 MCP 服务 `pac-mcp`，写出 `report.json`、`summary.md` 和剖面图。
 - 考题：小布同学右手第 14 步，连同改过一处的对照版本。
 - 报告 `pac.report/2`：报告号就是结果内容的指纹，改过的报告读不进来；记下规则版本和每个文件的实际指纹。
