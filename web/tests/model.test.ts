@@ -184,9 +184,9 @@ describe('3D 里摆什么', () => {
 
 describe('对比', () => {
   const count = (pairs: ReturnType<typeof comparePairs>) => {
-    const n: Record<Group, number> = { appeared: 0, remains: 0, solved: 0, unchecked: 0, always_pass: 0 };
+    const n: Record<Group, number> = { changed: 0, appeared: 0, remains: 0, solved: 0, unchecked: 0, always_pass: 0 };
     for (const p of pairs) n[p.group]++;
-    return Object.values(n);
+    return Object.values(n).slice(1);
   };
   it('设计稿：原样对试改 B 是 1、1、3、2、3', () => {
     expect(count(comparePairs(design('original'), design('fix_slip_boss_clip'), 14))).toEqual([1, 1, 3, 2, 3]);

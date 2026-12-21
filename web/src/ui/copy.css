@@ -1,0 +1,23 @@
+.copy-open {
+  margin: 4px 0;
+}
+.copy-text {
+  margin: 0;
+  padding: 16px 20px;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.copy-note {
+  flex: 1;
+  align-self: center;
+}
+.copy-do {
+  min-width: 104px;
+}
+@media (max-width: 760px) {
+  .copy-open,
+  .copy-do {
+    height: 44px;
+  }
+}
