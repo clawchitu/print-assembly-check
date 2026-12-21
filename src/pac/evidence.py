@@ -32,6 +32,10 @@ ENGINE = {
     "locating.MAX_DIPS": ("找会跑多远时追几处局部最小", "个", "guess", "自己推的：只影响算得多细"),
     "locating.LEAD_GUESS": ("没写销头倒角时估的导入量", "mm", "guess", "自己推的：只会让结果变成未查"),
     "removal.PUSH_DEPTH": ("销端这么深以内要是实心的才顶得住", "mm", "guess", "自己推的"),
+    "removal.PUSH_CORE": ("看销端中间多大一块是不是实心（占工具半径）", "%", "guess", "自己推的"),
+    "removal.PUSH_SOLID": ("销端中间至少这么实才顶得住", "%", "guess", "自己推的"),
+    "removal.EXIT_MORE": ("销离开最后一段孔以后至少再走", "mm", "guess", "自己推的：余量"),
+    "removal.START_OUT": ("工具至少从最外面的件再往外这么远开始伸", "mm", "guess", "自己推的：余量"),
     "removal.HAND_ROOM": ("工具周围这么近的料算挡手", "mm", "guess", "自己推的"),
 }
 RULE_ZH = {"tight_max_clearance": "直径间隙不超过这个数算紧", "slip_max_clearance": "直径间隙不超过这个数算滑配合",

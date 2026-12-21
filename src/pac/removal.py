@@ -16,6 +16,10 @@ from .package import Dim, Package, Step
 
 PUSH_DEPTH = 1.0        # mm, estimated: how deep the end of the pin has to be solid for a tool to push on it
 HAND_ROOM = 10.0        # mm, estimated, around the tool: material this close decides how far the tool must reach in
+EXIT_MORE = 0.5         # mm, estimated: how much further than the end of the last bore the pin is pushed
+START_OUT = 1.0         # mm, estimated: how far outside everything around it the tool starts
+PUSH_CORE = 0.2         # share of the tool's radius, estimated: this much of the end of the pin is looked at
+PUSH_SOLID = 0.9        # share, estimated: how much of that has to be solid for a tool to push on it
 
 
 def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: str, deps: list[str]) -> Item:
@@ -66,7 +70,7 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
 
     def stroke(direction: int, obst: list[str]) -> float:
         """How far the pin has to go until it is in no bore any more."""
-        need = (max(z for s in spans for z in s) - pb.min.Z if direction > 0 else pb.max.Z - min(z for s in spans for z in s)) + 0.5
+        need = (max(z for s in spans for z in s) - pb.min.Z if direction > 0 else pb.max.Z - min(z for s in spans for z in s)) + EXIT_MORE
         # a point or a rounded end belongs to the cylinder next to it
         pin = [(pb.min.Z if s is ctx.segments[0] else s.z0, max(pb.max.Z, s.z1) if s.z1 >= top else s.z1, s.hi) for s in ctx.segments]
         todo = [(b, s) for n in obst for b in all_bores[n] for s in pin if b[2] / 2 <= s[2] / 2 + 0.5]
@@ -75,7 +79,7 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
             moved = False
             for (z0, z1, _), (low, high, _) in todo:
                 if min(high + direction * need, z1) - max(low + direction * need, z0) > ENGAGE_MIN:
-                    need = (z1 - low if direction > 0 else high - z0) + 0.5
+                    need = (z1 - low if direction > 0 else high - z0) + EXIT_MORE
                     moved = True
         return need
 
@@ -90,8 +94,8 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
         obst = [n for n in names if n not in removed]
         # the tool comes in from outside everything that is still installed around it
         ext = [e for e in map(around_tool, obst) if e]
-        world_lo = min([pb.min.Z] + [e[0] for e in ext]) - 1
-        world_hi = max([pb.max.Z] + [e[1] for e in ext]) + 1
+        world_lo = min([pb.min.Z] + [e[0] for e in ext]) - START_OUT
+        world_hi = max([pb.max.Z] + [e[1] for e in ext]) + START_OUT
         if direction > 0:   # pin leaves upwards (against insertion), tool pushes from below
             need = stroke(direction, obst)
             corridor = geom.cylinder_z(r_tool, world_lo, pb.min.Z + need)
@@ -102,7 +106,7 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
             corridor = geom.cylinder_z(r_tool, pb.max.Z - need, world_hi)
             tool_len = world_hi - (pb.max.Z - need)
             side = "从入口那头往里顶（销从另一头穿出去）"
-        out = {"from": "far_end" if direction > 0 else "entry", "side": side, "stroke_mm": round(need, 3), "tool_way_in_mm": round(tool_len - need, 3), "tool_length_needed_mm": round(tool_len, 2), "blocked_by": [], "doubts": []}
+        out = {"from": "far_end" if direction > 0 else "entry", "side": side, "stroke_mm": round(need, 3), "tool_way_in_mm": round(tool_len - need - START_OUT, 3), "tool_length_needed_mm": round(tool_len, 2), "blocked_by": [], "doubts": []}
         for n in obst:
             boxes = [s.bounding_box() for s in geom.common_pieces(ctx.local(n), corridor)]
             if not boxes:
@@ -116,12 +120,12 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
                 out["blocked_by"].append({"part": n, "what": "工具进不去", "distance_from_pin_end_mm": round(gap, 3)})
         ex = ctx.sweep(ctx.pin, obst, float(direction), need)
         if ex:
-            t, who, vol, box = ex
+            t, who, *_ = ex
             out["blocked_by"].append({"part": who, "what": "销退出的路被挡", "pin_can_move_mm": round(t, 3),
-                                      "contact_world": [round(v, 3) + 0.0 for v in ctx.world(box.center().Z, box.center().X, box.center().Y)]})
+                                      "contact_world": [round(v, 3) + 0.0 for v in ctx.contact(who, direction * t)]})
         if tool_len > reach.lo:
             # what makes the way in so long: the parts that reach furthest out on the tool's side
-            edge = world_lo + 1 if direction > 0 else world_hi - 1
+            edge = world_lo + START_OUT if direction > 0 else world_hi - START_OUT
             out["far_parts"] = [n for n in obst if (e := around_tool(n)) and abs((e[0] if direction > 0 else e[1]) - edge) < 1e-6]
             out["tool_too_short"] = f"工具要伸 {tool_len:.1f} mm，{tool_label} 最短只有 {reach.lo:g} mm"
         out["ok"] = not out["blocked_by"] and "tool_too_short" not in out
@@ -135,8 +139,8 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
             out["doubts"] += [f"路上 {pkg.parts[n].label} 有贴着销的地方，不是说明里的圆孔" for n in ctx.snug(direction, world_hi if direction > 0 else world_lo, obst)]
             # the tool needs something to push on: the end of the pin has to be solid in the middle
             z0 = pb.min.Z if direction > 0 else pb.max.Z - PUSH_DEPTH
-            core = geom.cylinder_z(0.2 * r_tool, z0, z0 + PUSH_DEPTH)
-            if geom.common_volume(ctx.pin, core)[0] < 0.9 * core.volume:
+            core = geom.cylinder_z(PUSH_CORE * r_tool, z0, z0 + PUSH_DEPTH)
+            if geom.common_volume(ctx.pin, core)[0] < PUSH_SOLID * core.volume:
                 out["doubts"].append(f"销的这一头是空心的，{tool_label} 可能会伸进去，顶不到")
         return out
 
@@ -199,6 +203,7 @@ def _in_the_way(ctx: StepContext, tries: list[dict], tool_d: Dim, reach: Dim, to
     """What stops the tool or the pin, for pushing back the way it came (first) and further in."""
     pkg, pb = ctx.pkg, ctx.pin_box
     ev, too_long = Evidence(), False
+    exit_why = f"销离开最后一段孔的距离，加上余量 {EXIT_MORE:g} mm（自己推的）"
     for t, end, far, side, up in ((tries[0], pb.min.Z, "", "另一头", 1), (tries[1], pb.max.Z, "_from_entry", "入口那头", -1)):
         tools = [b for b in t["blocked_by"] if "distance_from_pin_end_mm" in b]
         if tools:
@@ -215,12 +220,12 @@ def _in_the_way(ctx: StepContext, tries: list[dict], tool_d: Dim, reach: Dim, to
             b = min(follow, key=lambda b: b["tool_can_follow_mm"])
             go, key = b["tool_can_follow_mm"], f"tool_follow{far}"
             ev.measurements.append(measured(key, f"工具从{side}跟着销只能走", go))
-            ev.limits.append(computed_limit(f"{key}_needed", "工具要把销推这么远才出孔", ">=", t["stroke_mm"], "销和孔的位置算的", of=key))
+            ev.limits.append(computed_limit(f"{key}_needed", "工具要把销推这么远才算出孔", ">=", t["stroke_mm"], exit_why, of=key))
             ev.anchors.append(anchor(ctx.world(end), f"工具从{side}跟着销走 {go:.2f} mm 就碰到 {pkg.parts[b['part']].label}", b["part"], key,
                                      ctx.world(end + up * go)))
         if "tool_too_short" in t:
             too_long = True
-            ev.measurements.append(measured(f"tool_length_needed{far}", f"从{side}顶，工具要伸进去", t["tool_length_needed_mm"], source="computed"))
+            ev.measurements.append(measured(f"tool_length_needed{far}", f"从{side}顶，工具要伸进去（含余量 {START_OUT + EXIT_MORE:g} mm）", t["tool_length_needed_mm"], source="computed"))
             if not tools:
                 ev.anchors.append(anchor(ctx.world(end), f"从这头顶，工具要伸 {t['tool_length_needed_mm']:.1f} mm，最短只有 {reach.lo:g} mm",
                                          measurement=f"tool_length_needed{far}"))
@@ -229,7 +234,7 @@ def _in_the_way(ctx: StepContext, tries: list[dict], tool_d: Dim, reach: Dim, to
             hit, there = bd.Vector(*b["contact_world"]), ctx.plane.z_dir * (up * b["pin_can_move_mm"])
             way, who = "入口那头" if up > 0 else "另一头", pkg.parts[b["part"]].label
             ev.measurements.append(measured(key, f"销往{way}只能走", b["pin_can_move_mm"]))
-            ev.limits.append(computed_limit(f"{key}_needed", f"销往{way}要走这么远才出孔", ">=", t["stroke_mm"], "销和孔的位置算的", of=key))
+            ev.limits.append(computed_limit(f"{key}_needed", f"销往{way}要走这么远才算出孔", ">=", t["stroke_mm"], exit_why, of=key))
             ev.anchors.append(anchor(hit - there, f"销往{way}走 {b['pin_can_move_mm']:.2f} mm 就碰到 {who}", b["part"], key,
                                      hit))
         ev.parts += [b["part"] for b in t["blocked_by"]] or t.get("far_parts", [])
@@ -239,7 +244,9 @@ def _in_the_way(ctx: StepContext, tries: list[dict], tool_d: Dim, reach: Dim, to
             if any(m["key"] == f"tool_length_needed{far}" for m in ev.measurements):
                 ev.limits.append(dim_limit(f"tool_reach_min{far}", f"{tool} 最短能伸", "<=", reach.lo, reach, f"tools.{tool_key}.reach",
                                            f"tool_length_needed{far}"))
-        ev.limits.append(engine_limit("removal.HAND_ROOM"))         # decides how far out the tool has to start
+        ev.limits += [engine_limit("removal.HAND_ROOM"), engine_limit("removal.START_OUT", ">=")]      # how far out the tool starts
+    if any(b for t in tries for b in t["blocked_by"] if "distance_from_pin_end_mm" not in b) or too_long:
+        ev.limits.append(engine_limit("removal.EXIT_MORE", ">="))
     ev.__post_init__()
     # the tool's gap at the far end and the pin's own way on may end at the very same place: say it once
     gaps = [a for a in ev.anchors if a.get("measurement", "").startswith("tool_gap")]
@@ -258,6 +265,8 @@ def _channel(ctx: StepContext, t: dict, tool: str, reach: Dim) -> list[dict]:
     if tools:
         near = min(tools, key=lambda b: b["distance_from_pin_end_mm"])
         todo.append(f"在销的另一头给顶出工具留通道（现在离销端 {near['distance_from_pin_end_mm']:.2f} mm 就是 {pkg.parts[near['part']].label}）")
+    todo += [f"把工具要跟着销走的路打通（现在跟进 {b['tool_can_follow_mm']:.2f} mm 就碰到 {pkg.parts[b['part']].label}）"
+             for b in t["blocked_by"] if "tool_can_follow_mm" in b]
     todo += [f"给销留出退出的路（现在往回走 {b['pin_can_move_mm']:.2f} mm 就碰到 {pkg.parts[b['part']].label}）"
              for b in t["blocked_by"] if "pin_can_move_mm" in b]
     if "tool_too_short" in t:

@@ -49,7 +49,7 @@
 `limits[]`：`key`、`label`、`op`、`value`、`unit`、`ref`，加上：
 
 - `source`：`package` 装配说明里写的，`engine` 引擎自己定的，`computed` 由尺寸算的。
-- `basis`、`basis_zh`：凭什么是这个数。`project` 项目自己的规矩，`standard` 标准或规格书，`experience` 经验值（未核实），`guess` 自己推的，`geometry` 按尺寸算的。引擎自己定的数全部列在 `src/pac/evidence.py` 的 `ENGINE`。
+- `basis`、`basis_zh`：凭什么是这个数。`project` 项目自己的规矩，`standard` 标准或规格书，`experience` 经验值（未核实），`guess` 自己推的，`geometry` 按尺寸算的。引擎自己定的判定用数列在 `src/pac/evidence.py` 的 `ENGINE`。
 - `measurement`：拿哪个数和它比，写那个数的 `key`。没有这一项的，是判的时候用到、但不直接和某个数比的。
 - `looser_than_default`：装配说明里写的比引擎默认的松时是 `true`。
 

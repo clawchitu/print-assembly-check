@@ -105,6 +105,45 @@ def test_tool_that_meets_something_further_in(tmp_path):
     assert "0.00" not in i.summary
 
 
+def test_way_of_the_tool_is_what_to_change_when_nothing_else_is_in_it(tmp_path):
+    """A ring between the plates that the pin passes and the tool, which is wider than the pin, does not."""
+    root = build(tmp_path, {**PARTS, "ring": box(-3, 3, -3, 3, 4, 6) - cyl(1.02, 3, 7)}, HOLES)
+    f = root / "assembly.json"
+    f.write_text(f.read_text(encoding="utf-8").replace("1.7", "2.1"), encoding="utf-8")
+    i = check(root)["removal"]
+    assert i.status == FAIL and i.evidence.parts == ["ring"] and "tool_follow" in {m["key"] for m in i.evidence.measurements}
+    assert all(s["text"] for s in i.suggestions) and any("5.00 mm 就碰到 ring" in s["text"] for s in i.suggestions)
+
+
+def test_distances_of_the_way_out_are_what_they_say(tmp_path):
+    """Pin -1..11, the last bore ends at 0, the stop reaches down to -9. What the engine adds is said, not hidden."""
+    i = check(build(tmp_path, {**PARTS, "stop": box(-3, 3, -3, 3, -9, -4)}, HOLES))["removal"]
+    lim = {x["key"]: x for x in i.evidence.limits}
+    assert lim["tool_gap_needed"]["value"] == 8 and lim["pin_travel_needed"]["value"] == 11 + lim["exit_more"]["value"]
+    assert "余量 0.5 mm" in lim["pin_travel_needed"]["basis_zh"] and lim["exit_more"]["basis"] == "guess"
+
+
+def test_thick_part_of_the_pin_is_shown_where_it_is_the_one_in_the_hole(tmp_path):
+    pin = cyl(1, -1, 8) + cyl(1.5, 7, 11)
+    i = check(build(tmp_path, {**PARTS, "top": plate(7, 10, 3.2)}, [hole("a", "top", 10, 7, 3.2, "tight"), HOLES[1]], pin=pin))["fits"]
+    got = {m["key"]: m.get("value", m.get("range")) for m in i.evidence.measurements}
+    assert got["pin_here.a"] == 3 and got["clearance.a"] == [0.2, 0.2]
+
+
+def test_what_fills_a_hole_and_what_is_missing_of_it_are_shown_there(tmp_path):
+    film = box(-10, 10, -10, 10, 0, 30) - cyl(1.1, 0.2, 31)
+    i = check(build(tmp_path, {"low": film}, [hole("b", "low", 30, 0)], pin=cyl(1, 1, 31), insert={"axis": {"point": [0, 0, 30], "dir": [0, 0, -1]}}))["holes"]
+    at = {a["measurement"]: a["at"][2] for a in i.evidence.anchors}
+    assert 0 <= at["filled.b"] <= 0.2 and 0 <= at["too_short.b"] <= 0.2
+
+
+def test_contact_on_two_sides_is_shown_on_one_of_them(tmp_path):
+    """The head of a screw comes down on two posts: the point is on a post, not between them."""
+    posts = box(-4, -1.5, -1, 1, 10, 15) + box(1.5, 4, -1, 1, 10, 15)
+    i = check(build(tmp_path, {**PARTS, "posts": posts}, HOLES, pin=cyl(1, -1, 11) + cyl(2, 11, 13)))["path"]
+    assert abs(i.evidence.anchors[0]["at"][0]) == pytest.approx(1.75, abs=0.1) and i.evidence.parts == ["posts"]
+
+
 def test_point_of_contact_is_where_they_touch(tmp_path):
     pin = cyl(1, -1, 11) + cyl(2, 11, 13)
     size = {"value": 14, "source": "drawing"}

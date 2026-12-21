@@ -303,6 +303,8 @@ def _clearances(sess: Session, step: Step, layers: list[dict], pin: Dim, limits:
         if L["length_mm"] is not None:
             found.append(measured(f"tight_length.{h.id}" if first else f"length.{h.id}", f"{h.label} {'压入' if first else '插入'}长度",
                                   _press_mm(L) if first else L["length_mm"], ref=f"holes.{h.id}"))
+        if L["thicker_mm"]:
+            found.append(measured(f"pin_here.{h.id}", f"销在 {h.label} 里的那段直径", pin.value + L["thicker_mm"]))
         found.append(span(f"clearance.{h.id}", f"{h.label} 直径间隙", *L["clearance_mm"], ref=f"holes.{h.id}"))
         points.append(anchor(middle(h), f"{h.label}：紧，压入 {_press_mm(L):.2f} mm" if first else
                              f"{h.label}：{FIT_ZH[L['fit']]}，直径间隙 {L['clearance_mm'][0]:+.3f}～{L['clearance_mm'][1]:+.3f} mm",

@@ -146,6 +146,11 @@ class StepContext:
         """The point at local height z, on the pin axis unless told otherwise, in the frame of the package."""
         return self.plane.from_local_coords(bd.Vector(x, y, z))
 
+    def contact(self, part: str, shift: float) -> bd.Vector:
+        """A point in what the pin, moved by `shift` along its axis from where it ends up, has in common with a part."""
+        both = geom.common_pieces(self.obstacle(part), bd.Pos(0, 0, shift) * self.pin)
+        return self.plane.from_local_coords(geom.inside_point(max(both, key=lambda s: abs(s.volume))))
+
     def fault_point(self, h: Hole, f: Fault):
         """Where to show a fault of a hole: at its height, or in the middle of the hole."""
         m = self.matches[h.id]

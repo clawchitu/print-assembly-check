@@ -201,5 +201,4 @@ def _path_item(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[
                       [measured("remaining", "离装到位还差", s_left), measured("overlap", f"碰到 {pkg.parts[who].label} 时重叠", vol, "mm³")],
                       [computed_limit("remaining_allowed", "离装到位还差", "<=", 0, "按说明要一路装到位", of="remaining"),
                        engine_limit("geom.VOLUME_EPS", of="overlap")],
-                      [anchor(ctx.world(*(lambda c: (c.Z, c.X, c.Y))(box.center())),
-                              f"在这里碰到 {pkg.parts[who].label}，离装到位还差 {s_left:.2f} mm", who, "remaining")]))
+                      [anchor(ctx.contact(who, s_left), f"在这里碰到 {pkg.parts[who].label}，离装到位还差 {s_left:.2f} mm", who, "remaining")]))

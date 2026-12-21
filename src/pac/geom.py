@@ -306,15 +306,19 @@ def cut_solids(part: bd.Shape, ring: bd.Shape) -> bd.Compound:
     return bd.Compound(out)
 
 
-def bore_fill(part: bd.Shape, radius: float, z0: float, z1: float, x: float = 0.0, y: float = 0.0) -> float:
-    """How much material of the part is in a cylinder slightly smaller than the bore; 0 = it is open.
+def bore_fill(part: bd.Shape, radius: float, z0: float, z1: float, x: float = 0.0, y: float = 0.0) -> tuple[float, float | None]:
+    """How much material of the part is in a cylinder slightly smaller than the bore (0 = it is open), and
+    at what height the largest piece of it is.
 
     Idea from verify_geometry._through_hole_match (probe the whole span so a thin
     membrane cannot hide inside dimensional tolerance).
     Modified: one probe per axial segment, fixed 0.005 mm inset, returns the volume.
     """
     probe = bd.Pos(x, y, (z0 + z1) / 2) * bd.Cylinder(max(radius - 0.005, 1e-3), max(z1 - z0 - 0.01, 1e-3))
-    return common_volume(part, probe)[0]
+    pieces = common_pieces(part, probe)
+    if not pieces:
+        return 0.0, None
+    return sum(abs(s.volume) for s in pieces), inside_point(max(pieces, key=lambda s: abs(s.volume))).Z
 
 
 def wall_missing(part: bd.Shape, radius: float, z0: float, z1: float, x: float = 0.0, y: float = 0.0,

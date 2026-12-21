@@ -112,7 +112,8 @@ def match(hole_id: str, part_local: bd.Shape, decl_xy: tuple[float, float], decl
     # a declared end may sit on the part's face, i.e. at the far end of a chamfer
     if bottom > z_lo + POSITION_TOL or top < z_hi - POSITION_TOL:
         m.faults.append(Fault(f"孔只到 z {z0:.2f}–{z1:.2f}，说明写 {z_lo:.2f}–{z_hi:.2f}", "too_short", "比说明写的短",
-                              max(bottom - z_lo, z_hi - top), "holes.POSITION_TOL"))
+                              max(bottom - z_lo, z_hi - top), "holes.POSITION_TOL",
+                              z=(z_lo + bottom) / 2 if bottom - z_lo >= z_hi - top else (top + z_hi) / 2))
     walls = sorted((b.z0, b.z1) for b in group)
     end = walls[0][1]
     for a, b in walls[1:]:
@@ -121,10 +122,10 @@ def match(hole_id: str, part_local: bd.Shape, decl_xy: tuple[float, float], decl
                                   "holes.POSITION_TOL", z=(end + a) / 2))
         end = max(end, b)
     # over the whole declared span: neither a film at an end nor a plug in the chamfer may hide in a tolerance
-    fill = bore_fill(part_local, d / 2, z_lo, z_hi, x, y)
+    fill, at = bore_fill(part_local, d / 2, z_lo, z_hi, x, y)
     m.is_open = fill == 0.0
     if not m.is_open:
-        m.faults.append(Fault("孔里有料（被封住或有薄膜）", "filled", "孔里的料", fill, "geom.VOLUME_EPS", "mm³"))
+        m.faults.append(Fault("孔里有料（被封住或有薄膜）", "filled", "孔里的料", fill, "geom.VOLUME_EPS", "mm³", z=at))
     gone = _wall_gap(part_local, d / 2, x, y, (z0, z1), (max(z0, z_lo), min(z1, z_hi)))
     if gone:
         text, share, limit = gone
