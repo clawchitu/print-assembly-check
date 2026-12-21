@@ -133,7 +133,7 @@ def tool_item(sess, step: Step, iid: str, title: str, deps: list[str]) -> Item:
         widest = min(handle.lo, handle.value) if handle else min(d.lo, d.value)
         # all of it fits below what is in the way: only the straight way in is shut, unless there is no other
         if away >= long_ + HANDLE and not motion.shut_in([s for n in ctx.installed if pkg.parts[n].model == "exact" for s in ctx.local(n).solids()] + ctx.pin.solids(),
-                                                         top + (long_ if handle else 0.0) + 0.01, ctx.seat, 0.0, widest, rods[-1][0]):
+                                                         top + (long_ if handle else 0.0) + 0.01, ctx.seat, 0.0, lambda _: widest, rods[-1][0]):
             return Item(iid, sid, title, UNCHECKED, f"未查：{names} 挡在正上方，离螺丝头 {away:.2f} mm，{name} 整把放得进它下面，要从侧面拿进来，没查", details, deps)
         width = max(2 * r for r, _, _ in rods) if any("手柄" in kinds for kinds in blocked.values()) else 2 * rods[0][0]
 

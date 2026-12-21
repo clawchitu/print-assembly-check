@@ -208,9 +208,10 @@ def _path_item(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[
         asked.summary = f"从侧面拿进来，再{asked.summary}"
         return asked
     if whole.status == FAIL:
-        wide = max((s.lo for s in ctx.segments), default=0.0) if geom.plain_stack(ctx.pin, ctx.pin_shafts) else 0.0
+        round_ = ctx.segments if geom.plain_stack(ctx.pin, ctx.pin_shafts) else []
         hole = max(h.diameter.hi for h in ctx.through) / 2 + 0.05
-        if motion.shut_in([s for n in ctx.installed if pkg.parts[n].model == "exact" for s in ctx.local(n).solids()], pin_bottom + start, max(tops), hole, wide, ctx.pin_radius):
+        if motion.shut_in([s for n in ctx.installed if pkg.parts[n].model == "exact" for s in ctx.local(n).solids()], pin_bottom + start, max(tops), hole,
+                          lambda lid: max((s.lo for s in round_ if s.z1 <= lid), default=0.0), ctx.pin_radius):
             return whole
     return Item(iid, ctx.step.id, title, UNCHECKED, f"未查：从入口上方 {ctx.approach:g} mm 压到底不碰，可再往外直着进不来（{whole.summary}），试了 {SIDE_DIRS} 个侧向也没找到能进来的路", asked.details, deps)
 

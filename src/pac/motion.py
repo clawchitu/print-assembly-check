@@ -10,6 +10,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from functools import cached_property
+from typing import Callable
 
 import build123d as bd
 from OCP.BRepAdaptor import BRepAdaptor_Surface
@@ -150,8 +151,8 @@ def _across(face: bd.Face) -> float:
     return min(2 * reach, b.diagonal)
 
 
-def shut_in(solids: list[bd.Solid], at: float, floor: float, plug: float, wide: float, bar: float) -> bool:
-    """Whether nothing as wide as `wide` (round, on the axis) can have come, on any way at all, to the place on the axis at
+def shut_in(solids: list[bd.Solid], at: float, floor: float, plug: float, wide: Callable[[float], float], bar: float) -> bool:
+    """Whether nothing as wide as `wide` (round, on the axis; what ends up below a lid at that height) can have come, on any way at all, to the place on the axis at
     height `at` from outside: the air around that place ends at walls, at the floor (whose hole, up to `plug` from the axis, is
     not a way in), and further up at a lid whose openings are all smaller. When a disk goes through an opening, a whole diameter
     of it lies in the opening at some moment. `bar`: how thick the rod is that the lid stops."""
@@ -172,7 +173,7 @@ def shut_in(solids: list[bd.Solid], at: float, floor: float, plug: float, wide: 
         b = here[0].bounding_box()
         if max(abs(v) for v in (b.min.X, b.min.Y, b.max.X, b.max.Y)) > far - 1.5 or b.min.Z < bottom + 0.005:
             continue
-        if all(_across(f) < wide - EPS for f in here[0].faces() if f.bounding_box().min.Z > lid - 1e-6):
+        if all(_across(f) < wide(lid) - EPS for f in here[0].faces() if f.bounding_box().min.Z > lid - 1e-6):
             return True
     return False
 

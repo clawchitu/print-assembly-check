@@ -153,6 +153,16 @@ def test_tool_over_a_low_well_and_under_a_beam(tmp_path, handle):
     assert turned(tmp_path, tool=BIT | handle, extra={"well": box(-10, 10, -10, 10, 10, 13) - cyl(4, 9, 14), "beam": box(-3, 3, -3, 3, 312, 313)})["tool"].status == UNCHECKED
 
 
+@pytest.mark.parametrize("mouth, want", [(1.5, UNCHECKED), (0.65, FAIL)])
+def test_thick_end_that_stays_outside_the_lid(tmp_path, mouth, want):
+    """Only what ends up below the lid has to get through it: the shank of 2 does through a square of 3, not through one of 1.3."""
+    m = mouth
+    shell = box(-12, 12, -12, 12, 10, 32) - box(-10, 10, -10, 10, 9, 30) - box(-m, m, -m, m, 29, 33)
+    pin = cyl(1, -1, 40) + cyl(2.5, 40, 44)
+    r = check(build(tmp_path, {**PLATES, "shell": shell, "beam": box(-3, 3, -3, 3, 200, 201)}, HOLES, pin=pin))["path"]
+    assert r.status == want, r.summary
+
+
 def test_way_out_that_is_open_does_not_hide_what_stops_the_tool(tmp_path):
     """The pin slides without play along half an oval nobody can measure; the tool is stopped at both ends."""
     oval = bd.extrude(bd.Pos(0, 0, 9) * bd.Ellipse(1, 3), 4)
