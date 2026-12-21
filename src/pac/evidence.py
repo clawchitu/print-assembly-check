@@ -10,6 +10,15 @@ from .package import FIT_DEFAULTS, HEAT_SET, RULE_DEFAULTS, SOURCE_ZH, Dim, Hole
 BASIS_ZH = {"project": "项目自己的规矩", "standard": "标准或规格书", "experience": "经验值，未核实", "guess": "自己推的", "geometry": "按尺寸算的"}
 # Every number the engine itself judges by: (label, unit, basis, why this number). Values stay where they are used.
 ENGINE = {
+    "geom.SKIN_TOL": ("查实体有没有自己穿过自己时，三角面离真面最多", "mm", "guess", "自己定的计算精度"),
+    "geom.SKIN_SHARE": ("小件的三角面离真面最多是大小的", "", "guess", "自己定的计算精度"),
+    "geom.SKIN_RAYS": ("先在整个表面上挑多少个点直穿过去看", "个", "guess", "自己定的：明显坏的很快就看出来"),
+    "geom.PAIRS": ("查自交时最多比多少对挨着的三角面", "对", "guess", "自己定的：再多就报看不准，这个件不用"),
+    "geom.TOUCHING": ("查自交时最多细看多少对包围盒相碰的三角面", "对", "guess", "自己定的：再多就报看不准，这个件不用"),
+    "geom.LINES": ("查自交时最多拿多少条线和三角面比", "次", "guess", "自己定的：再多就报看不准，这个件不用"),
+    "geom.CROWD": ("查自交时，一小片表面最多挨着多少对、最多在多少处旁边看", "", "guess", "自己定的：再多就报看不准，这个件不用"),
+    "geom.FACE_RAYS": ("每个面从多少个点直穿过去看", "个", "guess", "自己定的：整块翻过来的，一个点就看得出"),
+    "geom.BESIDE": ("表面交叉处往旁边看，每次远多少倍", "倍", "guess", "自己定的：从三角面误差那么远看到整件那么远"),
     "geom.VOLUME_EPS": ("重叠体积小于这个数当算误差", "mm³", "guess", "自己推的：几何运算的误差量级"),
     "geom.GAP_BIN": ("孔壁缺口累加的步长", "mm", "guess", "自己推的：只影响算得多细"),
     "holes.POSITION_TOL": ("孔、销和轴线最多偏", "mm", "guess", "自己推的：只容许模型和说明之间的取整误差"),
