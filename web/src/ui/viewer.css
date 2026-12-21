@@ -1,0 +1,105 @@
+.viewer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.viewer-host {
+  position: absolute;
+  inset: 0;
+}
+.viewer-host canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+.viewer-host canvas:active {
+  cursor: grabbing;
+}
+.viewer-host canvas:focus-visible {
+  outline-offset: -4px;
+}
+.viewer-note {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  text-align: center;
+}
+.viewer-note figure {
+  max-width: 100%;
+}
+.viewer-note img {
+  max-width: 100%;
+  max-height: 60vh;
+  border-radius: var(--r);
+}
+.labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.labels svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.labels path {
+  fill: none;
+  stroke-linejoin: round;
+}
+.labels .halo {
+  stroke: var(--surface);
+  stroke-width: 4.5;
+}
+.labels .lead {
+  stroke-width: 1.5;
+}
+.labels circle {
+  fill: var(--surface);
+  stroke-width: 2;
+}
+.labels .bad .lead,
+.labels .bad circle {
+  stroke: var(--bad);
+}
+.labels .ink .lead,
+.labels .ink circle {
+  stroke: var(--ink);
+}
+/* 标注点被别的零件挡着：引线画成虚的 */
+.labels .behind .lead {
+  stroke-dasharray: 3 3;
+}
+.label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  max-width: min(320px, 60vw);
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface);
+  font-size: var(--fs-small);
+  line-height: 1.4;
+}
+.label span {
+  width: fit-content;
+}
+.label.bad {
+  border-color: var(--bad);
+  color: var(--bad);
+  font-weight: 600;
+}
+.label.ink {
+  border-color: var(--ink);
+}
+/* 引擎的剖面图顶上两行标题写着内部动作号，裁掉；引擎改了标题就删掉这条 */
+.viewer-note img {
+  clip-path: inset(7.6% 0 0);
+}

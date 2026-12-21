@@ -18,7 +18,7 @@ const entryText = (b: B) => {
 };
 afterEach(() => {
   cleanup();
-  vi.unstubAllGlobals();
+  vi.stubGlobal('fetch', undefined);
 });
 
 describe('报告里不止一步', () => {

@@ -1,0 +1,20 @@
+import type { Finish } from '../model/interim';
+import type { Role } from '../model/scene';
+
+export const FINISH: Record<Finish, string> = {
+  printed: '#9A948A',
+  bought: '#45484E',
+  steel: '#B7BCC2',
+  light: '#D6D4CF',
+};
+export const EDGE = { color: '#1E2125', opacity: 0.62, width: 1.15 };
+
+/** tint 按 amount 混进原色；挡路的件本色不变，只描红边 */
+export const ROLE: Record<Role, { tint?: string; amount?: number; lighten?: number; edge?: string; edgeOpacity?: number; edgeWidth?: number }> = {
+  plain: {},
+  new: { tint: '#2563EB', amount: 0.55, lighten: 0.3, edge: '#1E3A8A', edgeOpacity: 0.75 },
+  fail: { tint: '#D92D20', amount: 0.78, edge: '#7A1A12', edgeOpacity: 0.8 },
+  blocker: { edge: '#D92D20', edgeOpacity: 1, edgeWidth: 2.2 },
+  ok: { tint: '#1A7F4B', amount: 0.4, lighten: 0.12, edge: '#0E4D2C', edgeOpacity: 0.75 },
+};
+export const SECTION = { darken: 0.2, hatchSpacing: 7, hatchStrength: 0.16, edgeWidth: 1.4, edgeColor: '#16181B', edgeOpacity: 0.85 };

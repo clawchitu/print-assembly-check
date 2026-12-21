@@ -1,0 +1,552 @@
+// 3D 视图：说明书线稿的样子，正交相机，剖面封口。只管画，不认识报告。
+// 按需渲染：没有动画、没人动的时候一帧都不画。
+import * as THREE from 'three';
+import type { ScenePart } from '../model/scene';
+import type { Vec3 } from '../model/types';
+import { attachControls } from './controls';
+import { CAP_FS, CAP_VS, makeLineGeometry, makeLineMaterial, sliceMesh } from './lines';
+import type { PartGeometry } from './loader';
+import { EDGE, FINISH, ROLE, SECTION } from './palette';
+
+export interface Insets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+export interface View {
+  /** 相机在 az 方向（从 +X 往 +Y 转）、仰角 el 处往目标看，单位度 */
+  az: number;
+  el: number;
+  target: THREE.Vector3;
+  /** 一个 CSS 像素是多少毫米 */
+  mmPerPx: number;
+}
+export interface Projected {
+  x: number;
+  y: number;
+  /** 在画面里，而且没在被切掉的那半边 */
+  visible: boolean;
+}
+
+interface Node {
+  part: ScenePart;
+  g: PartGeometry;
+  group: THREE.Group;
+  solid: THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
+  line: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
+  stencil: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  cap: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  slice: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial> | null;
+  sliceKey: string;
+  edgeWidth: number;
+  edgeOpacity: number;
+}
+
+const UP = new THREE.Vector3(0, 0, 1);
+const rad = (d: number) => (d * Math.PI) / 180;
+const ease = (t: number) => 1 - (1 - t) ** 3;
+export const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
+export function basis(az: number, el: number) {
+  const z = new THREE.Vector3(Math.cos(rad(el)) * Math.cos(rad(az)), Math.cos(rad(el)) * Math.sin(rad(az)), Math.sin(rad(el)));
+  const x = new THREE.Vector3(-Math.sin(rad(az)), Math.cos(rad(az)), 0);
+  return { x, y: new THREE.Vector3().crossVectors(z, x), z };
+}
+
+export class Viewer {
+  readonly canvas: HTMLCanvasElement;
+  view: View = { az: -62, el: 16, target: new THREE.Vector3(), mmPerPx: 0.1 };
+  /** 画了多少帧；测「没人动就不画」用 */
+  frames = 0;
+  onUserInput: () => void = () => {};
+  onLost: () => void = () => {};
+
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 1000);
+  private root = new THREE.Group();
+  private nodes = new Map<string, Node>();
+  private plane: THREE.Plane | null = null;
+  private W = 1;
+  private H = 1;
+  private insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
+  private raf = 0;
+  private listeners = new Set<() => void>();
+  private ro: ResizeObserver;
+  private detach: () => void;
+  private flight: { from: View; to: View; t0: number; ms: number } | null = null;
+  private entry: { t: number; ms: number; last: number; playing: boolean; done: () => void } | null = null;
+  private explode = 0;
+  private bounds = new THREE.Box3();
+  private dead = false;
+
+  constructor(private host: HTMLElement) {
+    // 建不出 WebGL 会抛错，由外面退回剖面图
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, stencil: true, powerPreference: 'low-power' });
+    this.renderer.setClearColor(0x000000, 0);
+    this.renderer.localClippingEnabled = true;
+    this.canvas = this.renderer.domElement;
+    this.canvas.tabIndex = 0;
+    this.canvas.setAttribute('role', 'img');
+    host.appendChild(this.canvas);
+
+    const hemi = new THREE.HemisphereLight('#FFFFFF', '#D8D2C6', 1.55);
+    hemi.position.set(0, 0, 1);
+    const key = new THREE.DirectionalLight('#FFFFFF', 1.35);
+    key.position.set(-0.6, 1, 1.2);
+    key.target.position.set(0, 0, -1);
+    this.camera.add(key, key.target);
+    this.scene.add(hemi, this.camera, this.root);
+
+    this.detach = attachControls(this.canvas, {
+      onStart: () => {
+        this.flight = null;
+        this.onUserInput();
+      },
+      rotate: (dx, dy) => {
+        this.view.az -= dx * 0.4;
+        this.view.el = Math.max(-89, Math.min(89, this.view.el + dy * 0.4));
+        this.changed();
+      },
+      pan: (dx, dy) => {
+        const b = basis(this.view.az, this.view.el);
+        this.view.target.addScaledVector(b.x, -dx * this.view.mmPerPx).addScaledVector(b.y, dy * this.view.mmPerPx);
+        this.changed();
+      },
+      zoom: (f, x, y) => {
+        const { cx, cy } = this.center();
+        const b = basis(this.view.az, this.view.el);
+        const next = Math.max(0.004, Math.min(2, this.view.mmPerPx / f));
+        const k = this.view.mmPerPx - next;
+        this.view.target.addScaledVector(b.x, (x - cx) * k).addScaledVector(b.y, -(y - cy) * k);
+        this.view.mmPerPx = next;
+        this.changed();
+      },
+    });
+    this.canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      if (!this.dead) this.onLost();
+    });
+    this.ro = new ResizeObserver(() => this.resize());
+    this.ro.observe(host);
+    this.resize();
+  }
+
+  // ───────── 场景 ─────────
+
+  /** 换零件、位置、颜色。同名同模型的零件留着不重建。 */
+  setParts(list: { part: ScenePart; g: PartGeometry }[]) {
+    const keep = new Set(list.map((x) => `${x.part.name}|${x.part.mesh}`));
+    for (const [k, n] of this.nodes) {
+      if (keep.has(k)) continue;
+      this.dropNode(n);
+      this.nodes.delete(k);
+    }
+    // 这个动作的件最后画：紧配合是零间隙，两个封口贴在一起时要让它在上面
+    const order = [...list].sort((a, b) => Number(a.part.isNew) - Number(b.part.isNew));
+    this.bounds.makeEmpty();
+    order.forEach(({ part, g }, i) => {
+      const k = `${part.name}|${part.mesh}`;
+      let n = this.nodes.get(k);
+      if (!n) {
+        n = this.makeNode(part, g);
+        this.nodes.set(k, n);
+      }
+      n.part = part;
+      this.paint(n, i);
+      this.bounds.union(g.geom.boundingBox!);
+    });
+    this.entry = null;
+    this.place();
+    this.render();
+  }
+
+  private makeNode(part: ScenePart, g: PartGeometry): Node {
+    const group = new THREE.Group();
+    const solid = new THREE.Mesh(g.shaded, new THREE.MeshLambertMaterial({ polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+    const line = new THREE.Mesh(g.lines, makeLineMaterial(EDGE.color, EDGE.opacity));
+    line.frustumCulled = false;
+    // 封口：正反面都画进模板并取反，被切开的截面处计数为奇，再在切平面上只给奇数处上色
+    const invert = THREE.InvertStencilOp;
+    const stencil = new THREE.Mesh(
+      g.geom,
+      new THREE.MeshBasicMaterial({
+        colorWrite: false, depthWrite: false, depthTest: false, side: THREE.DoubleSide,
+        stencilWrite: true, stencilFunc: THREE.AlwaysStencilFunc, stencilFail: invert, stencilZFail: invert, stencilZPass: invert,
+      }),
+    );
+    const zero = THREE.ReplaceStencilOp;
+    const cap = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 1),
+      new THREE.ShaderMaterial({
+        vertexShader: CAP_VS, fragmentShader: CAP_FS, side: THREE.DoubleSide,
+        uniforms: { color: { value: new THREE.Color() }, hatchColor: { value: new THREE.Color() }, spacing: { value: 10 }, hatchOn: { value: 1 }, lineW: { value: 1 } },
+        stencilWrite: true, stencilRef: 0, stencilFunc: THREE.NotEqualStencilFunc, stencilFail: zero, stencilZFail: zero, stencilZPass: zero,
+      }),
+    );
+    cap.frustumCulled = false;
+    group.add(solid, line, stencil, cap);
+    this.root.add(group);
+    return { part, g, group, solid, line, stencil, cap, slice: null, sliceKey: '', edgeWidth: 1, edgeOpacity: 1 };
+  }
+
+  private dropNode(n: Node) {
+    this.root.remove(n.group);
+    for (const m of [n.solid, n.line, n.stencil, n.cap]) m.material.dispose();
+    n.cap.geometry.dispose();
+    this.dropSlice(n);
+    // 几何留在加载缓存里，切回来不用重算；只把显存还掉
+    n.g.shaded.dispose();
+    n.g.geom.dispose();
+    n.g.lines.dispose();
+  }
+
+  private dropSlice(n: Node) {
+    if (!n.slice) return;
+    n.group.remove(n.slice);
+    n.slice.geometry.dispose();
+    n.slice.material.dispose();
+    n.slice = null;
+    n.sliceKey = '';
+  }
+
+  private paint(n: Node, order: number) {
+    const r = ROLE[n.part.role];
+    const color = new THREE.Color(FINISH[n.part.finish]);
+    if (r.tint) color.lerp(new THREE.Color(r.tint), r.amount ?? 0.5);
+    if (r.lighten) color.lerp(new THREE.Color('#FFFFFF'), r.lighten);
+    n.solid.material.color.copy(color);
+    n.line.material.uniforms.color.value.set(r.edge ?? EDGE.color);
+    n.edgeOpacity = r.edgeOpacity ?? EDGE.opacity;
+    n.edgeWidth = r.edgeWidth ?? EDGE.width;
+    const cap = color.clone().lerp(new THREE.Color('#000000'), SECTION.darken);
+    n.cap.material.uniforms.color.value.copy(cap);
+    n.cap.material.uniforms.hatchColor.value.copy(cap.clone().lerp(new THREE.Color('#000000'), SECTION.hatchStrength));
+    n.line.renderOrder = 2;
+    n.stencil.renderOrder = 10 + order * 2;
+    n.cap.renderOrder = 11 + order * 2;
+  }
+
+  /** 位置、透明度、封口：播放时每帧都走这里 */
+  private place() {
+    const planes = this.plane ? [this.plane] : [];
+    const p = this.entry ? this.entry.t / this.entry.ms : 1;
+    for (const n of this.nodes.values()) {
+      const { offset, from, isNew, explode } = n.part;
+      const pos = new THREE.Vector3(...offset).addScaledVector(new THREE.Vector3(...explode), this.explode);
+      let alpha = 1;
+      if (isNew && p < 1) {
+        // 有装入方向就沿着它走；没有就原地淡入，不编路线
+        if (from) pos.lerp(new THREE.Vector3(...from), 1 - Math.max(0, p));
+        else alpha = p;
+      }
+      n.group.position.copy(pos);
+      const see = alpha < 0.999;
+      const mat = n.solid.material;
+      if (mat.transparent !== see) mat.needsUpdate = true;
+      mat.transparent = see;
+      mat.opacity = alpha;
+      mat.depthWrite = !see;
+      n.group.visible = alpha > 0.01;
+      n.line.userData.alpha = alpha;
+      for (const m of [mat, n.line.material, n.stencil.material]) {
+        if ((m.clippingPlanes?.length ?? 0) !== planes.length) m.needsUpdate = true;
+        m.clippingPlanes = planes;
+      }
+      const capped = !!this.plane && !see && n.part.closed;
+      n.stencil.visible = n.cap.visible = capped;
+      if (!capped) this.dropSlice(n);
+      else this.section(n);
+    }
+  }
+
+  private section(n: Node) {
+    const plane = this.plane!;
+    const { normal } = plane;
+    const c = this.bounds.getCenter(new THREE.Vector3());
+    const size = this.bounds.getSize(new THREE.Vector3()).length() * 3 + 80;
+    n.cap.position.copy(plane.projectPoint(c, new THREE.Vector3())).sub(n.group.position);
+    n.cap.quaternion.setFromUnitVectors(UP, normal);
+    n.cap.scale.set(size, size, 1);
+    const local = plane.constant + normal.dot(n.group.position);
+    const key = `${normal.x},${normal.y},${normal.z},${local.toFixed(5)}`;
+    if (n.sliceKey === key) return;
+    this.dropSlice(n);
+    n.sliceKey = key;
+    const s = sliceMesh(n.g.pos, n.g.idx, normal, local);
+    if (!s.count) return;
+    const m = new THREE.Mesh(makeLineGeometry(s), makeLineMaterial(SECTION.edgeColor, SECTION.edgeOpacity));
+    m.frustumCulled = false;
+    m.renderOrder = 3;
+    n.slice = m;
+    n.group.add(m);
+  }
+
+  /** 切面：过 point，normal 那一侧切掉。null 关掉 */
+  setSection(cut: { point: Vec3; normal: Vec3 } | null) {
+    if (cut) {
+      const n = new THREE.Vector3(...cut.normal).normalize();
+      // 往保留的一侧挪 0.001 mm，免得正好落在平面上的面闪
+      const pt = new THREE.Vector3(...cut.point).addScaledVector(n, -1e-3);
+      this.plane = new THREE.Plane().setFromNormalAndCoplanarPoint(n.negate(), pt);
+    } else this.plane = null;
+    this.place();
+    this.render();
+  }
+
+  setExplode(k: number) {
+    this.explode = k;
+    this.place();
+    this.render();
+  }
+
+  // ───────── 播放 ─────────
+
+  /** 从头播这个动作的装入；已经在播就接着播 */
+  play(ms: number, done: () => void) {
+    if (!this.entry) this.entry = { t: 0, ms, last: 0, playing: true, done };
+    else Object.assign(this.entry, { playing: true, last: 0, done });
+    this.place();
+    this.render();
+  }
+  pause() {
+    if (this.entry) this.entry.playing = false;
+  }
+  /** 直接到装好的样子 */
+  settle() {
+    this.entry = null;
+    this.place();
+    this.render();
+  }
+
+  // ───────── 相机 ─────────
+
+  setInsets(i: Insets) {
+    this.insets = i;
+    this.render();
+  }
+  private center() {
+    const { top, right, bottom, left } = this.insets;
+    return { cx: (left + this.W - right) / 2, cy: (top + this.H - bottom) / 2 };
+  }
+  private free() {
+    const { top, right, bottom, left } = this.insets;
+    return { w: Math.max(60, this.W - left - right), h: Math.max(60, this.H - top - bottom) };
+  }
+
+  /** 让全部零件刚好装进没被面板盖住的那块。focus：镜头对准这个点，再放大几倍。route：把装入的起点也算进去 */
+  fitView(az: number, el: number, { padding = 0.05, focus, route = false }: { padding?: number; focus?: { at: Vec3; zoom: number }; route?: boolean } = {}): View {
+    const b = basis(az, el);
+    const lo = [Infinity, Infinity];
+    const hi = [-Infinity, -Infinity];
+    let depth = 0;
+    for (const n of this.nodes.values()) {
+      const { pos } = n.g;
+      const o = new THREE.Vector3(...n.part.offset).addScaledVector(new THREE.Vector3(...n.part.explode), this.explode);
+      const stops = route && n.part.from ? [o, new THREE.Vector3(...n.part.from)] : [o];
+      const [xs, ys] = [stops.map((p) => p.dot(b.x)), stops.map((p) => p.dot(b.y))];
+      for (let i = 0; i < pos.length; i += 3) {
+        const x = pos[i] * b.x.x + pos[i + 1] * b.x.y;
+        const y = pos[i] * b.y.x + pos[i + 1] * b.y.y + pos[i + 2] * b.y.z;
+        for (let k = 0; k < stops.length; k++) {
+          lo[0] = Math.min(lo[0], x + xs[k]);
+          hi[0] = Math.max(hi[0], x + xs[k]);
+          lo[1] = Math.min(lo[1], y + ys[k]);
+          hi[1] = Math.max(hi[1], y + ys[k]);
+        }
+      }
+      depth = this.bounds.getCenter(new THREE.Vector3()).dot(b.z);
+    }
+    if (!Number.isFinite(lo[0])) return { ...this.view, az, el, target: this.view.target.clone() };
+    const { w, h } = this.free();
+    const mmPerPx = Math.max((hi[0] - lo[0]) / w, (hi[1] - lo[1]) / h) * (1 + 2 * padding);
+    const target = new THREE.Vector3().addScaledVector(b.x, (lo[0] + hi[0]) / 2).addScaledVector(b.y, (lo[1] + hi[1]) / 2).addScaledVector(b.z, depth);
+    if (focus) return { az, el, target: new THREE.Vector3(...focus.at), mmPerPx: mmPerPx / focus.zoom };
+    return { az, el, target, mmPerPx };
+  }
+
+  flyTo(to: View, ms = 420) {
+    if (reducedMotion() || ms <= 0) {
+      this.flight = null;
+      this.view = { ...to, target: to.target.clone() };
+      this.changed();
+      return;
+    }
+    // 走近的那一边
+    const az = this.view.az + ((((to.az - this.view.az + 180) % 360) + 360) % 360) - 180;
+    this.flight = { from: { ...this.view, target: this.view.target.clone() }, to: { ...to, az }, t0: performance.now(), ms };
+    this.render();
+  }
+
+  private viewListeners = new Set<(v: View) => void>();
+  /** 相机变了（人转的或镜头自己飞的） */
+  onView(fn: (v: View) => void) {
+    this.viewListeners.add(fn);
+    return () => this.viewListeners.delete(fn);
+  }
+  /** 跟着另一个视图走，不再往回通知 */
+  follow(v: View) {
+    this.flight = null;
+    this.view = { ...v, target: v.target.clone() };
+    this.render();
+  }
+  private changed() {
+    for (const fn of this.viewListeners) fn(this.view);
+    this.render();
+  }
+
+  // ───────── 画 ─────────
+
+  onRender(fn: () => void) {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+  render() {
+    if (!this.raf && !this.dead) this.raf = requestAnimationFrame((t) => this.frame(t));
+  }
+
+  private frame(now: number) {
+    this.raf = 0;
+    if (this.flight) {
+      const { from, to, t0, ms } = this.flight;
+      const k = Math.min(1, Math.max(0, (now - t0) / ms));
+      const e = ease(k);
+      this.view = {
+        az: from.az + (to.az - from.az) * e,
+        el: from.el + (to.el - from.el) * e,
+        target: from.target.clone().lerp(to.target, e),
+        mmPerPx: from.mmPerPx * (to.mmPerPx / from.mmPerPx) ** e,
+      };
+      if (k >= 1) this.flight = null;
+      this.changed();
+    }
+    const run = this.entry;
+    if (run?.playing) {
+      // 切走再回来时这一帧的间隔会很长，别一下跳到头
+      run.t = Math.min(run.ms, run.t + (run.last ? Math.min(100, now - run.last) : 0));
+      run.last = now;
+      if (run.t >= run.ms) this.entry = null;
+      this.place();
+      this.render();
+      if (!this.entry) run.done();
+    }
+    this.draw();
+  }
+
+  private draw() {
+    const { W, H, view, camera } = this;
+    const { cx, cy } = this.center();
+    const s = view.mmPerPx;
+    const reach = this.bounds.isEmpty() ? 200 : this.bounds.getSize(new THREE.Vector3()).length() + 160;
+    const { x, y, z } = basis(view.az, view.el);
+    camera.position.copy(view.target).addScaledVector(z, reach * 2);
+    camera.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+    // 目标点落在没被面板盖住的那块的正中
+    camera.left = -cx * s;
+    camera.right = (W - cx) * s;
+    camera.top = cy * s;
+    camera.bottom = -(H - cy) * s;
+    camera.near = 0.1;
+    camera.far = reach * 4;
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+
+    const dpr = this.renderer.getPixelRatio();
+    const buf = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    const bias = (2 * Math.max(0.12, s * 0.8)) / (camera.far - camera.near);
+    const set = (m: THREE.ShaderMaterial, width: number, opacity: number) => {
+      m.uniforms.resolution.value.copy(buf);
+      m.uniforms.linewidth.value = width * dpr;
+      m.uniforms.depthBias.value = bias;
+      m.uniforms.opacity.value = opacity;
+    };
+    for (const n of this.nodes.values()) {
+      // 拉远以后小件的线会挤成一团，按它在屏幕上的大小淡掉
+      const px = (n.g.geom.boundingSphere!.radius * 2) / s;
+      const fade = Math.max(0.12, Math.min(1, (px - 8) / 40));
+      set(n.line.material, n.edgeWidth, n.edgeOpacity * fade * (n.line.userData.alpha ?? 1));
+      if (n.slice) set(n.slice.material, SECTION.edgeWidth, SECTION.edgeOpacity * fade);
+      n.cap.material.uniforms.spacing.value = SECTION.hatchSpacing * dpr;
+      n.cap.material.uniforms.lineW.value = Math.max(1, 0.9 * dpr);
+    }
+    this.renderer.render(this.scene, camera);
+    this.frames++;
+    for (const fn of this.listeners) fn();
+  }
+
+  private resize() {
+    const r = this.host.getBoundingClientRect();
+    this.W = Math.max(1, Math.round(r.width));
+    this.H = Math.max(1, Math.round(r.height));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setSize(this.W, this.H, false);
+    this.render();
+  }
+
+  // ───────── 给标注用 ─────────
+
+  project(p: Vec3): Projected {
+    const v = new THREE.Vector3(...p);
+    const cut = !!this.plane && this.plane.distanceToPoint(v) < -0.05;
+    v.project(this.camera);
+    const x = ((v.x + 1) / 2) * this.W;
+    const y = ((1 - v.y) / 2) * this.H;
+    return { x, y, visible: !cut && x >= 0 && x <= this.W && y >= 0 && y <= this.H };
+  }
+
+  /** 从相机看过去，这个点前面有没有别的东西 */
+  occluded(p: Vec3): boolean {
+    const { z } = basis(this.view.az, this.view.el);
+    const o = new THREE.Vector3(...p).addScaledVector(z, 0.3);
+    const ray = new THREE.Raycaster(o, z, 0, 1e4);
+    for (const n of this.nodes.values()) {
+      if (!n.group.visible) continue;
+      n.group.updateMatrixWorld();
+      const box = n.g.geom.boundingBox!.clone().translate(n.group.position);
+      if (!ray.ray.intersectsBox(box) && !box.containsPoint(o)) continue;
+      const probe = new THREE.Mesh(n.g.geom, DOUBLE);
+      probe.matrixWorld.copy(n.group.matrixWorld);
+      if (ray.intersectObject(probe, false).some((h) => !this.plane || this.plane.distanceToPoint(h.point) > 0.01)) return true;
+    }
+    return false;
+  }
+
+  /** 零件在画面上占的左右边界，标注牌排在它外面 */
+  extent(): { left: number; right: number } {
+    let left = Infinity;
+    let right = -Infinity;
+    const c = new THREE.Vector3();
+    for (const n of this.nodes.values()) {
+      const b = n.g.geom.boundingBox!;
+      for (let i = 0; i < 8; i++) {
+        c.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).add(n.group.position);
+        if (this.plane) this.plane.distanceToPoint(c) < 0 && this.plane.projectPoint(c.clone(), c);
+        const x = ((c.project(this.camera).x + 1) / 2) * this.W;
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+      }
+    }
+    return { left, right };
+  }
+
+  get size() {
+    return { w: this.W, h: this.H };
+  }
+  get region() {
+    return this.insets;
+  }
+
+  dispose() {
+    this.dead = true;
+    cancelAnimationFrame(this.raf);
+    this.ro.disconnect();
+    this.detach();
+    for (const n of this.nodes.values()) this.dropNode(n);
+    this.nodes.clear();
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+    this.canvas.remove();
+  }
+}
+const DOUBLE = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });

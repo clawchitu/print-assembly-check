@@ -1,0 +1,68 @@
+// 标注牌往哪放：排在零件外面的一侧，同一侧按高低排开，不许互相压。
+import type { Insets } from '../three/viewer';
+
+export interface Box {
+  /** 标注点在画布里的位置 */
+  ax: number;
+  ay: number;
+  w: number;
+  h: number;
+}
+export interface Placed {
+  /** 牌的左上角 */
+  x: number;
+  y: number;
+  side: 'left' | 'right' | 'above' | 'below';
+}
+
+const GAP = 8;
+const PAD = 8;
+const CLEAR = 28;
+
+export function layoutLabels(boxes: Box[], size: { w: number; h: number }, inset: Insets, extent: { left: number; right: number }): Placed[] {
+  if (!boxes.length) return [];
+  const lo = inset.left + PAD;
+  const hi = size.w - inset.right - PAD;
+  const wide = Math.max(...boxes.map((b) => b.w));
+  const first = Math.min(...boxes.map((b) => b.ax));
+  const last = Math.max(...boxes.map((b) => b.ax));
+  // 标注点那一侧的留白够就放左边；左边放不下而右边宽就放右边。一组牌放同一侧，读起来是一列
+  const side = first - lo < wide + 40 && hi - last > first - lo ? 'right' : 'left';
+  const edge =
+    side === 'left'
+      ? Math.min(first - 36, Math.max(extent.left - 16, lo + wide))
+      : Math.max(last + 36, Math.min(extent.right + 16, hi - wide));
+
+  const order = boxes.map((_, i) => i).sort((a, b) => boxes[a].ay - boxes[b].ay || a - b);
+  const top = inset.top + PAD;
+  const bottom = size.h - inset.bottom - PAD;
+  const y = new Map<number, number>();
+  let cursor = -Infinity;
+  for (const i of order) {
+    const at = Math.max(cursor, boxes[i].ay - boxes[i].h / 2);
+    y.set(i, at);
+    cursor = at + boxes[i].h + GAP;
+  }
+  // 整列往上挪一半的溢出量，让牌围着标注点居中；再夹进画面
+  const drift = order.reduce((s, i) => s + (y.get(i)! + boxes[i].h / 2 - boxes[i].ay), 0) / order.length;
+  const startY = y.get(order[0])! - drift;
+  const total = cursor - GAP - y.get(order[0])!;
+  const shift = Math.max(top, Math.min(startY, bottom - total)) - y.get(order[0])!;
+
+  const out = boxes.map((b, i): Placed => {
+    const x = side === 'left' ? edge - b.w : edge;
+    return { x: Math.max(lo, Math.min(x, hi - b.w)), y: y.get(i)! + shift, side };
+  });
+  // 两侧都放不下，牌会盖住它要指的地方：改放到标注点的上面或下面，哪边宽放哪边
+  const covers = boxes.some((b) => out.some((o, k) => b.ax > o.x - 6 && b.ax < o.x + boxes[k].w + 6 && b.ay > o.y - 6 && b.ay < o.y + boxes[k].h + 6));
+  if (!covers) return out;
+  const high = Math.min(...boxes.map((b) => b.ay));
+  const low = Math.max(...boxes.map((b) => b.ay));
+  const above = high - top > bottom - low;
+  let at = above ? Math.max(top, high - CLEAR - total) : Math.min(bottom - total, low + CLEAR);
+  for (const i of order) {
+    out[i] = { x: Math.max(lo, Math.min(boxes[i].ax - boxes[i].w / 2, hi - boxes[i].w)), y: at, side: above ? 'above' : 'below' };
+    at += boxes[i].h + GAP;
+  }
+  return out;
+}

@@ -1,0 +1,92 @@
+// @vitest-environment node
+import fs from 'node:fs';
+import path from 'node:path';
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { sliceMesh } from '../src/three/lines';
+import { openEdges, parsePart } from '../src/three/loader';
+import { cutNormal } from '../src/ui/Viewer3D';
+import { layoutLabels } from '../src/ui/labelLayout';
+import { sampleBundle, samples } from './fixtures';
+
+const dir = path.join(import.meta.dirname, '../public/meshes');
+const load = (f: string) => {
+  const b = fs.readFileSync(path.join(dir, f));
+  return parsePart(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer);
+};
+
+describe('网格', () => {
+  it.each(fs.readdirSync(dir))('%s：封闭（切开才能封口），正面朝外', async (f) => {
+    const g = await load(f);
+    expect(openEdges(g.idx)).toBe(0);
+    expect(g.geom.boundingSphere!.radius).toBeGreaterThan(1);
+  });
+
+  it('每个零件都有网格，没有没人用的文件', () => {
+    const used = new Set(samples.flatMap((s) => {
+      const b = sampleBundle(s.name);
+      expect(Object.keys(b.meshes).sort()).toEqual(Object.keys(b.assembly.parts).sort());
+      return Object.values(b.meshes).map((m) => m.file);
+    }));
+    expect(fs.readdirSync(dir).sort()).toEqual([...used].sort());
+  });
+
+  it('装好的位置和说明一致：销在 z 13.2 到 25.2，轴线过 (-6, 22.2)', async () => {
+    const g = await load(sampleBundle('原样').meshes.pin_al.file);
+    const b = g.geom.boundingBox!;
+    expect(b.max.z).toBeCloseTo(25.2, 2);
+    expect(b.min.z).toBeCloseTo(13.2, 2);
+    expect((b.min.x + b.max.x) / 2).toBeCloseTo(-6, 2);
+    expect((b.min.y + b.max.y) / 2).toBeCloseTo(22.2, 2);
+  });
+
+  it('沿销轴切开，轮廓是闭合的（每个端点恰好接两段）', async () => {
+    const g = await load(sampleBundle('原样').meshes.servo_gr.file);
+    const s = sliceMesh(g.pos, g.idx, new THREE.Vector3(0, 1, 0), -22.2);
+    const n = new Map<string, number>();
+    const key = (a: Float32Array, i: number) => [0, 1, 2].map((k) => Math.round(a[i * 3 + k] * 100)).join();
+    for (let i = 0; i < s.count; i++) for (const a of [s.start, s.end]) n.set(key(a, i), (n.get(key(a, i)) ?? 0) + 1);
+    expect(s.count).toBeGreaterThan(8);
+    expect([...n.values()].every((c) => c % 2 === 0)).toBe(true);
+  });
+});
+
+it('切面过销轴、朝着相机', () => {
+  expect(cutNormal([0, 0, -1])).toEqual([0, -1, 0]);
+  expect(cutNormal([0, 1, 0])[1]).toBe(0);
+});
+
+describe('标注牌', () => {
+  const inset = { top: 100, right: 400, bottom: 150, left: 24 };
+  const size = { w: 1440, h: 900 };
+  const over = (a: { x: number; y: number; w: number; h: number }, b: typeof a) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+  it.each([
+    ['同一个点上六块牌', [300, 300, 300, 300, 300, 300]],
+    ['一条竖线上挨着的点', [200, 205, 210, 400, 402, 404]],
+    ['贴着上边', [90, 95, 100]],
+    ['贴着下边', [745, 748, 749]],
+  ])('%s：不互相压，不出画面', (_n, ys) => {
+    const boxes = ys.map((ay) => ({ ax: 500, ay, w: 180, h: 42 }));
+    const p = layoutLabels(boxes, size, inset, { left: 300, right: 900 }).map((q) => ({ ...q, w: 180, h: 42 }));
+    for (let i = 0; i < p.length; i++) {
+      expect(p[i].x).toBeGreaterThanOrEqual(inset.left);
+      expect(p[i].y).toBeGreaterThanOrEqual(inset.top);
+      expect(p[i].y + 42).toBeLessThanOrEqual(size.h - inset.bottom);
+      for (let j = 0; j < i; j++) expect(over(p[i], p[j])).toBe(false);
+    }
+  });
+  it('左边没地方就放右边', () => {
+    const [p] = layoutLabels([{ ax: 60, ay: 300, w: 150, h: 30 }], { w: 390, h: 500 }, { top: 0, right: 0, bottom: 0, left: 0 }, { left: 0, right: 390 });
+    expect(p.side).toBe('right');
+    expect(p.x).toBeGreaterThan(60);
+  });
+});
+
+it('窄的地方标注牌不盖住它指的点', () => {
+  const box = { ax: 200, ay: 300, w: 230, h: 60 };
+  const [p] = layoutLabels([box], { w: 390, h: 844 }, { top: 200, right: 8, bottom: 340, left: 8 }, { left: 80, right: 390 });
+  expect(box.ay < p.y || box.ay > p.y + box.h).toBe(true);
+  expect(p.x).toBeGreaterThanOrEqual(8);
+  expect(p.x + box.w).toBeLessThanOrEqual(382);
+});

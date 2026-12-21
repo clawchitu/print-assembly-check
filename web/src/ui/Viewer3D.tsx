@@ -1,0 +1,153 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { SceneSpec } from '../model/scene';
+import type { Vec3 } from '../model/types';
+import type { PartGeometry } from '../three/loader';
+import { type Insets, type View, Viewer, basis } from '../three/viewer';
+import { LabelLayer } from './LabelLayer';
+import './viewer.css';
+
+export interface Viewer3DProps {
+  scene: SceneSpec;
+  /** 怎么拿到一个零件的网格，由外面给 */
+  loadMesh: (file: string) => Promise<PartGeometry>;
+  section: boolean;
+  /** 切面沿法线挪多少毫米 */
+  cutAt?: number;
+  explode?: boolean;
+  insets?: Insets;
+  /** 播放：'play' 播这个动作的装入，'pause' 停在半路，null 是装好的样子 */
+  playback?: 'play' | 'pause' | null;
+  onPlayed?: () => void;
+  /** 人动了 3D */
+  onTouch?: () => void;
+  /** 变了就把镜头转回标准角度（展开另一条问题、换动作时） */
+  viewKey?: string;
+  /** 窄的地方装不下全部零件，镜头对准标注点放大几倍 */
+  closeUp?: number;
+  /** 镜头由别的画面带着走，自己不取景 */
+  still?: boolean;
+  /** 3D 起不来时显示的剖面图 */
+  fallback?: string;
+  /** 对着读屏说这张图是什么 */
+  label: string;
+  onReady?: (v: Viewer) => void;
+}
+
+const AZ = -62;
+const EL = 16;
+const NONE: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
+
+/** 过轴线、最朝着相机的那个切面方向 */
+export function cutNormal(dir: Vec3, az = AZ, el = EL): Vec3 {
+  const eye = basis(az, el).z;
+  const all: Vec3[] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+  const score = (n: Vec3) => n[0] * eye.x + n[1] * eye.y + n[2] * eye.z;
+  return all
+    .filter((n) => Math.abs(n[0] * dir[0] + n[1] * dir[1] + n[2] * dir[2]) < 0.1)
+    .sort((a, b) => score(b) - score(a))[0] ?? [0, -1, 0];
+}
+
+export function Viewer3D(props: Viewer3DProps) {
+  const { scene, loadMesh, section, cutAt = 0, explode = false, insets = NONE, playback = null, viewKey = '', closeUp = 1, still = false } = props;
+  const host = useRef<HTMLDivElement>(null);
+  const [viewer, setViewer] = useState<Viewer | null>(null);
+  const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const cb = useRef(props);
+  cb.current = props;
+
+  useEffect(() => {
+    let v: Viewer;
+    try {
+      v = new Viewer(host.current!);
+    } catch {
+      setState('failed');
+      return;
+    }
+    v.onUserInput = () => cb.current.onTouch?.();
+    v.onLost = () => setState('failed');
+    setViewer(v);
+    cb.current.onReady?.(v);
+    return () => {
+      setViewer(null);
+      v.dispose();
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    viewer?.canvas.setAttribute('aria-label', props.label);
+  }, [viewer, props.label]);
+
+  useEffect(() => viewer?.setInsets(insets), [viewer, insets.top, insets.right, insets.bottom, insets.left]);
+
+  // 换动作、换版本：零件对象留着，只改显隐、位置、颜色
+  const parts = scene.parts;
+  const [shown, setShown] = useState<typeof parts | null>(null);
+  useEffect(() => {
+    if (!viewer || !parts.length) return;
+    let live = true;
+    Promise.all(parts.map(async (part) => ({ part, g: await loadMesh(part.mesh) })))
+      .then((list) => {
+        if (!live) return;
+        viewer.setParts(list);
+        setShown(parts);
+        setState('ready');
+      })
+      .catch(() => live && setState('failed'));
+    return () => {
+      live = false;
+    };
+  }, [viewer, parts, loadMesh]);
+
+  const axis = scene.axis;
+  useEffect(() => {
+    if (!viewer) return;
+    if (!section || !axis) return viewer.setSection(null);
+    const normal = cutNormal(axis.dir);
+    viewer.setSection({ point: axis.point.map((p, i) => p + normal[i] * cutAt) as Vec3, normal });
+  }, [viewer, section, cutAt, axis]);
+
+  useEffect(() => viewer?.setExplode(explode ? 1 : 0), [viewer, explode]);
+
+  // 镜头：第一次直接就位，之后转过去
+  const playing = playback !== null;
+  const flown = useRef(false);
+  const insetKey = `${insets.top},${insets.right},${insets.bottom},${insets.left}`;
+  useEffect(() => {
+    if (!viewer || !shown || still) return;
+    const go = (ms: number) => {
+      const l = scene.labels[0];
+      const focus = closeUp > 1 && l ? { at: l.to ? (l.at.map((p, i) => (p + l.to![i]) / 2) as Vec3) : l.at, zoom: closeUp } : undefined;
+      const view: View = viewer.fitView(AZ, EL, { focus, route: playing });
+      viewer.flyTo(view, ms);
+    };
+    go(flown.current ? 420 : 0);
+    flown.current = true;
+  }, [viewer, shown !== null, viewKey, explode, insetKey, closeUp, still, playing && parts]);
+
+  useEffect(() => {
+    if (!viewer || !shown) return;
+    if (playback === 'play') viewer.play(scene.parts.some((p) => p.isNew && p.from) ? 1800 : 700, () => cb.current.onPlayed?.());
+    else if (playback === 'pause') viewer.pause();
+    else viewer.settle();
+  }, [viewer, playback, shown]);
+
+  const noModel = !parts.length;
+  return (
+    <div className="viewer">
+      <div className="viewer-host" ref={host} hidden={state === 'failed' || noModel} />
+      {viewer && state === 'ready' && !explode && !noModel && playback === null && <LabelLayer viewer={viewer} labels={scene.labels} />}
+      {(state !== 'ready' || noModel) && (
+        <div className="viewer-note" style={{ top: insets.top, right: insets.right, bottom: insets.bottom, left: insets.left }}>
+          {noModel ? null : state === 'loading' ? (
+            <p className="muted">正在取模型…</p>
+          ) : (
+            <figure>
+              {props.fallback && <img src={props.fallback} alt={`${props.label}（剖面图）`} />}
+              <figcaption className="muted">3D 没能显示，{props.fallback ? '先看引擎画的剖面图。' : '文字结论不受影响。'}</figcaption>
+            </figure>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
