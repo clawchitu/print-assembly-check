@@ -178,10 +178,11 @@ class Package:
         A part is fixed when its place step says how it stays put (`secured_by`) or a `state` step lists
         it. A pin or screw passes that on from one part it goes through to the others: a pin that is
         tight in both parts and a screw that bites into one of them hold firmly, anything else leaves
-        play. A pin through loose parts only holds nothing."""
+        play. A pin through loose parts only holds nothing. The pin itself is judged the same way: it
+        stands firm only where it is tight."""
         fixed: set[str] = set()
-        placed: list[str] = []
-        pins: list[dict[str, bool]] = []       # per insert: part -> does the pin grip it
+        placed: list[str] = []                 # and inserted
+        pins: list[dict[str, bool]] = []       # per insert: part -> does the pin grip it (the pin grips itself)
         biting: list[set[str]] = []            # per insert: parts a screw bites into
         for s in self.steps:
             if s.id == step_id:
@@ -194,8 +195,9 @@ class Package:
                     fixed.add(s.part)
             elif s.action == "insert":
                 holes = [self.holes[h] for h in s.raw["through"]]
-                pins.append({p: any(h.part == p and h.fit in ("tight", "self_tap") for h in holes)
-                             for p in {h.part for h in holes}})
+                placed.append(s.part)
+                pins.append({s.part: True, **{p: any(h.part == p and h.fit in ("tight", "self_tap") for h in holes)
+                                              for p in {h.part for h in holes}}})
                 biting.append({h.part for h in holes if h.fit == "self_tap"})
         else:
             raise KeyError(step_id)
