@@ -13,9 +13,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
+  part:           # every test runs in exactly one of the parts (tests/conftest.py)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["1/4", "2/4", "3/4", "4/4"]
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -25,6 +29,15 @@ jobs:
         run: uv sync --locked
       - name: Tests (contrast questions included)
         run: uv run pytest -q -n auto
+        env:
+          PAC_TEST_PART: ${{ matrix.part }}
+
+  test:           # the one check the branch rule asks for: all parts passed
+    needs: part
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.part.result }}" = success
 
   web:
     runs-on: ubuntu-latest
