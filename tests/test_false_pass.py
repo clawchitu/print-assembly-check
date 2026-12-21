@@ -44,6 +44,12 @@ def test_pin_model_of_another_size(tmp_path):
     assert r["pin"].status == FAIL and "长度" in r["pin"].summary
 
 
+def test_pin_with_a_flat_is_not_a_round_pin(tmp_path):
+    flat = cyl(1.0, -1, 11) - box(0.5, 2, -2, 2, 0, 11)
+    r = check(build(tmp_path, GOOD, HOLES, pin=flat))
+    assert r["pin"].status == FAIL and r["path"].status == UNCHECKED
+
+
 def test_several_screws_in_one_file_are_not_checked_as_one(tmp_path):
     r = check(build(tmp_path, GOOD, HOLES, pin=bd.Compound([cyl(1.0, -1, 11), cyl(1.0, -1, 11, 6)])))
     assert r["pin"].status == FAIL and r["path"].status == UNCHECKED

@@ -255,7 +255,16 @@ def wall_missing(part: bd.Shape, radius: float, z0: float, z1: float, x: float =
     measures what is left of it once the part is cut out. It replaces the wall-area comparison in
     verify_geometry._hole_match.
     """
-    ring = cylinder_z(radius + 0.025, z0, z1, x, y) - cylinder_z(radius + 0.005, z0 - 1, z1 + 1, x, y)
+    return _ring_missing(part, radius + 0.005, radius + 0.025, z0, z1, x, y)
+
+
+def shaft_missing(part: bd.Shape, radius: float, z0: float, z1: float, x: float = 0.0, y: float = 0.0) -> float:
+    """The same for a shaft: share of its skin that has been cut away (flats, grooves)."""
+    return _ring_missing(part, radius - 0.025, radius - 0.005, z0, z1, x, y)
+
+
+def _ring_missing(part: bd.Shape, r0: float, r1: float, z0: float, z1: float, x: float, y: float) -> float:
+    ring = cylinder_z(r1, z0, z1, x, y) - cylinder_z(r0, z0 - 1, z1 + 1, x, y)
     full = ring.volume
     for s in part.solids():
         ring = ring - s
