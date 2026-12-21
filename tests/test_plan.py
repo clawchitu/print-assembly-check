@@ -160,9 +160,9 @@ def _many(tmp_path):
 def test_several_steps_without_a_failure_say_what_is_left_open(tmp_path):
     pkg = _many(tmp_path)
     left = [Item("10.path", "10", "", UNCHECKED, ""), Item("11.path", "11", "", UNCHECKED, "")]
-    assert headline(pkg, _pass(pkg, ["7", "9"]) + left) == "还不能下结论：第 10 步的x 放入路线等 2 项没查"
+    assert headline(pkg, _pass(pkg, ["7", "9"]) + left) == "还不能下结论：第 10 步的x 放入路线等 2 项没查；其余 3 步未查"
     pkg.parts["x"].label = "名字特别特别特别特别特别特别特别长的一个件"
-    assert headline(pkg, _pass(pkg, ["7", "9"]) + left) == "还不能下结论：第 10 步的放入路线等 2 项没查"
+    assert headline(pkg, _pass(pkg, ["7", "9"]) + left) == "还不能下结论：第 10 步的放入路线等 2 项没查；其余 3 步未查"
     assert headline(pkg, _pass(pkg, ["7", "9"]) + [Item("9.sight", "9", "", UNCHECKED, "")]) == "已查的都通过；视线没查；其余 3 步未查"
     both = headline(pkg, _pass(pkg, ["7", "9"]) + [Item("9.sight", "9", "", UNCHECKED, ""), left[0]])
     assert both.startswith("还不能下结论：第 10 步的") and "已查的都通过" not in both        # a path is not one of the standing two
