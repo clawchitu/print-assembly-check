@@ -1,8 +1,7 @@
 """Low-level geometry helpers on top of build123d / OpenCascade.
 
 Parts of this file are adapted from OpenAI community-plugins
-`plugins/physical-engineering/scripts/assembly_fit.py` and `verify_geometry.py`
-(Apache-2.0, commit 7df7a41). See THIRD_PARTY_NOTICES.md. Changes are marked
+`plugins/physical-engineering/scripts/` (`engineering.py`; Apache-2.0, commit 7df7a41). See THIRD_PARTY_NOTICES.md. Changes are marked
 "Modified:" next to each adapted function.
 """
 from __future__ import annotations

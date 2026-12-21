@@ -13,6 +13,7 @@
 
 - `source`：`measured` 实测 / `drawing` 图纸 / `model` 模型里的设计值 / `estimated` 估的。
 - `range`：可能的范围。判断按最坏的一端算。**估的又没写范围的，相关项报未查（要复测）。**
+- 写成对象时 `value`、`source` 都要有，`value` 大于 0。
 - 只写一个数字等于 `{"value": 数字, "source": "model"}`。
 
 ## 字段
@@ -42,7 +43,7 @@
 
 ## 会被直接拒绝的写法
 
-`fit` 不在上面四种里；`dir` 是零向量；`through` 是空的或没按销先后穿过的顺序写；孔的 `from`→`to` 和压入方向相反或不平行；`approach_mm` 不是正数；`hold` 没写 `for_holes`；`aligned_by` 指向的不是前面的 hold 步骤。
+有不认识的字段（多半是拼错了）；`units` 不是 `"mm"`；`file` 在包外面；`fit` 不在上面四种里；`dir` 是零向量；`through` 是空的或没按销先后穿过的顺序写；孔的 `from`→`to` 和压入方向相反或不平行；`approach_mm` 不是正数；`hold` 没写 `for_holes`；`aligned_by` 指向的不是前面的 hold 步骤，或那一步扶的孔不在 `through` 里；销要穿的件、要扶的件还没装；同一个件装两次；有零件没有哪一步装它。
 
 一次压几颗销或螺丝时，每颗单独一个 STEP、单独一个 `insert` 步骤。
 

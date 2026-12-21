@@ -68,12 +68,48 @@ def test_unreadable_file_makes_only_that_part_unusable(tmp_path, monkeypatch):
     lambda d: d["steps"][3]["axis"].update(dir=[1, 0, -1]),
     lambda d: d["steps"][3].update(approach_mm=-6),
     lambda d: d["steps"][3].update(aligned_by="14x"),
+    # misspelt or missing fields must not fall back to a default
+    lambda d: d["holes"][0].update(diameter={"value": 2.0, "sorce": "estimated"}),
+    lambda d: d["holes"][0].update(diameter={"value": 2.0, "note": "估的，没量"}),
+    lambda d: d["holes"][0].update(diameter={"value": 2.0, "source": "measured", "rnage": [1.9, 2.1]}),
+    lambda d: d["holes"][0].update(diameter=-2),
+    lambda d: d["holes"][0].update(diameter={"value": 2.0, "source": "measured", "range": [20, 21]}),
+    lambda d: d["fit_rules"].update(tight_max_clearence=0.01),
+    lambda d: d["fit_rules"].update(tight_max_clearance="0.05"),
+    lambda d: d["fit_rules"].update(tight_max_clearance=float("nan")),
+    lambda d: d.update(units="inch"),
+    lambda d: d.pop("units"),
+    lambda d: d["standard_parts"]["pin_d2x12"].update(diameter="2.0"),
+    lambda d: d["parts"]["palm"].update(sha265="x"),
+    lambda d: d["steps"][3].update(aproach_mm=5),
+    # steps that contradict each other
+    lambda d: d["steps"].pop(1),
+    lambda d: d["steps"][2].update(part="palm"),
+    lambda d: d["steps"][2].update(part="palm", for_holes=["palm.A_l.guard"]) or d["steps"][3].update(through=["link_a_l.A"]),
+    lambda d: d["steps"][0]["installed"].append("pin_al"),
+    lambda d: d["steps"][0]["installed"].remove("servo_gr"),
+    lambda d: d["steps"][3]["through"].insert(1, "palm.A_l.guard"),
+    lambda d: d.update(steps=[]),
+    # wrong types and files outside the package
+    lambda d: d.update(parts=[]),
+    lambda d: d["steps"][3].update(axis=[]),
+    lambda d: d["steps"][0].update(installed=None),
+    lambda d: d["parts"]["palm"].update(file=3),
+    lambda d: d["parts"]["palm"].update(file="../palm.step"),
+    lambda d: d["parts"]["palm"].update(file="/etc/hosts"),
 ])
 def test_broken_description_is_rejected(tmp_path, breaker):
     root = copy(tmp_path)
     edit(root, breaker)
     with pytest.raises(PackageError):
         load(root)
+
+
+@pytest.mark.parametrize("raw", [b"[]", b"{", b"\xff\xfe"])
+def test_file_that_is_not_a_description(tmp_path, raw):
+    (tmp_path / "assembly.json").write_bytes(raw)
+    with pytest.raises(PackageError):
+        load(tmp_path)
 
 
 def test_estimate_without_range_is_not_trusted():
