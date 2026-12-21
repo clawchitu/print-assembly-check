@@ -1,4 +1,5 @@
 import { type Mark, type Model, MARK_LABEL, severity, uncheckedSteps } from '../model/model';
+import { agreedText, changeText } from '../model/requirements';
 import { type Tally, headline, tally } from '../model/verdict';
 import { StatusMark } from './StatusMark';
 import './verdict.css';
@@ -28,6 +29,12 @@ export function Verdict({ model, step, size = 20, showStep = true }: { model: Mo
       <Tallies list={tally(model, step)} size={size} />
       <OtherSteps model={model} step={step} size={size} />
       <Coverage model={model} step={step} size={size} />
+      {model.agreed.changes.length > 0 && (
+        <details className="verdict-changes small">
+          <summary>看哪里变了</summary>
+          <ul>{model.agreed.changes.map((c) => <li key={c.ref}>{changeText(model, c)}</li>)}</ul>
+        </details>
+      )}
       {model.codeNames && <p className="verdict-names small muted">有些零件或孔在说明里没写名字，这里显示的是说明里的代号。</p>}
       {model.problems.map((p) => (
         <p key={p.part} className="verdict-problem">
@@ -37,8 +44,6 @@ export function Verdict({ model, step, size = 20, showStep = true }: { model: Mo
     </div>
   );
 }
-
-export const UNCONFIRMED = '零件尺寸和要求还没确认，结果只供参考，不算通过';
 
 /** 别的步骤查过、又不是全通过的，看这一步时也要提一句 */
 export function OtherSteps({ model, step, size = 20 }: { model: Model; step: number; size?: number }) {
@@ -56,6 +61,12 @@ export function OtherSteps({ model, step, size = 20 }: { model: Model; step: num
   );
 }
 
+/** 要求确认过没有。没锁定的和没查的一样要紧，带同一个记号，不写成灰字 */
+export function Agreed({ model, size = 20 }: { model: Model; size?: number }) {
+  const locked = model.agreed.state === 'locked';
+  return <p className={locked ? 'verdict-base muted' : 'verdict-base'}>{!locked && <StatusMark mark="unchecked" size={size} />}<span>{agreedText(model)}</span></p>;
+}
+
 export function Coverage({ model, step, size = 20 }: { model: Model; step: number; size?: number }) {
   const rest = uncheckedSteps(model);
   // 正看着的这一步也没查时，「其余」就不对了
@@ -64,7 +75,7 @@ export function Coverage({ model, step, size = 20 }: { model: Model; step: numbe
   return (
     <>
       {said && <p className="verdict-rest"><StatusMark mark="unchecked" size={size} />{said}</p>}
-      {!model.confirmed && <p className="verdict-base muted">{UNCONFIRMED}</p>}
+      <Agreed model={model} size={size} />
     </>
   );
 }

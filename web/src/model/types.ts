@@ -38,11 +38,23 @@ export interface RawReport {
   inputs?: Record<string, { file?: string; usable?: boolean; problem?: string | null }>;
   counts?: Record<string, number>;
   items: RawItem[];
+  /** 这次检查按的要求，键和 depends_on 一样 */
+  requirements?: { entries?: Record<string, any> };
+  /** 要求有没有人确认过 */
+  baseline?: { status: string; accepted_by?: string | null; accepted_at?: string | null; changes?: Change[] };
+  fingerprints?: { baseline?: string | null };
   notes?: string[];
   images?: string[];
   /** known：装配包写没写完整计划。没写时 steps 里只有说明里有动作的那几步 */
   plan?: { known?: boolean; steps: PlanRow[] };
   verdict?: { first_line?: string; why_not_pass?: string[] };
+}
+
+export interface Change {
+  ref: string;
+  kind: string;
+  before: unknown;
+  after: unknown;
 }
 
 export interface PlanRow {

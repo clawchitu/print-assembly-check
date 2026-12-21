@@ -18,7 +18,7 @@
    "file": "palm.step",
    "kind": "printed",
    "label": "手掌 v3",
-   "sha256": "c692a8b4214dc7c6f3f15207afad505804ca134df5213ed9caad522271399d33"
+   "sha256": "61829a3bdac5cd6b91c13df5dfbeb74b4b592747a2f1f7de81a08e54344136f5"
   },
   "servo_gr": {
    "file": "servo_gr.step",
@@ -60,7 +60,7 @@
    "file": "link_a_l.step",
    "kind": "printed",
    "label": "左内连杆",
-   "sha256": "6ac94dfd1c96f83e7f2341d49aeb352f18185979e92a45542a8e136edc05d588"
+   "sha256": "91fd747b1ad57693e5fe3b8548ab231bd20e6b584f994e86d5642e54c3fb0287"
   },
   "pin_al": {
    "file": "pin_al.step",
