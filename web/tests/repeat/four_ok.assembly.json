@@ -1,0 +1,179 @@
+{
+ "schema": "pac.assembly/2",
+ "name": "synthetic",
+ "units": "mm",
+ "parts": {
+  "top": {
+   "file": "top.step",
+   "sha256": "4c42c97c6df2c926042961042e2829622120258ca266b5e8f648b4c63a78254a",
+   "label": "上板"
+  },
+  "low": {
+   "file": "low.step",
+   "sha256": "f9487c7ea29780e08145f09a89edd89891d9e8e2447d0506010bf3fcf2c8c123",
+   "label": "下板"
+  },
+  "p#1": {
+   "file": "p#1.step",
+   "sha256": "adfd41020608cdbd205aa2a608c619f033e4dad4aabb02ead5786428ce674197",
+   "spec": "pin",
+   "label": "Φ2 销"
+  },
+  "p#2": {
+   "file": "p#2.step",
+   "sha256": "c6255a6bb694bfad7f587e08752ea12fef88a416ec4df026d3d3ab7c06ae8b9e",
+   "spec": "pin",
+   "label": "Φ2 销"
+  },
+  "p#3": {
+   "file": "p#3.step",
+   "sha256": "f30cfdc372b97b0f473871fd37fbcc3370dba22b6eec5f98ae68526f1b0a5a7b",
+   "spec": "pin",
+   "label": "Φ2 销"
+  },
+  "p#4": {
+   "file": "p#4.step",
+   "sha256": "8ee84c9d967129976d6192393810ac289866f975c6463835e1214dc870886b62",
+   "spec": "pin",
+   "label": "Φ2 销"
+  }
+ },
+ "standard_parts": {
+  "pin": {
+   "diameter": {
+    "value": 2.0,
+    "source": "drawing"
+   },
+   "length": {
+    "value": 12.0,
+    "source": "drawing"
+   }
+  }
+ },
+ "tools": {
+  "rod": {
+   "label": "顶杆",
+   "diameter": {
+    "value": 1.7,
+    "source": "measured"
+   },
+   "reach": {
+    "value": 60.0,
+    "source": "measured"
+   }
+  }
+ },
+ "holes": [
+  {
+   "id": "a",
+   "part": "top",
+   "label": "上板",
+   "from": [
+    0,
+    0,
+    10
+   ],
+   "to": [
+    0,
+    0,
+    7
+   ],
+   "diameter": {
+    "value": 2.2,
+    "source": "model"
+   },
+   "fit": "slip",
+   "repeat": "four"
+  },
+  {
+   "id": "b",
+   "part": "low",
+   "label": "下板",
+   "from": [
+    0,
+    0,
+    3
+   ],
+   "to": [
+    0,
+    0,
+    0
+   ],
+   "diameter": {
+    "value": 2.2,
+    "source": "model"
+   },
+   "fit": "slip",
+   "repeat": "four"
+  }
+ ],
+ "steps": [
+  {
+   "id": "1",
+   "action": "state",
+   "installed": [
+    "top",
+    "low"
+   ]
+  },
+  {
+   "id": "24c",
+   "action": "insert",
+   "part": "p",
+   "axis": {
+    "point": [
+     0,
+     0,
+     10
+    ],
+    "dir": [
+     0,
+     0,
+     -1
+    ]
+   },
+   "approach_mm": 10,
+   "through": [
+    "a",
+    "b"
+   ],
+   "removal_tool": "rod",
+   "title": "四颗销",
+   "repeat": "four"
+  }
+ ],
+ "patterns": {
+  "four": [
+   [
+    8,
+    0,
+    0
+   ],
+   [
+    0,
+    8,
+    0
+   ],
+   [
+    -8,
+    0,
+    0
+   ],
+   [
+    0,
+    -8,
+    0
+   ]
+  ]
+ },
+ "plan": [
+  {
+   "id": "1",
+   "name": "放好两块板"
+  },
+  {
+   "id": "24",
+   "name": "压四颗销"
+  }
+ ]
+}

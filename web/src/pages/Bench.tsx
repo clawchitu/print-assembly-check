@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { alike, whichText } from '../model/alike';
 import { CATEGORY_LABEL, type Issue, type Model, issuesOf, markOf } from '../model/model';
 import { comparePath, go, homePath, reportPath } from '../route';
 import { ActionNote } from '../ui/ActionNote';
@@ -256,8 +257,9 @@ function Glance({ model, p, onMore, hint }: { model: Model; p: Player; onMore: (
   const i = p.issue;
   const step = model.steps.find((s) => s.n === p.step);
   // 下面还有地方，露出接着的一条不通过，让人知道不止这一条
-  const bad = issuesOf(model, p.step).filter((x) => x.status === 'fail');
-  const next = bad.length > 1 && i ? [bad[(bad.findIndex((x) => x.id === i.id) + 1) % bad.length]] : bad.filter((x) => x.id !== i?.id).slice(0, 1);
+  const bad = alike(model, issuesOf(model, p.step).filter((x) => x.status === 'fail'));
+  const at = bad.findIndex((same) => same.some((x) => x.id === i?.id));
+  const next = at < 0 ? bad.slice(0, 1) : bad.length > 1 ? [bad[(at + 1) % bad.length]] : [];
   return (
     <div className="glance">
       {i ? (
@@ -269,7 +271,7 @@ function Glance({ model, p, onMore, hint }: { model: Model; p: Player; onMore: (
                 {i.category && <b className="issue-cat">{CATEGORY_LABEL[i.category]}</b>}
                 <span className="on">{i.heading}</span>
               </span>
-              {i.action > 0 && <span className="small muted">动作 {i.action}</span>}
+              {i.action > 0 && <span className="small muted">{at < 0 ? `动作 ${i.action}` : whichText(model, bad[at])}</span>}
               <Icon name="up" />
             </button>
           </h3>
@@ -281,14 +283,14 @@ function Glance({ model, p, onMore, hint }: { model: Model; p: Player; onMore: (
           <p className="small muted">{issuesOf(model, p.step).length ? `动作 ${p.action}：${model.actions.find((a) => a.step === p.step && a.n === p.action)?.raw.title ?? ''}` : step?.desc}</p>
         </div>
       )}
-      {next.map((n) => (
+      {next.map((same) => [same[0], same] as const).map(([n, same]) => (
         <button key={n.id} className="issue-head glance-next" onClick={() => p.open(n)}>
           <StatusMark mark={markOf(n)} />
           <span className="issue-title">
             {n.category && <b className="issue-cat">{CATEGORY_LABEL[n.category]}</b>}
             {n.heading}
           </span>
-          {n.action > 0 && <span className="small muted">动作 {n.action}</span>}
+          {n.action > 0 && <span className="small muted">{whichText(model, same)}</span>}
           <Icon name="down" />
         </button>
       ))}

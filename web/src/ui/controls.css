@@ -37,13 +37,16 @@
   padding: 3px;
   border-radius: var(--r);
   background: var(--bg);
+  /* 一圈八颗螺丝排不下时左右滑 */
+  overflow-x: auto;
 }
 .tabs button {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  flex: 1;
+  flex: 1 0 auto;
+  padding: 0 8px;
   height: 36px;
   border: 1px solid transparent;
   border-radius: var(--r);

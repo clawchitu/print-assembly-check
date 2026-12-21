@@ -1,5 +1,6 @@
 import { type ReactNode, useId, useState } from 'react';
 import { type Evidence, type Remedy, detailOf } from '../model/detail';
+import { whichText } from '../model/alike';
 import { CATEGORY_LABEL, type Issue, type Model, markOf } from '../model/model';
 import { Icon } from './icons';
 import { StatusMark } from './StatusMark';
@@ -21,13 +22,16 @@ export interface IssueCardProps {
   issue: Issue;
   open: boolean;
   onToggle: () => void;
+  /** 成组的几颗里和它结果一样的，连它自己；onPick 换看另一颗 */
+  same?: Issue[];
+  onPick?: (i: Issue) => void;
   /** 证据下面再放什么（「复制给我的 AI」从外面传进来） */
   footer?: ReactNode;
   /** 只写最要紧的：一句原因和不用重打的办法 */
   brief?: boolean;
 }
 
-export function IssueCard({ model, issue, open, onToggle, footer, brief }: IssueCardProps) {
+export function IssueCard({ model, issue, open, onToggle, same = [issue], onPick, footer, brief }: IssueCardProps) {
   const id = useId();
   return (
     <section className={issue.status === 'fail' ? 'issue bad' : 'issue'} data-issue={issue.id}>
@@ -38,11 +42,19 @@ export function IssueCard({ model, issue, open, onToggle, footer, brief }: Issue
             {issue.category && <b className="issue-cat">{CATEGORY_LABEL[issue.category]}</b>}
             <span className={open ? 'on' : undefined}>{issue.heading}</span>
           </span>
-          {issue.action > 0 && <span className="small muted nowrap">动作 {issue.action}</span>}
+          {issue.action > 0 && <span className={same.length > 1 ? 'small muted' : 'small muted nowrap'}>{whichText(model, same)}</span>}
           <Icon name={open ? 'up' : 'down'} />
         </button>
       </h3>
       <div id={id} hidden={!open}>
+        {open && same.length > 1 && (
+          <p className="issue-same small muted">
+            这几颗结果一样，现在看的是动作 {issue.action}
+            {same.filter((i) => i !== issue).map((i) => (
+              <button key={i.id} className="link" onClick={() => onPick?.(i)}>看动作 {i.action}</button>
+            ))}
+          </p>
+        )}
         {open && <IssueBody model={model} issue={issue} brief={brief} footer={footer} />}
       </div>
     </section>

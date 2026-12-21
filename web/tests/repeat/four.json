@@ -1,0 +1,3135 @@
+{
+ "schema": "pac.report/2",
+ "report_id": "r-a9c4f0c6cffff5e6",
+ "versions": {
+  "engine": "0.1.0",
+  "rules": 1,
+  "assembly_schema": "pac.assembly/2"
+ },
+ "fingerprints": {
+  "assembly": "14720db6f3351de8d24e77853667d4028e06392140e2b57147e7f807ef691794",
+  "package": "59ca9fda60ab708ed57e11f5d629d6440b1ec284b25d71616761634ace135890",
+  "requirements": "04c59ed4c9fd716d35f42abaf9650ffc98d2f25a57869b4aa73946b7fa224612",
+  "baseline": null
+ },
+ "run": {
+  "checked_at": "2026-12-21T06:43:24+00:00",
+  "via": "python",
+  "client": null,
+  "by": null
+ },
+ "package": {
+  "name": "synthetic",
+  "version": null,
+  "frame": null,
+  "source": null
+ },
+ "step_filter": null,
+ "inputs": {
+  "top": {
+   "file": "top.step",
+   "label": "上板",
+   "kind": "printed",
+   "sha256_expected": "2559d6a5e541fc83246378e0ffec87b05ee0a459ea4f1e2b5e4ba82f9cdbae38",
+   "sha256": "2559d6a5e541fc83246378e0ffec87b05ee0a459ea4f1e2b5e4ba82f9cdbae38",
+   "usable": true,
+   "problem": null
+  },
+  "low": {
+   "file": "low.step",
+   "label": "下板",
+   "kind": "printed",
+   "sha256_expected": "653b5f1d400f92b895076aeae18d80653a7e3b3da8f179e0a8c13fbda424519e",
+   "sha256": "653b5f1d400f92b895076aeae18d80653a7e3b3da8f179e0a8c13fbda424519e",
+   "usable": true,
+   "problem": null
+  },
+  "p#1": {
+   "file": "p#1.step",
+   "label": "Φ2 销",
+   "kind": "printed",
+   "sha256_expected": "da99dcbb1db11e1277712d928327a3bb07f2d94617fc06f0d72adecab51a0197",
+   "sha256": "da99dcbb1db11e1277712d928327a3bb07f2d94617fc06f0d72adecab51a0197",
+   "usable": true,
+   "problem": null
+  },
+  "p#2": {
+   "file": "p#2.step",
+   "label": "Φ2 销",
+   "kind": "printed",
+   "sha256_expected": "aa36bbfa76e636565a22b142f41bc59a96e15a0ad0e46faeb9040b5947218e64",
+   "sha256": "aa36bbfa76e636565a22b142f41bc59a96e15a0ad0e46faeb9040b5947218e64",
+   "usable": true,
+   "problem": null
+  },
+  "p#3": {
+   "file": "p#3.step",
+   "label": "Φ2 销",
+   "kind": "printed",
+   "sha256_expected": "1dfc75011118c6de9e096ca12719742f72eaaeae238fff80d88ed60388df5bb3",
+   "sha256": "1dfc75011118c6de9e096ca12719742f72eaaeae238fff80d88ed60388df5bb3",
+   "usable": true,
+   "problem": null
+  },
+  "p#4": {
+   "file": "p#4.step",
+   "label": "Φ2 销",
+   "kind": "printed",
+   "sha256_expected": "b4959570b034f9b540c8476871ceaa3e27e188083fecf1596c6503b52d0c3486",
+   "sha256": "b4959570b034f9b540c8476871ceaa3e27e188083fecf1596c6503b52d0c3486",
+   "usable": true,
+   "problem": null
+  }
+ },
+ "requirements": {
+  "entries": {
+   "plan": [
+    "1",
+    "24"
+   ],
+   "limits": {
+    "tight_max_clearance": 0.05,
+    "slip_max_clearance": 0.4,
+    "tight_max_interference": 0.1,
+    "self_tap_max_interference": 0.7
+   },
+   "steps.1": {
+    "action": "state",
+    "part": null,
+    "installed": [
+     "low",
+     "top"
+    ]
+   },
+   "steps.24c#1": {
+    "action": "insert",
+    "part": "p#1",
+    "through": [
+     "a#1",
+     "b#1"
+    ],
+    "aligned_by": [],
+    "removal_tool": "rod",
+    "approach_mm": 10.0,
+    "direction": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "off_axis": {
+     "a#1": 0.0,
+     "b#1": 0.0
+    }
+   },
+   "before.24c#1": {
+    "top": "fixed",
+    "low": "fixed"
+   },
+   "steps.24c#2": {
+    "action": "insert",
+    "part": "p#2",
+    "through": [
+     "a#2",
+     "b#2"
+    ],
+    "aligned_by": [],
+    "removal_tool": "rod",
+    "approach_mm": 10.0,
+    "direction": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "off_axis": {
+     "a#2": 0.0,
+     "b#2": 0.0
+    }
+   },
+   "before.24c#2": {
+    "top": "fixed",
+    "low": "fixed",
+    "p#1": "wobbly"
+   },
+   "steps.24c#3": {
+    "action": "insert",
+    "part": "p#3",
+    "through": [
+     "a#3",
+     "b#3"
+    ],
+    "aligned_by": [],
+    "removal_tool": "rod",
+    "approach_mm": 10.0,
+    "direction": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "off_axis": {
+     "a#3": 0.0,
+     "b#3": 0.0
+    }
+   },
+   "before.24c#3": {
+    "top": "fixed",
+    "low": "fixed",
+    "p#1": "wobbly",
+    "p#2": "wobbly"
+   },
+   "steps.24c#4": {
+    "action": "insert",
+    "part": "p#4",
+    "through": [
+     "a#4",
+     "b#4"
+    ],
+    "aligned_by": [],
+    "removal_tool": "rod",
+    "approach_mm": 10.0,
+    "direction": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "off_axis": {
+     "a#4": 0.0,
+     "b#4": 0.0
+    }
+   },
+   "before.24c#4": {
+    "top": "fixed",
+    "low": "fixed",
+    "p#1": "wobbly",
+    "p#2": "wobbly",
+    "p#3": "wobbly"
+   },
+   "parts.top": {
+    "file": "top.step",
+    "kind": "printed",
+    "spec": null,
+    "fixed": "state"
+   },
+   "parts.low": {
+    "file": "low.step",
+    "kind": "printed",
+    "spec": null,
+    "fixed": "state"
+   },
+   "parts.p#1": {
+    "file": "p#1.step",
+    "kind": "printed",
+    "spec": "pin",
+    "fixed": "inserted"
+   },
+   "parts.p#2": {
+    "file": "p#2.step",
+    "kind": "printed",
+    "spec": "pin",
+    "fixed": "inserted"
+   },
+   "parts.p#3": {
+    "file": "p#3.step",
+    "kind": "printed",
+    "spec": "pin",
+    "fixed": "inserted"
+   },
+   "parts.p#4": {
+    "file": "p#4.step",
+    "kind": "printed",
+    "spec": "pin",
+    "fixed": "inserted"
+   },
+   "holes.a#1": {
+    "part": "top",
+    "fit": "slip",
+    "purpose": "",
+    "diameter": {
+     "source": "model",
+     "range": null
+    },
+    "bore": 1,
+    "reaches": [
+     1
+    ],
+    "at": null,
+    "ends": [
+     "open",
+     "open"
+    ],
+    "beyond": [
+     0.0,
+     0.0
+    ]
+   },
+   "holes.a#2": {
+    "part": "top",
+    "fit": "slip",
+    "purpose": "",
+    "diameter": {
+     "source": "model",
+     "range": null
+    },
+    "bore": 1,
+    "reaches": [
+     1
+    ],
+    "at": null,
+    "ends": [
+     "open",
+     "open"
+    ],
+    "beyond": [
+     0.0,
+     0.0
+    ]
+   },
+   "holes.a#3": {
+    "part": "top",
+    "fit": "slip",
+    "purpose": "",
+    "diameter": {
+     "source": "model",
+     "range": null
+    },
+    "bore": 1,
+    "reaches": [
+     1
+    ],
+    "at": null,
+    "ends": [
+     "open",
+     "open"
+    ],
+    "beyond": [
+     0.0,
+     0.0
+    ]
+   },
+   "holes.a#4": {
+    "part": "top",
+    "fit": "slip",
+    "purpose": "",
+    "diameter": {
+     "source": "model",
+     "range": null
+    },
+    "bore": 1,
+    "reaches": [
+     1
+    ],
+    "at": null,
+    "ends": [
+     "open",
+     "open"
+    ],
+    "beyond": [
+     0.0,
+     0.0
+    ]
+   },
+   "holes.b#1": {
+    "part": "low",
+    "fit": "slip",
+    "purpose": "",
+    "diameter": {
+     "source": "model",
+     "range": null
+    },
+    "bore": 1,
+    "reaches": [
+     1
+    ],
+    "at": null,
+    "ends": [
+     "open",
+     "open"
+    ],
+    "beyond": [
+     0.0,
+     0.0
+    ]
+   },
+   "holes.b#2": {
+    "part": "low",
+    "fit": "slip",
+    "purpose": "",
+    "diameter": {
+     "source": "model",
+     "range": null
+    },
+    "bore": 1,
+    "reaches": [
+     1
+    ],
+    "at": null,
+    "ends": [
+     "open",
+     "open"
+    ],
+    "beyond": [
+     0.0,
+     0.0
+    ]
+   },
+   "holes.b#3": {
+    "part": "low",
+    "fit": "slip",
+    "purpose": "",
+    "diameter": {
+     "source": "model",
+     "range": null
+    },
+    "bore": 1,
+    "reaches": [
+     1
+    ],
+    "at": null,
+    "ends": [
+     "open",
+     "open"
+    ],
+    "beyond": [
+     0.0,
+     0.0
+    ]
+   },
+   "holes.b#4": {
+    "part": "low",
+    "fit": "slip",
+    "purpose": "",
+    "diameter": {
+     "source": "model",
+     "range": null
+    },
+    "bore": 1,
+    "reaches": [
+     1
+    ],
+    "at": null,
+    "ends": [
+     "open",
+     "open"
+    ],
+    "beyond": [
+     0.0,
+     0.0
+    ]
+   },
+   "standard_parts.pin": {
+    "diameter": {
+     "value": 2.0,
+     "source": "drawing",
+     "range": null
+    },
+    "length": {
+     "value": 12.0,
+     "source": "drawing",
+     "range": null
+    }
+   },
+   "tools.rod": {
+    "diameter": {
+     "value": 1.7,
+     "source": "measured",
+     "range": null
+    },
+    "reach": {
+     "value": 60.0,
+     "source": "measured",
+     "range": null
+    }
+   }
+  }
+ },
+ "baseline": {
+  "status": "none",
+  "fingerprint": null,
+  "accepted_by": null,
+  "accepted_at": null,
+  "changes": []
+ },
+ "coverage": {
+  "total_steps": 2,
+  "checked_steps": 1,
+  "unchecked_steps": 1,
+  "text": "共 2 步，查了 1 步（第 24 步），其余 1 步未查",
+  "unchecked_kinds": [
+   "视线",
+   "打印后松紧"
+  ],
+  "standing_unchecked": {
+   "total": 8,
+   "by_check": {
+    "sight": 4,
+    "print_fit": 4
+   }
+  }
+ },
+ "plan": {
+  "known": true,
+  "steps": [
+   {
+    "n": 1,
+    "id": "1",
+    "name": "放好两块板",
+    "desc": "",
+    "actions": [
+     "1"
+    ],
+    "checked": false,
+    "status": "unchecked",
+    "worst_category": null,
+    "counts": {
+     "pass": 0,
+     "fail": 0,
+     "unchecked": 0
+    },
+    "counts_by_category": {
+     "cannot_assemble": 0,
+     "hard_to_assemble": 0,
+     "cannot_remove": 0,
+     "low_margin": 0
+    },
+    "conclusion": "未查",
+    "reason": "只写了装完的状态，没有检查"
+   },
+   {
+    "n": 2,
+    "id": "24",
+    "name": "压四颗销",
+    "desc": "",
+    "actions": [
+     "24c#1",
+     "24c#2",
+     "24c#3",
+     "24c#4"
+    ],
+    "checked": true,
+    "status": "fail",
+    "worst_category": "cannot_assemble",
+    "counts": {
+     "pass": 22,
+     "fail": 5,
+     "unchecked": 9
+    },
+    "counts_by_category": {
+     "cannot_assemble": 4,
+     "hard_to_assemble": 0,
+     "cannot_remove": 1,
+     "low_margin": 0
+    },
+    "conclusion": "Φ2 销 p#3 被下板挡住，装不上；另有 9 项没查",
+    "reason": null
+   }
+  ]
+ },
+ "actions": {
+  "1": {
+   "title": "1",
+   "action": "state",
+   "part": null,
+   "repeat_of": null
+  },
+  "24c#1": {
+   "title": "四颗销（1/4）",
+   "action": "insert",
+   "part": "p#1",
+   "repeat_of": "24c"
+  },
+  "24c#2": {
+   "title": "四颗销（2/4）",
+   "action": "insert",
+   "part": "p#2",
+   "repeat_of": "24c"
+  },
+  "24c#3": {
+   "title": "四颗销（3/4）",
+   "action": "insert",
+   "part": "p#3",
+   "repeat_of": "24c"
+  },
+  "24c#4": {
+   "title": "四颗销（4/4）",
+   "action": "insert",
+   "part": "p#4",
+   "repeat_of": "24c"
+  }
+ },
+ "headline": "Φ2 销 p#3 被下板挡住，装不上；另有 9 项没查",
+ "verdict": {
+  "checked": "fail",
+  "whole": "fail",
+  "whole_zh": "不通过",
+  "why_not_pass": [
+   "有 5 条不通过",
+   "有 9 条未查",
+   "其余 1 步未查",
+   "有 2 个件只写了装完的状态，怎么装上的没查",
+   "基准未确认"
+  ],
+  "first_line": "共 2 步，查了 1 步（第 24 步），其余 1 步未查｜不通过 5（装不上 4、拆不出 1）｜未查 9（其中视线、打印后松紧 8）｜通过 22｜基准未确认，结果只供探索"
+ },
+ "overall": "fail",
+ "overall_zh": "不通过",
+ "counts": {
+  "pass": 22,
+  "fail": 5,
+  "unchecked": 9
+ },
+ "counts_by_category": {
+  "cannot_assemble": 4,
+  "hard_to_assemble": 0,
+  "cannot_remove": 1,
+  "low_margin": 0
+ },
+ "items": [
+  {
+   "id": "24c#1.pin",
+   "check": "pin",
+   "step": "24c#1",
+   "plan_step": "24",
+   "title": "销的模型和说明对得上",
+   "status": "pass",
+   "status_zh": "通过",
+   "category": null,
+   "category_zh": null,
+   "summary": "模型里的销在说明写的轴线上，直径和长度也一致",
+   "reason": null,
+   "suggestions": [],
+   "unknowns": [],
+   "subject": {
+    "part": "p#1",
+    "holes": [
+     "a#1",
+     "b#1"
+    ]
+   },
+   "where": null,
+   "measurements": [],
+   "limits": [],
+   "margin": null,
+   "anchors": [],
+   "images": [
+    "section_24c-1.png"
+   ],
+   "depends_on": [
+    "parts.p#1",
+    "steps.24c#1",
+    "before.24c#1",
+    "holes.a#1",
+    "holes.b#1",
+    "standard_parts.pin"
+   ],
+   "details": {}
+  },
+  {
+   "id": "24c#1.holes",
+   "check": "holes",
+   "step": "24c#1",
+   "plan_step": "24",
+   "title": "孔和说明对得上（逐段）",
+   "status": "pass",
+   "status_zh": "通过",
+   "category": null,
+   "category_zh": null,
+   "summary": "2 段孔都在销轴上找到了，孔径和位置和说明一致",
+   "reason": null,
+   "suggestions": [],
+   "unknowns": [],
+   "subject": {
+    "part": "p#1",
+    "holes": [
+     "a#1",
+     "b#1"
+    ]
+   },
+   "where": null,
+   "measurements": [],
+   "limits": [],
+   "margin": null,
+   "anchors": [],
+   "images": [
+    "section_24c-1.png"
+   ],
+   "depends_on": [
+    "parts.top",
+    "parts.low",
+    "parts.p#1",
+    "steps.24c#1",
+    "before.24c#1",
+    "holes.a#1",
+    "holes.b#1",
+    "standard_parts.pin"
+   ],
+   "details": {
+    "holes": [
+     {
+      "hole": "a#1",
+      "label": "上板",
+      "found": true,
+      "diameter": 2.2,
+      "z": [
+       -3.0,
+       0.0
+      ],
+      "offset_mm": 0.0,
+      "open": true,
+      "entry_chamfer_mm": 0.0,
+      "problems": []
+     },
+     {
+      "hole": "b#1",
+      "label": "下板",
+      "found": true,
+      "diameter": 2.2,
+      "z": [
+       -10.0,
+       -7.0
+      ],
+      "offset_mm": 0.0,
+      "open": true,
+      "entry_chamfer_mm": 0.0,
+      "problems": []
+     }
+    ]
+   }
+  },
+  {
+   "id": "24c#1.path",
+   "check": "path",
+   "step": "24c#1",
+   "plan_step": "24",
+   "title": "整段直插：沿销轴一路压到底",
+   "status": "pass",
+   "status_zh": "通过",
+   "category": null,
+   "category_zh": null,
+   "summary": "按模型尺寸，从入口上方 10 mm 一路压到底，沿途和到位后都不碰（说明写了紧配合、自攻的孔壁除外）",
+   "reason": null,
+   "suggestions": [],
+   "unknowns": [],
+   "subject": {
+    "part": "p#1",
+    "holes": [
+     "a#1",
+     "b#1"
+    ]
+   },
+   "where": null,
+   "measurements": [],
+   "limits": [],
+   "margin": null,
+   "anchors": [],
+   "images": [
+    "section_24c-1.png"
+   ],
+   "depends_on": [
+    "parts.p#1",
+    "parts.top",
+    "parts.low",
+    "steps.24c#1",
+    "before.24c#1",
+    "holes.a#1",
+    "holes.b#1",
+    "limits",
+    "standard_parts.pin"
+   ],
+   "details": {
+    "travel_mm": 21.0,
+    "approach_mm": 10.0,
+    "sample_step_mm": 0.5,
+    "final_position_clear": true,
+    "passed_through": []
+   }
+  },
+  {
+   "id": "24c#1.fits",
+   "check": "fits",
+   "step": "24c#1",
+   "plan_step": "24",
+   "title": "每层配合（按设计值）",
+   "status": "pass",
+   "status_zh": "通过",
+   "category": null,
+   "category_zh": null,
+   "summary": "上板 Ø2.20 插入 3.00：滑配合（单边 +0.100～+0.100）；下板 Ø2.20 插入 3.00：滑配合（单边 +0.100～+0.100）",
+   "reason": null,
+   "suggestions": [],
+   "unknowns": [],
+   "subject": {
+    "part": "p#1",
+    "holes": [
+     "a#1",
+     "b#1"
+    ]
+   },
+   "where": null,
+   "measurements": [],
+   "limits": [],
+   "margin": null,
+   "anchors": [],
+   "images": [
+    "section_24c-1.png"
+   ],
+   "depends_on": [
+    "parts.p#1",
+    "parts.top",
+    "parts.low",
+    "steps.24c#1",
+    "before.24c#1",
+    "holes.a#1",
+    "holes.b#1",
+    "limits",
+    "standard_parts.pin"
+   ],
+   "details": {
+    "layers": [
+     {
+      "hole": "a#1",
+      "label": "上板",
+      "part": "top",
+      "diameter": 2.2,
+      "diameter_max": 2.2,
+      "hole_length_mm": 3.0,
+      "length_mm": 3.0,
+      "clearance_mm": [
+       0.2,
+       0.2
+      ],
+      "fit": "slip",
+      "fit_at_loosest": "slip",
+      "declared_fit": "slip",
+      "entry_chamfer_mm": 0.0,
+      "allowed_offset_mm": 0.1,
+      "offset_mm": 0.0,
+      "open": true,
+      "thicker_mm": 0.0,
+      "short_mm": 3.0,
+      "measured": true,
+      "tight_parts": [],
+      "surely_tight_parts": [],
+      "reached": true,
+      "z": [
+       -3.0,
+       0.0
+      ],
+      "mouth": 0.0
+     },
+     {
+      "hole": "b#1",
+      "label": "下板",
+      "part": "low",
+      "diameter": 2.2,
+      "diameter_max": 2.2,
+      "hole_length_mm": 3.0,
+      "length_mm": 3.0,
+      "clearance_mm": [
+       0.2,
+       0.2
+      ],
+      "fit": "slip",
+      "fit_at_loosest": "slip",
+      "declared_fit": "slip",
+      "entry_chamfer_mm": 0.0,
+      "allowed_offset_mm": 0.1,
+      "offset_mm": 0.0,
+      "open": true,
+      "thicker_mm": 0.0,
+      "short_mm": 3.0,
+      "measured": true,
+      "tight_parts": [],
+      "surely_tight_parts": [],
+      "reached": true,
+      "z": [
+       -10.0,
+       -7.0
+      ],
+      "mouth": -7.0
+     }
+    ],
+    "pin_diameter": "2（图纸）"
+   }
+  },
+  {
+   "id": "24c#1.press",
+   "check": "press",
+   "step": "24c#1",
+   "plan_step": "24",
+   "title": "压不压得动：一根销几处紧配合",
+   "status": "pass",
+   "status_zh": "通过",
+   "category": null,
+   "category_zh": null,
+   "summary": "没有紧配合；压入力未查（无试片数据）",
+   "reason": null,
+   "suggestions": [],
+   "unknowns": [],
+   "subject": {
+    "part": "p#1",
+    "holes": [
+     "a#1",
+     "b#1"
+    ]
+   },
+   "where": null,
+   "measurements": [],
+   "limits": [],
+   "margin": null,
+   "anchors": [],
+   "images": [
+    "section_24c-1.png"
+   ],
+   "depends_on": [
+    "parts.p#1",
+    "parts.top",
+    "parts.low",
+    "steps.24c#1",
+    "before.24c#1",
+    "holes.a#1",
+    "holes.b#1",
+    "limits",
+    "standard_parts.pin"
+   ],
+   "details": {
+    "tight_layers": [],
+    "maybe_tight_layers": [],
+    "tight_length_mm": 0,
+    "press_force": "未查：没有试片压入数据，不猜力气"
+   }
+  },
+  {
+   "id": "24c#1.entry",
+   "check": "entry",
+   "step": "24c#1",
+   "plan_step": "24",
+   "title": "找孔：每层入口容许偏多少、实际会偏多少（含导向）",
+   "status": "pass",
+   "status_zh": "通过",
+   "category": null,
+   "category_zh": null,
+   "summary": "每层的实际偏差都在入口容许量以内（只算平移，销在孔里歪没查）；看不见的孔口没有导向：下板",
+   "reason": null,
+   "suggestions": [],
+   "unknowns": [],
+   "subject": {
+    "part": "p#1",
+    "holes": [
+     "a#1",
+     "b#1"
+    ]
+   },
+   "where": null,
+   "measurements": [],
+   "limits": [],
+   "margin": null,
+   "anchors": [],
+   "images": [
+    "section_24c-1.png"
+   ],
+   "depends_on": [
+    "parts.top",
+    "parts.low",
+    "parts.p#1",
+    "steps.24c#1",
+    "before.24c#1",
+    "holes.a#1",
+    "holes.b#1",
+    "tools.rod",
+    "limits",
+    "standard_parts.pin"
+   ],
+   "details": {
+    "layers": [
+     {
+      "hole": "a#1",
+      "kind": "hand",
+      "allowed_mm": 0.1,
+      "guide_chamfer_mm": 0.0,
+      "source": "第一层：手送销对孔（看得见），不算盲装",
+      "expected_offset_mm": null,
+      "status": "pass"
+     },
+     {
+      "hole": "b#1",
+      "kind": "fixed",
+      "allowed_mm": 0.1,
+      "guide_chamfer_mm": 0.0,
+      "source": "固定件上的孔，按模型里离销轴多远算",
+      "expected_offset_mm": 0.0,
+      "status": "pass",
+      "guide": "孔口无导向（没有倒角或喇叭口）"
+     }
+    ],
+    "pin_tip_chamfer": "模型里的销倒角是示意，不算导向"
+   }
+  },
+  {
+   "id": "24c#1.removal",
+   "check": "removal",
+   "step": "24c#1",
+   "plan_step": "24",
+   "title": "反向顶出：刚装完这一步时能不能把销顶出来",
+   "status": "pass",
+   "status_zh": "通过",
+   "category": null,
+   "category_zh": null,
+   "summary": "能直接顶出：从另一头往入口那头顶（销原路退出），用 顶杆（后面还有件要装，装完以后没查）",
+   "reason": null,
+   "suggestions": [],
+   "unknowns": [],
+   "subject": {
+    "part": "p#1",
+    "holes": [
+     "a#1",
+     "b#1"
+    ]
+   },
+   "where": null,
+   "measurements": [],
+   "limits": [],
+   "margin": null,
+   "anchors": [],
+   "images": [
+    "section_24c-1.png"
+   ],
+   "depends_on": [
+    "parts.p#1",
+    "parts.top",
+    "parts.low",
+    "tools.rod",
+    "steps.24c#1",
+    "before.24c#1",
+    "holes.a#1",
+    "holes.b#1",
+    "limits",
+    "standard_parts.pin"
+   ],
+   "details": {
+    "installed_later": [
+     "p#2",
+     "p#3",
+     "p#4"
+    ],
+    "tool": "顶杆",
+    "tool_diameter_mm": 1.7,
+    "direct": [
+     {
+      "from": "far_end",
+      "side": "从另一头往入口那头顶（销原路退出）",
+      "stroke_mm": 11.5,
+      "tool_way_in_mm": 0.0,
+      "tool_length_needed_mm": 12.5,
+      "blocked_by": [],
+      "doubts": [],
+      "ok": true
+     },
+     {
+      "from": "entry",
+      "side": "从入口那头往里顶（销从另一头穿出去）",
+      "stroke_mm": 11.5,
+      "tool_way_in_mm": 0.0,
+      "tool_length_needed_mm": 12.5,
+      "blocked_by": [],
+      "doubts": [],
+      "ok": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "24c#1.sight",
+   "check": "sight",
+   "step": "24c#1",
+   "plan_step": "24",
+   "title": "视线：压销时看不看得见下面的孔",
+   "status": "unchecked",
+   "status_zh": "未查",
+   "category": null,
+   "category_zh": null,
+   "summary": "未查：视线本轮不做（第二轮做）",
+   "reason": "视线本轮不做（第二轮做）",
+   "suggestions": [],
+   "unknowns": [],
+   "subject": {
+    "part": "p#1",
+    "holes": [
+     "a#1",
+     "b#1"
+    ]
+   },
+   "where": null,
+   "measurements": [],
+   "limits": [],
+   "margin": null,
+   "anchors": [],
+   "images": [
+    "section_24c-1.png"
+   ],
+   "depends_on": [
+    "steps.24c#1",
+    "before.24c#1"
+   ],
+   "details": {
+    "reason": "视线本轮不做（第二轮做）"
+   }
+  },
+  {
+   "id": "24c#1.print_fit",
+   "check": "print_fit",
+   "step": "24c#1",
+   "plan_step": "24",
+   "title": "打印出来以后的松紧",
+   "status": "unchecked",
+   "status_zh": "未查",
+   "category": null,
+   "category_zh": null,
+   "summary": "未查：没有同机同料的试片数据，只报了设计值",
+   "reason": "没有同机同料的试片数据，只报了设计值",
+   "suggestions": [],
+   "unknowns": [],
+   "subject": {
+    "part": "p#1",
+    "holes": [
+     "a#1",
+     "b#1"
+    ]
+   },
+   "where": null,
+   "measurements": [],
+   "limits": [],
+   "margin": null,
+   "anchors": [],
+   "images": [
+    "section_24c-1.png"
+   ],
+   "depends_on": [
+    "parts.p#1",
+    "parts.top",
+    "parts.low",
+    "steps.24c#1",
+    "before.24c#1",
+    "holes.a#1",
+    "holes.b#1",
+    "limits",
+    "standard_parts.pin"
+   ],
+   "details": {
+    "reason": "没有同机同料的试片数据，只报了设计值"
+   }
+  },
+  {
+   "id": "24c#2.pin",
+   "check": "pin",
+   "step": "24c#2",
+   "plan_step": "24",
+   "title": "销的模型和说明对得上",
+   "status": "pass",
+   "status_zh": "通过",
+   "category": null,
+   "category_zh": null,
+   "summary": "模型里的销在说明写的轴线上，直径和长度也一致",
+   "reason": null,
+   "suggestions": [],
+   "unknowns": [],
+   "subject": {
+    "part": "p#2",
+    "holes": [
+     "a#2",
+     "b#2"
+    ]
+   },
+   "where": null,
+   "measurements": [],
+   "limits": [],
+   "margin": null,
+   "anchors": [],
+   "images": [
+    "section_24c-2.png"
+   ],
+   "depends_on": [
+    "parts.p#2",
+    "steps.24c#2",
+    "before.24c#2",
+    "holes.a#2",
+    "holes.b#2",
+    "standard_parts.pin"
+   ],
+   "details": {}
+  },
+  {
+   "id": "24c#2.holes",
+   "check": "holes",
+   "step": "24c#2",
+   "plan_step": "24",
+   "title": "孔和说明对得上（逐段）",
+   "status": "pass",
+   "status_zh": "通过",
+   "category": null,
+   "category_zh": null,
+   "summary": "2 段孔都在销轴上找到了，孔径和位置和说明一致",
+   "reason": null,
+   "suggestions": [],
+   "unknowns": [],
+   "subject": {
+    "part": "p#2",
+    "holes": [
+     "a#2",
+     "b#2"
+    ]
+   },
+   "where": null,
+   "measurements": [],
+   "limits": [],
+   "margin": null,
+   "anchors": [],
+   "images": [
+    "section_24c-2.png"
+   ],
+   "depends_on": [
+    "parts.top",
+    "parts.low",
+    "parts.p#2",
+    "parts.p#1",
+    "steps.24c#2",
+    "before.24c#2",
+    "holes.a#2",
+    "holes.b#2",
+    "standard_parts.pin"
+   ],
+   "details": {
+    "holes": [
+     {
+      "hole": "a#2",
+      "label": "上板",
+      "found": true,
+      "diameter": 2.2,
+      "z": [
+       -3.0,
+       0.0
+      ],
+      "offset_mm": 0.0,
+      "open": true,
+      "entry_chamfer_mm": 0.0,
+      "problems": []
+     },
+     {
+      "hole": "b#2",
+      "label": "下板",
+      "found": true,
+      "diameter": 2.2,
+      "z": [
+       -10.0,
+       -7.0
+      ],
+      "offset_mm": 0.0,
+      "open": true,
+      "entry_chamfer_mm": 0.0,
+      "problems": []
+     }
+    ]
+   }
+  },
+  {
+   "id": "24c#2.path",
+   "check": "path",
+   "step": "24c#2",
+   "plan_step": "24",
+   "title": "整段直插：沿销轴一路压到底",
+   "status": "pass",
+   "status_zh": "通过",
+   "category": null,
+   "category_zh": null,
+   "summary": "按模型尺寸，从入口上方 10 mm 一路压到底，沿途和到位后都不碰（说明写了紧配合、自攻的孔壁除外）",
+   "reason": null,
+   "suggestions": [],
+   "unknowns": [],
+   "subject": {
+    "part": "p#2",
+    "holes": [
+     "a#2",
+     "b#2"
+    ]
+   },
+   "where": null,
+   "measurements": [],
+   "limits": [],
+   "margin": null,
+   "anchors": [],
+   "images": [
+    "section_24c-2.png"
+   ],
+   "depends_on": [
+    "parts.p#2",
+    "parts.top",
+    "parts.low",
+    "parts.p#1",
+    "steps.24c#2",
+    "before.24c#2",
+    "holes.a#2",
+    "holes.b#2",
+    "limits",
+    "standard_parts.pin"
+   ],
+   "details": {
+    "travel_mm": 21.0,
+    "approach_mm": 10.0,
+    "sample_step_mm": 0.5,
+    "final_position_clear": true,
+    "passed_through": []
+   }
+  },
+  {
+   "id": "24c#2.fits",
+   "check": "fits",
+   "step": "24c#2",
+   "plan_step": "24",
+   "title": "每层配合（按设计值）",
+   "status": "pass",
+   "status_zh": "通过",
+   "category": null,
+   "category_zh": null,
+   "summary": "上板 Ø2.20 插入 3.00：滑配合（单边 +0.100～+0.100）；下板 Ø2.20 插入 3.00：滑配合（单边 +0.100～+0.100）",
+   "reason": null,
+   "suggestions": [],
+   "unknowns": [],
+   "subject": {
+    "part": "p#2",
+    "holes": [
+     "a#2",
+     "b#2"
+    ]
+   },
+   "where": null,
+   "measurements": [],
+   "limits": [],
+   "margin": null,
+   "anchors": [],
+   "images": [
+    "section_24c-2.png"
+   ],
+   "depends_on": [
+    "parts.p#2",
+    "parts.top",
+    "parts.low",
+    "parts.p#1",
+    "steps.24c#2",
+    "before.24c#2",
+    "holes.a#2",
+    "holes.b#2",
+    "limits",
+    "standard_parts.pin"
+   ],
+   "details": {
+    "layers": [
+     {
+      "hole": "a#2",
+      "label": "上板",
+      "part": "top",
+      "diameter": 2.2,
+      "diameter_max": 2.2,
+      "hole_length_mm": 3.0,
+      "length_mm": 3.0,
+      "clearance_mm": [
+       0.2,
+       0.2
+      ],
+      "fit": "slip",
+      "fit_at_loosest": "slip",
+      "declared_fit": "slip",
+      "entry_chamfer_mm": 0.0,
+      "allowed_offset_mm": 0.1,
+      "offset_mm": 0.0,
+      "open": true,
+      "thicker_mm": 0.0,
+      "short_mm": 3.0,
+      "measured": true,
+      "tight_parts": [],
+      "surely_tight_parts": [],
+      "reached": true,
+      "z": [
+       -3.0,
+       0.0
+      ],
+      "mouth": 0.0
+     },
+     {
+      "hole": "b#2",
+      "label": "下板",
+      "part": "low",
+      "diameter": 2.2,
+      "diameter_max": 2.2,
+      "hole_length_mm": 3.0,
+      "length_mm": 3.0,
+      "clearance_mm": [
+       0.2,
+       0.2
+      ],
+      "fit": "slip",
+      "fit_at_loosest": "slip",
+      "declared_fit": "slip",
+      "entry_chamfer_mm": 0.0,
+      "allowed_offset_mm": 0.1,
+      "offset_mm": 0.0,
+      "open": true,
+      "thicker_mm": 0.0,
+      "short_mm": 3.0,
+      "measured": true,
+      "tight_parts": [],
+      "surely_tight_parts": [],
+      "reached": true,
+      "z": [
+       -10.0,
+       -7.0
+      ],
+      "mouth": -7.0
+     }
+    ],
+    "pin_diameter": "2（图纸）"
+   }
+  },
+  {
+   "id": "24c#2.press",
+   "check": "press",
+   "step": "24c#2",
+   "plan_step": "24",
+   "title": "压不压得动：一根销几处紧配合",
+   "status": "pass",
+   "status_zh": "通过",
+   "category": null,
+   "category_zh": null,
+   "summary": "没有紧配合；压入力未查（无试片数据）",
+   "reason": null,
+   "suggestions": [],
+   "unknowns": [],
+   "subject": {
+    "part": "p#2",
+    "holes": [
+     "a#2",
+     "b#2"
+    ]
+   },
+   "where": null,
+   "measurements": [],
+   "limits": [],
+   "margin": null,
+   "anchors": [],
+   "images": [
+    "section_24c-2.png"
+   ],
+   "depends_on": [
+    "parts.p#2",
+    "parts.top",
+    "parts.low",
+    "parts.p#1",
+    "steps.24c#2",
+    "before.24c#2",
+    "holes.a#2",
+    "holes.b#2",
+    "limits",
+    "standard_parts.pin"
+   ],
+   "details": {
+    "tight_layers": [],
+    "maybe_tight_layers": [],
+    "tight_length_mm": 0,
+    "press_force": "未查：没有试片压入数据，不猜力气"
+   }
+  },
+  {
+   "id": "24c#2.entry",
+   "check": "entry",
+   "step": "24c#2",
+   "plan_step": "24",
+   "title": "找孔：每层入口容许偏多少、实际会偏多少（含导向）",
+   "status": "pass",
+   "status_zh": "通过",
+   "category": null,
+   "category_zh": null,
+   "summary": "每层的实际偏差都在入口容许量以内（只算平移，销在孔里歪没查）；看不见的孔口没有导向：下板",
+   "reason": null,
+   "suggestions": [],
+   "unknowns": [],
+   "subject": {
+    "part": "p#2",
+    "holes": [
+     "a#2",
+     "b#2"
+    ]
+   },
+   "where": null,
+   "measurements": [],
+   "limits": [],
+   "margin": null,
+   "anchors": [],
+   "images": [
+    "section_24c-2.png"
+   ],
+   "depends_on": [
+    "parts.top",
+    "parts.low",
+    "parts.p#2",
+    "parts.p#1",
+    "steps.24c#2",
+    "before.24c#2",
+    "holes.a#2",
+    "holes.b#2",
+    "tools.rod",
+    "limits",
+    "standard_parts.pin"
+   ],
+   "details": {
+    "layers": [
+     {
+      "hole": "a#2",
+      "kind": "hand",
+      "allowed_mm": 0.1,
+      "guide_chamfer_mm": 0.0,
+      "source": "第一层：手送销对孔（看得见），不算盲装",
+      "expected_offset_mm": null,
+      "status": "pass"
+     },
+     {
+      "hole": "b#2",
+      "kind": "fixed",
+      "allowed_mm": 0.1,
+      "guide_chamfer_mm": 0.0,
+      "source": "固定件上的孔，按模型里离销轴多远算",
+      "expected_offset_mm": 0.0,
+      "status": "pass",
+      "guide": "孔口无导向（没有倒角或喇叭口）"
+     }
+    ],
+    "pin_tip_chamfer": "模型里的销倒角是示意，不算导向"
+   }
+  },
+  {
+   "id": "24c#2.removal",
+   "check": "removal",
+   "step": "24c#2",
+   "plan_step": "24",
+   "title": "反向顶出：刚装完这一步时能不能把销顶出来",
+   "status": "pass",
+   "status_zh": "通过",
+   "category": null,
+   "category_zh": null,
+   "summary": "能直接顶出：从另一头往入口那头顶（销原路退出），用 顶杆（后面还有件要装，装完以后没查）",
+   "reason": null,
+   "suggestions": [],
+   "unknowns": [],
+   "subject": {
+    "part": "p#2",
+    "holes": [
+     "a#2",
+     "b#2"
+    ]
+   },
+   "where": null,
+   "measurements": [],
+   "limits": [],
+   "margin": null,
+   "anchors": [],
+   "images": [
+    "section_24c-2.png"
+   ],
+   "depends_on": [
+    "parts.p#2",
+    "parts.top",
+    "parts.low",
+    "parts.p#1",
+    "tools.rod",
+    "steps.24c#2",
+    "before.24c#2",
+    "holes.a#2",
+    "holes.b#2",
+    "limits",
+    "standard_parts.pin"
+   ],
+   "details": {
+    "installed_later": [
+     "p#3",
+     "p#4"
+    ],
+    "tool": "顶杆",
+    "tool_diameter_mm": 1.7,
+    "direct": [
+     {
+      "from": "far_end",
+      "side": "从另一头往入口那头顶（销原路退出）",
+      "stroke_mm": 11.5,
+      "tool_way_in_mm": 0.0,
+      "tool_length_needed_mm": 12.5,
+      "blocked_by": [],
+      "doubts": [],
+      "ok": true
+     },
+     {
+      "from": "entry",
+      "side": "从入口那头往里顶（销从另一头穿出去）",
+      "stroke_mm": 11.5,
+      "tool_way_in_mm": 0.0,
+      "tool_length_needed_mm": 12.5,
+      "blocked_by": [],
+      "doubts": [],
+      "ok": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "24c#2.sight",
+   "check": "sight",
+   "step": "24c#2",
+   "plan_step": "24",
+   "title": "视线：压销时看不看得见下面的孔",
+   "status": "unchecked",
+   "status_zh": "未查",
+   "category": null,
+   "category_zh": null,
+   "summary": "未查：视线本轮不做（第二轮做）",
+   "reason": "视线本轮不做（第二轮做）",
+   "suggestions": [],
+   "unknowns": [],
+   "subject": {
+    "part": "p#2",
+    "holes": [
+     "a#2",
+     "b#2"
+    ]
+   },
+   "where": null,
+   "measurements": [],
+   "limits": [],
+   "margin": null,
+   "anchors": [],
+   "images": [
+    "section_24c-2.png"
+   ],
+   "depends_on": [
+    "steps.24c#2",
+    "before.24c#2"
+   ],
+   "details": {
+    "reason": "视线本轮不做（第二轮做）"
+   }
+  },
+  {
+   "id": "24c#2.print_fit",
+   "check": "print_fit",
+   "step": "24c#2",
+   "plan_step": "24",
+   "title": "打印出来以后的松紧",
+   "status": "unchecked",
+   "status_zh": "未查",
+   "category": null,
+   "category_zh": null,
+   "summary": "未查：没有同机同料的试片数据，只报了设计值",
+   "reason": "没有同机同料的试片数据，只报了设计值",
+   "suggestions": [],
+   "unknowns": [],
+   "subject": {
+    "part": "p#2",
+    "holes": [
+     "a#2",
+     "b#2"
+    ]
+   },
+   "where": null,
+   "measurements": [],
+   "limits": [],
+   "margin": null,
+   "anchors": [],
+   "images": [
+    "section_24c-2.png"
+   ],
+   "depends_on": [
+    "parts.p#2",
+    "parts.top",
+    "parts.low",
+    "steps.24c#2",
+    "before.24c#2",
+    "holes.a#2",
+    "holes.b#2",
+    "limits",
+    "standard_parts.pin"
+   ],
+   "details": {
+    "reason": "没有同机同料的试片数据，只报了设计值"
+   }
+  },
+  {
+   "id": "24c#3.pin",
+   "check": "pin",
+   "step": "24c#3",
+   "plan_step": "24",
+   "title": "销的模型和说明对得上",
+   "status": "pass",
+   "status_zh": "通过",
+   "category": null,
+   "category_zh": null,
+   "summary": "模型里的销在说明写的轴线上，直径和长度也一致",
+   "reason": null,
+   "suggestions": [],
+   "unknowns": [],
+   "subject": {
+    "part": "p#3",
+    "holes": [
+     "a#3",
+     "b#3"
+    ]
+   },
+   "where": null,
+   "measurements": [],
+   "limits": [],
+   "margin": null,
+   "anchors": [],
+   "images": [
+    "section_24c-3.png"
+   ],
+   "depends_on": [
+    "parts.p#3",
+    "steps.24c#3",
+    "before.24c#3",
+    "holes.a#3",
+    "holes.b#3",
+    "standard_parts.pin"
+   ],
+   "details": {}
+  },
+  {
+   "id": "24c#3.holes",
+   "check": "holes",
+   "step": "24c#3",
+   "plan_step": "24",
+   "title": "孔和说明对得上（逐段）",
+   "status": "fail",
+   "status_zh": "不通过",
+   "category": "cannot_assemble",
+   "category_zh": "装不上",
+   "summary": "下板（b#3）孔径：说明写 2.2，模型是 1.800",
+   "reason": null,
+   "suggestions": [
+    {
+     "kind": "change_model",
+     "key": "fix_description",
+     "text": "核对说明和模型，看哪个是对的，把错的改过来",
+     "verified": false
+    }
+   ],
+   "unknowns": [],
+   "subject": {
+    "part": "p#3",
+    "holes": [
+     "a#3",
+     "b#3"
+    ]
+   },
+   "where": {
+    "parts": [],
+    "holes": [
+     "b#3"
+    ]
+   },
+   "measurements": [
+    {
+     "key": "diameter_off.b#3",
+     "label": "下板 孔径和说明差",
+     "value": 0.4,
+     "unit": "mm",
+     "source": "geometry",
+     "ref": "holes.b#3"
+    }
+   ],
+   "limits": [
+    {
+     "key": "diameter_tol.diameter_off.b#3",
+     "label": "孔径和说明最多差",
+     "op": "<=",
+     "value": 0.01,
+     "unit": "mm",
+     "source": "engine",
+     "ref": "engine:holes.DIAMETER_TOL",
+     "basis": "guess",
+     "basis_zh": "自己推的：只容许模型和说明之间的取整误差",
+     "measurement": "diameter_off.b#3"
+    }
+   ],
+   "margin": null,
+   "anchors": [
+    {
+     "at": [
+      -8.0,
+      0.0,
+      1.5
+     ],
+     "text": "下板 孔径和说明差 0.4 mm",
+     "part": "low",
+     "measurement": "diameter_off.b#3"
+    }
+   ],
+   "images": [
+    "section_24c-3.png"
+   ],
+   "depends_on": [
+    "parts.top",
+    "parts.low",
+    "parts.p#3",
+    "parts.p#1",
+    "parts.p#2",
+    "steps.24c#3",
+    "before.24c#3",
+    "holes.a#3",
+    "holes.b#3",
+    "standard_parts.pin"
+   ],
+   "details": {
+    "holes": [
+     {
+      "hole": "a#3",
+      "label": "上板",
+      "found": true,
+      "diameter": 2.2,
+      "z": [
+       -3.0,
+       0.0
+      ],
+      "offset_mm": 0.0,
+      "open": true,
+      "entry_chamfer_mm": 0.0,
+      "problems": []
+     },
+     {
+      "hole": "b#3",
+      "label": "下板",
+      "found": true,
+      "diameter": 1.8,
+      "z": [
+       -10.0,
+       -7.0
+      ],
+      "offset_mm": 0.0,
+      "open": true,
+      "entry_chamfer_mm": 0.0,
+      "problems": [
+       "孔径：说明写 2.2，模型是 1.800"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "24c#3.path",
+   "check": "path",
+   "step": "24c#3",
+   "plan_step": "24",
+   "title": "整段直插：沿销轴一路压到底",
+   "status": "fail",
+   "status_zh": "不通过",
+   "category": "cannot_assemble",
+   "category_zh": "装不上",
+   "summary": "直插受阻：销尖到入口下 7.01 mm（下板（b#3），坐标 -8.00, 0.00, 2.99）时碰到 下板，离装到位还差 3.99 mm（到位后也重叠）",
+   "reason": null,
+   "suggestions": [],
+   "unknowns": [],
+   "subject": {
+    "part": "p#3",
+    "holes": [
+     "a#3",
+     "b#3"
+    ]
+   },
+   "where": {
+    "parts": [
+     "low"
+    ],
+    "holes": [
+     "b#3"
+    ]
+   },
+   "measurements": [
+    {
+     "key": "remaining",
+     "label": "离装到位还差",
+     "value": 3.992,
+     "unit": "mm",
+     "source": "geometry"
+    },
+    {
+     "key": "overlap",
+     "label": "碰到 下板 时重叠",
+     "value": 0.00466,
+     "unit": "mm³",
+     "source": "geometry"
+    }
+   ],
+   "limits": [
+    {
+     "key": "remaining_allowed",
+     "label": "离装到位还差",
+     "op": "<=",
+     "value": 0,
+     "unit": "mm",
+     "source": "computed",
+     "ref": null,
+     "basis": "geometry",
+     "basis_zh": "按说明要一路装到位",
+     "measurement": "remaining"
+    },
+    {
+     "key": "volume_eps",
+     "label": "重叠体积小于这个数当算误差",
+     "op": "<=",
+     "value": 0.0001,
+     "unit": "mm³",
+     "source": "engine",
+     "ref": "engine:geom.VOLUME_EPS",
+     "basis": "guess",
+     "basis_zh": "自己推的：几何运算的误差量级",
+     "measurement": "overlap"
+    }
+   ],
+   "margin": null,
+   "anchors": [
+    {
+     "at": [
+      -7.1,
+      0.0,
+      3.0
+     ],
+     "text": "在这里碰到 下板，离装到位还差 3.99 mm",
+     "part": "low",
+     "measurement": "remaining"
+    }
+   ],
+   "images": [
+    "section_24c-3.png"
+   ],
+   "depends_on": [
+    "parts.p#3",
+    "parts.top",
+    "parts.low",
+    "parts.p#1",
+    "parts.p#2",
+    "steps.24c#3",
+    "before.24c#3",
+    "holes.a#3",
+    "holes.b#3",
+    "limits",
+    "standard_parts.pin"
+   ],
+   "details": {
+    "travel_mm": 21.0,
+    "approach_mm": 10.0,
+    "sample_step_mm": 0.5,
+    "final_position_clear": false,
+    "passed_through": [],
+    "first_contact": {
+     "part": "low",
+     "remaining_mm": 3.992,
+     "tip_depth_mm": 7.008,
+     "tip_world": [
+      -8.0,
+      0.0,
+      2.992
+     ],
+     "layer": "下板（b#3）",
+     "contact_layer": "下板（b#3）",
+     "contact_depth_mm": [
+      7.0,
+      7.008
+     ],
+     "volume_mm3": 0.00466
+    }
+   }
+  },
+  {
+   "id": "24c#3.fits",
+   "check": "fits",
+   "step": "24c#3",
+   "plan_step": "24",
+   "title": "每层配合（按设计值）",
+   "status": "fail",
+   "status_zh": "不通过",
+   "category": "cannot_assemble",
+   "category_zh": "装不上",
+   "summary": "说明和模型的配合对不上：下板 说明写 滑配合，模型是 过盈太大，压不进。上板 Ø2.20 插入 3.00：滑配合（单边 +0.100～+0.100）；下板 Ø1.80 插入 3.00：过盈太大，压不进（单边 -0.100～-0.100）",
+   "reason": null,
+   "suggestions": [
+    {
+     "kind": "change_model",
+     "key": "fix_description",
+     "text": "核对说明和模型，看哪个是对的，把错的改过来",
+     "verified": false
+    }
+   ],
+   "unknowns": [],
+   "subject": {
+    "part": "p#3",
+    "holes": [
+     "a#3",
+     "b#3"
+    ]
+   },
+   "where": {
+    "parts": [],
+    "holes": [
+     "b#3"
+    ]
+   },
+   "measurements": [
+    {
+     "key": "length.b#3",
+     "label": "下板 插入长度",
+     "value": 3.0,
+     "unit": "mm",
+     "source": "geometry",
+     "ref": "holes.b#3"
+    },
+    {
+     "key": "clearance.b#3",
+     "label": "下板 直径间隙",
+     "range": [
+      -0.2,
+      -0.2
+     ],
+     "unit": "mm",
+     "source": "computed",
+     "ref": "holes.b#3"
+    },
+    {
+     "key": "pin_diameter",
+     "label": "销径",
+     "value": 2.0,
+     "unit": "mm",
+     "source": "drawing",
+     "ref": "standard_parts.pin.diameter"
+    }
+   ],
+   "limits": [
+    {
+     "key": "tight_max_clearance.b#3",
+     "label": "下板 直径间隙不超过这个数算紧",
+     "op": ">",
+     "value": 0.05,
+     "unit": "mm",
+     "source": "engine",
+     "ref": "fit_rules.tight_max_clearance",
+     "basis": "experience",
+     "basis_zh": "经验值，未核实（引擎默认）",
+     "measurement": "clearance.b#3"
+    },
+    {
+     "key": "slip_max_clearance.b#3",
+     "label": "下板 直径间隙不超过这个数算滑配合",
+     "op": "<=",
+     "value": 0.4,
+     "unit": "mm",
+     "source": "engine",
+     "ref": "fit_rules.slip_max_clearance",
+     "basis": "experience",
+     "basis_zh": "经验值，未核实（引擎默认）",
+     "measurement": "clearance.b#3"
+    }
+   ],
+   "margin": null,
+   "anchors": [
+    {
+     "at": [
+      -8.0,
+      0.0,
+      1.5
+     ],
+     "text": "下板：过盈太大，压不进，直径间隙 -0.200～-0.200 mm",
+     "part": "low",
+     "measurement": "clearance.b#3"
+    }
+   ],
+   "images": [
+    "section_24c-3.png"
+   ],
+   "depends_on": [
+    "parts.p#3",
+    "parts.top",
+    "parts.low",
+    "parts.p#1",
+    "parts.p#2",
+    "steps.24c#3",
+    "before.24c#3",
+    "holes.a#3",
+    "holes.b#3",
+    "limits",
+    "standard_parts.pin"
+   ],
+   "details": {
+    "layers": [
+     {
+      "hole": "a#3",
+      "label": "上板",
+      "part": "top",
+      "diameter": 2.2,
+      "diameter_max": 2.2,
+      "hole_length_mm": 3.0,
+      "length_mm": 3.0,
+      "clearance_mm": [
+       0.2,
+       0.2
+      ],
+      "fit": "slip",
+      "fit_at_loosest": "slip",
+      "declared_fit": "slip",
+      "entry_chamfer_mm": 0.0,
+      "allowed_offset_mm": 0.1,
+      "offset_mm": 0.0,
+      "open": true,
+      "thicker_mm": 0.0,
+      "short_mm": 3.0,
+      "measured": true,
+      "tight_parts": [],
+      "surely_tight_parts": [],
+      "reached": true,
+      "z": [
+       -3.0,
+       0.0
+      ],
+      "mouth": 0.0
+     },
+     {
+      "hole": "b#3",
+      "label": "下板",
+      "part": "low",
+      "diameter": 1.8,
+      "diameter_max": 1.8,
+      "hole_length_mm": 3.0,
+      "length_mm": 3.0,
+      "clearance_mm": [
+       -0.2,
+       -0.2
+      ],
+      "fit": "clash",
+      "fit_at_loosest": "clash",
+      "declared_fit": "slip",
+      "entry_chamfer_mm": 0.0,
+      "allowed_offset_mm": -0.1,
+      "offset_mm": 0.0,
+      "open": true,
+      "thicker_mm": 0.0,
+      "short_mm": 3.0,
+      "measured": true,
+      "tight_parts": [
+       [
+        -11.0,
+        1.0
+       ]
+      ],
+      "surely_tight_parts": [
+       [
+        -11.0,
+        1.0
+       ]
+      ],
+      "reached": true,
+      "z": [
+       -10.0,
+       -7.0
+      ],
+      "mouth": -7.0
+     }
+    ],
+    "pin_diameter": "2（图纸）"
+   }
+  },
+  {
+   "id": "24c#3.press",
+   "check": "press",
+   "step": "24c#3",
+   "plan_step": "24",
+   "title": "压不压得动：一根销几处紧配合",
+   "status": "fail",
+   "status_zh": "不通过",
+   "category": "cannot_assemble",
+   "category_zh": "装不上",
+   "summary": "下板 过盈太大，压不进",
+   "reason": null,
+   "suggestions": [],
+   "unknowns": [],
+   "subject": {
+    "part": "p#3",
+    "holes": [
+     "a#3",
+     "b#3"
+    ]
+   },
+   "where": {
+    "parts": [],
+    "holes": [
+     "b#3"
+    ]
+   },
+   "measurements": [
+    {
+     "key": "length.b#3",
+     "label": "下板 插入长度",
+     "value": 3.0,
+     "unit": "mm",
+     "source": "geometry",
+     "ref": "holes.b#3"
+    },
+    {
+     "key": "clearance.b#3",
+     "label": "下板 直径间隙",
+     "range": [
+      -0.2,
+      -0.2
+     ],
+     "unit": "mm",
+     "source": "computed",
+     "ref": "holes.b#3"
+    },
+    {
+     "key": "pin_diameter",
+     "label": "销径",
+     "value": 2.0,
+     "unit": "mm",
+     "source": "drawing",
+     "ref": "standard_parts.pin.diameter"
+    }
+   ],
+   "limits": [
+    {
+     "key": "tight_max_interference.b#3",
+     "label": "下板 紧配合最多过盈",
+     "op": ">=",
+     "value": -0.1,
+     "unit": "mm",
+     "source": "engine",
+     "ref": "fit_rules.tight_max_interference",
+     "basis": "experience",
+     "basis_zh": "经验值，未核实（引擎默认）",
+     "measurement": "clearance.b#3"
+    }
+   ],
+   "margin": null,
+   "anchors": [
+    {
+     "at": [
+      -8.0,
+      0.0,
+      1.5
+     ],
+     "text": "下板：过盈太大，压不进，直径间隙 -0.200～-0.200 mm",
+     "part": "low",
+     "measurement": "clearance.b#3"
+    }
+   ],
+   "images": [
+    "section_24c-3.png"
+   ],
+   "depends_on": [
+    "parts.p#3",
+    "parts.top",
+    "parts.low",
+    "parts.p#1",
+    "parts.p#2",
+    "steps.24c#3",
+    "before.24c#3",
+    "holes.a#3",
+    "holes.b#3",
+    "limits",
+    "standard_parts.pin"
+   ],
+   "details": {
+    "tight_layers": [
+     "b#3"
+    ],
+    "maybe_tight_layers": [
+     "b#3"
+    ],
+    "tight_length_mm": 3.0,
+    "press_force": "未查：没有试片压入数据，不猜力气"
+   }
+  },
+  {
+   "id": "24c#3.entry",
+   "check": "entry",
+   "step": "24c#3",
+   "plan_step": "24",
+   "title": "找孔：每层入口容许偏多少、实际会偏多少（含导向）",
+   "status": "unchecked",
+   "status_zh": "未查",
+   "category": null,
+   "category_zh": null,
+   "summary": "未查：下板 的位置偏差算不出；看不见的孔口没有导向：下板",
+   "reason": "下板 的位置偏差算不出；看不见的孔口没有导向：下板",
+   "suggestions": [],
+   "unknowns": [],
+   "subject": {
+    "part": "p#3",
+    "holes": [
+     "a#3",
+     "b#3"
+    ]
+   },
+   "where": null,
+   "measurements": [],
+   "limits": [],
+   "margin": null,
+   "anchors": [],
+   "images": [
+    "section_24c-3.png"
+   ],
+   "depends_on": [
+    "parts.top",
+    "parts.low",
+    "parts.p#3",
+    "parts.p#1",
+    "parts.p#2",
+    "steps.24c#3",
+    "before.24c#3",
+    "holes.a#3",
+    "holes.b#3",
+    "tools.rod",
+    "limits",
+    "standard_parts.pin"
+   ],
+   "details": {
+    "layers": [
+     {
+      "hole": "a#3",
+      "kind": "hand",
+      "allowed_mm": 0.1,
+      "guide_chamfer_mm": 0.0,
+      "source": "第一层：手送销对孔（看得见），不算盲装",
+      "expected_offset_mm": null,
+      "status": "pass"
+     },
+     {
+      "hole": "b#3",
+      "kind": "fixed",
+      "allowed_mm": -0.1,
+      "guide_chamfer_mm": 0.0,
+      "source": "固定件上的孔，按模型里离销轴多远算",
+      "expected_offset_mm": 0.0,
+      "status": "unchecked",
+      "guide": "孔口无导向（没有倒角或喇叭口）"
+     }
+    ],
+    "pin_tip_chamfer": "模型里的销倒角是示意，不算导向"
+   }
+  },
+  {
+   "id": "24c#3.removal",
+   "check": "removal",
+   "step": "24c#3",
+   "plan_step": "24",
+   "title": "反向顶出：刚装完这一步时能不能把销顶出来",
+   "status": "fail",
+   "status_zh": "不通过",
+   "category": "cannot_remove",
+   "category_zh": "拆不出",
+   "summary": "顶不出来：从另一头顶，下板 挡住销（销只能走 0.00 mm）；从入口那头顶，下板 挡住销（销只能走 0.00 mm）",
+   "reason": null,
+   "suggestions": [],
+   "unknowns": [],
+   "subject": {
+    "part": "p#3",
+    "holes": [
+     "a#3",
+     "b#3"
+    ]
+   },
+   "where": {
+    "parts": [
+     "low"
+    ],
+    "holes": []
+   },
+   "measurements": [
+    {
+     "key": "pin_travel_back",
+     "label": "销往入口那头只能走",
+     "value": 0.0,
+     "unit": "mm",
+     "source": "geometry"
+    },
+    {
+     "key": "pin_travel",
+     "label": "销往另一头只能走",
+     "value": 0.0,
+     "unit": "mm",
+     "source": "geometry"
+    }
+   ],
+   "limits": [
+    {
+     "key": "pin_travel_back_needed",
+     "label": "销往入口那头要走这么远才算出孔",
+     "op": ">=",
+     "value": 11.5,
+     "unit": "mm",
+     "source": "computed",
+     "ref": null,
+     "basis": "geometry",
+     "basis_zh": "销离开最后一段孔的距离，加上余量 0.5 mm（自己推的）",
+     "measurement": "pin_travel_back"
+    },
+    {
+     "key": "pin_travel_needed",
+     "label": "销往另一头要走这么远才算出孔",
+     "op": ">=",
+     "value": 11.5,
+     "unit": "mm",
+     "source": "computed",
+     "ref": null,
+     "basis": "geometry",
+     "basis_zh": "销离开最后一段孔的距离，加上余量 0.5 mm（自己推的）",
+     "measurement": "pin_travel"
+    },
+    {
+     "key": "exit_more",
+     "label": "销离开最后一段孔以后至少再走",
+     "op": ">=",
+     "value": 0.5,
+     "unit": "mm",
+     "source": "engine",
+     "ref": "engine:removal.EXIT_MORE",
+     "basis": "guess",
+     "basis_zh": "自己推的：余量"
+    }
+   ],
+   "margin": null,
+   "anchors": [
+    {
+     "at": [
+      -7.1,
+      0.0,
+      0.0
+     ],
+     "text": "销往入口那头走 0.00 mm 就碰到 下板",
+     "part": "low",
+     "measurement": "pin_travel_back"
+    },
+    {
+     "at": [
+      -7.1,
+      0.0,
+      0.0
+     ],
+     "text": "销往另一头走 0.00 mm 就碰到 下板",
+     "part": "low",
+     "measurement": "pin_travel"
+    }
+   ],
+   "images": [
+    "section_24c-3.png"
+   ],
+   "depends_on": [
+    "parts.p#3",
+    "parts.top",
+    "parts.low",
+    "parts.p#1",
+    "parts.p#2",
+    "tools.rod",
+    "steps.24c#3",
+    "before.24c#3",
+    "holes.a#3",
+    "holes.b#3",
+    "limits",
+    "standard_parts.pin"
+   ],
+   "details": {
+    "installed_later": [
+     "p#4"
+    ],
+    "tool": "顶杆",
+    "tool_diameter_mm": 1.7,
+    "direct": [
+     {
+      "from": "far_end",
+      "side": "从另一头往入口那头顶（销原路退出）",
+      "stroke_mm": 11.5,
+      "tool_way_in_mm": 0.0,
+      "tool_length_needed_mm": 12.5,
+      "blocked_by": [
+       {
+        "part": "low",
+        "what": "销退出的路被挡",
+        "pin_can_move_mm": 0.0,
+        "contact_world": [
+         -7.1,
+         0.0,
+         0.0
+        ]
+       }
+      ],
+      "doubts": [],
+      "ok": false
+     },
+     {
+      "from": "entry",
+      "side": "从入口那头往里顶（销从另一头穿出去）",
+      "stroke_mm": 11.5,
+      "tool_way_in_mm": 0.0,
+      "tool_length_needed_mm": 12.5,
+      "blocked_by": [
+       {
+        "part": "low",
+        "what": "销退出的路被挡",
+        "pin_can_move_mm": 0.0,
+        "contact_world": [
+         -7.1,
+         0.0,
+         0.0
+        ]
+       }
+      ],
+      "doubts": [],
+      "ok": false
+     }
+    ],
+    "after_removing": []
+   }
+  },
+  {
+   "id": "24c#3.sight",
+   "check": "sight",
+   "step": "24c#3",
+   "plan_step": "24",
+   "title": "视线：压销时看不看得见下面的孔",
+   "status": "unchecked",
+   "status_zh": "未查",
+   "category": null,
+   "category_zh": null,
+   "summary": "未查：视线本轮不做（第二轮做）",
+   "reason": "视线本轮不做（第二轮做）",
+   "suggestions": [],
+   "unknowns": [],
+   "subject": {
+    "part": "p#3",
+    "holes": [
+     "a#3",
+     "b#3"
+    ]
+   },
+   "where": null,
+   "measurements": [],
+   "limits": [],
+   "margin": null,
+   "anchors": [],
+   "images": [
+    "section_24c-3.png"
+   ],
+   "depends_on": [
+    "steps.24c#3",
+    "before.24c#3"
+   ],
+   "details": {
+    "reason": "视线本轮不做（第二轮做）"
+   }
+  },
+  {
+   "id": "24c#3.print_fit",
+   "check": "print_fit",
+   "step": "24c#3",
+   "plan_step": "24",
+   "title": "打印出来以后的松紧",
+   "status": "unchecked",
+   "status_zh": "未查",
+   "category": null,
+   "category_zh": null,
+   "summary": "未查：没有同机同料的试片数据，只报了设计值",
+   "reason": "没有同机同料的试片数据，只报了设计值",
+   "suggestions": [],
+   "unknowns": [],
+   "subject": {
+    "part": "p#3",
+    "holes": [
+     "a#3",
+     "b#3"
+    ]
+   },
+   "where": null,
+   "measurements": [],
+   "limits": [],
+   "margin": null,
+   "anchors": [],
+   "images": [
+    "section_24c-3.png"
+   ],
+   "depends_on": [
+    "parts.p#3",
+    "parts.top",
+    "parts.low",
+    "steps.24c#3",
+    "before.24c#3",
+    "holes.a#3",
+    "holes.b#3",
+    "limits",
+    "standard_parts.pin"
+   ],
+   "details": {
+    "reason": "没有同机同料的试片数据，只报了设计值"
+   }
+  },
+  {
+   "id": "24c#4.pin",
+   "check": "pin",
+   "step": "24c#4",
+   "plan_step": "24",
+   "title": "销的模型和说明对得上",
+   "status": "pass",
+   "status_zh": "通过",
+   "category": null,
+   "category_zh": null,
+   "summary": "模型里的销在说明写的轴线上，直径和长度也一致",
+   "reason": null,
+   "suggestions": [],
+   "unknowns": [],
+   "subject": {
+    "part": "p#4",
+    "holes": [
+     "a#4",
+     "b#4"
+    ]
+   },
+   "where": null,
+   "measurements": [],
+   "limits": [],
+   "margin": null,
+   "anchors": [],
+   "images": [
+    "section_24c-4.png"
+   ],
+   "depends_on": [
+    "parts.p#4",
+    "steps.24c#4",
+    "before.24c#4",
+    "holes.a#4",
+    "holes.b#4",
+    "standard_parts.pin"
+   ],
+   "details": {}
+  },
+  {
+   "id": "24c#4.holes",
+   "check": "holes",
+   "step": "24c#4",
+   "plan_step": "24",
+   "title": "孔和说明对得上（逐段）",
+   "status": "pass",
+   "status_zh": "通过",
+   "category": null,
+   "category_zh": null,
+   "summary": "2 段孔都在销轴上找到了，孔径和位置和说明一致",
+   "reason": null,
+   "suggestions": [],
+   "unknowns": [],
+   "subject": {
+    "part": "p#4",
+    "holes": [
+     "a#4",
+     "b#4"
+    ]
+   },
+   "where": null,
+   "measurements": [],
+   "limits": [],
+   "margin": null,
+   "anchors": [],
+   "images": [
+    "section_24c-4.png"
+   ],
+   "depends_on": [
+    "parts.top",
+    "parts.low",
+    "parts.p#4",
+    "parts.p#1",
+    "parts.p#2",
+    "parts.p#3",
+    "steps.24c#4",
+    "before.24c#4",
+    "holes.a#4",
+    "holes.b#4",
+    "standard_parts.pin"
+   ],
+   "details": {
+    "holes": [
+     {
+      "hole": "a#4",
+      "label": "上板",
+      "found": true,
+      "diameter": 2.2,
+      "z": [
+       -3.0,
+       0.0
+      ],
+      "offset_mm": 0.0,
+      "open": true,
+      "entry_chamfer_mm": 0.0,
+      "problems": []
+     },
+     {
+      "hole": "b#4",
+      "label": "下板",
+      "found": true,
+      "diameter": 2.2,
+      "z": [
+       -10.0,
+       -7.0
+      ],
+      "offset_mm": 0.0,
+      "open": true,
+      "entry_chamfer_mm": 0.0,
+      "problems": []
+     }
+    ]
+   }
+  },
+  {
+   "id": "24c#4.path",
+   "check": "path",
+   "step": "24c#4",
+   "plan_step": "24",
+   "title": "整段直插：沿销轴一路压到底",
+   "status": "pass",
+   "status_zh": "通过",
+   "category": null,
+   "category_zh": null,
+   "summary": "按模型尺寸，从入口上方 10 mm 一路压到底，沿途和到位后都不碰（说明写了紧配合、自攻的孔壁除外）",
+   "reason": null,
+   "suggestions": [],
+   "unknowns": [],
+   "subject": {
+    "part": "p#4",
+    "holes": [
+     "a#4",
+     "b#4"
+    ]
+   },
+   "where": null,
+   "measurements": [],
+   "limits": [],
+   "margin": null,
+   "anchors": [],
+   "images": [
+    "section_24c-4.png"
+   ],
+   "depends_on": [
+    "parts.p#4",
+    "parts.top",
+    "parts.low",
+    "parts.p#1",
+    "parts.p#2",
+    "parts.p#3",
+    "steps.24c#4",
+    "before.24c#4",
+    "holes.a#4",
+    "holes.b#4",
+    "limits",
+    "standard_parts.pin"
+   ],
+   "details": {
+    "travel_mm": 21.0,
+    "approach_mm": 10.0,
+    "sample_step_mm": 0.5,
+    "final_position_clear": true,
+    "passed_through": []
+   }
+  },
+  {
+   "id": "24c#4.fits",
+   "check": "fits",
+   "step": "24c#4",
+   "plan_step": "24",
+   "title": "每层配合（按设计值）",
+   "status": "pass",
+   "status_zh": "通过",
+   "category": null,
+   "category_zh": null,
+   "summary": "上板 Ø2.20 插入 3.00：滑配合（单边 +0.100～+0.100）；下板 Ø2.20 插入 3.00：滑配合（单边 +0.100～+0.100）",
+   "reason": null,
+   "suggestions": [],
+   "unknowns": [],
+   "subject": {
+    "part": "p#4",
+    "holes": [
+     "a#4",
+     "b#4"
+    ]
+   },
+   "where": null,
+   "measurements": [],
+   "limits": [],
+   "margin": null,
+   "anchors": [],
+   "images": [
+    "section_24c-4.png"
+   ],
+   "depends_on": [
+    "parts.p#4",
+    "parts.top",
+    "parts.low",
+    "parts.p#1",
+    "parts.p#2",
+    "parts.p#3",
+    "steps.24c#4",
+    "before.24c#4",
+    "holes.a#4",
+    "holes.b#4",
+    "limits",
+    "standard_parts.pin"
+   ],
+   "details": {
+    "layers": [
+     {
+      "hole": "a#4",
+      "label": "上板",
+      "part": "top",
+      "diameter": 2.2,
+      "diameter_max": 2.2,
+      "hole_length_mm": 3.0,
+      "length_mm": 3.0,
+      "clearance_mm": [
+       0.2,
+       0.2
+      ],
+      "fit": "slip",
+      "fit_at_loosest": "slip",
+      "declared_fit": "slip",
+      "entry_chamfer_mm": 0.0,
+      "allowed_offset_mm": 0.1,
+      "offset_mm": 0.0,
+      "open": true,
+      "thicker_mm": 0.0,
+      "short_mm": 3.0,
+      "measured": true,
+      "tight_parts": [],
+      "surely_tight_parts": [],
+      "reached": true,
+      "z": [
+       -3.0,
+       0.0
+      ],
+      "mouth": 0.0
+     },
+     {
+      "hole": "b#4",
+      "label": "下板",
+      "part": "low",
+      "diameter": 2.2,
+      "diameter_max": 2.2,
+      "hole_length_mm": 3.0,
+      "length_mm": 3.0,
+      "clearance_mm": [
+       0.2,
+       0.2
+      ],
+      "fit": "slip",
+      "fit_at_loosest": "slip",
+      "declared_fit": "slip",
+      "entry_chamfer_mm": 0.0,
+      "allowed_offset_mm": 0.1,
+      "offset_mm": 0.0,
+      "open": true,
+      "thicker_mm": 0.0,
+      "short_mm": 3.0,
+      "measured": true,
+      "tight_parts": [],
+      "surely_tight_parts": [],
+      "reached": true,
+      "z": [
+       -10.0,
+       -7.0
+      ],
+      "mouth": -7.0
+     }
+    ],
+    "pin_diameter": "2（图纸）"
+   }
+  },
+  {
+   "id": "24c#4.press",
+   "check": "press",
+   "step": "24c#4",
+   "plan_step": "24",
+   "title": "压不压得动：一根销几处紧配合",
+   "status": "pass",
+   "status_zh": "通过",
+   "category": null,
+   "category_zh": null,
+   "summary": "没有紧配合；压入力未查（无试片数据）",
+   "reason": null,
+   "suggestions": [],
+   "unknowns": [],
+   "subject": {
+    "part": "p#4",
+    "holes": [
+     "a#4",
+     "b#4"
+    ]
+   },
+   "where": null,
+   "measurements": [],
+   "limits": [],
+   "margin": null,
+   "anchors": [],
+   "images": [
+    "section_24c-4.png"
+   ],
+   "depends_on": [
+    "parts.p#4",
+    "parts.top",
+    "parts.low",
+    "parts.p#1",
+    "parts.p#2",
+    "parts.p#3",
+    "steps.24c#4",
+    "before.24c#4",
+    "holes.a#4",
+    "holes.b#4",
+    "limits",
+    "standard_parts.pin"
+   ],
+   "details": {
+    "tight_layers": [],
+    "maybe_tight_layers": [],
+    "tight_length_mm": 0,
+    "press_force": "未查：没有试片压入数据，不猜力气"
+   }
+  },
+  {
+   "id": "24c#4.entry",
+   "check": "entry",
+   "step": "24c#4",
+   "plan_step": "24",
+   "title": "找孔：每层入口容许偏多少、实际会偏多少（含导向）",
+   "status": "pass",
+   "status_zh": "通过",
+   "category": null,
+   "category_zh": null,
+   "summary": "每层的实际偏差都在入口容许量以内（只算平移，销在孔里歪没查）；看不见的孔口没有导向：下板",
+   "reason": null,
+   "suggestions": [],
+   "unknowns": [],
+   "subject": {
+    "part": "p#4",
+    "holes": [
+     "a#4",
+     "b#4"
+    ]
+   },
+   "where": null,
+   "measurements": [],
+   "limits": [],
+   "margin": null,
+   "anchors": [],
+   "images": [
+    "section_24c-4.png"
+   ],
+   "depends_on": [
+    "parts.top",
+    "parts.low",
+    "parts.p#4",
+    "parts.p#1",
+    "parts.p#2",
+    "parts.p#3",
+    "steps.24c#4",
+    "before.24c#4",
+    "holes.a#4",
+    "holes.b#4",
+    "tools.rod",
+    "limits",
+    "standard_parts.pin"
+   ],
+   "details": {
+    "layers": [
+     {
+      "hole": "a#4",
+      "kind": "hand",
+      "allowed_mm": 0.1,
+      "guide_chamfer_mm": 0.0,
+      "source": "第一层：手送销对孔（看得见），不算盲装",
+      "expected_offset_mm": null,
+      "status": "pass"
+     },
+     {
+      "hole": "b#4",
+      "kind": "fixed",
+      "allowed_mm": 0.1,
+      "guide_chamfer_mm": 0.0,
+      "source": "固定件上的孔，按模型里离销轴多远算",
+      "expected_offset_mm": 0.0,
+      "status": "pass",
+      "guide": "孔口无导向（没有倒角或喇叭口）"
+     }
+    ],
+    "pin_tip_chamfer": "模型里的销倒角是示意，不算导向"
+   }
+  },
+  {
+   "id": "24c#4.removal",
+   "check": "removal",
+   "step": "24c#4",
+   "plan_step": "24",
+   "title": "反向顶出：刚装完这一步时能不能把销顶出来",
+   "status": "pass",
+   "status_zh": "通过",
+   "category": null,
+   "category_zh": null,
+   "summary": "能直接顶出：从另一头往入口那头顶（销原路退出），用 顶杆",
+   "reason": null,
+   "suggestions": [],
+   "unknowns": [],
+   "subject": {
+    "part": "p#4",
+    "holes": [
+     "a#4",
+     "b#4"
+    ]
+   },
+   "where": null,
+   "measurements": [],
+   "limits": [],
+   "margin": null,
+   "anchors": [],
+   "images": [
+    "section_24c-4.png"
+   ],
+   "depends_on": [
+    "parts.p#4",
+    "parts.top",
+    "parts.low",
+    "parts.p#1",
+    "parts.p#2",
+    "parts.p#3",
+    "tools.rod",
+    "steps.24c#4",
+    "before.24c#4",
+    "holes.a#4",
+    "holes.b#4",
+    "limits",
+    "standard_parts.pin"
+   ],
+   "details": {
+    "installed_later": [],
+    "tool": "顶杆",
+    "tool_diameter_mm": 1.7,
+    "direct": [
+     {
+      "from": "far_end",
+      "side": "从另一头往入口那头顶（销原路退出）",
+      "stroke_mm": 11.5,
+      "tool_way_in_mm": 0.0,
+      "tool_length_needed_mm": 12.5,
+      "blocked_by": [],
+      "doubts": [],
+      "ok": true
+     },
+     {
+      "from": "entry",
+      "side": "从入口那头往里顶（销从另一头穿出去）",
+      "stroke_mm": 11.5,
+      "tool_way_in_mm": 0.0,
+      "tool_length_needed_mm": 12.5,
+      "blocked_by": [],
+      "doubts": [],
+      "ok": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "24c#4.sight",
+   "check": "sight",
+   "step": "24c#4",
+   "plan_step": "24",
+   "title": "视线：压销时看不看得见下面的孔",
+   "status": "unchecked",
+   "status_zh": "未查",
+   "category": null,
+   "category_zh": null,
+   "summary": "未查：视线本轮不做（第二轮做）",
+   "reason": "视线本轮不做（第二轮做）",
+   "suggestions": [],
+   "unknowns": [],
+   "subject": {
+    "part": "p#4",
+    "holes": [
+     "a#4",
+     "b#4"
+    ]
+   },
+   "where": null,
+   "measurements": [],
+   "limits": [],
+   "margin": null,
+   "anchors": [],
+   "images": [
+    "section_24c-4.png"
+   ],
+   "depends_on": [
+    "steps.24c#4",
+    "before.24c#4"
+   ],
+   "details": {
+    "reason": "视线本轮不做（第二轮做）"
+   }
+  },
+  {
+   "id": "24c#4.print_fit",
+   "check": "print_fit",
+   "step": "24c#4",
+   "plan_step": "24",
+   "title": "打印出来以后的松紧",
+   "status": "unchecked",
+   "status_zh": "未查",
+   "category": null,
+   "category_zh": null,
+   "summary": "未查：没有同机同料的试片数据，只报了设计值",
+   "reason": "没有同机同料的试片数据，只报了设计值",
+   "suggestions": [],
+   "unknowns": [],
+   "subject": {
+    "part": "p#4",
+    "holes": [
+     "a#4",
+     "b#4"
+    ]
+   },
+   "where": null,
+   "measurements": [],
+   "limits": [],
+   "margin": null,
+   "anchors": [],
+   "images": [
+    "section_24c-4.png"
+   ],
+   "depends_on": [
+    "parts.p#4",
+    "parts.top",
+    "parts.low",
+    "steps.24c#4",
+    "before.24c#4",
+    "holes.a#4",
+    "holes.b#4",
+    "limits",
+    "standard_parts.pin"
+   ],
+   "details": {
+    "reason": "没有同机同料的试片数据，只报了设计值"
+   }
+  }
+ ],
+ "notes": [],
+ "images": [
+  "section_24c-1.png",
+  "section_24c-2.png",
+  "section_24c-3.png",
+  "section_24c-4.png"
+ ],
+ "image_problems": [],
+ "image_sha256": {
+  "section_24c-1.png": "ab8d811c761be985f56a33410ffd6b0f126bea1a1d2d7d8b418348f0d18edf24",
+  "section_24c-2.png": "e5bf5cc19d23555eab973f602e463c8ff2c89c939eb5a46a30e1f5e6732f6db7",
+  "section_24c-3.png": "d1ac4c1e87978dde275a7da9cb05ff492ffd2d77cde10de6f211273533b859e9",
+  "section_24c-4.png": "e5bf5cc19d23555eab973f602e463c8ff2c89c939eb5a46a30e1f5e6732f6db7"
+ }
+}

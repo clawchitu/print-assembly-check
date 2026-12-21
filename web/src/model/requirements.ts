@@ -8,7 +8,7 @@ import { SIZE_KEY, STEP_KEY, same, showSize } from './words';
 const quote = (s: string) => `「${s}」`;
 const list = (v: unknown, f: (x: string) => string) => (Array.isArray(v) && v.length ? v.map((x) => f(String(x))).join('、') : '没写');
 
-const ACTION: Record<string, string> = { state: '开始时装好', place: '放入', insert: '插入', hold: '扶住对准' };
+const ACTION: Record<string, string> = { state: '开始时装好', place: '放入', insert: '插入', hold: '扶住对准', join: '把装好的一摊并进来', orient: '摆好姿势', connect: '插插头' };
 const KIND: Record<string, string> = { printed: '打印件', bought: '买来的件', standard: '标准件' };
 const FIXED: Record<string, string> = { fixed: '固定', wobbly: '只被销或螺丝带着', loose: '没固定' };
 const LIMIT: Record<string, string> = {
@@ -38,7 +38,12 @@ function say(m: Model, ref: string, value: any, old?: Model): Said {
     const file = (m.agreed.changes.find((c) => c.ref === `parts.${p}`)?.before as { file?: string } | null | undefined)?.file;
     return a.parts[p] ? quote(partLabel(m.bundle, p)) : was?.parts[p] ? quote(partLabel(old!.bundle, p)) : file ? `零件文件${quote(file)}` : '一个说明里没有的零件';
   };
-  const hole = (h: string) => quote([...(a.holes ?? []), ...(was?.holes ?? [])].find((x) => String(x.id) === h)?.label ?? '说明里没有的孔');
+  const hole = (h: string) => {
+    const row = [...(a.holes ?? []), ...(was?.holes ?? [])].find((x) => String(x.id) === h);
+    // 成组的孔标签都一样，写明是这一组的第几个；不成组的重名靠所在零件分，不编号
+    const n = /#(\d+)$/.exec(h)?.[1];
+    return quote(row ? row.label + (n ? `（第 ${n} 个）` : '') : '说明里没有的孔');
+  };
   const steps = [...a.steps, ...(was?.steps ?? [])];
   const step = steps.find((s) => s.id === id);
   // 表里有、只是没写名字的，和表里没有的，是两回事
@@ -167,7 +172,13 @@ export function askedOf(m: Model, refs: string[]): string[] {
     const { what, fields } = say(m, ref, value);
     if (ref.startsWith('before.')) {
       const title = what.replace(/哪些件固定着$/, '');
-      return Object.keys(value).filter((p) => value[p] !== 'fixed').map((p) => `- ${title}${fields[p][0]}${value[p] === 'wobbly' ? '只被销或螺丝带着' : '还没固定'}（不要改写成已固定）${value[p] === now?.[p] ? '' : DIFFERS}`);
+      // 装到后面，没固定的件有几十个：说法一样的写成一行
+      const by = new Map<string, string[]>();
+      for (const p of Object.keys(value).filter((x) => value[x] !== 'fixed')) {
+        const end = `${value[p] === 'wobbly' ? '只被销或螺丝带着' : '还没固定'}（不要改写成已固定）${value[p] === now?.[p] ? '' : DIFFERS}`;
+        by.set(end, [...(by.get(end) ?? []), fields[p][0]]);
+      }
+      return [...by].map(([end, names]) => `- ${title}${names.join('、')}${end}`);
     }
     const said = Object.entries(fields).flatMap(([k, [name, show]]) => {
       const v = value[k];

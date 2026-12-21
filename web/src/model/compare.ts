@@ -1,7 +1,7 @@
 // 两版对比。归到哪一组、要求变没变、要不要停下来，都照引擎 `pac compare --json` 写的（见 docs/report-format.md「对比两份报告」），
 // 页面不自己比；这里只换成人话，并核对结果和两份报告对得上。
 import { detailOf, playText } from './detail';
-import { CATEGORY_LABEL, type Issue, type Model, isDropped, spaced, stepNumbers, unseenActions } from './model';
+import { CATEGORY_LABEL, type Issue, type Model, isDropped, spaced, stepNumbers } from './model';
 import { changeText } from './requirements';
 import type { Change } from './types';
 import { same } from './words';
@@ -216,19 +216,23 @@ export function pairText(p: Pair, left: Model, right: Model): string {
 /** 没写版本名时按位置叫，不把编号当名字 */
 export const versionName = (m: Model, side: 'left' | 'right') => (m.versionKnown ? m.version : side === 'left' ? '左边那版' : '右边那版');
 
+/** 一条都没查出结果的动作：报告里没有它，或者有、条条都是未查。和引擎说「只查了一部分」是同一个意思 */
+const untouched = (m: Model, step: number) =>
+  m.actions.filter((a) => a.step === step && !m.issues.some((i) => i.raw.step === a.raw.id && i.status !== 'unchecked')).map((a) => a.n);
+
 /** 哪些步骤两版都查了、有没有只查了一边的 */
 export function compareCoverage(left: Model, right: Model): string {
   const of = (m: Model) => m.steps.filter((s) => s.checked).map((s) => s.n);
   const [a, b] = [of(left), of(right)];
   const steps = [...new Set([...a, ...b])].sort((x, y) => x - y);
-  const list = (x: number[]) => (x.length ? `第 ${x.join('、')} 步` : '一步都没查');
+  const did = (x: number[]) => (x.length ? `查了第 ${x.join('、')} 步` : '一步都没查');
   // 步骤分法不一样时，同一个号可能不是同一步，各说各的
   const plan = (m: Model) => m.bundle.report.plan?.steps.map((s) => s.id);
   const aligned = same(plan(left), plan(right));
-  const seen = aligned && same(a, b) ? `两版都只查了${list(a)}` : `${spaced(versionName(left, 'left'))}查了${list(a)}，${spaced(versionName(right, 'right'))}查了${list(b)}`;
+  const seen = aligned && same(a, b) ? `两版${a.length ? '都只' : ''}${did(a)}` : `${spaced(versionName(left, 'left'))}${did(a)}，${spaced(versionName(right, 'right'))}${did(b)}`;
   // 一步里只查了几个动作的，也要说
   const holes = steps.flatMap((n) => {
-    const [l, r] = [a.includes(n) ? unseenActions(left, n) : [], b.includes(n) ? unseenActions(right, n) : []];
+    const [l, r] = [a.includes(n) ? untouched(left, n) : [], b.includes(n) ? untouched(right, n) : []];
     const say = (name: string, gap: number[]) => (gap.length ? [`${name}第 ${n} 步的动作 ${gap.join('、')} 没查`] : []);
     return aligned && same(l, r) ? say('', l) : [...say(spaced(versionName(left, 'left')), l), ...say(spaced(versionName(right, 'right')), r)];
   });
@@ -236,7 +240,9 @@ export function compareCoverage(left: Model, right: Model): string {
   if (!left.planKnown || !right.planKnown) return `${who}，报告里没有的步骤都没查`;
   // 两版都没查的才算，步骤分法不一样时按新版的步骤数
   const rest = right.steps.filter((s) => !s.checked && !left.steps.find((x) => x.n === sameStep(right, left, s.n))?.checked).length;
-  if (!rest && aligned && same(a, b) && !holes.length) return '';
-  return rest ? `${who}，其余 ${rest} 步未查` : who;
+  // 两版每一步、每个动作都查过，没有要提醒的。分法一样不一样都是
+  if (!holes.length && [left, right].every((m) => m.steps.every((s) => s.checked))) return '';
+  // 两版一步都没查时，「其余」就是全部，不再说一遍
+  return rest && steps.length ? `${who}，其余 ${rest} 步未查` : who;
 }
 

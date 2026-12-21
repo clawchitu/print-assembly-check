@@ -1,0 +1,162 @@
+{
+ "schema": "pac.assembly/2",
+ "name": "synthetic",
+ "units": "mm",
+ "parts": {
+  "top": {
+   "file": "top.step",
+   "sha256": "b45eae107c35cf458c1881f63e3f129c779108259a7316e86cf97a54f5755794"
+  },
+  "low": {
+   "file": "low.step",
+   "sha256": "a13a8a20b08e16768f263ba58fb1ac74b8607b503167dda5acafcb6759f14d60"
+  },
+  "p#1": {
+   "file": "p#1.step",
+   "sha256": "06adcc71ecbcb9070a08cb130bbadd12f92ea8385f3ef20473a34b7ed5ec92bd",
+   "spec": "pin"
+  },
+  "p#2": {
+   "file": "p#2.step",
+   "sha256": "945fea74e7c94f78aec76445fe9ba640dc77c5f8b12af2e982e73daf0c01b374",
+   "spec": "pin"
+  },
+  "p#3": {
+   "file": "p#3.step",
+   "sha256": "0f43a82354296dfa0bf5817a8ae5ec6c4039592d6ca84f9221bb5a849ab6557e",
+   "spec": "pin"
+  },
+  "p#4": {
+   "file": "p#4.step",
+   "sha256": "a9a238c7560b6b7340ae60190db7e7f5654a5ed7f4efe9e0db442a094085a99d",
+   "spec": "pin"
+  }
+ },
+ "standard_parts": {
+  "pin": {
+   "diameter": {
+    "value": 2.0,
+    "source": "drawing"
+   },
+   "length": {
+    "value": 12.0,
+    "source": "drawing"
+   }
+  }
+ },
+ "tools": {
+  "rod": {
+   "label": "顶杆",
+   "diameter": {
+    "value": 1.7,
+    "source": "measured"
+   },
+   "reach": {
+    "value": 60.0,
+    "source": "measured"
+   }
+  }
+ },
+ "holes": [
+  {
+   "id": "a",
+   "part": "top",
+   "label": "a",
+   "from": [
+    0,
+    0,
+    10
+   ],
+   "to": [
+    0,
+    0,
+    7
+   ],
+   "diameter": {
+    "value": 2.2,
+    "source": "model"
+   },
+   "fit": "slip",
+   "repeat": "four"
+  },
+  {
+   "id": "b",
+   "part": "low",
+   "label": "b",
+   "from": [
+    0,
+    0,
+    3
+   ],
+   "to": [
+    0,
+    0,
+    0
+   ],
+   "diameter": {
+    "value": 2.2,
+    "source": "model"
+   },
+   "fit": "slip",
+   "repeat": "four"
+  }
+ ],
+ "steps": [
+  {
+   "id": "1",
+   "action": "state",
+   "installed": [
+    "top",
+    "low"
+   ]
+  },
+  {
+   "id": "24c",
+   "action": "insert",
+   "part": "p",
+   "axis": {
+    "point": [
+     0,
+     0,
+     10
+    ],
+    "dir": [
+     0,
+     0,
+     -1
+    ]
+   },
+   "approach_mm": 10,
+   "through": [
+    "a",
+    "b"
+   ],
+   "removal_tool": "rod",
+   "repeat": "four"
+  }
+ ],
+ "patterns": {
+  "four": [
+   [
+    8,
+    0,
+    0
+   ],
+   [
+    0,
+    8,
+    0
+   ],
+   [
+    -8,
+    0,
+    0
+   ],
+   [
+    0,
+    -8,
+    0
+   ]
+  ]
+ }
+}

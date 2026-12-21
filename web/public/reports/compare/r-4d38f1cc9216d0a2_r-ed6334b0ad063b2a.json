@@ -1,82 +1,17 @@
 {
- "base": "r-ef6143897591ef46",
- "head": "r-a22b490e9587e6b8",
+ "base": "r-4d38f1cc9216d0a2",
+ "head": "r-ed6334b0ad063b2a",
  "comparable": true,
  "not_comparable_reason": null,
  "counts": {
-  "new": 3,
+  "new": 0,
   "still": 1,
   "resolved": 0,
   "requirement_changed": 1,
-  "unchecked": 3,
-  "always_pass": 4
+  "unchecked": 5,
+  "always_pass": 5
  },
- "new": [
-  {
-   "id": "14b.locating",
-   "title": "定位：不扶的时候孔会跑多远",
-   "base_status": "pass",
-   "base_category": null,
-   "head_status": "fail",
-   "head_category": "hard_to_assemble",
-   "marks": [
-    "requirements_changed"
-   ],
-   "marks_zh": [
-    "要求也变了"
-   ],
-   "requirements": [
-    "parts.clip",
-    "before.14b"
-   ],
-   "summary": "左内连杆 不扶的时候能横着跑 ≥2.0 mm，孔只容许偏 0.10 mm：没有有效定位，要靠手扶对孔"
-  },
-  {
-   "id": "14c.press",
-   "title": "压不压得动：一根销几处紧配合",
-   "base_status": "unchecked",
-   "base_category": null,
-   "head_status": "fail",
-   "head_category": "hard_to_assemble",
-   "marks": [
-    "was_unchecked",
-    "requirements_changed"
-   ],
-   "marks_zh": [
-    "以前没查，不是这次改坏的",
-    "要求也变了"
-   ],
-   "requirements": [
-    "parts.clip",
-    "before.14c",
-    "holes.palm.A_l.guard"
-   ],
-   "summary": "2 处紧配合（护板 2.76、顶板 2.85 mm，共 5.61 mm），要同时压过去"
-  },
-  {
-   "id": "14c.entry",
-   "title": "找孔：每层入口容许偏多少、实际会偏多少（含导向）",
-   "base_status": "unchecked",
-   "base_category": null,
-   "head_status": "fail",
-   "head_category": "hard_to_assemble",
-   "marks": [
-    "was_unchecked",
-    "requirements_changed"
-   ],
-   "marks_zh": [
-    "以前没查，不是这次改坏的",
-    "要求也变了"
-   ],
-   "requirements": [
-    "parts.clip",
-    "before.14c",
-    "holes.palm.A_l.guard",
-    "before.14b"
-   ],
-   "summary": "找孔风险：左内连杆 是活动件，不扶能偏 ≥2.0 mm，只容许 0.10 mm；看不见的孔口没有导向：左内连杆、顶板"
-  }
- ],
+ "new": [],
  "still": [
   {
    "id": "14c.removal",
@@ -93,8 +28,7 @@
    ],
    "requirements": [
     "parts.clip",
-    "before.14c",
-    "holes.palm.A_l.guard"
+    "before.14c"
    ],
    "summary": "不能直接顶出：从另一头顶，夹爪舵机 SC09 挡住工具（离销端 3.65 mm），工具要伸 38.6 mm，1.5 内六角扳手 最短只有 30 mm；从入口那头顶，夹爪舵机 SC09 挡住销（销只能走 3.66 mm）"
   }
@@ -112,8 +46,7 @@
    "marks_zh": [],
    "requirements": [
     "parts.clip",
-    "before.14c",
-    "holes.palm.A_l.guard"
+    "before.14c"
    ],
    "summary": "按模型尺寸，从入口上方 20 mm 一路压到底，沿途和到位后都不碰（说明写了紧配合、自攻的孔壁除外）"
   }
@@ -137,6 +70,47 @@
     "before.14a"
    ],
    "summary": "未查：只看了放到位以后重不重叠，没查放进去的路线"
+  },
+  {
+   "id": "14c.press",
+   "title": "压不压得动：一根销几处紧配合",
+   "base_status": "unchecked",
+   "base_category": null,
+   "head_status": "pass",
+   "head_category": null,
+   "marks": [
+    "no_baseline",
+    "requirements_changed"
+   ],
+   "marks_zh": [
+    "以前没查，这次通过，没有可比的",
+    "要求也变了"
+   ],
+   "requirements": [
+    "parts.clip",
+    "before.14c"
+   ],
+   "summary": "只有 1 处紧配合；压入力未查（无试片数据）"
+  },
+  {
+   "id": "14c.entry",
+   "title": "找孔：每层入口容许偏多少、实际会偏多少（含导向）",
+   "base_status": "unchecked",
+   "base_category": null,
+   "head_status": "unchecked",
+   "head_category": null,
+   "marks": [
+    "requirements_changed"
+   ],
+   "marks_zh": [
+    "要求也变了"
+   ],
+   "requirements": [
+    "parts.clip",
+    "before.14c",
+    "before.14b"
+   ],
+   "summary": "未查：销在上面的孔里还能晃（或没有孔扶着），不一定对得准 左内连杆、顶板，要靠手找；看不见的孔口没有导向：左内连杆、顶板"
   },
   {
    "id": "14c.sight",
@@ -170,8 +144,7 @@
     "要求也变了"
    ],
    "requirements": [
-    "before.14c",
-    "holes.palm.A_l.guard"
+    "before.14c"
    ],
    "summary": "未查：没有同机同料的试片数据，只报了设计值"
   }
@@ -197,6 +170,25 @@
    "summary": "左内连杆 放到位后不和已装件重叠"
   },
   {
+   "id": "14b.locating",
+   "title": "定位：不扶的时候孔会跑多远",
+   "base_status": "pass",
+   "base_category": null,
+   "head_status": "pass",
+   "head_category": null,
+   "marks": [
+    "requirements_changed"
+   ],
+   "marks_zh": [
+    "要求也变了"
+   ],
+   "requirements": [
+    "parts.clip",
+    "before.14b"
+   ],
+   "summary": "左内连杆 最多能横着跑 0.05 mm，不超过孔容许的 0.10 mm：放上去孔就基本对正（只算平移，转动没查）"
+  },
+  {
    "id": "14c.pin",
    "title": "销的模型和说明对得上",
    "base_status": "pass",
@@ -210,8 +202,7 @@
     "要求也变了"
    ],
    "requirements": [
-    "before.14c",
-    "holes.palm.A_l.guard"
+    "before.14c"
    ],
    "summary": "模型里的销在说明写的轴线上，直径和长度也一致"
   },
@@ -230,8 +221,7 @@
    ],
    "requirements": [
     "parts.clip",
-    "before.14c",
-    "holes.palm.A_l.guard"
+    "before.14c"
    ],
    "summary": "3 段孔都在销轴上找到了，孔径和位置和说明一致"
   },
@@ -250,10 +240,9 @@
    ],
    "requirements": [
     "parts.clip",
-    "before.14c",
-    "holes.palm.A_l.guard"
+    "before.14c"
    ],
-   "summary": "护板 Ø2.00 插入 2.76：紧配合（单边 -0.004～-0.001）；左内连杆 Ø2.20 插入 4.40：滑配合（单边 +0.096～+0.099）；顶板 Ø2.00 插入 2.85：紧配合（单边 -0.004～-0.001）"
+   "summary": "护板 Ø2.20 插入 2.76：滑配合（单边 +0.096～+0.099）；左内连杆 Ø2.20 插入 3.40：滑配合（单边 +0.096～+0.099）；顶板 Ø2.00 插入 3.85：紧配合（单边 -0.004～-0.001）"
   }
  ],
  "coverage_change": {
@@ -374,54 +363,6 @@
    }
   },
   {
-   "ref": "holes.palm.A_l.guard",
-   "kind": "modified",
-   "before": {
-    "part": "palm",
-    "fit": "slip",
-    "purpose": "左 A 销上端压紧",
-    "diameter": {
-     "source": "model",
-     "range": null
-    },
-    "bore": 1,
-    "reaches": [
-     1
-    ],
-    "at": null,
-    "ends": [
-     "open",
-     "open"
-    ],
-    "beyond": [
-     0.0,
-     0.0
-    ]
-   },
-   "after": {
-    "part": "palm",
-    "fit": "tight",
-    "purpose": "左 A 销上端压紧",
-    "diameter": {
-     "source": "model",
-     "range": null
-    },
-    "bore": 1,
-    "reaches": [
-     1
-    ],
-    "at": null,
-    "ends": [
-     "open",
-     "open"
-    ],
-    "beyond": [
-     0.0,
-     0.0
-    ]
-   }
-  },
-  {
    "ref": "parts.clip",
    "kind": "removed",
    "before": {
@@ -438,8 +379,7 @@
  "engine_differs": false,
  "stop": true,
  "stop_reasons": [
-  "新增 3 条不通过：14b.locating、14c.press、14c.entry",
-  "要求变了 6 处，要人确认"
+  "要求变了 5 处，要人确认"
  ],
- "summary_zh": "新增 3｜仍在 1｜解决 0｜要求变化 1｜未查 3｜一直通过 4｜停：先让人看\n- 新增 3 条不通过：14b.locating、14c.press、14c.entry\n- 要求变了 6 处，要人确认\n- 新增｜14b.locating 定位：不扶的时候孔会跑多远（要求变了：parts.clip、before.14b）：左内连杆 不扶的时候能横着跑 ≥2.0 mm，孔只容许偏 0.10 mm：没有有效定位，要靠手扶对孔\n- 新增｜14c.press 压不压得动：一根销几处紧配合（以前没查，不是这次改坏的；要求变了：parts.clip、before.14c、holes.palm.A_l.guard）：2 处紧配合（护板 2.76、顶板 2.85 mm，共 5.61 mm），要同时压过去\n- 新增｜14c.entry 找孔：每层入口容许偏多少、实际会偏多少（含导向）（以前没查，不是这次改坏的；要求变了：parts.clip、before.14c、holes.palm.A_l.guard、before.14b）：找孔风险：左内连杆 是活动件，不扶能偏 ≥2.0 mm，只容许 0.10 mm；看不见的孔口没有导向：左内连杆、顶板\n- 仍在｜14c.removal 反向顶出：刚装完这一步时能不能把销顶出来（要求变了：parts.clip、before.14c、holes.palm.A_l.guard）：不能直接顶出：从另一头顶，夹爪舵机 SC09 挡住工具（离销端 3.65 mm），工具要伸 38.6 mm，1.5 内六角扳手 最短只有 30 mm；从入口那头顶，夹爪舵机 SC09 挡住销（销只能走 3.66 mm）\n- 要求变化｜14c.path 整段直插：沿销轴一路压到底（要求变了：parts.clip、before.14c、holes.palm.A_l.guard）：按模型尺寸，从入口上方 20 mm 一路压到底，沿途和到位后都不碰（说明写了紧配合、自攻的孔壁除外）\n- 未查｜14a.path 放得进去吗：从外面放到位的路线\n- 未查｜14c.sight 视线：压销时看不看得见下面的孔\n- 未查｜14c.print_fit 打印出来以后的松紧"
+ "summary_zh": "新增 0｜仍在 1｜解决 0｜要求变化 1｜未查 5｜一直通过 5｜停：先让人看\n- 要求变了 5 处，要人确认\n- 仍在｜14c.removal 反向顶出：刚装完这一步时能不能把销顶出来（要求变了：parts.clip、before.14c）：不能直接顶出：从另一头顶，夹爪舵机 SC09 挡住工具（离销端 3.65 mm），工具要伸 38.6 mm，1.5 内六角扳手 最短只有 30 mm；从入口那头顶，夹爪舵机 SC09 挡住销（销只能走 3.66 mm）\n- 要求变化｜14c.path 整段直插：沿销轴一路压到底（要求变了：parts.clip、before.14c）：按模型尺寸，从入口上方 20 mm 一路压到底，沿途和到位后都不碰（说明写了紧配合、自攻的孔壁除外）\n- 未查｜14a.path 放得进去吗：从外面放到位的路线\n- 未查｜14c.press 压不压得动：一根销几处紧配合（以前没查，这次通过，没有可比的）：只有 1 处紧配合；压入力未查（无试片数据）\n- 未查｜14c.entry 找孔：每层入口容许偏多少、实际会偏多少（含导向）\n- 未查｜14c.sight 视线：压销时看不看得见下面的孔\n- 未查｜14c.print_fit 打印出来以后的松紧"
 }
