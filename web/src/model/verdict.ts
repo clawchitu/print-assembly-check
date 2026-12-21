@@ -32,13 +32,13 @@ export function tallySteps(m: Model): Tally[] {
 }
 
 /**
- * 一句话结论，引擎的 headline 用同一套规则：「已证的结论；没查的点名」。
+ * 一步的一句话结论：「已证的结论；没查的点名」。
+ * 报告自己的 headline 说的是整份报告，不能放在某一步旁边，所以这里按步自己拼。
  * 前半只写不通过的，不写「能装上」「压得进去」；后半点名最靠前的一条要紧的没查项，其余收成数。
  */
 export function headline(m: Model, step: number): string {
   const own = issuesOf(m, step);
   if (!own.length) return '这一步还没查';
-  if (m.bundle.report.headline) return m.bundle.report.headline;
   const has = (k: Mark) => own.some((i) => markOf(i) === k);
   const un = own.filter((i) => i.status === 'unchecked').sort((a, b) => a.action - b.action);
   // 整个动作都没有结果：比缺一两项更要紧，先说

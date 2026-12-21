@@ -45,6 +45,11 @@ describe('只查了一个动作', () => {
     expect(c.querySelector('.verdict')!.textContent).toContain('还不能下结论：动作 1、3 没查');
     expect(c.querySelector('.action-note')!.textContent).toContain('还没查全：动作 1、3 没查');
   });
+  it('报告自带的总结论盖不住这一步没查的动作', () => {
+    const b = only('试改 A', '14b');
+    b.report.headline = '已查的都通过';
+    expect(headline(buildModel(b), 14)).toContain('动作 1、3 没查');
+  });
   it('有不通过时也写', () => expect(headline(buildModel(only('原样', '14b')), 14)).toBe('难装；动作 1、3 没查'));
 });
 
