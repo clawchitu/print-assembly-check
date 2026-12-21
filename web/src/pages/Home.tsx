@@ -71,7 +71,7 @@ export function Home({ samples, offline }: { samples: Sample[]; offline: boolean
             <input id="report-id" value={text} onChange={(e) => { setText(e.target.value); setWrong(false); }} aria-invalid={wrong} aria-describedby="id-wrong" autoComplete="off" autoCapitalize="off" spellCheck={false} placeholder="报告编号" />
             <button className="btn accent" disabled={!text.trim()}>打开</button>
           </div>
-          <p id="id-wrong" className="small bad-text" role="alert">{wrong && offline && '样例没取到，短编号没处找。写完整的编号，或者过一会儿再试。'}{wrong && !offline && '没认出这个编号。完整的是 r- 加 16 位（0–9、a–f）。只写前 8 位以上时，只在样例和最近打开过的里找；没有，或者对上不止一份，就要写完整的。'}</p>
+          <p id="id-wrong" className="small bad-text" role="alert">{wrong && offline && '样例没取到，短编号没处找。写完整的编号，或者刷新页面再试。'}{wrong && !offline && '没认出这个编号。完整的是 r- 加 16 位（0–9、a–f）。只写前 8 位以上时，只在样例和最近打开过的里找；没有，或者对上不止一份，就要写完整的。'}</p>
         </form>
 
         <h2>现成的样例</h2>
