@@ -60,6 +60,14 @@ def as_drawn(pkg, step) -> list[dict]:
 
 def not_compared(pkg, step=None) -> dict[str, list[str]]:
     """{part: the sizes that are said of it and that nobody held against its model yet}: of the parts next to an action,
-    or of all there are."""
+    or of all there are. Where a part goes in, the action that is not checked yet did not look at its diameter and length either."""
+    asked = {n for s in pkg.steps if s.action == "insert" and s.id not in pkg.later for n in s.brings}
+    skipped = {n for s in pkg.steps if s.action == "insert" and s.id in pkg.later for n in s.brings}
     there = pkg.installed_at_end() if step is None else pkg.installed_before(step.id)
-    return {n: k for n in there if (k := used(pkg.standard.get(pkg.parts[n].spec) or {}, TABLE["standard_parts"]))}
+    out = {}
+    for n in there:
+        said = pkg.standard.get(pkg.parts[n].spec) or {}
+        new = used(said, TABLE["standard_parts"])
+        if new or n in skipped:
+            out[n] = ([] if n in asked else used(said, {"diameter", "length"})) + new
+    return {n: k for n, k in out.items() if k}

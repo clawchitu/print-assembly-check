@@ -248,7 +248,7 @@ def verdict(pkg: Package, items: list[Item], cover: dict, base: dict | None = No
         (cover["total_steps"] is None, "总步数未知"), (cover["unchecked_steps"], f"其余 {cover['unchecked_steps']} 步未查"),
         (parts, f"第 {'、'.join(parts)} 步只查了一部分"),
         (not_yet, f"有 {len(not_yet)} 个动作用到了本版还不会查的写法"), (unused, f"说明里的 {'、'.join(unused)} 本版没有查"),
-        (open_, f"有 {len(open_)} 个标准件的头或垫片尺寸没和模型核对"),
+        (open_, f"有 {len(open_)} 个标准件的尺寸没和模型核对"),
         (given, f"有 {len(given)} 个件只写了装完的状态，怎么装上的没查"), (not_agreed, not_agreed)) if bad]
     whole = FAIL if c[FAIL] else UNCHECKED if why else PASS
     line = [cover["text"], f"不通过 {c[FAIL]}" + (f"（{'、'.join(kinds)}）" if kinds else ""), f"未查 {c[UNCHECKED]}{_of_which(items)}", f"通过 {c[PASS]}", end]
@@ -421,7 +421,7 @@ def summary_zh(report: dict, passed: bool = True) -> str:
     beside = Counter(n for a in report["actions"].values() for n in a.get("not_compared", {}))
     if beside:
         lines += [f"旁边有 {len(beside)} 个标准件（{'、'.join(_md(x) for x in list(dict.fromkeys(report['inputs'][n]['label'] for n in beside))[:5])}{' 等' if len({report['inputs'][n]['label'] for n in beside}) > 5 else ''}），"
-                  "说明里写了头或垫片的尺寸，还没和模型核对。下面的动作按画的模型判。", ""]
+                  "说明里写的尺寸还没和模型核对。下面的动作按画的模型判。", ""]
     shown = [i for i in report["items"] if passed or i["status"] != PASS]
     named = Counter(p["label"] for p in report["inputs"].values())
     shared = {n for n, p in report["inputs"].items() if named[p["label"]] > 1}

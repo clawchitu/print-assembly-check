@@ -198,12 +198,28 @@ def test_sizes_next_to_an_action_are_said_to_be_open(tmp_path, shape, gone_in):
     r, text = _next_to(tmp_path / "said", shape, {"head_diameter": 5.5, "head_height": 3}, gone_in)
     plain, plain_text = _next_to(tmp_path / "plain", shape, {}, gone_in)
     assert _statuses(r) == _statuses(plain) and "pass" in _statuses(r).values()
-    assert r["actions"]["9"]["not_compared"] == {"scr": ["head_diameter", "head_height"]} and plain["actions"]["9"]["not_compared"] == {}
-    why = "有 1 个标准件的头或垫片尺寸没和模型核对"
+    assert r["actions"]["9"]["not_compared"] == {"scr": ["diameter", "length", "head_diameter", "head_height"]} and plain["actions"]["9"]["not_compared"] == {}
+    why = "有 1 个标准件的尺寸没和模型核对"
     assert r["verdict"]["whole"] != "pass" and why in r["verdict"]["why_not_pass"] and why not in plain["verdict"]["why_not_pass"]
     assert "还没和模型核对" in text and "还没和模型核对" not in plain_text
     if gone_in:
         assert [(i["id"], i["status"]) for i in r["items"] if i["step"] == "3"] == [("3.not_yet", UNCHECKED)]
+
+
+def test_screw_whose_own_action_is_not_checked_yet_was_not_measured_at_all(tmp_path):
+    """Its diameter and length are open too, whatever the action was not checked for."""
+    _next_to(tmp_path, HEADED, {})
+    f = tmp_path / "assembly.json"
+    d = json.loads(f.read_text(encoding="utf-8"))
+    d["standard_parts"]["scr"]["diameter"]["value"] = 6
+    assert "3.pin" in {i["id"] for i in _again(f, d)["items"]} and _again(f, d)["actions"]["9"]["not_compared"] == {}
+    next(s for s in d["steps"] if s["id"] == "3")["path"] = "z"
+    assert _again(f, d)["actions"]["9"]["not_compared"] == {"scr": ["diameter", "length"]}
+
+
+def _again(f, d):
+    f.write_text(json.dumps(d), encoding="utf-8")
+    return check_assembly(f.parent, images=False)
 
 
 def test_head_that_is_drawn_and_in_the_way_is_found(tmp_path):
