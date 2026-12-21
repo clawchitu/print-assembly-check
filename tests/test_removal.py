@@ -1,4 +1,5 @@
 """Pushing the pin back out."""
+import build123d as bd
 import pytest
 from synth import box, build, check, cyl, hole, plate
 
@@ -126,3 +127,12 @@ def test_collar_in_a_long_unlisted_bore(tmp_path):
     r = check(build(tmp_path, parts, [hole("a", "top", 10, 7), hole("b", "low", 3, 0)],
                     pin=cyl(1, -1, 11) + cyl(2, 11, 13), tool_reach=25.0))
     assert r["removal"].status == FAIL
+
+
+@pytest.mark.parametrize("up", [True, False])
+def test_pointed_end_has_to_leave_the_bore_too(tmp_path, up):
+    parts = {"top": plate(7, 10), "low": plate(0, 3), "ring": plate(14, 30) if up else plate(-30, -5)}
+    pin = (bd.Pos(0, 0, 0) * bd.Cone(0.5, 1, 2) + cyl(1, 1, 11)) if up else cyl(1, -1, 10) + bd.Pos(0, 0, 10.5) * bd.Cone(1, 0.5, 1)
+    r = check(build(tmp_path, parts, HOLES, pin=pin, tool_reach=31.0 if up else 60.0))["removal"]
+    assert r.details["direct"][0 if up else 1]["stroke_mm"] == pytest.approx(31.5 if up else 41.5)
+    assert r.status == (FAIL if up else PASS)

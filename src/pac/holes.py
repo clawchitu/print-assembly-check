@@ -41,6 +41,7 @@ class HoleMatch:
     offset: float | None = None          # distance of the bore axis from the pin axis (local origin)
     is_open: bool | None = None
     entry_chamfer: float = 0.0           # radial size of a conical entry at the top (insertion side), 0 = none
+    mouth: float | None = None           # height where the opening ends: z1, or the wide end of the cone above it
     problems: list[str] = field(default_factory=list)
 
     @property
@@ -99,6 +100,7 @@ def match(hole_id: str, part_local: bd.Shape, decl_xy: tuple[float, float], decl
     if m.offset > POSITION_TOL and not m.problems:
         m.problems.append(f"孔离销轴 {m.offset:.2f} mm")   # drawn where declared, but the step's axis misses it
     m.entry_chamfer, top = _chamfer(part_local, x, y, d / 2, z1, +1)
+    m.mouth = top
     _, bottom = _chamfer(part_local, x, y, d / 2, z0, -1)
     # a declared end may sit on the part's face, i.e. at the far end of a chamfer
     if bottom > z_lo + POSITION_TOL or top < z_hi - POSITION_TOL:

@@ -5,6 +5,7 @@ import build123d as bd
 import pytest
 from synth import box, build, check, cyl, hole, plate
 
+from pac import geom
 from pac.core import FAIL, PASS, UNCHECKED
 
 GOOD = {"top": plate(7, 10), "low": plate(0, 3)}
@@ -367,3 +368,41 @@ def test_edge_of_the_longest_pin_counts_too(tmp_path, x, want):
     parts = {"top": plate(7, 10), "low": plate(0, 3), "floor": box(x, 2.5, -0.2, 0.2, -1.8, -1.4)}
     r = check(build(tmp_path, parts, HOLES, length={"value": 12.0, "source": "drawing", "range": [12.0, 12.8]}))
     assert r["fits"].status == want
+
+
+@pytest.mark.parametrize("x,want", [(1.04, UNCHECKED), (1.15, PASS)])
+def test_edge_of_the_longest_and_thickest_pin_counts_too(tmp_path, x, want):
+    parts = {"top": plate(7, 10, 2.4), "low": plate(0, 3, 2.4), "floor": box(x, 2.5, -0.1, 0.1, -1.8, -1.4)}
+    r = check(build(tmp_path, parts, [hole("a", "top", 10, 7, 2.4), hole("b", "low", 3, 0, 2.4)],
+                    diameter={"value": 2.0, "source": "drawing", "range": [2.0, 2.2]},
+                    length={"value": 12.0, "source": "drawing", "range": [12.0, 12.8]}))
+    assert r["fits"].status == want
+
+
+@pytest.mark.parametrize("d", [1.0, 1.5, 2.0])
+def test_two_tight_holes_right_at_the_limit(tmp_path, d):
+    h = round(d + 0.05, 3)
+    parts = {"top": plate(7, 10, h), "low": plate(0, 3, h)}
+    r = check(build(tmp_path, parts, [hole("a", "top", 10, 7, h, "tight"), hole("b", "low", 3, 0, h, "tight")],
+                    pin=cyl(d / 2, -1, 11), diameter={"value": d, "source": "drawing"}))
+    assert r["press"].status == FAIL
+
+
+def _cone(r0, r1, z0, z1):
+    return bd.Pos(0, 0, (z0 + z1) / 2) * bd.Cone(r0, r1, z1 - z0)
+
+
+@pytest.mark.parametrize("what", ["point", "funnel"])
+def test_shoulder_that_comes_in_after_the_tip_has_arrived(tmp_path, what):
+    """What counts is the lowest point of the pin and the real height of the mouth, not where the
+    straight pin and the straight bore begin."""
+    top, low = plate(7, 10, 3.4), plate(0, 3, 2.05)
+    if what == "point":
+        pin, off, up = _cone(0.8, 1, -1, 1) + cyl(1, 1, 7) + cyl(1.65, 7, 11), 0.5, 3.5
+    else:
+        pin, off, up = cyl(1, -1, 7.5) + cyl(1.65, 7.5, 11), 0.65, 3.9
+        low -= _cone(1.025, 1.325, 1, 3)
+    at = bd.Pos(off, 0, up) * pin           # the shoulder is still outside and the tip is already on the edge
+    assert geom.common_volume(top, at)[0] == 0 and geom.common_volume(low, at)[0] > 0
+    r = check(build(tmp_path, {"top": top, "low": low}, [hole("a", "top", 10, 7, 3.4), LOW_TIGHT], pin=pin))
+    assert r["entry"].status == UNCHECKED
