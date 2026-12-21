@@ -197,7 +197,7 @@ def _entry_item(sess: Session, step: Step, iid, title, deps, layers, why, pin) -
         return unchecked(iid, sid, title, why, deps)
     pkg, ctx = sess.pkg, sess.ctx(step)
     holds = [s for s in pkg.steps if s.id in step.aligned_by]
-    loose = sess.not_fixed(sid)
+    loose, slack = sess.not_fixed(sid, step), sess.slack(sid, step)
     rows, fails, unknown = [], [], []
     for i, L in enumerate(layers):
         if L["fit"] is None:
@@ -216,7 +216,7 @@ def _entry_item(sess: Session, step: Step, iid, title, deps, layers, why, pin) -
             if not straight:
                 unknown.append(L["label"])
         elif L["part"] not in loose:
-            off = L["offset_mm"]
+            off = round(L["offset_mm"] + slack.get(L["part"], 0.0), 3)      # a part on tight pins still has a little play
             # an interference fit gives a negative allowance; that is a pressing problem (see .press),
             # for finding the hole a fixed bore only has to be on the axis the earlier layers guide
             if L["declared_fit"] in ("tight", "self_tap"):

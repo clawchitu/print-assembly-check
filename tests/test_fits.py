@@ -200,3 +200,17 @@ def test_flat_cone_is_no_guide(tmp_path):
     low = plate(0, 3) - bd.Pos(0, 0, 2.975) * bd.Cone(1.1, 3.1, 0.05)
     r = check(build(tmp_path, {"top": plate(7, 10), "low": low}, HOLES))["entry"]
     assert r.details["layers"][1]["guide_chamfer_mm"] == 0
+
+
+@pytest.mark.parametrize("d, want", [(2.0, PASS), (2.05, FAIL)])
+def test_play_of_a_pinned_part_counts_for_the_entry(tmp_path, d, want):
+    """The arm hangs on its own peg; its hole for the pin allows 0.03."""
+    parts = {"top": plate(7, 10), "low": plate(0, 3) - cyl(d / 2, -1, 4, 6), "peg": cyl(1.0, -1, 6, 6),
+             "arm": box(-3, 9, -3, 3, 4, 6) - cyl(1.03, 3, 7) - cyl(d / 2, 3, 7, 6)}
+
+    def at6(h):
+        return {**h, "from": [6, 0, h["from"][2]], "to": [6, 0, h["to"][2]]}
+    holes = [*HOLES, hole("m", "arm", 6, 4, 2.06), at6(hole("f", "arm", 6, 4, d, "tight")), at6(hole("g", "low", 3, 0, d, "tight"))]
+    before = [{"id": "1a", "action": "place", "part": "arm"},
+              {"id": "1b", "action": "insert", "part": "peg", "axis": {"point": [6, 0, 6], "dir": [0, 0, -1]}, "through": ["f", "g"]}]
+    assert check(build(tmp_path, parts, holes, before=before, through=["a", "m", "b"]))["entry"].status == want
