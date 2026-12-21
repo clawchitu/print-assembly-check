@@ -61,6 +61,14 @@ def test_categories_of_step_14(tmp_path, name, want):
         assert "建议" not in i.summary
 
 
+SCREWED = {"top": plate(7, 10, 2.4), "low": plate(0, 3, 1.5)}
+
+
+def _screw(root, parts, bottom=0):
+    """A self-tapping screw whose tip is at -1."""
+    return check(build(root, parts, [hole("a", "top", 10, 7, 2.4, "loose"), hole("b", "low", 3, bottom, 1.5, "self_tap")]))["overrun"]
+
+
 CASES = {
     "overlap": lambda t: check(build(t, {**PARTS, "x": box(5, 9, -2, 2, 2, 8)}, HOLES, after=[{"id": "10", "action": "place", "part": "x"}]), "10")["final_clear"],
     "pin_mismatch": lambda t: check(build(t, PARTS, HOLES, length={"value": 8.0, "source": "drawing"}))["pin"],
@@ -71,6 +79,8 @@ CASES = {
     "hole_missing": lambda t: check(build(t, {**PARTS, "low": box(-10, 10, -10, 10, 0, 3)}, HOLES))["fits"],
     "tool_too_thick": lambda t: check(build(t, {**PARTS, "low": plate(0, 3, 1.6)}, [HOLES[0], hole("b", "low", 3, 0, 1.6, "tight")]))["removal"],
     "blocked": lambda t: check(build(t, {"cup": box(-10, 10, -10, 10, -5, 10) - cyl(1.1, -1, 11)}, [hole("a", "cup", 10, -1)], pin=cyl(1.0, -1, 10)))["removal"],
+    "tip_too_close": lambda t: _screw(t, {**SCREWED, "x": box(-3, 3, -3, 3, -4, -1.5)}),
+    "bottoms_out": lambda t: _screw(t, {**SCREWED, "low": box(-10, 10, -10, 10, -4, 3) - cyl(0.75, -1, 4)}, -1),
     "fixed_offset": lambda t: check(build(t, {**PARTS, "low": plate(0, 3, x=0.3)}, HOLES))["entry"],
 }
 
@@ -79,7 +89,7 @@ CASES = {
 def test_the_other_kinds(tmp_path, kind):
     i = CASES[kind](tmp_path)
     assert (i.status, i.failure) == (FAIL, kind)
-    assert [s["key"] for s in i.suggestions if s["kind"] == "no_reprint"] == (["thinner_tool"] if kind == "tool_too_thick" else [])
+    assert [s["key"] for s in i.suggestions if s["kind"] == "no_reprint"] == {"tool_too_thick": ["thinner_tool"], "tip_too_close": ["shorter_screw"], "bottoms_out": ["shorter_screw"]}.get(kind, [])
 
 
 def test_way_out_the_engine_worked_out(tmp_path):

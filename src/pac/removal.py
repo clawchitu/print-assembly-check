@@ -33,7 +33,10 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
         return unchecked(iid, sid, title, "销的模型和说明对不上", deps)
     if ctx.not_reached:
         return unchecked(iid, sid, title, f"销到位后没插进 {'、'.join(h.label for h in ctx.not_reached)}", deps)
-    threads = [h.label for h in ctx.through if h.fit == "self_tap"]
+    melted = [h.label for h in ctx.through if h.fit == "heat_set"]
+    if melted:
+        return unchecked(iid, sid, title, f"铜螺母熔在 {'、'.join(melted)} 里，本来就不打算拆", deps)
+    threads = [h.label for h in ctx.through if h.fit in ("self_tap", "thread")]
     if threads:
         return unchecked(iid, sid, title, f"螺丝咬在 {'、'.join(threads)} 里，要拧出来，不能顶；拧出来的路没查", deps)
     tool_d = pkg.spec_dim(pkg.tools, tool_key, "diameter", f"tools.{tool_key}")
@@ -114,7 +117,7 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
         out = {"from": "far_end" if direction > 0 else "entry", "side": side, "stroke_mm": round(need, 3), "tool_way_in_mm": round(tool_len - need - START_OUT, 3), "tool_length_needed_mm": round(tool_len, 2), "blocked_by": [], "doubts": []}
         c0, c1 = (world_lo, pb.min.Z + need) if direction > 0 else (pb.max.Z - need, world_hi)
         tool_by = ctx.rough(obst, [(r_tool, c0, c1)], "工具走的路")
-        pin_by = ctx.rough(obst, ctx.swept(*((0.0, need) if direction > 0 else (need, 0.0))), "销退出的路", ctx.pin_solid)
+        pin_by = ctx.rough(obst, ctx.swept(*((0.0, need) if direction > 0 else (need, 0.0))), "销退出的路", ctx.pin_solid(direction))
         if stroke(direction, obst, drawn=True) > need + 0.01:
             out["doubts"].append("路上还有孔画在不准确的模型里，销要顶多远才出得来说不准")
         rough.extend(tool_by + pin_by)
@@ -155,7 +158,7 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
             # out of the holes is not yet out of the assembly
             gone = (world_hi - pb.min.Z if direction > 0 else pb.max.Z - world_lo) + 1
             then = ctx.sweep(ctx.pin, obst, float(direction), gone - need, need) if gone > need else None
-            after = ctx.rough(obst, ctx.swept(*((-need, gone) if direction > 0 else (gone, -need))), "销出了孔以后走的路", ctx.pin_solid) if gone > need else []
+            after = ctx.rough(obst, ctx.swept(*((-need, gone) if direction > 0 else (gone, -need))), "销出了孔以后走的路", ctx.pin_solid(direction)) if gone > need else []
             out["doubts"] += [doubt(pkg, r) for r in after if r["verdict"] == "unsure" and not (then and then[1] == r["part"])]
             if then:
                 out["then_blocked_by"] = {"part": then[1], "after_mm": round(then[0] - need, 3)}

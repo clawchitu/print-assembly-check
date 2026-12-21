@@ -195,7 +195,7 @@ def test_estimated_sizes_are_called_so(tmp_path):
 def test_every_number_the_engine_judges_by_has_a_source():
     """A new constant without a row, or a row without a reason, is not let through."""
     found = set()
-    for f in ("geom", "holes", "context", "fits", "locating", "removal", "checks", "rough"):
+    for f in ("geom", "holes", "context", "fits", "locating", "removal", "checks", "rough", "overrun", "washers", "sizes"):
         for node in ast.parse((SRC / f"{f}.py").read_text(encoding="utf-8")).body:
             if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, (int, float)):
                 found |= {f"{f}.{t.id}" for t in node.targets}

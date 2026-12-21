@@ -20,12 +20,15 @@ def rough_parts(pkg: Package, names) -> list[str]:
     return [n for n in names if pkg.parts[n].model != "exact" and pkg.parts[n].usable]
 
 
-def look(pkg: Package, name: str, shape: bd.Shape, rods: list[tuple[float, float, float]], use: str, solid: bool = True) -> dict:
-    """What the model of a part says about a path along local Z, given as rods (radius, from, to). `use`: what goes there."""
+def look(pkg: Package, name: str, shape: bd.Shape, rods: list[tuple[float, float, float]], use: str, solid: bool = True, beside: bd.Shape | None = None) -> dict:
+    """What the model of a part says about a path along local Z, given as rods (radius, from, to). `use`: what goes there.
+    `beside`: the path is through a hole of this part that the description has; this is what else of it may be too close."""
     model = pkg.parts[name].model
     more = MODEL_SLACK if model == "schematic" else 0.0
     row = {"part": name, "model": model, "path_of": use, "verdict": "clear", "depth_mm": None}
-    if all(geom.common_volume(shape, geom.cylinder_z(r + more, z0 - more, z1 + more))[0] <= 0 for r, z0, z1 in rods):
+    near = shape if beside is None else beside
+    if all(geom.common_volume(near, geom.cylinder_z(r + more, z0 - more, z1 + more))[0] <= 0 and
+           (beside is None or geom.common_volume(shape, geom.cylinder_z(r, z0, z1))[0] <= 0) for r, z0, z1 in rods):
         return row
     deepest, z0, z1 = 0.0, min(r[1] for r in rods), max(r[2] for r in rods)
     for piece in geom.common_pieces(shape, geom.cylinder_z(0.02, z0, z1)):
@@ -66,5 +69,5 @@ def add_evidence(ev, pkg: Package, rows: list[dict], who) -> None:
 
 def holes_in(pkg: Package, holes) -> str | None:
     """Why nothing can be said about these holes, when one is in such a part."""
-    bad = dict.fromkeys(f"{pkg.parts[h.part].label} 是{KIND_ZH[pkg.parts[h.part].model]}" for h in holes if pkg.parts[h.part].model != "exact")
+    bad = dict.fromkeys(f"{pkg.parts[h.part].label} 是{KIND_ZH[pkg.parts[h.part].model]}" for h in holes if h.modelled and pkg.parts[h.part].model != "exact")
     return "、".join(bad) + "，上面的孔不能当真，要对实物" if bad else None

@@ -4,7 +4,7 @@ from __future__ import annotations
 import math
 
 from . import geom
-from .context import ENGAGE_MIN, SPEC_TOL, Segment, StepContext, _undeclared_text
+from .context import ENGAGE_MIN, SPEC_TOL, THREAD_PLAY, Segment, StepContext, _undeclared_text
 from .core import FAIL, FIX_DESCRIPTION, PASS, UNCHECKED, Item, _bad_parts, advice, failed, told, unchecked
 from .evidence import Evidence, anchor, computed_limit, dimension, engine_limit, measured, middle, of_faults, rule_limit, span
 from .holes import POSITION_TOL
@@ -15,7 +15,7 @@ from .text import mm
 
 NEAR_PATH = 2.0         # mm, estimated: a part that can move and is this close to the pin's path may slide into it
 MAX_TIGHT = 1           # places a pin may be pressed through at once
-RANK = {"clash": 0, "self_tap": 1, "tight": 2, "slip": 3, "loose": 4}     # from tightest to loosest
+RANK = {"clash": 0, "self_tap": 1, "thread": 1, "heat_set": 1, "tight": 2, "slip": 3, "loose": 4}     # from tightest to loosest
 
 
 def _layers(sess: Session, step: Step) -> tuple[list[dict], str | None, Dim | None]:
@@ -32,7 +32,7 @@ def _layers(sess: Session, step: Step) -> tuple[list[dict], str | None, Dim | No
         return [], why, pin
     # how deep the pin sits in each hole needs the pin's own model
     shank = ctx.shank(pin) if pkg.parts[step.part].usable and not ctx.pin_problems else None
-    out = []
+    out, screw = [], any(h.fit in ("thread", "self_tap") for h in ctx.through)
     for h in ctx.through:
         m = ctx.matches[h.id]
         if not m.found:
@@ -41,12 +41,16 @@ def _layers(sess: Session, step: Step) -> tuple[list[dict], str | None, Dim | No
         d_lo, d_hi = _hole_range(h, m)
         thick, whole = (0.0, True) if shank is None else _pin_in(ctx, m, pin)
         c_lo, c_hi = round(d_lo - pin.hi - thick, 6), round(d_hi - pin.lo - thick, 6)
-        engaged, grips, sure = (None, [], []) if shank is None else _held(ctx, m, h.fit, d_lo, d_hi, pkg.fit_rules)
+        said = "thread" if h.fit == "thread" and abs(h.diameter.value - pin.value) <= THREAD_PLAY and thick <= 0 else "loose" if h.fit == "thread" else h.fit
+        engaged, grips, sure = (None, [], []) if shank is None else _held(ctx, m, said, d_lo, d_hi, pkg.fit_rules)
+        fits = [_fit_class(c, said, pkg.fit_rules) for c in (c_lo, c_hi)]
+        if screw and h.fit == "loose":      # a screw only has to go through: how much room there is does not matter
+            fits = ["loose" if f == "slip" else f for f in fits]
         out.append({"hole": h.id, "label": h.label, "part": h.part, "diameter": round(m.diameter, 3), "diameter_max": round(d_hi, 3),
                     "hole_length_mm": round(m.z1 - m.z0, 3),
                     "length_mm": None if engaged is None else round(engaged, 3),
                     "clearance_mm": [round(c_lo, 3), round(c_hi, 3)],
-                    "fit": _fit_class(c_lo, h.fit, pkg.fit_rules), "fit_at_loosest": _fit_class(c_hi, h.fit, pkg.fit_rules),
+                    "fit": fits[0], "fit_at_loosest": fits[1],
                     "declared_fit": h.fit, "entry_chamfer_mm": round(m.entry_chamfer, 3),
                     "allowed_offset_mm": round(_allowed_offset(d_lo, pin, m.entry_chamfer), 3),
                     "offset_mm": round(m.offset, 3), "open": m.is_open,
@@ -82,8 +86,8 @@ def _held(ctx: StepContext, m, declared: str, d_lo: float, d_hi: float, rules: d
     """(over what length the pin sits in this hole, the parts of the pin that may be tight in it, those
     that are tight at any size). Where nothing is tight, the thickest part that went in is what slides."""
     went = _went_in(ctx, m)
-    grips = [s for s in went if _fit_class(d_lo - s.hi, declared, rules) in ("self_tap", "tight", "clash")]
-    sure = [s for s in went if _fit_class(d_hi - s.lo, declared, rules) in ("self_tap", "tight", "clash")]
+    grips = [s for s in went if _fit_class(d_lo - s.hi, declared, rules) not in ("slip", "loose")]
+    sure = [s for s in went if _fit_class(d_hi - s.lo, declared, rules) not in ("slip", "loose")]
     widest = max((s.hi for s in went), default=0.0)
     sits = sum(max(0.0, min(m.z1, s.z1) - max(m.z0, s.z0)) for s in grips or [s for s in went if s.hi >= widest - 1e-6])
     return (min(sits, m.z1 - m.z0), [[round(s.z0, 3), round(s.z1, 3)] for s in grips],
@@ -107,9 +111,16 @@ def _longest_hits(sess: Session, step: Step, n: Dim | None) -> tuple[list[str], 
     # taken off, and a collar further back does not move with the tip
     lead = ctx.segments[0]
     tip = geom.cylinder_z(lead.hi / 2, ctx.pin_box.min.Z - more, lead.z0)
-    far = {r["part"] for r in ctx.rough(ctx.installed, [(lead.hi / 2, ctx.pin_box.min.Z - more, lead.z0)], "销") if r["verdict"] == "clear"}
+    far = {r["part"] for r in ctx.rough(ctx.installed, [(lead.hi / 2, ctx.pin_box.min.Z - more, lead.z0)], "销", relieved=True) if r["verdict"] == "clear"}
     return ([sess.pkg.parts[p].label for p in ctx.installed if sess.pkg.parts[p].usable and p not in far and
              (sess.pkg.parts[p].model != "exact" or geom.common_volume(ctx.obstacle(p), tip)[0] > 0)], _bad_parts(sess.pkg, ctx.installed))
+
+
+def _past_the_thread(ctx, h) -> bool:
+    """The bore goes on beyond the thread, and so does the screw."""
+    m, end = ctx.matches[h.id], min(ctx.hole_local(h)[1])
+    tip = min(b.z0 for b in ctx.pin_shafts if b.offset <= POSITION_TOL)
+    return m.drawn and max(m.z0, tip) < end - ENGAGE_MIN
 
 
 def _shortest(sess: Session, step: Step, m, short: bool = True) -> float:
@@ -124,6 +135,10 @@ def _fit_class(clearance: float, declared: str, rules: dict) -> str:
     clearance = round(clearance, 6)         # 1.55 - 1.5 is a hair more than 0.05
     if declared == "self_tap" and -rules["self_tap_max_interference"] <= clearance < 0:
         return "self_tap"      # a thread-forming screw is meant to bite; any other screw or pin is not
+    if declared == "heat_set" and -rules["heat_set_max_interference"] <= clearance < 0:
+        return "heat_set"      # melted in, not pressed
+    if declared == "thread":
+        return "thread"        # drawn as a hole, how wide says nothing about how it holds
     if clearance < -rules["tight_max_interference"]:
         return "clash"
     if clearance <= rules["tight_max_clearance"]:
@@ -133,7 +148,7 @@ def _fit_class(clearance: float, declared: str, rules: dict) -> str:
     return "loose"
 
 
-FIT_ZH = {"tight": "紧配合", "slip": "滑配合", "loose": "松（间隙大）", "self_tap": "自攻", "clash": "过盈太大，压不进",
+FIT_ZH = {"tight": "紧配合", "slip": "滑配合", "loose": "松（间隙大）", "self_tap": "自攻", "thread": "螺纹", "heat_set": "热熔", "clash": "过盈太大，压不进",
           None: "没找到孔"}
 
 
@@ -176,6 +191,8 @@ def _fits_item(sess, step, iid, title, deps, layers, why, pin) -> Item:
     odd = [L["label"] for L in layers if not L["measured"]]
     if odd:
         return Item(iid, sid, title, UNCHECKED, f"未查：销上有比圆柱还粗的锥面或凸起要过 {'、'.join(odd)}，按圆柱算不准。" + text, details, deps)
+    if past := [L["label"] for L in layers if L["declared_fit"] == "thread" and _past_the_thread(sess.ctx(step), sess.pkg.holes[L["hole"]])]:
+        return Item(iid, sid, title, UNCHECKED, f"未查：{'、'.join(past)} 说明写的螺纹到底了，模型里的孔还往下，螺丝也还往下：没攻螺纹的那一段拧不拧得进，要对实物。" + text, details, deps)
     length = _pin_length(sess, step)
     if length and not length.trusted:
         return Item(iid, sid, title, UNCHECKED, "未查：销长是估的又没写误差范围，要复测。" + text, details, deps)
@@ -222,7 +239,7 @@ def _press_item(sess, step, iid, title, deps, layers, why, pin) -> Item:
     if clash:
         return failed(iid, sid, title, "clash", f"{'、'.join(L['label'] for L in clash)} 过盈太大，压不进", details, deps, evidence=lambda: _clearances(
                           sess, step, clash, pin, [rule_limit(
-                              sess.pkg, f"{'self_tap' if L['declared_fit'] == 'self_tap' else 'tight'}_max_interference", ">=",
+                              sess.pkg, f"{L['declared_fit'] if L['declared_fit'] in ('self_tap', 'heat_set') else 'tight'}_max_interference", ">=",
                               sess.pkg.holes[L["hole"]]) for L in clash]))
     may_clash = [L["label"] for L in maybe if L["fit"] == "clash"]
 
@@ -259,7 +276,7 @@ def _one_tight(sess: Session, tight: list[dict]) -> list[dict]:
     """How to get down to one tight hole, counting those that are tight at different moments too: freeing
     one of three may leave two. Only printed parts are drilled or drawn again, and a thread has to bite."""
     pkg, rules = sess.pkg, sess.pkg.fit_rules
-    if any(L["declared_fit"] == "self_tap" for L in tight):
+    if any(L["declared_fit"] in ("self_tap", "heat_set") for L in tight):
         return [FIX_DESCRIPTION]
     own = [L["label"] for L in tight if pkg.parts[L["part"]].kind == "printed"]
     free = len(tight) - 1
@@ -288,11 +305,13 @@ def no_depth(ctx: StepContext, holes: list, wall: dict[str, float] | None = None
 def _bounds(pkg, L: dict) -> list[dict]:
     """The clearances the described fit of a layer stands for, as limits."""
     fit, h = L["declared_fit"], pkg.holes[L["hole"]]
-    low = {"tight": "tight_max_interference", "self_tap": "self_tap_max_interference", "slip": "tight_max_clearance", "loose": "slip_max_clearance"}
+    low = {"tight": "tight_max_interference", "self_tap": "self_tap_max_interference", "heat_set": "heat_set_max_interference", "slip": "tight_max_clearance", "loose": "slip_max_clearance"}
     high = {"tight": "tight_max_clearance", "slip": "slip_max_clearance"}
-    out = [rule_limit(pkg, low[fit], ">=" if fit in ("tight", "self_tap") else ">", h)]
-    if fit == "self_tap":
-        out.append(computed_limit(f"self_tap_bites.{h.id}", f"{h.label} 自攻要咬得住，间隙要小于", "<", 0, "螺丝要比孔粗才咬得住", f"holes.{h.id}",
+    if fit == "thread":
+        return [engine_limit("context.THREAD_PLAY", of=f"clearance.{h.id}") | {"key": f"thread_play.{h.id}"}]
+    out = [rule_limit(pkg, low[fit], ">=" if fit in ("tight", "self_tap", "heat_set") else ">", h)]
+    if fit in ("self_tap", "heat_set"):
+        out.append(computed_limit(f"{fit}_bites.{h.id}", f"{h.label} 要咬得住，间隙要小于", "<", 0, "要比孔粗才咬得住", f"holes.{h.id}",
                                   of=f"clearance.{h.id}"))
     return out + ([rule_limit(pkg, high[fit], "<=", h)] if fit in high else [])
 
@@ -435,7 +454,7 @@ def _entry_item(sess: Session, step: Step, iid, title, deps, layers, why, pin) -
             off = L["offset_mm"]
             # an interference fit gives a negative allowance; that is a pressing problem (see .press),
             # for finding the hole a fixed bore only has to be on the axis the earlier layers guide
-            if L["declared_fit"] in ("tight", "self_tap"):
+            if L["declared_fit"] in ("tight", "self_tap", "thread", "heat_set"):
                 allowed = max(allowed, POSITION_TOL)
             row.update(source="固定件上的孔，按模型里离销轴多远算", expected_offset_mm=off, allowed_mm=allowed,
                        status=PASS if off <= allowed else FAIL)
@@ -446,6 +465,8 @@ def _entry_item(sess: Session, step: Step, iid, title, deps, layers, why, pin) -
                 fails.append(f"{L['label']} 偏 {off:.2f} mm，容许 {mm(allowed)} mm")
                 kinds.append("fixed_offset")
         else:
+            if L["declared_fit"] in ("self_tap", "thread", "heat_set"):
+                row["allowed_mm"] = allowed = max(allowed, POSITION_TOL)
             hold = hold_of(L["part"])
             play = sess.play(hold, step) if hold else None
             if not play or "error" in play:

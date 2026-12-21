@@ -13,7 +13,10 @@ from .evidence import Evidence, anchor, computed_limit, engine_limit, measured, 
 from .fits import _entry_item, _fits_item, _layers, _press_item, no_depth
 from .locating import Session
 from .package import Hole, Package, Step
+from .overrun import overrun_item
 from .removal import _removal_item
+from .sizes import compare, unseen_text
+from .washers import washer_faults, washers_open
 from .rough import add_evidence, doubt, holes_in, surely
 
 
@@ -56,7 +59,7 @@ def check_insert(sess: Session, step: Step) -> list[Item]:
     spec = pkg.parts[step.part].spec
     dims = [f"standard_parts.{spec}.diameter"]
     hole_parts = list(dict.fromkeys(h.part for h in ctx.through))
-    everything = [step.part] + ctx.installed
+    everything = [step.part, *step.raw.get("with", [])] + ctx.installed
     fit_deps = [step.part] + hole_parts + dims
     tool = [f"tools.{step.raw.get('removal_tool')}"]
     layers: dict[str, Any] = {}
@@ -70,7 +73,7 @@ def check_insert(sess: Session, step: Step) -> list[Item]:
 
     items = []
     for key, title, deps, fn in (
-        ("pin", "销的模型和说明对得上", [step.part] + dims, lambda *a: _pin_item(pkg, ctx, step, *a)),
+        ("pin", "销的模型和说明对得上", [step.part, *step.raw.get("with", [])] + dims, lambda *a: _pin_item(pkg, ctx, step, *a)),
         ("holes", "孔和说明对得上（逐段）", list(dict.fromkeys(hole_parts + everything)),
          lambda *a: _holes_item(pkg, ctx, hole_parts, *a)),
         ("path", "整段直插：沿销轴一路压到底", everything, lambda *a: _path_item(pkg, ctx, *a)),
@@ -82,6 +85,11 @@ def check_insert(sess: Session, step: Step) -> list[Item]:
     ):
         iid = f"{sid}.{key}"
         items.append(guarded(iid, sid, title, deps, lambda: fn(iid, title, deps)))
+    if any(h.fit in ("thread", "self_tap") for h in ctx.through):
+        iid, title = f"{sid}.overrun", "螺丝会不会太长：尖前面还有多远"
+        items.append(guarded(iid, sid, title, everything + dims, lambda: overrun_item(sess, step, iid, title, everything + dims)))
+        items.append(unchecked(f"{sid}.head", sid, "螺丝头周围放不放得下", "螺丝头周围的空本版没查", [step.part]))
+        items.append(unchecked(f"{sid}.tool", sid, "工具够不够得着螺丝头", "拧螺丝的工具进不进得去本版没查", [step.part]))
     items.append(unchecked(f"{sid}.sight", sid, "视线：压销时看不看得见下面的孔", "视线本轮不做（第二轮做）", []))
     items.append(unchecked(f"{sid}.print_fit", sid, "打印出来以后的松紧",
                            "没有同机同料的试片数据，只报了设计值", fit_deps))
@@ -98,6 +106,20 @@ def _pin_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: str, 
         return failed(iid, step.id, title, "pin_mismatch", "；".join(ctx.pin_problems), {"problems": ctx.pin_problems}, deps, [FIX_DESCRIPTION],
                       evidence=lambda: of_faults([(f, None) for f in ctx.pin_faults], pkg.parts[step.part].shape.bounding_box().center(), step.part))
     spec = pkg.parts[step.part].spec
+    if under := step.raw.get("with"):
+        if bad := _bad_parts(pkg, under):
+            return unchecked(iid, step.id, title, "；".join(bad), deps)
+        d = pkg.spec_dim(pkg.standard, spec, "diameter", f"standard_parts.{spec}")
+        if d is None:
+            return unchecked(iid, step.id, title, "说明里没写螺丝的直径，垫片套不套得进看不出来", deps)
+        if faults := washer_faults(ctx, d):
+            return failed(iid, step.id, title, "pin_mismatch", "；".join(f.text for f in faults), {"problems": [f.text for f in faults]}, deps, [FIX_DESCRIPTION],
+                          evidence=lambda: of_faults([(f, None) for f in faults], pkg.parts[under[0]].shape.bounding_box().center(), under[0]))
+    sized = {n: compare(pkg, step, n) for n in (step.part, *(under or []))}
+    if wrong := [(n, f) for n, s in sized.items() for f in s.faults]:
+        texts, who = [f.text for _, f in wrong], wrong[0][0]
+        return failed(iid, step.id, title, "pin_mismatch", "；".join(texts), {"problems": texts}, deps, [FIX_DESCRIPTION],
+                      evidence=lambda: of_faults([(f, None) for _, f in wrong], pkg.parts[who].shape.bounding_box().center(), who))
     guess = [zh for k, zh in (("diameter", "直径"), ("length", "长度"))
              if (d := pkg.spec_dim(pkg.standard, spec, k, f"standard_parts.{spec}")) and not d.trusted]
     if guess:
@@ -106,7 +128,10 @@ def _pin_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: str, 
             if pkg.spec_dim(pkg.standard, spec, k, f"standard_parts.{spec}") is None]
     if lost:
         return unchecked(iid, step.id, title, f"说明里没写销的{'、'.join(lost)}（standard_parts）", deps)
-    return Item(iid, step.id, title, PASS, "模型里的销在说明写的轴线上，直径和长度也一致", {}, deps)
+    if hidden := (washers_open(ctx) if under else []) + [unseen_text(pkg, n, s) for n, s in sized.items() if s.unseen or s.guessed]:
+        return unchecked(iid, step.id, title, "；".join(hidden), deps)
+    more = [n for n, s in sized.items() if s.agree]
+    return Item(iid, step.id, title, PASS, "模型里的销在说明写的轴线上，直径和长度也一致" + (f"；{'、'.join(pkg.parts[n].label for n in more)} 的头、垫片尺寸也一致" if more else ""), {}, deps)
 
 
 def _holes_item(pkg: Package, ctx: StepContext, hole_parts: list[str], iid: str, title: str, deps: list[str]) -> Item:
@@ -127,6 +152,9 @@ def _holes_item(pkg: Package, ctx: StepContext, hole_parts: list[str], iid: str,
     if probs:
         return failed(iid, sid, title, "hole_mismatch", "；".join(probs), {"holes": rows}, deps, [FIX_DESCRIPTION],
                       evidence=lambda: of_faults([(f, h) for h in ctx.through for f in ctx.matches[h.id].faults], ctx.fault_point))
+    said = [h for h in ctx.through if not ctx.matches[h.id].drawn]
+    if said:
+        return Item(iid, sid, title, UNCHECKED, f"未查：{'、'.join(h.label for h in said)} 模型里没画，位置和深度按说明，没有东西可对", {"holes": rows}, deps)
     others = _bad_parts(pkg, ctx.installed + [ctx.moving])
     unseen = _bad_parts(pkg, ctx.installed)
     if unseen:     # a bore nobody listed could be in the unusable part
@@ -176,16 +204,30 @@ def _path_item(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[
     pin_bottom = ctx.pin_box.min.Z
     S = max(tops) + ctx.approach - pin_bottom
     # move from S (pin well above the entry) down to 0 (final position)
-    rough = ctx.rough(ctx.installed, ctx.swept(0.0, S), "销走的路", ctx.pin_solid)
+    rough = ctx.rough(ctx.installed, ctx.swept(0.0, S), "销走的路", ctx.pin_solid(-1), relieved=True)
     for r in rough:         # a rod is more than the pin where that is hollow or not round; the real part is no more than its hull
         if r["verdict"] == "unsure" and r["model"] == "envelope" and not ctx.sweep(bd.Pos(0, 0, S) * ctx.pin, [r["part"]], -1.0, S):
             r["verdict"] = "clear"
-    firm = [n for n in ctx.installed if not any(r["part"] == n and r["verdict"] != "blocks" for r in rough)]
+    under = ctx.step.raw.get("with", [])
+    for n in under:
+        b = ctx.local(n).bounding_box()
+        rough += ctx.rough(ctx.installed, [(geom.reach_from_axis(ctx.local(n)), b.min.Z, b.max.Z + S)], f"{pkg.parts[n].label}走的路", False, relieved=True)
+    sure = {r["part"] for r in rough if r["verdict"] == "blocks"}
+    firm = [n for n in ctx.installed if pkg.parts[n].model == "exact" or n in sure]
     res = ctx.sweep(bd.Pos(0, 0, S) * ctx.pin, firm, -1.0, S)
     final = ctx.hit(ctx.pin, firm)
     details = {"travel_mm": round(S, 3), "approach_mm": ctx.approach, "sample_step_mm": ctx.sweep_step,
                "final_position_clear": final is None, "passed_through": [h.id for h in ctx.passed]} | ({"rough_models": rough} if rough else {})
     passed = ("；装好以后销不在 " + "、".join(f"{h.label}（{h.id}）" for h in ctx.passed) + " 里，只是路过") if ctx.passed else ""
+    for n in under if res is None else []:
+        thick = ctx.local(n).bounding_box().size.Z
+        if meets := ctx.sweep(bd.Pos(0, 0, S) * ctx.local(n), firm, -1.0, S, step=min(ctx.sweep_step, max(0.05, thick / 2))):
+            t, who, vol, _ = meets
+            return failed(iid, ctx.step.id, title, "blocked", f"{pkg.parts[n].label} 放不到位：还差 {S - t:.2f} mm 时碰到 {pkg.parts[who].label}",
+                          details | {"first_contact": {"part": who, "of": n, "remaining_mm": round(S - t, 3), "volume_mm3": round(vol, 5)}}, deps,
+                          evidence=lambda: Evidence([who], [], [measured("remaining", "离装到位还差", S - t)],
+                                                    [computed_limit("remaining_needed", "离装到位", "<=", 0, "要压到底", of="remaining")],
+                                                    [anchor(pkg.parts[n].shape.bounding_box().center(), f"{pkg.parts[n].label} 碰到 {pkg.parts[who].label}", who, "remaining")]))
     if res is None and any(r["verdict"] == "unsure" for r in rough):
         return Item(iid, ctx.step.id, title, UNCHECKED, "未查：" + "；".join(doubt(pkg, r) for r in rough if r["verdict"] == "unsure") + "。别的件都不碰", details, deps)
     if res is None:

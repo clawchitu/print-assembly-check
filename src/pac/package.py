@@ -25,11 +25,14 @@ from .text import reason
 
 SCHEMAS = ("pac.assembly/1", "pac.assembly/2")        # /2 = /1 and more fields, all of them optional
 FITS = {"tight", "slip", "loose", "self_tap"}
+NEW_FITS = {"thread", "heat_set"}      # only in pac.assembly/2
 STEP_KEYS = {"all": {"id", "action", "title", "note"}, "state": {"installed"}, "place": {"part", "secured_by"},
              "hold": {"part", "for_holes"}, "join": {"sub", "secured_by"},
              "insert": {"part", "axis", "approach_mm", "through", "aligned_by", "removal_tool"}}
 FIT_DEFAULTS = {"tight_max_clearance": 0.05, "slip_max_clearance": 0.4, "tight_max_interference": 0.1,
                 "self_tap_max_interference": 0.7}
+HEAT_SET = {"heat_set_max_interference": 0.4}       # only in pac.assembly/2
+RULE_DEFAULTS = {"tip_min_gap": 1.0}                # design rules that are not about fits
 APPROACH = 20.0         # mm above the entry a pin starts from, when the description does not say
 SOURCES = {"measured", "drawing", "model", "estimated"}
 SOURCE_ZH = {"measured": "实测", "drawing": "图纸", "model": "模型", "estimated": "估的"}
@@ -178,10 +181,12 @@ class Package:
     standard: dict[str, dict]
     tools: dict[str, dict]
     fit_rules: dict[str, float]
+    rules: dict[str, float]
     notes: list[str]
     stackups: list[dict]
     sha256: str = ""                # of assembly.json
     later: dict[str, list[str]] = field(default_factory=dict)       # {action: what it uses that is not checked by yet}
+    sizes: dict[str, Any] = field(default_factory=dict)             # {part: sizes.Sizes}, filled as they are asked for
     plan: list[dict] | None = None  # every step of the whole assembly; None = the description does not say
 
     def plan_step(self, action: str) -> str:
@@ -257,8 +262,8 @@ def _dim_tables(raw: Any, where: str, new: bool) -> dict[str, dict]:
     return raw
 
 
-def _fit_rules(raw: dict) -> dict[str, float]:
-    rules = dict(FIT_DEFAULTS)
+def _fit_rules(raw: dict, new: bool = True) -> dict[str, float]:
+    rules = FIT_DEFAULTS | (HEAT_SET if new else {})
     _known_keys(raw, set(rules), "fit_rules")
     for k, v in raw.items():
         if not _is_number(v) or v < 0:
@@ -294,6 +299,14 @@ def _stackups(raw: Any, parts: dict[str, Part]) -> list[dict]:
         out.append({"id": s["id"], "label": str(s.get("label", s["id"])), "dim": parse_dim(s["dim"], f"{where}.dim"), "dir": way,
                     "moves": moves, "relative_to": s["relative_to"]})
     return out
+
+
+def _rules(raw: dict) -> dict[str, float]:
+    _known_keys(raw, set(RULE_DEFAULTS) | later.RULE_KEYS, "rules")
+    for k, v in raw.items():
+        if not _is_number(v) or v < 0:
+            raise PackageError(f"rules.{k}: must be a number, 0 or more")
+    return RULE_DEFAULTS | {k: v for k, v in raw.items() if k in RULE_DEFAULTS}
 
 
 def _check_id(raw: Any, where: str) -> None:
@@ -544,7 +557,7 @@ def _parse(root: Path, data: dict) -> Package:
     if data.get("units") != "mm":
         raise PackageError('assembly.json units must be "mm"')
     _known_keys(data, {"schema", "name", "units", "frame", "source", "parts", "standard_parts", "tools", "holes",
-                       "fit_rules", "steps", "notes"} | ({"plan", "version", "patterns"} | later.TOP if new else set()), "assembly.json")
+                       "fit_rules", "steps", "notes"} | ({"plan", "version", "patterns", "rules"} | later.TOP if new else set()), "assembly.json")
     _check_version(data.get("version"))
     for i, s in enumerate(data.get("steps") or []):
         if isinstance(s, dict) and "id" in s:
@@ -574,7 +587,7 @@ def _parse(root: Path, data: dict) -> Package:
         where = _wrote(data["holes"], h, i, "holes")
         if not isinstance(h, dict) or not {"id", "part", "from", "to", "diameter", "fit"} <= h.keys():
             raise PackageError(f"{where}: needs id, part, from, to, diameter, fit")
-        _known_keys(h, {"id", "part", "label", "from", "to", "diameter", "fit", "purpose"} | (later.HOLE if new else set()), where)
+        _known_keys(h, {"id", "part", "label", "from", "to", "diameter", "fit", "purpose"} | ({"modelled"} if new else set()), where)
         if h["part"] not in parts:
             raise PackageError(f"{where}: unknown part {h['part']!r}")
         if h["id"] in holes:
@@ -583,7 +596,7 @@ def _parse(root: Path, data: dict) -> Package:
             raise PackageError(f"{where}: modelled must be true or false")
         if not h.get("modelled", True) and parts[h["part"]].model == "exact":
             raise PackageError(f"{where}: {h['part']} is drawn as it is, so its holes are in the model; say model envelope or schematic")
-        fits = FITS | (later.FITS if new else set())
+        fits = FITS | (NEW_FITS if new else set())
         if h["fit"] not in fits:
             raise PackageError(f"{where}: fit must be one of {sorted(fits)}")
         holes[h["id"]] = Hole(h["id"], h["part"], str(h.get("label", h["id"])), _vec3(h["from"], where + ".from"),
@@ -595,7 +608,7 @@ def _parse(root: Path, data: dict) -> Package:
         where = _wrote(data["steps"], s, i, "steps")
         if not isinstance(s, dict) or "id" not in s or s.get("action") not in {"state", "place", "hold", "insert"} | (later.ACTIONS if new else set()):
             raise PackageError(f"{where}: needs id and action state|place|hold|insert")
-        _known_keys(s, STEP_KEYS["all"] | STEP_KEYS.get(s["action"], set()) | ({"in"} | later.STEP if new else set()), where)
+        _known_keys(s, STEP_KEYS["all"] | STEP_KEYS.get(s["action"], set()) | ({"in"} | ({"with", "tool"} if s["action"] == "insert" else set()) | later.STEP if new else set()), where)
         for k in ("in", "sub"):
             if k in s:
                 _check_id(s[k], f"{where}.{k}")
@@ -615,6 +628,9 @@ def _parse(root: Path, data: dict) -> Package:
                 if hid not in holes:
                     raise PackageError(f"{where}: unknown hole {hid!r}")
             _check_insert(s, holes, where)
+            under = [*s.get("with", []), s["part"]]
+            if len(set(under)) != len(under):
+                raise PackageError(f"{where}.with: lists a part twice, or the screw itself")
         if s["action"] == "hold":
             if not s.get("for_holes"):
                 raise PackageError(f"{where}: hold needs for_holes")
@@ -633,14 +649,14 @@ def _parse(root: Path, data: dict) -> Package:
     pkg = Package(root, str(data.get("name", "未命名")), data, parts, holes, steps,
                   _dim_tables(data.get("standard_parts") or {}, "standard_parts", new),
                   _dim_tables(data.get("tools") or {}, "tools", new),
-                  _fit_rules(data.get("fit_rules") or {}), list(data.get("notes") or []), _stackups(data.get("stackups", []), parts))
+                  _fit_rules(data.get("fit_rules") or {}, new), _rules(data.get("rules") or {}), list(data.get("notes") or []), _stackups(data.get("stackups", []), parts))
     for p in parts.values():
         if p.spec is not None and p.spec not in pkg.standard:
             raise PackageError(f"parts.{p.name}: unknown spec {p.spec!r}")
     for s in steps:
-        tool = s.raw.get("removal_tool")
-        if tool is not None and tool not in pkg.tools:
-            raise PackageError(f"step {s.id}: unknown removal_tool {tool!r}")
+        for k in ("removal_tool", "tool"):
+            if s.raw.get(k) is not None and s.raw[k] not in pkg.tools:
+                raise PackageError(f"step {s.id}: unknown {k} {s.raw[k]!r}")
     _check_sequence(pkg)
     pkg.plan = _plan(data["plan"], steps) if "plan" in data else None
     pkg.later = later.of_package(pkg)
