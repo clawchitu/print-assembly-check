@@ -1,0 +1,4099 @@
+{
+ "schema": "pac.assembly/2",
+ "name": "小布右手臂（整条）",
+ "units": "mm",
+ "version": {
+  "name": "安装友好版之前（2026-12-10）"
+ },
+ "frame": "walle cad/stage1/arm.py 手臂坐标：原点在肩轴和安装面的交点，X 向外，Y 向前，Z 向上；大臂朝下、肘伸直、手腕正、夹爪张开 30",
+ "source": {
+  "project": "小布同学 xiaobu-robot（https://github.com/clawchitu/xiaobu-robot）",
+  "walle_commit": "3ab82fc",
+  "steps": "models/stage1/README.md 6.5 装配步骤",
+  "exported_by": "tools/export_walle_arm.py"
+ },
+ "plan": [
+  {
+   "id": "1",
+   "name": "烫铜螺母（支架、舵机舱）"
+  },
+  {
+   "id": "2",
+   "name": "夹板贴硅胶垫"
+  },
+  {
+   "id": "3",
+   "name": "肘舵机装到大臂"
+  },
+  {
+   "id": "4",
+   "name": "肘舵机背面插两根线"
+  },
+  {
+   "id": "5",
+   "name": "扣上舵机舱"
+  },
+  {
+   "id": "6",
+   "name": "肘舵机装主舵盘"
+  },
+  {
+   "id": "7",
+   "name": "小臂装到肘舵盘"
+  },
+  {
+   "id": "8",
+   "name": "按上肘盖"
+  },
+  {
+   "id": "9",
+   "name": "手腕舵机放进小臂"
+  },
+  {
+   "id": "10",
+   "name": "手腕舵机装单臂舵盘"
+  },
+  {
+   "id": "11",
+   "name": "夹爪舵机放进手掌"
+  },
+  {
+   "id": "12",
+   "name": "夹爪舵盘装上拧中心螺丝"
+  },
+  {
+   "id": "13",
+   "name": "装右内连杆"
+  },
+  {
+   "id": "14",
+   "name": "装左内连杆"
+  },
+  {
+   "id": "15",
+   "name": "装两个外连杆框"
+  },
+  {
+   "id": "16",
+   "name": "装两块夹板"
+  },
+  {
+   "id": "17",
+   "name": "用手开合检查"
+  },
+  {
+   "id": "18",
+   "name": "手套到小臂上"
+  },
+  {
+   "id": "19",
+   "name": "装手掌底板"
+  },
+  {
+   "id": "20",
+   "name": "拧手腕舵盘螺丝盖手腕盖"
+  },
+  {
+   "id": "21",
+   "name": "肩舵机放进肩模块"
+  },
+  {
+   "id": "22",
+   "name": "肩舵机装主舵盘"
+  },
+  {
+   "id": "23",
+   "name": "肩舵机背面插两根线"
+  },
+  {
+   "id": "24",
+   "name": "肩模块装到支架"
+  },
+  {
+   "id": "25",
+   "name": "按上肩盖"
+  },
+  {
+   "id": "26",
+   "name": "整只手臂装到支架上"
+  },
+  {
+   "id": "27",
+   "name": "转接板装到支架背面"
+  },
+  {
+   "id": "28",
+   "name": "夹到桌边"
+  }
+ ],
+ "parts": {
+  "bracket": {
+   "file": "bracket.step",
+   "kind": "printed",
+   "label": "桌面支架",
+   "sha256": "86a48a86a460071606aa492b451cc234202b4216a1bddf76dbd9a39079a26774"
+  },
+  "shoulder_module": {
+   "file": "shoulder_module.step",
+   "kind": "printed",
+   "label": "肩模块",
+   "sha256": "0f05b110dc425f1c7c208a9af0b84112e865979b51e0504280d5b6a2f1f1e9d6"
+  },
+  "shoulder_cap": {
+   "file": "shoulder_cap.step",
+   "kind": "printed",
+   "label": "肩盖",
+   "sha256": "2fde1550afaaed5c66777fdb19c8be1d7c0733598a957acdc43100fbd1768746"
+  },
+  "servo_sh": {
+   "file": "servo_sh.step",
+   "kind": "bought",
+   "label": "肩舵机",
+   "model": "envelope",
+   "sha256": "be434a7dafe22a1e1a689d3df180ef76db0c3c43c11871ea4bec0407f95c5549"
+  },
+  "sh_pa2#1": {
+   "file": "sh_pa2_1.step",
+   "kind": "standard",
+   "label": "肩舵机小自攻 1",
+   "spec": "tap_2x6",
+   "sha256": "04164a1512196b5b7c78d2950be863bbb0b181a61fa107d4b1b811abe07ae33f"
+  },
+  "sh_pa2#2": {
+   "file": "sh_pa2_2.step",
+   "kind": "standard",
+   "label": "肩舵机小自攻 2",
+   "spec": "tap_2x6",
+   "sha256": "0ffbbd47aed0dd2ed70d3fa0083c82c393ead664f780fc7b0c5a58b26fdfd07a"
+  },
+  "sh_pa2#3": {
+   "file": "sh_pa2_3.step",
+   "kind": "standard",
+   "label": "肩舵机小自攻 3",
+   "spec": "tap_2x6",
+   "sha256": "57fc3d7605a6e3b9990dbb94055d322cdbd98d06975b1572b28d071c2e21b166"
+  },
+  "sh_pa2#4": {
+   "file": "sh_pa2_4.step",
+   "kind": "standard",
+   "label": "肩舵机小自攻 4",
+   "spec": "tap_2x6",
+   "sha256": "e38b3f76aed340695e3f6af10cd3b59ec7ed6377235ea145ef3cb2fc5d3d5c80"
+  },
+  "mod_screws#1": {
+   "file": "mod_screws_1.step",
+   "kind": "standard",
+   "label": "肩模块 M3×8 1",
+   "spec": "m3x8_cap",
+   "sha256": "e4615021d4141f2196a7e5e920533949b95b1d8ce70cbe34ae295a4237be7049"
+  },
+  "mod_screws#2": {
+   "file": "mod_screws_2.step",
+   "kind": "standard",
+   "label": "肩模块 M3×8 2",
+   "spec": "m3x8_cap",
+   "sha256": "38b9b8f15c4f20922fe88e39ce42a0cfc9d21e62b98a7202e8705dd5beaf6bf3"
+  },
+  "mod_screws#3": {
+   "file": "mod_screws_3.step",
+   "kind": "standard",
+   "label": "肩模块 M3×8 3",
+   "spec": "m3x8_cap",
+   "sha256": "f497c17cf3f6a674bc7e2acb8fb7b1702b6b681381fe2e8a9b6c34f370f841f4"
+  },
+  "mod_screws#4": {
+   "file": "mod_screws_4.step",
+   "kind": "standard",
+   "label": "肩模块 M3×8 4",
+   "spec": "m3x8_cap",
+   "sha256": "d6d3169968be9ad57dc1c36113c1046bc9d5d71c370c17844937ee7512467e3b"
+  },
+  "br_inserts#1": {
+   "file": "br_inserts_1.step",
+   "kind": "standard",
+   "label": "支架铜螺母 1",
+   "spec": "insert_m3x5",
+   "sha256": "76e9b382a8607dc4cc94fd454d0ec994e768280f6e5dbaf41a41dbbda804ba59"
+  },
+  "br_inserts#2": {
+   "file": "br_inserts_2.step",
+   "kind": "standard",
+   "label": "支架铜螺母 2",
+   "spec": "insert_m3x5",
+   "sha256": "ba3ab2fd3d6f6ca3e411aace431deb962a1e7f260f41a425d4a51b750f6f8520"
+  },
+  "br_inserts#3": {
+   "file": "br_inserts_3.step",
+   "kind": "standard",
+   "label": "支架铜螺母 3",
+   "spec": "insert_m3x5",
+   "sha256": "b1ce402e1c236057ae7798367c514c9244fbb66dc6c2cbd8fadbd34936a164c0"
+  },
+  "br_inserts#4": {
+   "file": "br_inserts_4.step",
+   "kind": "standard",
+   "label": "支架铜螺母 4",
+   "spec": "insert_m3x5",
+   "sha256": "d6ff970ad05e20d4528a73e05b26723267b394c1c6e03c1a8ada1e311c901dd8"
+  },
+  "adapter": {
+   "file": "adapter.step",
+   "kind": "bought",
+   "label": "舵机转接板",
+   "model": "schematic",
+   "sha256": "62923eda62824ebb6fd5798c53d7b9450f05797ad4c064b5b1360d8d308fa256"
+  },
+  "adapter_screws#1": {
+   "file": "adapter_screws_1.step",
+   "kind": "standard",
+   "label": "转接板 M2.5×6 1",
+   "spec": "m2p5x6_cap",
+   "sha256": "b3dd3de27ce49f53387f5994de065703a5904a8f582c2ffe03aca1c73f3b628c"
+  },
+  "adapter_screws#2": {
+   "file": "adapter_screws_2.step",
+   "kind": "standard",
+   "label": "转接板 M2.5×6 2",
+   "spec": "m2p5x6_cap",
+   "sha256": "4074cdb8345af19e15aa4973f722a7c13bee3b27f82e3ae271d3219c24b89eb5"
+  },
+  "adapter_screws#3": {
+   "file": "adapter_screws_3.step",
+   "kind": "standard",
+   "label": "转接板 M2.5×6 3",
+   "spec": "m2p5x6_cap",
+   "sha256": "d594b3b4e710a5c9850f86f6b350b1475c8c4a53bb4be97e6bf04ffada4aa01a"
+  },
+  "adapter_screws#4": {
+   "file": "adapter_screws_4.step",
+   "kind": "standard",
+   "label": "转接板 M2.5×6 4",
+   "spec": "m2p5x6_cap",
+   "sha256": "111e40e053c9db6dc0c5e24c84f1418cdb04a7329f75a05dcaa96ebd330bc770"
+  },
+  "upper_arm": {
+   "file": "upper_arm.step",
+   "kind": "printed",
+   "label": "大臂",
+   "sha256": "860ca2a2643b98e6af4b12c37852b5d679f4e04388cf81fb224b79880b61d532"
+  },
+  "pod": {
+   "file": "pod.step",
+   "kind": "printed",
+   "label": "肘舵机舱",
+   "sha256": "16aa32d9dcf4c14eacd4074e10244ecb5c06b0a39ea9594458694ad53161fdea"
+  },
+  "elbow_cap": {
+   "file": "elbow_cap.step",
+   "kind": "printed",
+   "label": "肘盖",
+   "sha256": "fd32d42d141b7a9c919888eca75e391dc8c322dd15a665a76daf24ca6b062814"
+  },
+  "horn_sh": {
+   "file": "horn_sh.step",
+   "kind": "bought",
+   "label": "肩主舵盘",
+   "model": "schematic",
+   "sha256": "1c9ca0cdc77ec67fda7d9880a4a214907741f74091a8344de921750ff9fc886a"
+  },
+  "horn_sh_screw": {
+   "file": "horn_sh_screw.step",
+   "kind": "standard",
+   "label": "肩舵盘中心螺丝",
+   "spec": "m3x6_pan",
+   "sha256": "dca44a2f82921bb3556233dc0448d0d1f862ab19b494f9ee7daacb57867e7725"
+  },
+  "sh_m3x30#1": {
+   "file": "sh_m3x30_1.step",
+   "kind": "standard",
+   "label": "肩 M3×30 1",
+   "spec": "m3x30_cap",
+   "sha256": "6a578d2b5bb07b026dac9f4b5379e9126d72a63367f1a0a60d324affcc8ea08b"
+  },
+  "sh_m3x30#2": {
+   "file": "sh_m3x30_2.step",
+   "kind": "standard",
+   "label": "肩 M3×30 2",
+   "spec": "m3x30_cap",
+   "sha256": "b51b4409c3ae6f0c7eee8a31bcfff4c65d9cd824087ad3f6c9611a3d18341005"
+  },
+  "sh_m3x30#3": {
+   "file": "sh_m3x30_3.step",
+   "kind": "standard",
+   "label": "肩 M3×30 3",
+   "spec": "m3x30_cap",
+   "sha256": "a00126c9c2839a23aed5491fb3100923ff14a3861184024d36cf8c2557b8ed4a"
+  },
+  "sh_m3x30#4": {
+   "file": "sh_m3x30_4.step",
+   "kind": "standard",
+   "label": "肩 M3×30 4",
+   "spec": "m3x30_cap",
+   "sha256": "de56d0de1bd9edf9a8cf920efb529dee653950cf8baa7ad3dd838fa36a34c57a"
+  },
+  "servo_el": {
+   "file": "servo_el.step",
+   "kind": "bought",
+   "label": "肘舵机",
+   "model": "envelope",
+   "sha256": "aeff8861ee009516bbf1aa11e6188d735c4273b4074b900d705930242f6e40ca"
+  },
+  "el_pa2#1": {
+   "file": "el_pa2_1.step",
+   "kind": "standard",
+   "label": "肘舵机小自攻 1",
+   "spec": "tap_2x6",
+   "sha256": "89d9184d881d17dc0470747718cd5da4ac3f705a77d60873ce41389fda7fb909"
+  },
+  "el_pa2#2": {
+   "file": "el_pa2_2.step",
+   "kind": "standard",
+   "label": "肘舵机小自攻 2",
+   "spec": "tap_2x6",
+   "sha256": "03611a0b8bc05e54d8700f6c964ea76c742da2dc94b166448ee49502205f7da3"
+  },
+  "el_pa2#3": {
+   "file": "el_pa2_3.step",
+   "kind": "standard",
+   "label": "肘舵机小自攻 3",
+   "spec": "tap_2x6",
+   "sha256": "e0d4e50579122d9035a68c5ba178e8cdc9dbaa1b7ca82cf6837a31f3ed48b11a"
+  },
+  "el_pa2#4": {
+   "file": "el_pa2_4.step",
+   "kind": "standard",
+   "label": "肘舵机小自攻 4",
+   "spec": "tap_2x6",
+   "sha256": "4d5fc0089db2f4c56a68d70127ce6591ba23aa1396877e79b47c893b206811a1"
+  },
+  "pod_screws#1": {
+   "file": "pod_screws_1.step",
+   "kind": "standard",
+   "label": "舵机舱 M3×8 1",
+   "spec": "m3x8_cap",
+   "sha256": "002ab8af7840a660c223f5f32e786f96e81afdb9e54e86a3d1aa053cf5b52f57"
+  },
+  "pod_screws#2": {
+   "file": "pod_screws_2.step",
+   "kind": "standard",
+   "label": "舵机舱 M3×8 2",
+   "spec": "m3x8_cap",
+   "sha256": "6d2487d6b9a825a22796a6d832cc17a800421832c0521a02c5ca6c8f8548c28b"
+  },
+  "pod_screws#3": {
+   "file": "pod_screws_3.step",
+   "kind": "standard",
+   "label": "舵机舱 M3×8 3",
+   "spec": "m3x8_cap",
+   "sha256": "89aac645a18dbcde40e97b4a8f3c9cd272450b7ca6e54a1c424bfb1d550937a2"
+  },
+  "pod_screws#4": {
+   "file": "pod_screws_4.step",
+   "kind": "standard",
+   "label": "舵机舱 M3×8 4",
+   "spec": "m3x8_cap",
+   "sha256": "58395d7a315f61b71557b504b2b7494cc1eefb0cb836453e427edd9da4e0884a"
+  },
+  "pod_inserts#1": {
+   "file": "pod_inserts_1.step",
+   "kind": "standard",
+   "label": "舵机舱铜螺母 1",
+   "spec": "insert_m3x5",
+   "sha256": "34962f5b210d7cb767d85b8b7c8631539b267293e0b4f9b69fead3c71ec87fcd"
+  },
+  "pod_inserts#2": {
+   "file": "pod_inserts_2.step",
+   "kind": "standard",
+   "label": "舵机舱铜螺母 2",
+   "spec": "insert_m3x5",
+   "sha256": "44b76b4cc0f51fe367a5a4517444552cba96445905d8d959c7d30cd997275d2b"
+  },
+  "pod_inserts#3": {
+   "file": "pod_inserts_3.step",
+   "kind": "standard",
+   "label": "舵机舱铜螺母 3",
+   "spec": "insert_m3x5",
+   "sha256": "021ac31966568cc5ddefbf215e45a8f556bd17446d56519b25e401add715ddd0"
+  },
+  "pod_inserts#4": {
+   "file": "pod_inserts_4.step",
+   "kind": "standard",
+   "label": "舵机舱铜螺母 4",
+   "spec": "insert_m3x5",
+   "sha256": "54cef13caab29b5ef1eb961ceadd8da2cf2be4df3da117fe1a5f63650579a922"
+  },
+  "forearm": {
+   "file": "forearm.step",
+   "kind": "printed",
+   "label": "小臂",
+   "sha256": "9bf3cc21308bd2f63d29e1ba56215a34ed8157496a7cd71a3efc1de6774a0d97"
+  },
+  "horn_el": {
+   "file": "horn_el.step",
+   "kind": "bought",
+   "label": "肘主舵盘",
+   "model": "schematic",
+   "sha256": "80aa69f17854c79af41e11d84c31467ff734e14318b968b83678d994c89f0bf1"
+  },
+  "horn_el_screw": {
+   "file": "horn_el_screw.step",
+   "kind": "standard",
+   "label": "肘舵盘中心螺丝",
+   "spec": "m3x6_pan",
+   "sha256": "7ec9e843aa7f63a61e318a6a6e6b5e63e75c85a1e5636fb60941e60b3fbb6f72"
+  },
+  "el_m3x20#1": {
+   "file": "el_m3x20_1.step",
+   "kind": "standard",
+   "label": "肘 M3×20 1",
+   "spec": "m3x20_cap",
+   "sha256": "ad2ae494143783f286224f89cbbde45dcf3a4981b53833fdbc2025fb62dce68a"
+  },
+  "el_m3x20#2": {
+   "file": "el_m3x20_2.step",
+   "kind": "standard",
+   "label": "肘 M3×20 2",
+   "spec": "m3x20_cap",
+   "sha256": "ab8c717232ed6689e0e1b08683944ab9ae1a64f5bc09c1b53707bfe045d2f4c6"
+  },
+  "el_m3x20#3": {
+   "file": "el_m3x20_3.step",
+   "kind": "standard",
+   "label": "肘 M3×20 3",
+   "spec": "m3x20_cap",
+   "sha256": "783d134efa1d3cf52fd500d4623b08ada44bc8e4cf790d022afd39945989f0a0"
+  },
+  "el_m3x20#4": {
+   "file": "el_m3x20_4.step",
+   "kind": "standard",
+   "label": "肘 M3×20 4",
+   "spec": "m3x20_cap",
+   "sha256": "245963da0161a44d5864f36e2abffed4d7ee3e9e31a5e2a3af9b9a75cbc799e0"
+  },
+  "servo_wr": {
+   "file": "servo_wr.step",
+   "kind": "bought",
+   "label": "手腕舵机",
+   "model": "envelope",
+   "sha256": "d9a91d1711b022132d66e5560589edc67064038d8951db51a3c09da46f4c7059"
+  },
+  "wr_screws#1": {
+   "file": "wr_screws_1.step",
+   "kind": "standard",
+   "label": "手腕舵机 M2×8 自攻 1",
+   "spec": "tap_2x8",
+   "sha256": "8dd98d38848703cdabaac6a02200a10200984a85898cb9aaabbe0f8441c85e0a"
+  },
+  "wr_screws#2": {
+   "file": "wr_screws_2.step",
+   "kind": "standard",
+   "label": "手腕舵机 M2×8 自攻 2",
+   "spec": "tap_2x8",
+   "sha256": "6a1078a1418fb9efe7c63fa7ef44f42e9434f52c252e7bc7b2ce84f72e7cb812"
+  },
+  "horn_wr": {
+   "file": "horn_wr.step",
+   "kind": "bought",
+   "label": "手腕单臂舵盘",
+   "model": "schematic",
+   "sha256": "54cb3913300bb01799a04db9fffcb5d7459e21810db34d597c4428b060d38013"
+  },
+  "horn_wr_screw": {
+   "file": "horn_wr_screw.step",
+   "kind": "standard",
+   "label": "手腕舵盘中心螺丝",
+   "spec": "m2x4_pan",
+   "sha256": "38e90c1242b9b29f8ed69eef70e22b21803029ea1f294f1402a75d0cfb547b35"
+  },
+  "palm": {
+   "file": "palm.step",
+   "kind": "printed",
+   "label": "手掌",
+   "sha256": "6de8bda010960b415e1031c35220803a07234832d8cda566389525a55da64faa"
+  },
+  "palm_plate": {
+   "file": "palm_plate.step",
+   "kind": "printed",
+   "label": "手掌底板",
+   "sha256": "89af5d5acda0ea5b5cc8689c864e9317b119b994ed4be7393bc3df91016a11a2"
+  },
+  "wrist_cap": {
+   "file": "wrist_cap.step",
+   "kind": "printed",
+   "label": "手腕盖",
+   "sha256": "ca544252367e563a2937b5f8b7ddfe1c9f516220e5e5773e942c852f1e09b6ac"
+  },
+  "link_a_r": {
+   "file": "link_a_r.step",
+   "kind": "printed",
+   "label": "右内连杆",
+   "sha256": "ddc58f1964bad3975f6d8538f5c26823351769ffa1c197fe50c1b65ffaa47990"
+  },
+  "link_b_r": {
+   "file": "link_b_r.step",
+   "kind": "printed",
+   "label": "右外连杆框",
+   "sha256": "986f28d25ecbad42dd16a690e6b641849234611c486b7d99538d4433b7c3cb3b"
+  },
+  "jaw_r": {
+   "file": "jaw_r.step",
+   "kind": "printed",
+   "label": "右夹板",
+   "sha256": "663e9aa89fbad3a9d834a1bb96c60c0a50027c6014e932d8743b96db9549ef05"
+  },
+  "pad_r": {
+   "file": "pad_r.step",
+   "kind": "bought",
+   "label": "右硅胶垫",
+   "sha256": "0fef00f7ef7ba6b451ca6577182875a06bbd9bd3e4c2ec8e230da6bc6bade38e"
+  },
+  "link_a_l": {
+   "file": "link_a_l.step",
+   "kind": "printed",
+   "label": "左内连杆",
+   "sha256": "5edad60fc8378510cd48800cc3bbd5ef63bdfd91fd5257d470ca16ed618b4720"
+  },
+  "link_b_l": {
+   "file": "link_b_l.step",
+   "kind": "printed",
+   "label": "左外连杆框",
+   "sha256": "db3744caadd5b00021ac8899e21df9da4c0f10bd827bc2864a3d3a3ca7e928ea"
+  },
+  "jaw_l": {
+   "file": "jaw_l.step",
+   "kind": "printed",
+   "label": "左夹板",
+   "sha256": "4de12ccdda178695e15f1252d1c03f31865af14c1a9c9d73a6b31f1919cae0b9"
+  },
+  "pad_l": {
+   "file": "pad_l.step",
+   "kind": "bought",
+   "label": "左硅胶垫",
+   "sha256": "adf8decacb6af10e849142411bf9ac471091772ef427ecaa330ceb85bfdcdc4a"
+  },
+  "servo_gr": {
+   "file": "servo_gr.step",
+   "kind": "bought",
+   "label": "夹爪舵机",
+   "model": "envelope",
+   "sha256": "a21c2888652b2f54d74c3d61dc5b54943436e7aa78674b9ff3bbef534c719e1c"
+  },
+  "horn_gr": {
+   "file": "horn_gr.step",
+   "kind": "bought",
+   "label": "夹爪单臂舵盘",
+   "model": "envelope",
+   "sha256": "80d135874ef4e13946702d016822d538749e986e486be0de09606ec488f7baa9"
+  },
+  "horn_gr_screw": {
+   "file": "horn_gr_screw.step",
+   "kind": "standard",
+   "label": "夹爪舵盘中心螺丝",
+   "spec": "m2x4_pan",
+   "sha256": "17c558bae6d2f7aba0c45714683917f174266adf6164ee607044722c6511bc4e"
+  },
+  "gr_screws#1": {
+   "file": "gr_screws_1.step",
+   "kind": "standard",
+   "label": "夹爪舵机 M2×8 自攻 1",
+   "spec": "tap_2x8",
+   "sha256": "431ae09f70298b6df4581e4b6b91a8cd8d4e3b4968b41bd418e9257f273c44d5"
+  },
+  "gr_screws#2": {
+   "file": "gr_screws_2.step",
+   "kind": "standard",
+   "label": "夹爪舵机 M2×8 自攻 2",
+   "spec": "tap_2x8",
+   "sha256": "c5e1a7840c7e5fd5e57100a05652e3a0598ed2cf80562d6c9bdfdde9943430ce"
+  },
+  "la_screw_1": {
+   "file": "la_screw_1.step",
+   "kind": "standard",
+   "label": "右内连杆螺丝",
+   "spec": "m2x6_cap",
+   "sha256": "1e14d4f5969a13452739961763c8611e5993d54a556d714608e8ee057e4b1ba7"
+  },
+  "pin_al": {
+   "file": "pin_al.step",
+   "kind": "standard",
+   "label": "左 A 销 Φ2×12",
+   "spec": "pin_d2x12",
+   "sha256": "b9d49a8bdbc281e2f988c45a186eadca57827f0a17b8ab7180d82f9a4d655030"
+  },
+  "pin_b_top_r": {
+   "file": "pin_b_top_r.step",
+   "kind": "standard",
+   "label": "右 B 上销 Φ2×12",
+   "spec": "pin_d2x12",
+   "sha256": "4d38fed6f87e6998a9428a8c75be713a594e333aee490d8b25d7d75e0d79fc18"
+  },
+  "pin_b_top_l": {
+   "file": "pin_b_top_l.step",
+   "kind": "standard",
+   "label": "左 B 上销 Φ2×12",
+   "spec": "pin_d2x12",
+   "sha256": "17993464387aece87e662a06e7f0759f2213e825213719b1134bf5001eb39122"
+  },
+  "pin_b_bot_r": {
+   "file": "pin_b_bot_r.step",
+   "kind": "standard",
+   "label": "右 B 下销 Φ2×12",
+   "spec": "pin_d2x12",
+   "sha256": "4a609fd3d009b14f4f2563a20239fcb4afcbcfd588e3271ef44a788d6b606008"
+  },
+  "pin_b_bot_l": {
+   "file": "pin_b_bot_l.step",
+   "kind": "standard",
+   "label": "左 B 下销 Φ2×12",
+   "spec": "pin_d2x12",
+   "sha256": "00ee732cbccb0ad932643013adf644445e23292df78bac2b3679aa20de56b1d1"
+  },
+  "pin_jaw_r_a": {
+   "file": "pin_jaw_r_a.step",
+   "kind": "standard",
+   "label": "右夹板 A 销 Φ2×12",
+   "spec": "pin_d2x12",
+   "sha256": "10db39063f97f359df28eeda7d74a2e66f0c8ec7526874f53a2f9c57eccb8cae"
+  },
+  "pin_jaw_r_top": {
+   "file": "pin_jaw_r_top.step",
+   "kind": "standard",
+   "label": "右夹板 B 上销 Φ2×12",
+   "spec": "pin_d2x12",
+   "sha256": "e553e01f455a3678d7c713373f5672678ebf4934b76d1e20c133caaa7b0d149b"
+  },
+  "pin_jaw_r_bot": {
+   "file": "pin_jaw_r_bot.step",
+   "kind": "standard",
+   "label": "右夹板 B 下销 Φ2×12",
+   "spec": "pin_d2x12",
+   "sha256": "fb96c0d4f9d0e023e77cb594f1800029407149bd2346c2a1eb4a35e226d4adcc"
+  },
+  "pin_jaw_l_a": {
+   "file": "pin_jaw_l_a.step",
+   "kind": "standard",
+   "label": "左夹板 A 销 Φ2×12",
+   "spec": "pin_d2x12",
+   "sha256": "945826a7b9aab8ab4658e44e4ad90fdbef9d8116c15bc92ae20f4439b3b73749"
+  },
+  "pin_jaw_l_top": {
+   "file": "pin_jaw_l_top.step",
+   "kind": "standard",
+   "label": "左夹板 B 上销 Φ2×12",
+   "spec": "pin_d2x12",
+   "sha256": "abe1f0f98d92395850afd77de4fcf8cf470a73b03c17c1fd9121391793b35c15"
+  },
+  "pin_jaw_l_bot": {
+   "file": "pin_jaw_l_bot.step",
+   "kind": "standard",
+   "label": "左夹板 B 下销 Φ2×12",
+   "spec": "pin_d2x12",
+   "sha256": "1f40a43cfcbda54467e2405ad2a88878a5a399d8224796c8669f2b6c1758fc4b"
+  },
+  "wr_m2x6": {
+   "file": "wr_m2x6.step",
+   "kind": "standard",
+   "label": "手腕舵盘臂螺丝",
+   "spec": "m2x6_cap",
+   "sha256": "878f53f936d7f25ddf32f3fae9794b28791858acb26f05931212631950d4a360"
+  },
+  "plate_screws#1": {
+   "file": "plate_screws_1.step",
+   "kind": "standard",
+   "label": "底板 M2×8 自攻 1",
+   "spec": "tap_2x8",
+   "sha256": "195ff93daf97dca98714fed271d27d4da2646f500c2156875a279a3426acec3f"
+  },
+  "plate_screws#2": {
+   "file": "plate_screws_2.step",
+   "kind": "standard",
+   "label": "底板 M2×8 自攻 2",
+   "spec": "tap_2x8",
+   "sha256": "76ea7eea0b051a2846b023d4b1316a1b0e595c4e9fdcd7515e76d3a66675f42a"
+  },
+  "plate_screws#3": {
+   "file": "plate_screws_3.step",
+   "kind": "standard",
+   "label": "底板 M2×8 自攻 3",
+   "spec": "tap_2x8",
+   "sha256": "7534e43c524a255552b4d659863c57e2151e95de740ec74cdc985bd2beb8c100"
+  }
+ },
+ "standard_parts": {
+  "pin_d2x12": {
+   "label": "Φ2×12 钢销",
+   "diameter": {
+    "value": 2.0,
+    "source": "drawing",
+    "range": [
+     2.002,
+     2.008
+    ],
+    "note": "按 GB/T 119.1 m6 公差带"
+   },
+   "length": {
+    "value": 12.0,
+    "source": "drawing",
+    "range": [
+     11.8,
+     12.0
+    ]
+   },
+   "tip_chamfer": {
+    "value": 0.24,
+    "source": "estimated",
+    "note": "模型里的倒角是示意"
+   }
+  },
+  "tap_2x6": {
+   "label": "舵机自带小自攻 2×6",
+   "diameter": {
+    "value": 2.0,
+    "source": "drawing"
+   },
+   "length": {
+    "value": 7.4,
+    "source": "model",
+    "note": "连头"
+   },
+   "head_diameter": {
+    "value": 3.8,
+    "source": "estimated",
+    "note": "头是按直径 × 1.9 画的示意，没量"
+   },
+   "head_height": {
+    "value": 1.4,
+    "source": "estimated",
+    "note": "头是按直径 × 1.9 画的示意，没量"
+   }
+  },
+  "tap_2x8": {
+   "label": "M2×8 圆头自攻",
+   "diameter": {
+    "value": 2.0,
+    "source": "drawing"
+   },
+   "length": {
+    "value": 9.4,
+    "source": "model",
+    "note": "连头"
+   },
+   "head_diameter": {
+    "value": 3.8,
+    "source": "estimated",
+    "note": "头是按直径 × 1.9 画的示意，没量"
+   },
+   "head_height": {
+    "value": 1.4,
+    "source": "estimated",
+    "note": "头是按直径 × 1.9 画的示意，没量"
+   }
+  },
+  "m3x6_pan": {
+   "label": "舵盘中心螺丝 M3×6",
+   "diameter": {
+    "value": 3.0,
+    "source": "drawing",
+    "range": [
+     2.86,
+     3.0
+    ]
+   },
+   "length": {
+    "value": 8.1,
+    "source": "model",
+    "note": "连头"
+   },
+   "head_diameter": {
+    "value": 5.5,
+    "source": "estimated",
+    "note": "没量"
+   },
+   "head_height": {
+    "value": 2.1,
+    "source": "estimated",
+    "note": "没量"
+   }
+  },
+  "m2x4_pan": {
+   "label": "小舵盘中心螺丝 M2×4",
+   "diameter": {
+    "value": 2.0,
+    "source": "drawing",
+    "range": [
+     1.86,
+     2.0
+    ]
+   },
+   "length": {
+    "value": 5.4,
+    "source": "model",
+    "note": "连头"
+   },
+   "head_diameter": {
+    "value": 3.8,
+    "source": "estimated",
+    "note": "头是按直径 × 1.9 画的示意，没量"
+   },
+   "head_height": {
+    "value": 1.4,
+    "source": "estimated",
+    "note": "没量"
+   }
+  },
+  "m3x8_cap": {
+   "label": "M3×8 内六角圆柱头",
+   "diameter": {
+    "value": 3.0,
+    "source": "drawing",
+    "range": [
+     2.86,
+     3.0
+    ]
+   },
+   "length": {
+    "value": 11.0,
+    "source": "drawing",
+    "range": [
+     10.5,
+     11.0
+    ],
+    "note": "连头"
+   },
+   "head_diameter": {
+    "value": 5.5,
+    "source": "drawing",
+    "range": [
+     5.32,
+     5.5
+    ],
+    "note": "ISO 4762"
+   },
+   "head_height": {
+    "value": 3.0,
+    "source": "drawing",
+    "range": [
+     2.86,
+     3.0
+    ]
+   }
+  },
+  "m3x20_cap": {
+   "label": "M3×20 内六角圆柱头",
+   "diameter": {
+    "value": 3.0,
+    "source": "drawing",
+    "range": [
+     2.86,
+     3.0
+    ]
+   },
+   "length": {
+    "value": 23.0,
+    "source": "drawing",
+    "range": [
+     22.5,
+     23.0
+    ],
+    "note": "连头"
+   },
+   "head_diameter": {
+    "value": 5.5,
+    "source": "drawing",
+    "range": [
+     5.32,
+     5.5
+    ],
+    "note": "ISO 4762"
+   },
+   "head_height": {
+    "value": 3.0,
+    "source": "drawing",
+    "range": [
+     2.86,
+     3.0
+    ]
+   }
+  },
+  "m3x30_cap": {
+   "label": "M3×30 内六角圆柱头",
+   "diameter": {
+    "value": 3.0,
+    "source": "drawing",
+    "range": [
+     2.86,
+     3.0
+    ]
+   },
+   "length": {
+    "value": 33.0,
+    "source": "drawing",
+    "range": [
+     32.5,
+     33.0
+    ],
+    "note": "连头"
+   },
+   "head_diameter": {
+    "value": 5.5,
+    "source": "drawing",
+    "range": [
+     5.32,
+     5.5
+    ],
+    "note": "ISO 4762"
+   },
+   "head_height": {
+    "value": 3.0,
+    "source": "drawing",
+    "range": [
+     2.86,
+     3.0
+    ]
+   }
+  },
+  "m2p5x6_cap": {
+   "label": "M2.5×6 内六角圆柱头",
+   "diameter": {
+    "value": 2.5,
+    "source": "drawing",
+    "range": [
+     2.36,
+     2.5
+    ]
+   },
+   "length": {
+    "value": 8.5,
+    "source": "drawing",
+    "range": [
+     8.0,
+     8.5
+    ],
+    "note": "连头"
+   },
+   "head_diameter": {
+    "value": 4.5,
+    "source": "drawing",
+    "range": [
+     4.32,
+     4.5
+    ],
+    "note": "ISO 4762"
+   },
+   "head_height": {
+    "value": 2.5,
+    "source": "drawing",
+    "range": [
+     2.36,
+     2.5
+    ]
+   }
+  },
+  "insert_m3x5": {
+   "label": "热熔铜螺母 M3×5×4.2",
+   "diameter": {
+    "value": 4.2,
+    "source": "drawing"
+   },
+   "length": {
+    "value": 5.0,
+    "source": "drawing"
+   }
+  },
+  "usb_c_plug": {
+   "label": "USB-C 线的插头",
+   "width": {
+    "value": 12.35,
+    "source": "drawing",
+    "note": "USB Type-C 规范的外模上限，没核对原文"
+   },
+   "height": {
+    "value": 6.5,
+    "source": "drawing",
+    "note": "同上"
+   },
+   "body_length": {
+    "value": 22.0,
+    "source": "estimated",
+    "range": [
+     16.65,
+     36.65
+    ],
+    "note": "金属头 6.65 要整段伸进口里，再加外壳；外壳按 10–30 估，没量过手上的线"
+   },
+   "bend_room": {
+    "value": 10.0,
+    "source": "estimated",
+    "range": [
+     8.0,
+     15.0
+    ],
+    "note": "线弯，没量"
+   }
+  },
+  "m2x6_cap": {
+   "label": "M2×6 内六角圆柱头",
+   "diameter": {
+    "value": 2.0,
+    "source": "drawing",
+    "range": [
+     1.8599999999999999,
+     2.0
+    ]
+   },
+   "length": {
+    "value": 8.0,
+    "source": "drawing",
+    "range": [
+     7.5,
+     8.0
+    ],
+    "note": "连头"
+   },
+   "head_diameter": {
+    "value": 3.8,
+    "source": "drawing",
+    "range": [
+     3.62,
+     3.8
+    ],
+    "note": "ISO 4762"
+   },
+   "head_height": {
+    "value": 2.0,
+    "source": "drawing",
+    "range": [
+     1.86,
+     2.0
+    ]
+   }
+  }
+ },
+ "tools": {
+  "hex_1p5": {
+   "label": "1.5 内六角扳手",
+   "diameter": {
+    "value": 1.73,
+    "source": "drawing",
+    "range": [
+     1.7,
+     1.73
+    ],
+    "note": "对角约 1.73"
+   },
+   "reach": {
+    "value": 40.0,
+    "source": "estimated",
+    "range": [
+     30.0,
+     50.0
+    ],
+    "note": "短边长度，按常见 L 形扳手估"
+   }
+  },
+  "hex_2": {
+   "label": "2 内六角批头",
+   "diameter": {
+    "value": 2.31,
+    "source": "drawing",
+    "range": [
+     2.27,
+     2.31
+    ],
+    "note": "对角"
+   },
+   "reach": {
+    "value": 60.0,
+    "source": "estimated",
+    "range": [
+     50.0,
+     100.0
+    ]
+   },
+   "straight": true
+  },
+  "hex_2p5": {
+   "label": "2.5 内六角批头",
+   "diameter": {
+    "value": 2.89,
+    "source": "drawing",
+    "range": [
+     2.85,
+     2.89
+    ],
+    "note": "对角"
+   },
+   "reach": {
+    "value": 60.0,
+    "source": "estimated",
+    "range": [
+     50.0,
+     100.0
+    ]
+   },
+   "straight": true
+  },
+  "ph0": {
+   "label": "十字小螺丝刀 PH0",
+   "diameter": {
+    "value": 3.0,
+    "source": "estimated",
+    "range": [
+     2.5,
+     3.5
+    ],
+    "note": "刀杆，没量"
+   },
+   "reach": {
+    "value": 60.0,
+    "source": "estimated",
+    "range": [
+     50.0,
+     100.0
+    ]
+   },
+   "straight": true
+  }
+ },
+ "patterns": {
+  "br_inserts": [
+   [
+    0.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    44.0
+   ],
+   [
+    0.0,
+    38.0,
+    0.0
+   ],
+   [
+    0.0,
+    38.0,
+    44.0
+   ]
+  ],
+  "pod_inserts": [
+   [
+    0.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    17.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    52.7
+   ],
+   [
+    0.0,
+    17.0,
+    52.7
+   ]
+  ],
+  "el_pa2": [
+   [
+    0.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    20.5,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    20.7
+   ],
+   [
+    0.0,
+    20.5,
+    20.7
+   ]
+  ],
+  "pod_screws": [
+   [
+    0.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    17.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    52.7
+   ],
+   [
+    0.0,
+    17.0,
+    52.7
+   ]
+  ],
+  "el_m3x20": [
+   [
+    0.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    -7.0,
+    7.0
+   ],
+   [
+    0.0,
+    -14.0,
+    0.0
+   ],
+   [
+    0.0,
+    -7.0,
+    -7.0
+   ]
+  ],
+  "wr_screws": [
+   [
+    0.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    28.5
+   ]
+  ],
+  "gr_screws": [
+   [
+    0.0,
+    0.0,
+    0.0
+   ],
+   [
+    28.5,
+    0.0,
+    0.0
+   ]
+  ],
+  "plate_screws": [
+   [
+    0.0,
+    0.0,
+    0.0
+   ],
+   [
+    6.0,
+    0.0,
+    0.0
+   ],
+   [
+    12.0,
+    0.0,
+    0.0
+   ]
+  ],
+  "sh_pa2": [
+   [
+    0.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    20.5,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    -20.7
+   ],
+   [
+    0.0,
+    20.5,
+    -20.7
+   ]
+  ],
+  "mod_screws": [
+   [
+    0.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    44.0
+   ],
+   [
+    0.0,
+    38.0,
+    0.0
+   ],
+   [
+    0.0,
+    38.0,
+    44.0
+   ]
+  ],
+  "sh_m3x30": [
+   [
+    0.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    -7.0,
+    7.0
+   ],
+   [
+    0.0,
+    -14.0,
+    0.0
+   ],
+   [
+    0.0,
+    -7.0,
+    -7.0
+   ]
+  ],
+  "adapter_screws": [
+   [
+    0.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    37.0
+   ],
+   [
+    0.0,
+    28.0,
+    0.0
+   ],
+   [
+    0.0,
+    28.0,
+    37.0
+   ]
+  ]
+ },
+ "holes": [
+  {
+   "id": "bracket.insert",
+   "part": "bracket",
+   "label": "铜螺母孔",
+   "from": [
+    -5.0,
+    -19.0,
+    -34.7
+   ],
+   "to": [
+    -11.0,
+    -19.0,
+    -34.7
+   ],
+   "diameter": {
+    "value": 4.0,
+    "source": "model"
+   },
+   "fit": "heat_set",
+   "purpose": "烫铜螺母",
+   "repeat": "br_inserts"
+  },
+  {
+   "id": "pod.insert",
+   "part": "pod",
+   "label": "铜螺母孔",
+   "from": [
+    27.0,
+    -8.5,
+    -91.65
+   ],
+   "to": [
+    33.5,
+    -8.5,
+    -91.65
+   ],
+   "diameter": {
+    "value": 4.0,
+    "source": "model"
+   },
+   "fit": "heat_set",
+   "purpose": "烫铜螺母",
+   "repeat": "pod_inserts"
+  },
+  {
+   "id": "upper_arm.el_pa2",
+   "part": "upper_arm",
+   "label": "大臂过孔",
+   "from": [
+    24.0,
+    -10.25,
+    -69.7
+   ],
+   "to": [
+    27.0,
+    -10.25,
+    -69.7
+   ],
+   "diameter": {
+    "value": 2.8,
+    "source": "model"
+   },
+   "fit": "loose",
+   "purpose": "",
+   "repeat": "el_pa2"
+  },
+  {
+   "id": "servo_el.pa2",
+   "part": "servo_el",
+   "label": "肘舵机壳上的小孔",
+   "from": [
+    27.0,
+    -10.25,
+    -69.7
+   ],
+   "to": [
+    30.0,
+    -10.25,
+    -69.7
+   ],
+   "diameter": {
+    "value": 1.7,
+    "source": "estimated",
+    "note": "规格书没写孔径"
+   },
+   "fit": "self_tap",
+   "purpose": "自攻",
+   "modelled": false,
+   "repeat": "el_pa2"
+  },
+  {
+   "id": "upper_arm.pod_m3",
+   "part": "upper_arm",
+   "label": "大臂过孔",
+   "from": [
+    24.2,
+    -8.5,
+    -91.65
+   ],
+   "to": [
+    27.0,
+    -8.5,
+    -91.65
+   ],
+   "diameter": {
+    "value": 3.4,
+    "source": "model"
+   },
+   "fit": "loose",
+   "purpose": "",
+   "repeat": "pod_screws"
+  },
+  {
+   "id": "pod_inserts.m3",
+   "part": "pod_inserts",
+   "label": "铜螺母",
+   "from": [
+    27.0,
+    -8.5,
+    -91.65
+   ],
+   "to": [
+    32.0,
+    -8.5,
+    -91.65
+   ],
+   "diameter": {
+    "value": 3.0,
+    "source": "drawing",
+    "note": "M3，模型画的是小径 2.5"
+   },
+   "fit": "thread",
+   "purpose": "M3 螺纹",
+   "repeat": "pod_screws"
+  },
+  {
+   "id": "horn_el.center",
+   "part": "horn_el",
+   "label": "舵盘中心孔",
+   "from": [
+    23.7,
+    0.0,
+    -78.0
+   ],
+   "to": [
+    28.2,
+    0.0,
+    -78.0
+   ],
+   "diameter": {
+    "value": 5.9,
+    "source": "model"
+   },
+   "fit": "loose",
+   "purpose": "模型是示意，实物 3.2"
+  },
+  {
+   "id": "servo_el.spline",
+   "part": "servo_el",
+   "label": "输出轴里的螺纹",
+   "from": [
+    24.8,
+    0.0,
+    -78.0
+   ],
+   "to": [
+    29.7,
+    0.0,
+    -78.0
+   ],
+   "diameter": {
+    "value": 3.0,
+    "source": "drawing"
+   },
+   "fit": "thread",
+   "purpose": "",
+   "modelled": false
+  },
+  {
+   "id": "forearm.el",
+   "part": "forearm",
+   "label": "小臂过孔",
+   "from": [
+    6.5,
+    7.0,
+    -78.0
+   ],
+   "to": [
+    23.7,
+    7.0,
+    -78.0
+   ],
+   "diameter": {
+    "value": 3.4,
+    "source": "model"
+   },
+   "fit": "loose",
+   "purpose": "",
+   "repeat": "el_m3x20"
+  },
+  {
+   "id": "horn_el.m3",
+   "part": "horn_el",
+   "label": "肘舵盘 M3 螺纹孔",
+   "from": [
+    23.7,
+    7.0,
+    -78.0
+   ],
+   "to": [
+    26.2,
+    7.0,
+    -78.0
+   ],
+   "diameter": {
+    "value": 3.0,
+    "source": "drawing",
+    "note": "飞特规格书：4-M3"
+   },
+   "fit": "thread",
+   "purpose": "M3 螺纹",
+   "modelled": false,
+   "repeat": "el_m3x20"
+  },
+  {
+   "id": "servo_wr.ear",
+   "part": "servo_wr",
+   "label": "舵机耳朵孔",
+   "from": [
+    11.2,
+    6.85,
+    -140.55
+   ],
+   "to": [
+    11.2,
+    5.25,
+    -140.55
+   ],
+   "diameter": {
+    "value": 2.0,
+    "source": "drawing"
+   },
+   "fit": "loose",
+   "purpose": "",
+   "modelled": false,
+   "repeat": "wr_screws"
+  },
+  {
+   "id": "forearm.wr",
+   "part": "forearm",
+   "label": "小臂底孔",
+   "from": [
+    11.2,
+    5.25,
+    -140.55
+   ],
+   "to": [
+    11.2,
+    -1.75,
+    -140.55
+   ],
+   "diameter": {
+    "value": 1.7,
+    "source": "model"
+   },
+   "fit": "self_tap",
+   "purpose": "自攻",
+   "repeat": "wr_screws"
+  },
+  {
+   "id": "horn_wr.center",
+   "part": "horn_wr",
+   "label": "舵盘中心孔",
+   "from": [
+    11.2,
+    17.9,
+    -132.0
+   ],
+   "to": [
+    11.2,
+    14.14,
+    -132.0
+   ],
+   "diameter": {
+    "value": 4.05,
+    "source": "model"
+   },
+   "fit": "loose",
+   "purpose": "模型是示意"
+  },
+  {
+   "id": "servo_wr.spline",
+   "part": "servo_wr",
+   "label": "输出轴里的螺纹",
+   "from": [
+    11.2,
+    16.9,
+    -132.0
+   ],
+   "to": [
+    11.2,
+    12.9,
+    -132.0
+   ],
+   "diameter": {
+    "value": 2.0,
+    "source": "drawing",
+    "note": "中心 M2 内螺纹"
+   },
+   "fit": "thread",
+   "purpose": "",
+   "modelled": false
+  },
+  {
+   "id": "servo_gr.ear",
+   "part": "servo_gr",
+   "label": "舵机耳朵孔",
+   "from": [
+    7.75,
+    4.9,
+    -154.2
+   ],
+   "to": [
+    7.75,
+    6.5,
+    -154.2
+   ],
+   "diameter": {
+    "value": 2.0,
+    "source": "drawing"
+   },
+   "fit": "loose",
+   "purpose": "",
+   "modelled": false,
+   "repeat": "gr_screws"
+  },
+  {
+   "id": "palm.gr",
+   "part": "palm",
+   "label": "手掌底孔",
+   "from": [
+    7.75,
+    6.65,
+    -154.2
+   ],
+   "to": [
+    7.75,
+    13.0,
+    -154.2
+   ],
+   "diameter": {
+    "value": 1.7,
+    "source": "model"
+   },
+   "fit": "self_tap",
+   "purpose": "自攻",
+   "repeat": "gr_screws"
+  },
+  {
+   "id": "horn_gr.center",
+   "part": "horn_gr",
+   "label": "舵盘中心孔",
+   "from": [
+    27.7,
+    17.55,
+    -154.2
+   ],
+   "to": [
+    27.7,
+    13.79,
+    -154.2
+   ],
+   "diameter": {
+    "value": 4.05,
+    "source": "model"
+   },
+   "fit": "loose",
+   "purpose": "模型是示意"
+  },
+  {
+   "id": "servo_gr.spline",
+   "part": "servo_gr",
+   "label": "输出轴里的螺纹",
+   "from": [
+    27.7,
+    16.55,
+    -154.2
+   ],
+   "to": [
+    27.7,
+    12.55,
+    -154.2
+   ],
+   "diameter": {
+    "value": 2.0,
+    "source": "drawing",
+    "note": "中心 M2 内螺纹"
+   },
+   "fit": "thread",
+   "purpose": "",
+   "modelled": false
+  },
+  {
+   "id": "horn_gr.h2",
+   "part": "horn_gr",
+   "label": "舵盘臂上的孔",
+   "from": [
+    30.2044,
+    16.55,
+    -160.1982
+   ],
+   "to": [
+    30.2044,
+    15.06,
+    -160.1982
+   ],
+   "diameter": {
+    "value": 1.0,
+    "source": "estimated",
+    "note": "孔径没量，模型里没画"
+   },
+   "fit": "self_tap",
+   "purpose": "自攻，先穿过连杆的长缝",
+   "modelled": false
+  },
+  {
+   "id": "palm.A_l.guard",
+   "part": "palm",
+   "label": "护板",
+   "from": [
+    15.7,
+    25.2,
+    -154.2
+   ],
+   "to": [
+    15.7,
+    22.2,
+    -154.2
+   ],
+   "diameter": {
+    "value": 2.0,
+    "source": "model"
+   },
+   "fit": "tight",
+   "purpose": "左 A 销上端压紧"
+  },
+  {
+   "id": "link_a_l.A",
+   "part": "link_a_l",
+   "label": "左内连杆",
+   "from": [
+    15.7,
+    20.95,
+    -154.2
+   ],
+   "to": [
+    15.7,
+    16.55,
+    -154.2
+   ],
+   "diameter": {
+    "value": 2.2,
+    "source": "model"
+   },
+   "fit": "slip",
+   "purpose": "左内连杆绕销转"
+  },
+  {
+   "id": "palm.A_l.deck",
+   "part": "palm",
+   "label": "顶板",
+   "from": [
+    15.7,
+    16.35,
+    -154.2
+   ],
+   "to": [
+    15.7,
+    13.5,
+    -154.2
+   ],
+   "diameter": {
+    "value": 2.0,
+    "source": "model"
+   },
+   "fit": "tight",
+   "purpose": "左 A 销下端压紧"
+  },
+  {
+   "id": "palm.B_r.guard",
+   "part": "palm",
+   "label": "护板",
+   "from": [
+    36.7,
+    25.2,
+    -150.2
+   ],
+   "to": [
+    36.7,
+    22.2,
+    -150.2
+   ],
+   "diameter": {
+    "value": 2.0,
+    "source": "model"
+   },
+   "fit": "tight",
+   "purpose": ""
+  },
+  {
+   "id": "link_b_r.B_top",
+   "part": "link_b_r",
+   "label": "右外连杆框上杆",
+   "from": [
+    36.7,
+    20.95,
+    -150.2
+   ],
+   "to": [
+    36.7,
+    16.55,
+    -150.2
+   ],
+   "diameter": {
+    "value": 2.2,
+    "source": "model"
+   },
+   "fit": "slip",
+   "purpose": ""
+  },
+  {
+   "id": "palm.B_r.deck",
+   "part": "palm",
+   "label": "手掌",
+   "from": [
+    36.7,
+    16.35,
+    -150.2
+   ],
+   "to": [
+    36.7,
+    13.0,
+    -150.2
+   ],
+   "diameter": {
+    "value": 2.0,
+    "source": "model"
+   },
+   "fit": "tight",
+   "purpose": ""
+  },
+  {
+   "id": "palm.B_l.guard",
+   "part": "palm",
+   "label": "护板",
+   "from": [
+    6.7,
+    25.2,
+    -150.2
+   ],
+   "to": [
+    6.7,
+    22.2,
+    -150.2
+   ],
+   "diameter": {
+    "value": 2.0,
+    "source": "model"
+   },
+   "fit": "tight",
+   "purpose": ""
+  },
+  {
+   "id": "link_b_l.B_top",
+   "part": "link_b_l",
+   "label": "左外连杆框上杆",
+   "from": [
+    6.7,
+    20.95,
+    -150.2
+   ],
+   "to": [
+    6.7,
+    16.55,
+    -150.2
+   ],
+   "diameter": {
+    "value": 2.2,
+    "source": "model"
+   },
+   "fit": "slip",
+   "purpose": ""
+  },
+  {
+   "id": "palm.B_l.deck",
+   "part": "palm",
+   "label": "手掌",
+   "from": [
+    6.7,
+    16.35,
+    -150.2
+   ],
+   "to": [
+    6.7,
+    13.0,
+    -150.2
+   ],
+   "diameter": {
+    "value": 2.0,
+    "source": "model"
+   },
+   "fit": "tight",
+   "purpose": ""
+  },
+  {
+   "id": "jaw_r.A.bridge",
+   "part": "jaw_r",
+   "label": "护桥",
+   "from": [
+    40.8,
+    24.2,
+    -185.575
+   ],
+   "to": [
+    40.8,
+    21.2,
+    -185.575
+   ],
+   "diameter": {
+    "value": 2.0,
+    "source": "model"
+   },
+   "fit": "tight",
+   "purpose": ""
+  },
+  {
+   "id": "link_a_r.A2",
+   "part": "link_a_r",
+   "label": "右内连杆的头",
+   "from": [
+    40.8,
+    20.95,
+    -185.575
+   ],
+   "to": [
+    40.8,
+    16.55,
+    -185.575
+   ],
+   "diameter": {
+    "value": 2.2,
+    "source": "model"
+   },
+   "fit": "slip",
+   "purpose": ""
+  },
+  {
+   "id": "jaw_r.A.jaw",
+   "part": "jaw_r",
+   "label": "夹板",
+   "from": [
+    40.8,
+    16.35,
+    -185.575
+   ],
+   "to": [
+    40.8,
+    12.0,
+    -185.575
+   ],
+   "diameter": {
+    "value": 2.0,
+    "source": "model"
+   },
+   "fit": "tight",
+   "purpose": ""
+  },
+  {
+   "id": "link_b_r.B2_top",
+   "part": "link_b_r",
+   "label": "右外连杆框上杆",
+   "from": [
+    49.8,
+    20.95,
+    -181.575
+   ],
+   "to": [
+    49.8,
+    16.55,
+    -181.575
+   ],
+   "diameter": {
+    "value": 2.2,
+    "source": "model"
+   },
+   "fit": "slip",
+   "purpose": ""
+  },
+  {
+   "id": "jaw_r.B_top",
+   "part": "jaw_r",
+   "label": "夹板",
+   "from": [
+    49.8,
+    16.35,
+    -181.575
+   ],
+   "to": [
+    49.8,
+    8.65,
+    -181.575
+   ],
+   "diameter": {
+    "value": 2.0,
+    "source": "model"
+   },
+   "fit": "tight",
+   "purpose": ""
+  },
+  {
+   "id": "link_b_r.B2_bot",
+   "part": "link_b_r",
+   "label": "右外连杆框下杆",
+   "from": [
+    49.8,
+    -16.6,
+    -181.575
+   ],
+   "to": [
+    49.8,
+    -12.2,
+    -181.575
+   ],
+   "diameter": {
+    "value": 2.2,
+    "source": "model"
+   },
+   "fit": "slip",
+   "purpose": ""
+  },
+  {
+   "id": "jaw_r.B_bot",
+   "part": "jaw_r",
+   "label": "夹板",
+   "from": [
+    49.8,
+    -11.9,
+    -181.575
+   ],
+   "to": [
+    49.8,
+    -4.3,
+    -181.575
+   ],
+   "diameter": {
+    "value": 2.0,
+    "source": "model"
+   },
+   "fit": "tight",
+   "purpose": ""
+  },
+  {
+   "id": "jaw_l.A.bridge",
+   "part": "jaw_l",
+   "label": "护桥",
+   "from": [
+    2.6,
+    24.2,
+    -185.575
+   ],
+   "to": [
+    2.6,
+    21.2,
+    -185.575
+   ],
+   "diameter": {
+    "value": 2.0,
+    "source": "model"
+   },
+   "fit": "tight",
+   "purpose": ""
+  },
+  {
+   "id": "link_a_l.A2",
+   "part": "link_a_l",
+   "label": "左内连杆的头",
+   "from": [
+    2.6,
+    20.95,
+    -185.575
+   ],
+   "to": [
+    2.6,
+    16.55,
+    -185.575
+   ],
+   "diameter": {
+    "value": 2.2,
+    "source": "model"
+   },
+   "fit": "slip",
+   "purpose": ""
+  },
+  {
+   "id": "jaw_l.A.jaw",
+   "part": "jaw_l",
+   "label": "夹板",
+   "from": [
+    2.6,
+    16.35,
+    -185.575
+   ],
+   "to": [
+    2.6,
+    12.0,
+    -185.575
+   ],
+   "diameter": {
+    "value": 2.0,
+    "source": "model"
+   },
+   "fit": "tight",
+   "purpose": ""
+  },
+  {
+   "id": "link_b_l.B2_top",
+   "part": "link_b_l",
+   "label": "左外连杆框上杆",
+   "from": [
+    -6.4,
+    20.95,
+    -181.575
+   ],
+   "to": [
+    -6.4,
+    16.55,
+    -181.575
+   ],
+   "diameter": {
+    "value": 2.2,
+    "source": "model"
+   },
+   "fit": "slip",
+   "purpose": ""
+  },
+  {
+   "id": "jaw_l.B_top",
+   "part": "jaw_l",
+   "label": "夹板",
+   "from": [
+    -6.4,
+    16.35,
+    -181.575
+   ],
+   "to": [
+    -6.4,
+    8.65,
+    -181.575
+   ],
+   "diameter": {
+    "value": 2.0,
+    "source": "model"
+   },
+   "fit": "tight",
+   "purpose": ""
+  },
+  {
+   "id": "link_b_l.B2_bot",
+   "part": "link_b_l",
+   "label": "左外连杆框下杆",
+   "from": [
+    -6.4,
+    -16.6,
+    -181.575
+   ],
+   "to": [
+    -6.4,
+    -12.2,
+    -181.575
+   ],
+   "diameter": {
+    "value": 2.2,
+    "source": "model"
+   },
+   "fit": "slip",
+   "purpose": ""
+  },
+  {
+   "id": "jaw_l.B_bot",
+   "part": "jaw_l",
+   "label": "夹板",
+   "from": [
+    -6.4,
+    -11.9,
+    -181.575
+   ],
+   "to": [
+    -6.4,
+    -4.3,
+    -181.575
+   ],
+   "diameter": {
+    "value": 2.0,
+    "source": "model"
+   },
+   "fit": "tight",
+   "purpose": ""
+  },
+  {
+   "id": "palm_plate.screw",
+   "part": "palm_plate",
+   "label": "底板过孔",
+   "from": [
+    15.7,
+    -16.05,
+    -162.9
+   ],
+   "to": [
+    15.7,
+    -12.05,
+    -162.9
+   ],
+   "diameter": {
+    "value": 2.4,
+    "source": "model"
+   },
+   "fit": "loose",
+   "purpose": "",
+   "repeat": "plate_screws"
+  },
+  {
+   "id": "palm.plate",
+   "part": "palm",
+   "label": "手掌底孔",
+   "from": [
+    15.7,
+    -11.9,
+    -162.9
+   ],
+   "to": [
+    15.7,
+    -6.4,
+    -162.9
+   ],
+   "diameter": {
+    "value": 1.7,
+    "source": "model"
+   },
+   "fit": "self_tap",
+   "purpose": "自攻",
+   "repeat": "plate_screws"
+  },
+  {
+   "id": "palm_plate.B_r",
+   "part": "palm_plate",
+   "label": "底板",
+   "from": [
+    36.7,
+    -20.9,
+    -150.2
+   ],
+   "to": [
+    36.7,
+    -16.9,
+    -150.2
+   ],
+   "diameter": {
+    "value": 2.0,
+    "source": "model"
+   },
+   "fit": "tight",
+   "purpose": ""
+  },
+  {
+   "id": "link_b_r.B_bot",
+   "part": "link_b_r",
+   "label": "右外连杆框下杆",
+   "from": [
+    36.7,
+    -16.6,
+    -150.2
+   ],
+   "to": [
+    36.7,
+    -12.2,
+    -150.2
+   ],
+   "diameter": {
+    "value": 2.2,
+    "source": "model"
+   },
+   "fit": "slip",
+   "purpose": ""
+  },
+  {
+   "id": "palm_plate.B_l",
+   "part": "palm_plate",
+   "label": "底板",
+   "from": [
+    6.7,
+    -20.9,
+    -150.2
+   ],
+   "to": [
+    6.7,
+    -16.9,
+    -150.2
+   ],
+   "diameter": {
+    "value": 2.0,
+    "source": "model"
+   },
+   "fit": "tight",
+   "purpose": ""
+  },
+  {
+   "id": "link_b_l.B_bot",
+   "part": "link_b_l",
+   "label": "左外连杆框下杆",
+   "from": [
+    6.7,
+    -16.6,
+    -150.2
+   ],
+   "to": [
+    6.7,
+    -12.2,
+    -150.2
+   ],
+   "diameter": {
+    "value": 2.2,
+    "source": "model"
+   },
+   "fit": "slip",
+   "purpose": ""
+  },
+  {
+   "id": "horn_wr.arm",
+   "part": "horn_wr",
+   "label": "手腕舵盘臂上的孔",
+   "from": [
+    18.2,
+    16.9,
+    -132.0
+   ],
+   "to": [
+    18.2,
+    15.41,
+    -132.0
+   ],
+   "diameter": {
+    "value": 1.0,
+    "source": "estimated",
+    "note": "孔径没量，模型里没画"
+   },
+   "fit": "self_tap",
+   "purpose": "自攻，先穿过上片的长缝",
+   "modelled": false
+  },
+  {
+   "id": "shoulder_module.pa2",
+   "part": "shoulder_module",
+   "label": "面板过孔",
+   "from": [
+    0.0,
+    -10.25,
+    -8.3
+   ],
+   "to": [
+    -3.0,
+    -10.25,
+    -8.3
+   ],
+   "diameter": {
+    "value": 2.8,
+    "source": "model"
+   },
+   "fit": "loose",
+   "purpose": "",
+   "repeat": "sh_pa2"
+  },
+  {
+   "id": "servo_sh.pa2",
+   "part": "servo_sh",
+   "label": "肩舵机壳上的小孔",
+   "from": [
+    -3.0,
+    -10.25,
+    -8.3
+   ],
+   "to": [
+    -6.0,
+    -10.25,
+    -8.3
+   ],
+   "diameter": {
+    "value": 1.7,
+    "source": "estimated",
+    "note": "规格书没写孔径"
+   },
+   "fit": "self_tap",
+   "purpose": "自攻",
+   "modelled": false,
+   "repeat": "sh_pa2"
+  },
+  {
+   "id": "horn_sh.center",
+   "part": "horn_sh",
+   "label": "舵盘中心孔",
+   "from": [
+    0.3,
+    0.0,
+    0.0
+   ],
+   "to": [
+    -4.2,
+    0.0,
+    0.0
+   ],
+   "diameter": {
+    "value": 5.9,
+    "source": "model"
+   },
+   "fit": "loose",
+   "purpose": "模型是示意，实物 3.2"
+  },
+  {
+   "id": "servo_sh.spline",
+   "part": "servo_sh",
+   "label": "输出轴里的螺纹",
+   "from": [
+    -0.8,
+    0.0,
+    0.0
+   ],
+   "to": [
+    -5.7,
+    0.0,
+    0.0
+   ],
+   "diameter": {
+    "value": 3.0,
+    "source": "drawing"
+   },
+   "fit": "thread",
+   "purpose": "",
+   "modelled": false
+  },
+  {
+   "id": "shoulder_module.m3",
+   "part": "shoulder_module",
+   "label": "面板过孔",
+   "from": [
+    -2.5,
+    -19.0,
+    -34.7
+   ],
+   "to": [
+    -5.0,
+    -19.0,
+    -34.7
+   ],
+   "diameter": {
+    "value": 3.4,
+    "source": "model"
+   },
+   "fit": "loose",
+   "purpose": "",
+   "repeat": "mod_screws"
+  },
+  {
+   "id": "br_inserts.m3",
+   "part": "br_inserts",
+   "label": "铜螺母",
+   "from": [
+    -5.0,
+    -19.0,
+    -34.7
+   ],
+   "to": [
+    -10.0,
+    -19.0,
+    -34.7
+   ],
+   "diameter": {
+    "value": 3.0,
+    "source": "drawing",
+    "note": "M3，模型画的是小径 2.5"
+   },
+   "fit": "thread",
+   "purpose": "M3 螺纹",
+   "repeat": "mod_screws"
+  },
+  {
+   "id": "upper_arm.sh",
+   "part": "upper_arm",
+   "label": "大臂过孔",
+   "from": [
+    27.0,
+    7.0,
+    0.0
+   ],
+   "to": [
+    0.3,
+    7.0,
+    0.0
+   ],
+   "diameter": {
+    "value": 3.4,
+    "source": "model"
+   },
+   "fit": "loose",
+   "purpose": "",
+   "repeat": "sh_m3x30"
+  },
+  {
+   "id": "horn_sh.m3",
+   "part": "horn_sh",
+   "label": "肩舵盘 M3 螺纹孔",
+   "from": [
+    0.3,
+    7.0,
+    0.0
+   ],
+   "to": [
+    -2.2,
+    7.0,
+    0.0
+   ],
+   "diameter": {
+    "value": 3.0,
+    "source": "drawing",
+    "note": "飞特规格书：4-M3"
+   },
+   "fit": "thread",
+   "purpose": "M3 螺纹",
+   "modelled": false,
+   "repeat": "sh_m3x30"
+  },
+  {
+   "id": "adapter.hole",
+   "part": "adapter",
+   "label": "板上的孔",
+   "from": [
+    -17.6,
+    -14.0,
+    -102.5
+   ],
+   "to": [
+    -16.0,
+    -14.0,
+    -102.5
+   ],
+   "diameter": {
+    "value": 2.6,
+    "source": "model"
+   },
+   "fit": "loose",
+   "purpose": "",
+   "repeat": "adapter_screws"
+  },
+  {
+   "id": "bracket.post",
+   "part": "bracket",
+   "label": "小柱子底孔",
+   "from": [
+    -16.0,
+    -14.0,
+    -102.5
+   ],
+   "to": [
+    -7.5,
+    -14.0,
+    -102.5
+   ],
+   "diameter": {
+    "value": 2.1,
+    "source": "model"
+   },
+   "fit": "self_tap",
+   "purpose": "自攻",
+   "repeat": "adapter_screws"
+  }
+ ],
+ "fit_rules": {
+  "tight_max_clearance": 0.05,
+  "slip_max_clearance": 0.4
+ },
+ "rules": {
+  "tip_min_gap": 1.0,
+  "passage_min": 1.0,
+  "head_recess_extra": 1.5,
+  "min_gap": 1.0,
+  "gear_min_depth_coef": 2.0,
+  "gear_min_contact_ratio": 1.2,
+  "axial_float_max": 0.6,
+  "hands_max": 2
+ },
+ "gears": [
+  {
+   "id": "grip",
+   "module": 1.0,
+   "pressure_angle": 20,
+   "addendum_coef": 0.85,
+   "a": {
+    "part": "link_a_r",
+    "teeth": 12,
+    "axis": {
+     "point": [
+      27.7,
+      17.95,
+      -154.2
+     ],
+     "dir": [
+      0.0,
+      -1.0,
+      0.0
+     ]
+    }
+   },
+   "b": {
+    "part": "link_a_l",
+    "teeth": 12,
+    "axis_hole": "link_a_l.A"
+   }
+  }
+ ],
+ "stackups": [
+  {
+   "id": "sc09_horn_top",
+   "label": "夹爪舵盘臂顶高出舵机顶面",
+   "dim": {
+    "value": 3.2,
+    "source": "estimated",
+    "range": [
+     1.79,
+     4.33
+    ],
+    "note": "12-09 量过平板 1.49、含两面套筒 4.03，上下各凸多少没量：全在下面是 4.33，全在上面是 1.79"
+   },
+   "dir": [
+    0,
+    1,
+    0
+   ],
+   "moves": "horn_gr",
+   "relative_to": "servo_gr"
+  },
+  {
+   "id": "sts_horn_face_sh",
+   "label": "肩主舵盘外表面高出舵机壳面",
+   "dim": {
+    "value": 4.8,
+    "source": "estimated",
+    "range": [
+     4.3,
+     5.2
+    ],
+    "note": "待量，只知道在 4.3 到 5.2 之间"
+   },
+   "dir": [
+    1,
+    0,
+    0
+   ],
+   "moves": "horn_sh",
+   "relative_to": "servo_sh"
+  },
+  {
+   "id": "sts_horn_face_el",
+   "label": "肘主舵盘外表面高出舵机壳面",
+   "dim": {
+    "value": 4.8,
+    "source": "estimated",
+    "range": [
+     4.3,
+     5.2
+    ],
+    "note": "待量，只知道在 4.3 到 5.2 之间"
+   },
+   "dir": [
+    -1,
+    0,
+    0
+   ],
+   "moves": "horn_el",
+   "relative_to": "servo_el"
+  }
+ ],
+ "steps": [
+  {
+   "id": "1a",
+   "action": "state",
+   "in": "main",
+   "title": "支架放好",
+   "installed": [
+    "bracket"
+   ]
+  },
+  {
+   "id": "1b",
+   "action": "insert",
+   "in": "main",
+   "title": "支架正面烫 4 个铜螺母",
+   "part": "br_inserts",
+   "axis": {
+    "point": [
+     -5.0,
+     -19.0,
+     -34.7
+    ],
+    "dir": [
+     -1.0,
+     0.0,
+     0.0
+    ]
+   },
+   "through": [
+    "bracket.insert"
+   ],
+   "repeat": "br_inserts"
+  },
+  {
+   "id": "1c",
+   "action": "state",
+   "in": "pod",
+   "title": "舵机舱放好",
+   "installed": [
+    "pod"
+   ]
+  },
+  {
+   "id": "1d",
+   "action": "insert",
+   "in": "pod",
+   "title": "舵机舱开口一圈烫 4 个铜螺母",
+   "part": "pod_inserts",
+   "axis": {
+    "point": [
+     27.0,
+     -8.5,
+     -91.65
+    ],
+    "dir": [
+     1.0,
+     0.0,
+     0.0
+    ]
+   },
+   "through": [
+    "pod.insert"
+   ],
+   "repeat": "pod_inserts"
+  },
+  {
+   "id": "2a",
+   "action": "state",
+   "in": "jaw_r",
+   "title": "右夹板放好",
+   "installed": [
+    "jaw_r"
+   ]
+  },
+  {
+   "id": "2b",
+   "action": "place",
+   "in": "jaw_r",
+   "part": "pad_r",
+   "title": "硅胶垫贴进右夹板内侧的浅槽",
+   "located_by": [
+    "jaw_r"
+   ],
+   "secured_by": "胶"
+  },
+  {
+   "id": "2c",
+   "action": "state",
+   "in": "jaw_l",
+   "title": "左夹板放好",
+   "installed": [
+    "jaw_l"
+   ]
+  },
+  {
+   "id": "2d",
+   "action": "place",
+   "in": "jaw_l",
+   "part": "pad_l",
+   "title": "硅胶垫贴进左夹板内侧的浅槽",
+   "located_by": [
+    "jaw_l"
+   ],
+   "secured_by": "胶"
+  },
+  {
+   "id": "3a",
+   "action": "state",
+   "in": "arm",
+   "title": "大臂放好",
+   "installed": [
+    "upper_arm"
+   ]
+  },
+  {
+   "id": "3b",
+   "action": "place",
+   "in": "arm",
+   "part": "servo_el",
+   "title": "肘舵机正面贴到大臂板朝外的平面，输出轴穿过大孔",
+   "located_by": [
+    "upper_arm"
+   ],
+   "path": {
+    "dir": [
+     -1,
+     0,
+     0
+    ],
+    "approach_mm": 40
+   }
+  },
+  {
+   "id": "3c",
+   "action": "insert",
+   "in": "arm",
+   "title": "4 颗小自攻从大臂板内侧拧进肘舵机",
+   "part": "el_pa2",
+   "axis": {
+    "point": [
+     22.6,
+     -10.25,
+     -69.7
+    ],
+    "dir": [
+     1.0,
+     0.0,
+     0.0
+    ]
+   },
+   "through": [
+    "upper_arm.el_pa2",
+    "servo_el.pa2"
+   ],
+   "repeat": "el_pa2",
+   "tool": "ph0"
+  },
+  {
+   "id": "5a",
+   "action": "join",
+   "sub": "pod",
+   "in": "arm",
+   "title": "舵机舱扣到大臂上",
+   "located_by": [
+    "upper_arm",
+    "servo_el"
+   ],
+   "path": {
+    "dir": [
+     -1,
+     0,
+     0
+    ],
+    "approach_mm": 40
+   }
+  },
+  {
+   "id": "5b",
+   "action": "insert",
+   "in": "arm",
+   "title": "4 颗 M3×8 从大臂板内侧拧进舵机舱的铜螺母",
+   "part": "pod_screws",
+   "axis": {
+    "point": [
+     21.2,
+     -8.5,
+     -91.65
+    ],
+    "dir": [
+     1.0,
+     0.0,
+     0.0
+    ]
+   },
+   "through": [
+    "upper_arm.pod_m3",
+    "pod_inserts.m3"
+   ],
+   "repeat": "pod_screws",
+   "tool": "hex_2p5"
+  },
+  {
+   "id": "6a",
+   "action": "place",
+   "in": "arm",
+   "part": "horn_el",
+   "title": "肘主舵盘从板的内侧套到输出轴上",
+   "located_by": [
+    "servo_el"
+   ],
+   "path": {
+    "dir": [
+     1,
+     0,
+     0
+    ],
+    "approach_mm": 40
+   }
+  },
+  {
+   "id": "6b",
+   "action": "insert",
+   "in": "arm",
+   "title": "拧肘舵盘中心螺丝",
+   "part": "horn_el_screw",
+   "axis": {
+    "point": [
+     21.6,
+     0.0,
+     -78.0
+    ],
+    "dir": [
+     1.0,
+     0.0,
+     0.0
+    ]
+   },
+   "through": [
+    "horn_el.center",
+    "servo_el.spline"
+   ],
+   "tool": "ph0"
+  },
+  {
+   "id": "7a",
+   "action": "place",
+   "in": "arm",
+   "part": "forearm",
+   "title": "小臂的圆凸台对进大孔，贴住舵盘，和大臂摆成一条直线",
+   "located_by": [
+    "upper_arm",
+    "horn_el"
+   ],
+   "path": {
+    "dir": [
+     1,
+     0,
+     0
+    ],
+    "approach_mm": 40
+   }
+  },
+  {
+   "id": "7b",
+   "action": "insert",
+   "in": "arm",
+   "title": "4 颗 M3×20 从小臂内侧拧进肘舵盘",
+   "part": "el_m3x20",
+   "axis": {
+    "point": [
+     3.5,
+     7.0,
+     -78.0
+    ],
+    "dir": [
+     1.0,
+     0.0,
+     0.0
+    ]
+   },
+   "through": [
+    "forearm.el",
+    "horn_el.m3"
+   ],
+   "repeat": "el_m3x20",
+   "tool": "hex_2p5"
+  },
+  {
+   "id": "8a",
+   "action": "place",
+   "in": "arm",
+   "part": "elbow_cap",
+   "title": "肘盖按进舵机舱外面的孔",
+   "located_by": [
+    "pod"
+   ],
+   "path": {
+    "dir": [
+     -1,
+     0,
+     0
+    ],
+    "approach_mm": 40
+   },
+   "secured_by": "两个销压进孔里"
+  },
+  {
+   "id": "9a",
+   "action": "place",
+   "in": "arm",
+   "part": "servo_wr",
+   "title": "手腕舵机放进小臂远端的槽，两个耳朵搭在台阶上",
+   "located_by": [
+    "forearm"
+   ],
+   "path": {
+    "dir": [
+     0,
+     -1,
+     0
+    ],
+    "approach_mm": 40
+   }
+  },
+  {
+   "id": "9b",
+   "action": "insert",
+   "in": "arm",
+   "title": "2 颗 M2×8 自攻拧紧手腕舵机",
+   "part": "wr_screws",
+   "axis": {
+    "point": [
+     11.2,
+     8.25,
+     -140.55
+    ],
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ]
+   },
+   "through": [
+    "servo_wr.ear",
+    "forearm.wr"
+   ],
+   "repeat": "wr_screws",
+   "tool": "ph0"
+  },
+  {
+   "id": "10a",
+   "action": "place",
+   "in": "arm",
+   "part": "horn_wr",
+   "title": "单臂舵盘套到手腕舵机上，臂朝外",
+   "located_by": [
+    "servo_wr"
+   ],
+   "path": {
+    "dir": [
+     0,
+     -1,
+     0
+    ],
+    "approach_mm": 40
+   }
+  },
+  {
+   "id": "10b",
+   "action": "insert",
+   "in": "arm",
+   "title": "拧手腕舵盘中心螺丝",
+   "part": "horn_wr_screw",
+   "axis": {
+    "point": [
+     11.2,
+     18.3,
+     -132.0
+    ],
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ]
+   },
+   "through": [
+    "horn_wr.center",
+    "servo_wr.spline"
+   ],
+   "tool": "ph0"
+  },
+  {
+   "id": "11a",
+   "action": "state",
+   "in": "hand",
+   "title": "手掌放好",
+   "installed": [
+    "palm"
+   ]
+  },
+  {
+   "id": "11b",
+   "action": "place",
+   "in": "hand",
+   "part": "servo_gr",
+   "title": "夹爪舵机从手掌底下放进去，耳朵顶到台阶",
+   "located_by": [
+    "palm"
+   ],
+   "path": {
+    "dir": [
+     0,
+     1,
+     0
+    ],
+    "approach_mm": 40
+   }
+  },
+  {
+   "id": "11c",
+   "action": "insert",
+   "in": "hand",
+   "title": "2 颗 M2×8 自攻从下往上拧",
+   "part": "gr_screws",
+   "axis": {
+    "point": [
+     7.75,
+     3.5,
+     -154.2
+    ],
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ]
+   },
+   "through": [
+    "servo_gr.ear",
+    "palm.gr"
+   ],
+   "repeat": "gr_screws",
+   "tool": "ph0"
+  },
+  {
+   "id": "12a",
+   "action": "place",
+   "in": "hand",
+   "part": "horn_gr",
+   "title": "单臂舵盘套到夹爪舵机上，往外偏 20 度左右",
+   "located_by": [
+    "servo_gr"
+   ],
+   "path": {
+    "dir": [
+     0,
+     -1,
+     0
+    ],
+    "approach_mm": 40
+   }
+  },
+  {
+   "id": "12b",
+   "action": "insert",
+   "in": "hand",
+   "title": "拧夹爪舵盘中心螺丝",
+   "part": "horn_gr_screw",
+   "axis": {
+    "point": [
+     27.7,
+     17.95,
+     -154.2
+    ],
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ]
+   },
+   "through": [
+    "horn_gr.center",
+    "servo_gr.spline"
+   ],
+   "tool": "ph0"
+  },
+  {
+   "id": "13a",
+   "action": "place",
+   "in": "hand",
+   "part": "link_a_r",
+   "title": "右内连杆从前面插进顶板和护板之间，长缝对着舵盘臂",
+   "located_by": [
+    "horn_gr",
+    "palm"
+   ],
+   "path": {
+    "dir": [
+     0,
+     0,
+     1
+    ],
+    "approach_mm": 40
+   }
+  },
+  {
+   "id": "13b",
+   "action": "insert",
+   "in": "hand",
+   "title": "M2×6 从上面穿过长缝拧进舵盘臂上的孔",
+   "part": "la_screw_1",
+   "axis": {
+    "point": [
+     30.2044,
+     22.15,
+     -160.1982
+    ],
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ]
+   },
+   "through": [
+    "horn_gr.h2"
+   ],
+   "tool": "hex_1p5"
+  },
+  {
+   "id": "14a",
+   "action": "place",
+   "in": "hand",
+   "part": "link_a_l",
+   "title": "放左内连杆，齿咬上右内连杆"
+  },
+  {
+   "id": "14b",
+   "action": "hold",
+   "in": "hand",
+   "part": "link_a_l",
+   "title": "扶住左内连杆，保持孔对位",
+   "for_holes": [
+    "link_a_l.A"
+   ]
+  },
+  {
+   "id": "14c",
+   "action": "insert",
+   "in": "hand",
+   "title": "Φ2×12 销从护板上面压下去，穿过左内连杆，进顶板",
+   "part": "pin_al",
+   "axis": {
+    "point": [
+     15.7,
+     25.2,
+     -154.2
+    ],
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ]
+   },
+   "through": [
+    "palm.A_l.guard",
+    "link_a_l.A",
+    "palm.A_l.deck"
+   ],
+   "aligned_by": "14b",
+   "removal_tool": "hex_1p5"
+  },
+  {
+   "id": "15a",
+   "action": "place",
+   "in": "hand",
+   "part": "link_b_r",
+   "title": "右外连杆框从前面套到手掌上",
+   "located_by": [
+    "palm"
+   ],
+   "path": {
+    "dir": [
+     0,
+     0,
+     1
+    ],
+    "approach_mm": 40
+   }
+  },
+  {
+   "id": "15b",
+   "action": "hold",
+   "in": "hand",
+   "part": "link_b_r",
+   "title": "扶住右外连杆框，保持孔对位",
+   "for_holes": [
+    "link_b_r.B_top"
+   ]
+  },
+  {
+   "id": "15c",
+   "action": "insert",
+   "in": "hand",
+   "title": "右边压 1 根 Φ2×12 销，从护板往下",
+   "part": "pin_b_top_r",
+   "axis": {
+    "point": [
+     36.7,
+     25.2,
+     -150.2
+    ],
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ]
+   },
+   "through": [
+    "palm.B_r.guard",
+    "link_b_r.B_top",
+    "palm.B_r.deck"
+   ],
+   "aligned_by": "15b",
+   "removal_tool": "hex_1p5"
+  },
+  {
+   "id": "15d",
+   "action": "place",
+   "in": "hand",
+   "part": "link_b_l",
+   "title": "左外连杆框从前面套到手掌上",
+   "located_by": [
+    "palm"
+   ],
+   "path": {
+    "dir": [
+     0,
+     0,
+     1
+    ],
+    "approach_mm": 40
+   }
+  },
+  {
+   "id": "15e",
+   "action": "hold",
+   "in": "hand",
+   "part": "link_b_l",
+   "title": "扶住左外连杆框，保持孔对位",
+   "for_holes": [
+    "link_b_l.B_top"
+   ]
+  },
+  {
+   "id": "15f",
+   "action": "insert",
+   "in": "hand",
+   "title": "左边压 1 根 Φ2×12 销，从护板往下",
+   "part": "pin_b_top_l",
+   "axis": {
+    "point": [
+     6.7,
+     25.2,
+     -150.2
+    ],
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ]
+   },
+   "through": [
+    "palm.B_l.guard",
+    "link_b_l.B_top",
+    "palm.B_l.deck"
+   ],
+   "aligned_by": "15e",
+   "removal_tool": "hex_1p5"
+  },
+  {
+   "id": "16a",
+   "action": "join",
+   "sub": "jaw_r",
+   "in": "hand",
+   "title": "右夹板根部插到外连杆框上下两根杆之间，内连杆的头插到护桥底下"
+  },
+  {
+   "id": "16b",
+   "action": "hold",
+   "in": "hand",
+   "part": "jaw_r",
+   "title": "扶住右夹板，保持孔对位",
+   "for_holes": [
+    "jaw_r.A.bridge",
+    "jaw_r.B_top",
+    "jaw_r.B_bot"
+   ]
+  },
+  {
+   "id": "16c",
+   "action": "insert",
+   "in": "hand",
+   "title": "护桥上面往下压 1 根 Φ2×12 销",
+   "part": "pin_jaw_r_a",
+   "axis": {
+    "point": [
+     40.8,
+     24.2,
+     -185.575
+    ],
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ]
+   },
+   "through": [
+    "jaw_r.A.bridge",
+    "link_a_r.A2",
+    "jaw_r.A.jaw"
+   ],
+   "aligned_by": "16b",
+   "removal_tool": "hex_1p5"
+  },
+  {
+   "id": "16d",
+   "action": "insert",
+   "in": "hand",
+   "title": "外连杆框上面往下压 1 根 Φ2×12 销",
+   "part": "pin_jaw_r_top",
+   "axis": {
+    "point": [
+     49.8,
+     20.95,
+     -181.575
+    ],
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ]
+   },
+   "through": [
+    "link_b_r.B2_top",
+    "jaw_r.B_top"
+   ],
+   "aligned_by": "16b",
+   "removal_tool": "hex_1p5"
+  },
+  {
+   "id": "16e",
+   "action": "insert",
+   "in": "hand",
+   "title": "外连杆框下面往上压 1 根 Φ2×12 销",
+   "part": "pin_jaw_r_bot",
+   "axis": {
+    "point": [
+     49.8,
+     -16.6,
+     -181.575
+    ],
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ]
+   },
+   "through": [
+    "link_b_r.B2_bot",
+    "jaw_r.B_bot"
+   ],
+   "aligned_by": "16b",
+   "removal_tool": "hex_1p5"
+  },
+  {
+   "id": "16f",
+   "action": "join",
+   "sub": "jaw_l",
+   "in": "hand",
+   "title": "左夹板根部插到外连杆框上下两根杆之间，内连杆的头插到护桥底下"
+  },
+  {
+   "id": "16g",
+   "action": "hold",
+   "in": "hand",
+   "part": "jaw_l",
+   "title": "扶住左夹板，保持孔对位",
+   "for_holes": [
+    "jaw_l.A.bridge",
+    "jaw_l.B_top",
+    "jaw_l.B_bot"
+   ]
+  },
+  {
+   "id": "16h",
+   "action": "insert",
+   "in": "hand",
+   "title": "护桥上面往下压 1 根 Φ2×12 销",
+   "part": "pin_jaw_l_a",
+   "axis": {
+    "point": [
+     2.6,
+     24.2,
+     -185.575
+    ],
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ]
+   },
+   "through": [
+    "jaw_l.A.bridge",
+    "link_a_l.A2",
+    "jaw_l.A.jaw"
+   ],
+   "aligned_by": "16g",
+   "removal_tool": "hex_1p5"
+  },
+  {
+   "id": "16i",
+   "action": "insert",
+   "in": "hand",
+   "title": "外连杆框上面往下压 1 根 Φ2×12 销",
+   "part": "pin_jaw_l_top",
+   "axis": {
+    "point": [
+     -6.4,
+     20.95,
+     -181.575
+    ],
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ]
+   },
+   "through": [
+    "link_b_l.B2_top",
+    "jaw_l.B_top"
+   ],
+   "aligned_by": "16g",
+   "removal_tool": "hex_1p5"
+  },
+  {
+   "id": "16j",
+   "action": "insert",
+   "in": "hand",
+   "title": "外连杆框下面往上压 1 根 Φ2×12 销",
+   "part": "pin_jaw_l_bot",
+   "axis": {
+    "point": [
+     -6.4,
+     -16.6,
+     -181.575
+    ],
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ]
+   },
+   "through": [
+    "link_b_l.B2_bot",
+    "jaw_l.B_bot"
+   ],
+   "aligned_by": "16g",
+   "removal_tool": "hex_1p5"
+  },
+  {
+   "id": "18a",
+   "action": "join",
+   "sub": "hand",
+   "in": "arm",
+   "title": "手从前面套到小臂远端，手腕叉上片盖在手腕舵盘上面",
+   "located_by": [
+    "forearm",
+    "horn_wr"
+   ],
+   "path": {
+    "dir": [
+     0,
+     0,
+     1
+    ],
+    "approach_mm": 40
+   }
+  },
+  {
+   "id": "19a",
+   "action": "place",
+   "in": "arm",
+   "part": "palm_plate",
+   "title": "手掌底板从下面盖上，短轴插进小臂底下的孔",
+   "located_by": [
+    "forearm",
+    "palm"
+   ],
+   "path": {
+    "dir": [
+     0,
+     1,
+     0
+    ],
+    "approach_mm": 40
+   }
+  },
+  {
+   "id": "19b",
+   "action": "insert",
+   "in": "arm",
+   "title": "3 颗 M2×8 自攻从下面拧进手掌前壁",
+   "part": "plate_screws",
+   "axis": {
+    "point": [
+     15.7,
+     -17.45,
+     -162.9
+    ],
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ]
+   },
+   "through": [
+    "palm_plate.screw",
+    "palm.plate"
+   ],
+   "repeat": "plate_screws",
+   "tool": "ph0"
+  },
+  {
+   "id": "19c",
+   "action": "insert",
+   "in": "arm",
+   "title": "右边从底板下面往上压 1 根 Φ2×12 销，穿过外连杆框下面那根杆",
+   "part": "pin_b_bot_r",
+   "axis": {
+    "point": [
+     36.7,
+     -20.9,
+     -150.2
+    ],
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ]
+   },
+   "through": [
+    "palm_plate.B_r",
+    "link_b_r.B_bot"
+   ],
+   "removal_tool": "hex_1p5"
+  },
+  {
+   "id": "19d",
+   "action": "insert",
+   "in": "arm",
+   "title": "左边从底板下面往上压 1 根 Φ2×12 销，穿过外连杆框下面那根杆",
+   "part": "pin_b_bot_l",
+   "axis": {
+    "point": [
+     6.7,
+     -20.9,
+     -150.2
+    ],
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ]
+   },
+   "through": [
+    "palm_plate.B_l",
+    "link_b_l.B_bot"
+   ],
+   "removal_tool": "hex_1p5"
+  },
+  {
+   "id": "20a",
+   "action": "insert",
+   "in": "arm",
+   "title": "1 颗 M2×6 从上片的长缝拧进手腕舵盘",
+   "part": "wr_m2x6",
+   "axis": {
+    "point": [
+     18.2,
+     22.5,
+     -132.0
+    ],
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ]
+   },
+   "through": [
+    "horn_wr.arm"
+   ],
+   "tool": "hex_1p5"
+  },
+  {
+   "id": "20b",
+   "action": "place",
+   "in": "arm",
+   "part": "wrist_cap",
+   "title": "手腕盖按上",
+   "located_by": [
+    "palm"
+   ],
+   "path": {
+    "dir": [
+     0,
+     -1,
+     0
+    ],
+    "approach_mm": 40
+   },
+   "secured_by": "压进孔里"
+  },
+  {
+   "id": "21a",
+   "action": "state",
+   "in": "shoulder",
+   "title": "肩模块放好",
+   "installed": [
+    "shoulder_module"
+   ]
+  },
+  {
+   "id": "21b",
+   "action": "place",
+   "in": "shoulder",
+   "part": "servo_sh",
+   "title": "肩舵机从肩模块背后放进槽里，正面贴到底",
+   "located_by": [
+    "shoulder_module"
+   ],
+   "path": {
+    "dir": [
+     1,
+     0,
+     0
+    ],
+    "approach_mm": 40
+   }
+  },
+  {
+   "id": "21c",
+   "action": "insert",
+   "in": "shoulder",
+   "title": "4 颗小自攻从面板正面拧进肩舵机",
+   "part": "sh_pa2",
+   "axis": {
+    "point": [
+     1.4,
+     -10.25,
+     -8.3
+    ],
+    "dir": [
+     -1.0,
+     0.0,
+     0.0
+    ]
+   },
+   "through": [
+    "shoulder_module.pa2",
+    "servo_sh.pa2"
+   ],
+   "repeat": "sh_pa2",
+   "tool": "ph0"
+  },
+  {
+   "id": "22a",
+   "action": "place",
+   "in": "shoulder",
+   "part": "horn_sh",
+   "title": "肩主舵盘套到输出轴上",
+   "located_by": [
+    "servo_sh"
+   ],
+   "path": {
+    "dir": [
+     -1,
+     0,
+     0
+    ],
+    "approach_mm": 40
+   }
+  },
+  {
+   "id": "22b",
+   "action": "insert",
+   "in": "shoulder",
+   "title": "拧肩舵盘中心螺丝",
+   "part": "horn_sh_screw",
+   "axis": {
+    "point": [
+     2.4,
+     0.0,
+     0.0
+    ],
+    "dir": [
+     -1.0,
+     0.0,
+     0.0
+    ]
+   },
+   "through": [
+    "horn_sh.center",
+    "servo_sh.spline"
+   ],
+   "tool": "ph0"
+  },
+  {
+   "id": "24a",
+   "action": "join",
+   "sub": "shoulder",
+   "in": "main",
+   "title": "肩模块的槽穿过支架立板的开口，面板贴住立板",
+   "path": {
+    "dir": [
+     -1,
+     0,
+     0
+    ],
+    "approach_mm": 60
+   }
+  },
+  {
+   "id": "24b",
+   "action": "insert",
+   "in": "main",
+   "title": "4 颗 M3×8 从正面拧进支架的铜螺母",
+   "part": "mod_screws",
+   "axis": {
+    "point": [
+     0.5,
+     -19.0,
+     -34.7
+    ],
+    "dir": [
+     -1.0,
+     0.0,
+     0.0
+    ]
+   },
+   "through": [
+    "shoulder_module.m3",
+    "br_inserts.m3"
+   ],
+   "repeat": "mod_screws",
+   "tool": "hex_2p5"
+  },
+  {
+   "id": "25a",
+   "action": "place",
+   "in": "main",
+   "part": "shoulder_cap",
+   "title": "肩盖的两个销对准面板上的小孔按进去",
+   "located_by": [
+    "shoulder_module"
+   ],
+   "path": {
+    "dir": [
+     -1,
+     0,
+     0
+    ],
+    "approach_mm": 40
+   },
+   "secured_by": "两个销压进孔里"
+  },
+  {
+   "id": "26a",
+   "action": "orient",
+   "in": "main",
+   "title": "支架立着",
+   "gravity": [
+    0,
+    0,
+    -1
+   ]
+  },
+  {
+   "id": "26b",
+   "action": "join",
+   "sub": "arm",
+   "in": "main",
+   "title": "整只手臂装上去，大臂内侧的圆柱贴住肩舵盘",
+   "located_by": [
+    "horn_sh"
+   ],
+   "path": {
+    "dir": [
+     -1,
+     0,
+     0
+    ],
+    "approach_mm": 40
+   }
+  },
+  {
+   "id": "26c",
+   "action": "hold",
+   "in": "main",
+   "part": "upper_arm",
+   "mode": "carry",
+   "title": "一手托着整只手臂",
+   "for_holes": [
+    "upper_arm.sh"
+   ]
+  },
+  {
+   "id": "26d",
+   "action": "insert",
+   "in": "main",
+   "title": "4 颗 M3×30 穿大臂拧进肩舵盘",
+   "part": "sh_m3x30",
+   "axis": {
+    "point": [
+     30.0,
+     7.0,
+     0.0
+    ],
+    "dir": [
+     -1.0,
+     0.0,
+     0.0
+    ]
+   },
+   "through": [
+    "upper_arm.sh",
+    "horn_sh.m3"
+   ],
+   "repeat": "sh_m3x30",
+   "tool": "hex_2p5"
+  },
+  {
+   "id": "27a",
+   "action": "place",
+   "in": "main",
+   "part": "adapter",
+   "title": "转接板放到支架背面的 4 个小柱子上",
+   "located_by": [
+    "bracket"
+   ],
+   "path": {
+    "dir": [
+     1,
+     0,
+     0
+    ],
+    "approach_mm": 40
+   }
+  },
+  {
+   "id": "27b",
+   "action": "insert",
+   "in": "main",
+   "title": "4 颗 M2.5×6 拧住转接板",
+   "part": "adapter_screws",
+   "axis": {
+    "point": [
+     -20.1,
+     -14.0,
+     -102.5
+    ],
+    "dir": [
+     1.0,
+     0.0,
+     0.0
+    ]
+   },
+   "through": [
+    "adapter.hole",
+    "bracket.post"
+   ],
+   "repeat": "adapter_screws",
+   "tool": "hex_2"
+  },
+  {
+   "id": "27c",
+   "action": "connect",
+   "in": "main",
+   "title": "USB-C 线插到转接板",
+   "plug": "usb_c_plug",
+   "to": "adapter",
+   "port": {
+    "point": [
+     -19.2,
+     16.5,
+     -94.0
+    ],
+    "dir": [
+     0,
+     -1,
+     0
+    ],
+    "source": "drawing",
+    "note": "口在长边、朝板外：微雪商品页首图；位置按图量，误差约 1 mm"
+   }
+  }
+ ],
+ "notes": [
+  "插线、回中、开合检查和夹到桌边（第 4、17、23、28 步）没有写成动作，都是未查。",
+  "只写了教程里说明的放入方向；没说的（左内连杆、夹板、硅胶垫）不写，路线报未查。",
+  "螺丝和垫圈没有单独的件时画成一体；腰形孔不是圆孔，写在用途里，没有列进 through。"
+ ]
+}

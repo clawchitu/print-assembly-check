@@ -18,6 +18,7 @@ from typing import Any
 
 import build123d as bd
 
+from . import later
 from .geom import digest, load_step
 from .text import reason
 
@@ -130,6 +131,7 @@ class Hole:
     diameter: Dim
     fit: str
     purpose: str = ""
+    modelled: bool = True
 
 
 @dataclass
@@ -145,6 +147,11 @@ class Step:
     def picture(self) -> str:
         """The name of its section image. No "#": in the address of a web page that would end the path."""
         return f"section_{self.id.replace('#', '-')}.png"
+
+    @property
+    def brings(self) -> list[str]:
+        """The parts this step puts in place."""
+        return self.installed if self.action == "state" else [self.part, *(self.raw.get("with") or [])] if self.action in ("place", "insert") else []
 
     @property
     def aligned_by(self) -> list[str]:
@@ -166,6 +173,7 @@ class Package:
     fit_rules: dict[str, float]
     notes: list[str]
     sha256: str = ""                # of assembly.json
+    later: dict[str, list[str]] = field(default_factory=dict)       # {action: what it uses that is not checked by yet}
     plan: list[dict] | None = None  # every step of the whole assembly; None = the description does not say
 
     def plan_step(self, action: str) -> str:
@@ -183,17 +191,13 @@ class Package:
         for s in self.steps:
             if s.id == step_id:
                 return out
-            if s.action == "state":
-                out = list(dict.fromkeys(out + s.installed))
-            elif s.action in ("place", "insert") and s.part:
-                out = list(dict.fromkeys(out + [s.part]))
+            out = list(dict.fromkeys(out + s.brings))
         raise KeyError(step_id)
 
     def installed_at_end(self) -> list[str]:
         """Parts in place after the last step."""
         last = self.steps[-1]
-        return list(dict.fromkeys(self.installed_before(last.id) + last.installed +
-                                  ([last.part] if last.action in ("place", "insert") else [])))
+        return list(dict.fromkeys(self.installed_before(last.id) + last.brings))
 
     def spec_dim(self, table: dict[str, dict], key: str | None, field_: str, where: str) -> Dim | None:
         """A dimension from the standard-part or tool table, or None when it is missing."""
@@ -222,12 +226,12 @@ def _unique_keys(pairs: list[tuple[str, Any]]) -> dict:
     return out
 
 
-def _dim_tables(raw: Any, where: str) -> dict[str, dict]:
+def _dim_tables(raw: Any, where: str, new: bool) -> dict[str, dict]:
     """standard_parts / tools: every field except label and note is a dimension."""
     for name, row in raw.items():
-        _known_keys(row, TABLE_KEYS[where], f"{where}.{name}")
+        _known_keys(row, TABLE_KEYS[where] | (later.TABLE[where] if new else set()), f"{where}.{name}")
         for k, v in row.items():
-            if k not in ("label", "note"):
+            if k not in ("label", "note", "straight"):
                 parse_dim(v, f"{where}.{name}.{k}")
     return raw
 
@@ -335,6 +339,7 @@ def _expand(data: dict) -> dict:
         for k, by in enumerate(pats[name], 1):
             steps.append({f: v for f, v in s.items() if f != "repeat"} | {
                 "id": f"{s['id']}#{k}", "title": f"{s.get('title', s['id'])}{nth(k, len(pats[name]))}", "part": f"{s['part']}#{k}", "through": [f"{h}#{k}" for h in s["through"]],
+                **({"with": [f"{w}#{k}" for w in s["with"]]} if "with" in s else {}),
                 "axis": s["axis"] | {"point": _moved(s["axis"].get("point"), by, f"{where}.axis.point")}})
     used = {r["repeat"] for r in [*(data.get("holes") or []), *(data.get("steps") or [])] if isinstance(r, dict) and "repeat" in r}
     if pats.keys() - used:
@@ -381,7 +386,7 @@ def _check_sequence(pkg: Package) -> None:
     done: list[str] = []
     for i, s in enumerate(pkg.steps):
         where = _wrote(pkg.data["steps"], s.raw, i, "steps")
-        new = s.installed if s.action == "state" else [s.part] if s.action in ("place", "insert") else []
+        new = s.brings
         again = [n for n in new if n in done and s.action != "state"]
         if again:
             raise PackageError(f"{where}: {again[0]!r} is already installed")
@@ -476,21 +481,22 @@ def load(root: Path | str) -> Package:
 def _parse(root: Path, data: dict) -> Package:
     if data.get("schema") not in SCHEMAS:
         raise PackageError(f"assembly.json schema must be one of {', '.join(SCHEMAS)}")
+    new = data["schema"] == SCHEMAS[1]
     if data.get("units") != "mm":
         raise PackageError('assembly.json units must be "mm"')
     _known_keys(data, {"schema", "name", "units", "frame", "source", "parts", "standard_parts", "tools", "holes",
-                       "fit_rules", "steps", "notes"} | ({"plan", "version", "patterns"} if data["schema"] == SCHEMAS[1] else set()), "assembly.json")
+                       "fit_rules", "steps", "notes"} | ({"plan", "version", "patterns"} | later.TOP if new else set()), "assembly.json")
     _check_version(data.get("version"))
     for i, s in enumerate(data.get("steps") or []):
         if isinstance(s, dict) and "id" in s:
             _check_id(s["id"], f"steps[{i}]")
-    whole = _expand(data) if data["schema"] == SCHEMAS[1] else data
+    whole = _expand(data) if new else data
 
     parts: dict[str, Part] = {}
     for name, p in (data.get("parts") or {}).items():
         if not isinstance(p, dict) or "file" not in p:
             raise PackageError(f"parts.{name}: needs a file")
-        _known_keys(p, {"file", "sha256", "kind", "label", "spec"}, f"parts.{name}")
+        _known_keys(p, {"file", "sha256", "kind", "label", "spec"} | (later.PART if new else set()), f"parts.{name}")
         win = PureWindowsPath(p["file"])        # knows both kinds of slash
         if Path(p["file"]).is_absolute() or win.anchor or ".." in win.parts:    # it goes into the report as written
             raise PackageError(f"parts.{name}: file must be written relative to the package folder, without '..'")
@@ -507,24 +513,27 @@ def _parse(root: Path, data: dict) -> Package:
         where = _wrote(data["holes"], h, i, "holes")
         if not isinstance(h, dict) or not {"id", "part", "from", "to", "diameter", "fit"} <= h.keys():
             raise PackageError(f"{where}: needs id, part, from, to, diameter, fit")
-        _known_keys(h, {"id", "part", "label", "from", "to", "diameter", "fit", "purpose"}, where)
+        _known_keys(h, {"id", "part", "label", "from", "to", "diameter", "fit", "purpose"} | (later.HOLE if new else set()), where)
         if h["part"] not in parts:
             raise PackageError(f"{where}: unknown part {h['part']!r}")
         if h["id"] in holes:
             raise PackageError(f"{where}: duplicate id {h['id']!r}")
-        if h["fit"] not in FITS:
-            raise PackageError(f"{where}: fit must be one of {sorted(FITS)}")
+        if not isinstance(h.get("modelled", True), bool):
+            raise PackageError(f"{where}: modelled must be true or false")
+        fits = FITS | (later.FITS if new else set())
+        if h["fit"] not in fits:
+            raise PackageError(f"{where}: fit must be one of {sorted(fits)}")
         holes[h["id"]] = Hole(h["id"], h["part"], str(h.get("label", h["id"])), _vec3(h["from"], where + ".from"),
                               _vec3(h["to"], where + ".to"), parse_dim(h["diameter"], where + ".diameter"),
-                              h["fit"], h.get("purpose", ""))
+                              h["fit"], h.get("purpose", ""), h.get("modelled", True))
 
     steps: list[Step] = []
     for i, s in enumerate(whole.get("steps") or []):
         where = _wrote(data["steps"], s, i, "steps")
-        if not isinstance(s, dict) or "id" not in s or s.get("action") not in ("state", "place", "hold", "insert"):
+        if not isinstance(s, dict) or "id" not in s or s.get("action") not in {"state", "place", "hold", "insert"} | (later.ACTIONS if new else set()):
             raise PackageError(f"{where}: needs id and action state|place|hold|insert")
-        _known_keys(s, STEP_KEYS["all"] | STEP_KEYS[s["action"]], where)
-        for n in s.get("installed", []) + ([s["part"]] if s.get("part") else []):
+        _known_keys(s, STEP_KEYS["all"] | STEP_KEYS.get(s["action"], set()) | (later.STEP if new else set()), where)
+        for n in [*s.get("installed", []), *s.get("with", []), *([s["part"]] if s.get("part") else [])]:
             if n not in parts:
                 raise PackageError(f"{where}: unknown part {n!r}")
         if s["action"] in ("place", "hold", "insert") and not s.get("part"):
@@ -555,8 +564,8 @@ def _parse(root: Path, data: dict) -> Package:
         raise PackageError("assembly.json has no steps")
 
     pkg = Package(root, str(data.get("name", "未命名")), data, parts, holes, steps,
-                  _dim_tables(data.get("standard_parts") or {}, "standard_parts"),
-                  _dim_tables(data.get("tools") or {}, "tools"),
+                  _dim_tables(data.get("standard_parts") or {}, "standard_parts", new),
+                  _dim_tables(data.get("tools") or {}, "tools", new),
                   _fit_rules(data.get("fit_rules") or {}), list(data.get("notes") or []))
     for p in parts.values():
         if p.spec is not None and p.spec not in pkg.standard:
@@ -567,4 +576,5 @@ def _parse(root: Path, data: dict) -> Package:
             raise PackageError(f"step {s.id}: unknown removal_tool {tool!r}")
     _check_sequence(pkg)
     pkg.plan = _plan(data["plan"], steps) if "plan" in data else None
+    pkg.later = later.of_package(pkg)
     return pkg

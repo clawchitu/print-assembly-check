@@ -16,6 +16,7 @@ from pathlib import Path
 
 from . import __version__
 from .core import CATEGORY_ZH, DECIDES_ASSEMBLY, FAIL, NOT_YET, HARD, LOW, PASS, STATUS_ZH, STUCK, UNCHECKED, CANNOT, Item
+from .later import TOP, used
 from .package import Package, Step, nth
 from .requirements import compare, dropped_steps, fingerprint, read, requirements
 from .text import canonical, deeper, no_twins, one_line, tidy
@@ -241,10 +242,12 @@ def verdict(pkg: Package, items: list[Item], cover: dict, base: dict | None = No
     parts = [n for n in dict.fromkeys(pkg.plan_step(i.step) for i in items)
              if _partly(pkg, n, items)]
     given = _only_said(pkg)
+    not_yet, unused = [i for i in items if i.check == "not_yet"], used(pkg.data, TOP)
     why = [text for bad, text in (
         (c[FAIL], f"有 {c[FAIL]} 条不通过"), (c[UNCHECKED], f"有 {c[UNCHECKED]} 条未查"), (not items, "什么都没查"),
         (cover["total_steps"] is None, "总步数未知"), (cover["unchecked_steps"], f"其余 {cover['unchecked_steps']} 步未查"),
         (parts, f"第 {'、'.join(parts)} 步只查了一部分"),
+        (not_yet, f"有 {len(not_yet)} 个动作用到了本版还不会查的写法"), (unused, f"说明里的 {'、'.join(unused)} 本版没有查"),
         (given, f"有 {len(given)} 个件只写了装完的状态，怎么装上的没查"), (not_agreed, not_agreed)) if bad]
     whole = FAIL if c[FAIL] else UNCHECKED if why else PASS
     line = [cover["text"], f"不通过 {c[FAIL]}" + (f"（{'、'.join(kinds)}）" if kinds else ""), f"未查 {c[UNCHECKED]}{_of_which(items)}", f"通过 {c[PASS]}", end]
