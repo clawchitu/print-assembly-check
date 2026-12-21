@@ -9,7 +9,7 @@ import math
 import build123d as bd
 
 from . import geom
-from .context import BISECT_TOL, ENGAGE_MIN
+from .context import BISECT_TOL, ENGAGE_MIN, SPEC_TOL
 from .core import PASS, UNCHECKED, Item, _bad_parts, advice, failed, unchecked
 from .evidence import Evidence, anchor, computed_limit, design_limit, measured
 from .package import Step
@@ -35,6 +35,9 @@ def overrun_item(sess, step: Step, iid: str, title: str, deps: list[str]) -> Ite
     more = max(0.0, max(long_.hi, long_.value) - ctx.pin_box.size.Z)        # how much longer than drawn it may be
     far = max(need, more) + TIP_REACH
     low, top = ctx.pin_box.min.Z, ctx.seat
+    d = pkg.spec_dim(pkg.standard, spec, "diameter", f"standard_parts.{spec}")
+    if d:           # a shoulder is no tip: it is meant to sit on something
+        top = min([top] + [s.z0 for s in ctx.segments if s.hi > max(d.hi, d.value) + SPEC_TOL])
     r = max(s.hi for s in ctx.segments if s.z0 < top) / 2 + 0.01
     tip = bd.Compound(geom.common_pieces(ctx.pin, geom.cylinder_z(r, low - 1, top)))
     last = min(ctx.through, key=lambda h: min(ctx.hole_local(h)[1]))         # the hole the tip ends in, or beyond

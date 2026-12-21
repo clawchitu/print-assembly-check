@@ -117,10 +117,10 @@ def _longest_hits(sess: Session, step: Step, n: Dim | None) -> tuple[list[str], 
 
 
 def _past_the_thread(ctx, h) -> bool:
-    """The bore goes on beyond the thread, and so does the screw."""
-    m, end = ctx.matches[h.id], min(ctx.hole_local(h)[1])
+    """The bore goes on above or below the thread, and the screw is there too."""
+    m, (end, start) = ctx.matches[h.id], sorted(ctx.hole_local(h)[1])
     tip = min(b.z0 for b in ctx.pin_shafts if b.offset <= POSITION_TOL)
-    return m.drawn and max(m.z0, tip) < end - ENGAGE_MIN
+    return m.drawn and (max(m.z0, tip) < end - ENGAGE_MIN or m.z1 > start + ENGAGE_MIN)
 
 
 def _shortest(sess: Session, step: Step, m, short: bool = True) -> float:
@@ -192,7 +192,7 @@ def _fits_item(sess, step, iid, title, deps, layers, why, pin) -> Item:
     if odd:
         return Item(iid, sid, title, UNCHECKED, f"未查：销上有比圆柱还粗的锥面或凸起要过 {'、'.join(odd)}，按圆柱算不准。" + text, details, deps)
     if past := [L["label"] for L in layers if L["declared_fit"] == "thread" and _past_the_thread(sess.ctx(step), sess.pkg.holes[L["hole"]])]:
-        return Item(iid, sid, title, UNCHECKED, f"未查：{'、'.join(past)} 说明写的螺纹到底了，模型里的孔还往下，螺丝也还往下：没攻螺纹的那一段拧不拧得进，要对实物。" + text, details, deps)
+        return Item(iid, sid, title, UNCHECKED, f"未查：{'、'.join(past)} 说明写的螺纹比模型里的孔短，螺丝也经过没攻螺纹的那一段：那里拧不拧得进，要对实物。" + text, details, deps)
     length = _pin_length(sess, step)
     if length and not length.trusted:
         return Item(iid, sid, title, UNCHECKED, "未查：销长是估的又没写误差范围，要复测。" + text, details, deps)

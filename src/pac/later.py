@@ -23,7 +23,7 @@ def of_step(pkg, step) -> list[str]:
     raw = step.raw
     out = ([step.action] if step.action in ACTIONS else []) + used(raw, STEP)
     if step.part:
-        out += ["model"] if any(pkg.parts[n].model != "exact" for n in step.brings) else []
+        out += ["model"] if any(pkg.parts[n].model != "exact" for n in (step.part, *step.brings)) else []
         if step.action != "insert":         # an insert holds them against the model, see `sizes`
             out += used(pkg.standard.get(pkg.parts[step.part].spec) or {}, TABLE["standard_parts"])
     return list(dict.fromkeys(out))

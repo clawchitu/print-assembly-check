@@ -323,7 +323,7 @@ class StepContext:
 
     def _touches(self, name: str, s: Segment, z0: float, z1: float) -> bool:
         r = (s.hi + self.pkg.fit_rules["tight_max_clearance"]) / 2
-        if self.pkg.parts[name].model == "schematic" and name not in {h.part for h in self.through}:    # may be there, may be not; a hole that is said is known
+        if self.pkg.parts[name].model == "schematic" and name not in {h.part for h in self.through if not h.modelled}:    # may be there, may be not; a hole that is only said is known
             return geom.common_volume(self.local(name), geom.cylinder_z(r + MODEL_SLACK, z0, z1))[0] > 1e-4
         gaps, at = [], z0
         for lo, hi, d in sorted(self.known_bores(name)):
@@ -382,10 +382,10 @@ class StepContext:
         def beside(n: str) -> bd.Shape:
             """The part without what is around the holes it is said to have: how close that comes is known."""
             shape = self.obstacle(n)
-            for m in (self.matches[h.id] for h in self.through if h.part == n):
+            for m in (self.matches[h.id] for h in self.through if h.part == n and not h.modelled):
                 shape = geom.cut_solids(shape, geom.cylinder_z(wide, m.z0 - MODEL_SLACK, m.z1 + 0.01, m.x, m.y))
             return shape
-        own = {h.part for h in self.through} if relieved else set()
+        own = {h.part for h in self.through if not h.modelled} if relieved else set()
         rows = [look(self.pkg, n, self.obstacle(n) if relieved else self.local(n), rods, use, solid, beside(n) if n in own and self.pkg.parts[n].model == "schematic" else None)
                 for n in rough_parts(self.pkg, names)]
         for r in rows:          # there is a hole where the model has none: it may let it through
@@ -418,10 +418,11 @@ class StepContext:
         return [(s.hi / 2, (z0 if s is self.segments[0] else s.z0) - low, (z1 if s is last else s.z1) + high) for s in self.segments]
 
     def pin_solid(self, direction: int) -> bool:
-        """Is the end that goes first, up (+1) or down (-1), solid on the axis: a tube goes over a post."""
+        """Is the end that goes first, up (+1) or down (-1), solid on the axis: a tube goes over a post. Looked at a little
+        behind the end: a point is solid."""
         end = self.pin_box.max.Z if direction > 0 else self.pin_box.min.Z
-        core = geom.cylinder_z(0.02, *sorted((end, end - 0.5 * direction)))
-        return geom.common_volume(self.pin, core)[0] > 0.99 * core.volume
+        core = geom.cylinder_z(0.02, *sorted((end - 0.2 * direction, end - 0.7 * direction)))
+        return geom.common_volume(self.pin, core)[0] > 0.9 * core.volume
 
     @cached_property
     def sweep_step(self) -> float:

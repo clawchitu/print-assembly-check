@@ -317,3 +317,28 @@ def test_limit_of_an_insert_that_is_too_wide_for_its_hole(tmp_path):
     parts = {**PARTS, "base": plate(0, 3, 1.2)}
     r = screwed(tmp_path, parts, holes("heat_set", 1.2))["press"]
     assert r.status == FAIL and r.evidence.limits[0]["key"].startswith("heat_set_max_interference")
+
+
+def test_shoulder_that_sits_on_a_part_is_no_tip(tmp_path):
+    pin = cyl(1.0, TIP, 5) + cyl(1.5, 5, 10) + cyl(2.5, 10, 11.4)
+    parts = {"arm": plate(5.1, 9.9, 3.2), "base": plate(0, 5, 1.6)}
+    said = [hole("a", "arm", 9.9, 5.1, 3.2, "loose"), hole("b", "base", 5, 0, 2.0, "thread")]
+    assert screwed(tmp_path / "a", parts, said, pin=pin)["overrun"].status == PASS
+    assert screwed(tmp_path / "b", {**parts, "x": ahead(0.4)}, said, pin=pin)["overrun"].status == FAIL
+
+
+def test_washer_that_falls_into_the_first_hole(tmp_path):
+    parts = {"cover": plate(6, 9, 5.4)}
+    r = with_washer(tmp_path, ring(), more=parts)
+    assert r["pin"].status == FAIL and "掉进孔里" in r["pin"].summary
+
+
+def test_thread_that_starts_deeper_than_its_bore(tmp_path):
+    assert screwed(tmp_path, wanted=holes(base=(1, 0)))["fits"].status == UNCHECKED
+
+
+def test_tool_that_is_named_is_never_passed_over(tmp_path):
+    def change(d):
+        d["steps"][1]["tool"] = "rod"
+    r = screwed(tmp_path, wanted=[holes()[0], holes("loose", 2.4)[1]], parts={**PARTS, "base": plate(0, 3, 2.4)}, change=change)
+    assert r["tool"].status == UNCHECKED and "overrun" not in r

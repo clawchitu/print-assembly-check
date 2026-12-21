@@ -89,6 +89,7 @@ def check_insert(sess: Session, step: Step) -> list[Item]:
         iid, title = f"{sid}.overrun", "螺丝会不会太长：尖前面还有多远"
         items.append(guarded(iid, sid, title, everything + dims, lambda: overrun_item(sess, step, iid, title, everything + dims)))
         items.append(unchecked(f"{sid}.head", sid, "螺丝头周围放不放得下", "螺丝头周围的空本版没查", [step.part]))
+    if step.raw.get("tool") or any(h.fit in ("thread", "self_tap") for h in ctx.through):
         items.append(unchecked(f"{sid}.tool", sid, "工具够不够得着螺丝头", "拧螺丝的工具进不进得去本版没查", [step.part]))
     items.append(unchecked(f"{sid}.sight", sid, "视线：压销时看不看得见下面的孔", "视线本轮不做（第二轮做）", []))
     items.append(unchecked(f"{sid}.print_fit", sid, "打印出来以后的松紧",

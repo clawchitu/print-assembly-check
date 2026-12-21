@@ -31,6 +31,8 @@ def washer_faults(ctx: StepContext, screw: Dim) -> list[Fault]:
             out.append(Fault(f"{label} 的孔 {inner:.2f}，比螺丝细", "washer_too_narrow", f"{label} 的孔径", inner, (">=", max(screw.hi, screw.value), "垫片要套得进螺丝")))
         elif inner >= 2 * wide:
             out.append(Fault(f"{label} 的孔 {inner:.2f}，比螺丝头大，套不住", "washer_too_wide", f"{label} 的孔径", inner, ("<", round(2 * wide, 3), "垫片要被螺丝头压住")))
+        if first is not None and first.found and 2 * geom.reach_from_axis(shape) <= first.diameter:
+            out.append(Fault(f"{label} 比第一层孔小，会掉进孔里", "washer_too_small", f"{label} 的外径", 2 * geom.reach_from_axis(shape), (">", round(first.diameter, 3), "垫片要搁在第一层孔的边上")))
         box = shape.bounding_box()
         beyond = max(box.max.Z - head, top - box.min.Z)
         if beyond > POSITION_TOL:
