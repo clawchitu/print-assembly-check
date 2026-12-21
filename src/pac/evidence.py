@@ -31,6 +31,7 @@ ENGINE = {
     "locating.PLAY_DIRS": ("找会跑多远时试多少个方向", "个", "guess", "自己推的：只影响算得多细"),
     "locating.MAX_DIPS": ("找会跑多远时追几处局部最小", "个", "guess", "自己推的：只影响算得多细"),
     "locating.LEAD_GUESS": ("没写销头倒角时估的导入量", "mm", "guess", "自己推的：只会让结果变成未查"),
+    "rough.MODEL_SLACK": ("包络或示意模型的表面和实物最多差", "mm", "guess", "自己推的：正中进到模型里比这深，实物也挡"),
     "removal.PUSH_DEPTH": ("销端这么深以内要是实心的才顶得住", "mm", "guess", "自己推的"),
     "removal.PUSH_CORE": ("看销端中间多大一块是不是实心（占工具半径）", "%", "guess", "自己推的"),
     "removal.PUSH_SOLID": ("销端中间至少这么实才顶得住", "%", "guess", "自己推的"),

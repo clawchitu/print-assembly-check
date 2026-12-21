@@ -11,6 +11,8 @@ from .core import FAIL, PASS, UNCHECKED, Item, _bad_parts, advice, failed, guard
 from .evidence import Evidence, anchor, computed_limit, dimension, measured
 from .holes import HoleMatch
 from .package import Dim, Hole, Package, Step
+from .rough import MODEL_SLACK, rough_parts
+from .text import mm
 
 PLAY_LIMIT = 2.0        # mm: lateral play is searched at least up to here; more is reported as "≥"
 PLAY_DIRS = 48          # directions tested on every ring of the lateral play search, besides those along flat walls
@@ -169,7 +171,8 @@ class Session:
 
     def __init__(self, pkg: Package):
         self.pkg = pkg
-        self._play: dict[tuple[str, str, bool], dict] = {}
+        self._play: dict[tuple[str, str, bool, bool], dict] = {}
+        self._play_along: dict[tuple, dict] = {}
         self._ctx: dict[str, StepContext] = {}
         self._held: dict[str, dict[str, str]] = {}
 
@@ -178,6 +181,10 @@ class Session:
             self._ctx[step.id] = StepContext(self.pkg, step)
         return self._ctx[step.id]
 
+    def done(self, step: Step) -> None:
+        """Let go of the copies made for a step: over the 70 fasteners of an arm they would fill the memory."""
+        self._ctx.pop(step.id, None)
+
     def not_fixed(self, step_id: str, how: tuple[str, ...] = ("loose", "wobbly")) -> set[str]:
         """Parts in place when `step_id` starts that the description does not declare fixed.
 
@@ -185,46 +192,66 @@ class Session:
         wobbly when a pin or screw ties it to a fixed part, loose when nothing does. How far a pinned
         part can move is not worked out, so it is never taken for a stop, however tight the pin."""
         if step_id not in self._held:
-            fixed: set[str] = set()
-            seen: list[str] = []
-            pins: list[set[str]] = []
+            # fixed to what: every sub-assembly starts as a frame of its own, and one that was joined to another stays one
+            frame: dict[str, str] = {}
+            links: list[set[str]] = []
+            at = next((s.where for s in self.pkg.steps if s.id == step_id), "main")
             for s in self.pkg.steps:
                 if s.id == step_id:
                     break
-                if s.action == "state":
-                    fixed |= set(s.installed)
-                elif s.action == "place":
-                    seen += s.brings
-                    if s.raw.get("secured_by"):
-                        fixed.add(s.part)
+                if s.action == "state" or s.action == "place" and s.raw.get("secured_by"):
+                    frame |= dict.fromkeys(s.brings, s.where)
+                elif s.action == "join" and s.raw.get("secured_by"):
+                    frame |= {n: s.where for n, f in frame.items() if f == s.raw["sub"]}
                 elif s.action == "insert":
-                    seen += s.brings
-                    pins.append({s.part} | {self.pkg.holes[h].part for h in s.raw["through"]})
+                    links.append({s.part} | {self.pkg.holes[h].part for h in s.raw["through"]})
+            here = self.pkg.installed_before(step_id)
+            fixed = {n for n in here if frame.get(n) == at}
+            links += [{n for n in here if frame.get(n) == f} for f in set(frame.values()) - {at}]
             tied, before = set(fixed), None
             while tied != before:
                 before = set(tied)
-                for p in pins:
+                for p in links:
                     if p & tied:
                         tied |= p
-            self._held[step_id] = {n: "wobbly" if n in tied else "loose" for n in seen if n not in fixed}
+            self._held[step_id] = {n: "wobbly" if n in tied else "loose" for n in here if n not in fixed}
         return {n for n, h in self._held[step_id].items() if h in how}
 
-    def play(self, hold: Step, ins: Step, wobbly_stops: bool = False) -> dict | None:
+    def _taken_along(self, hold: Step, ins: Step) -> str | None:
+        """The join, between a hold and the pin that relies on it, that takes the held part along without fixing it."""
+        ids, where = [s.id for s in self.pkg.steps], hold.where
+        for s in self.pkg.steps[ids.index(hold.id):ids.index(ins.id)]:
+            if s.action == "join" and s.raw["sub"] == where:
+                if not s.raw.get("secured_by"):
+                    return s.id
+                where = s.where
+        return None
+
+    def play(self, hold: Step, ins: Step, wobbly_stops: bool = False, rough_stops: bool = True) -> dict | None:
         """How far the held part can wander, sideways to the pin of `ins`. With `wobbly_stops`, parts
-        held by a pin or screw count as a stop too, as if they stood exactly where they are drawn."""
+        held by a pin or screw count as a stop too, as if they stood exactly where they are drawn. Without
+        `rough_stops`, parts that are not drawn as they are stop nothing."""
         pkg = self.pkg
         deps = [hold.part] + [n for n in pkg.installed_before(hold.id) if n != hold.part]
         if _bad_parts(pkg, deps):
             return None
-        key = (hold.id, ins.id, wobbly_stops)
+        if away := self._taken_along(hold, ins):
+            return {"error": f"第 {hold.id} 步是在 {hold.where} 这一摊上扶的，第 {away} 步把整摊并了过去，没写靠什么固定，并过去以后还对不对得准算不出"}
+        rough = set(rough_parts(pkg, deps[1:]))
+        rough_stops = rough_stops or not rough
+        key = (hold.id, ins.id, wobbly_stops, rough_stops)
         if key not in self._play:
             # search past what the holes allow, or "not stopped yet" could pass for "stays inside"
             ctx, pin = self.ctx(ins), _pin_diameter(pkg, ins)
             allowed = [_allowed_offset(m.diameter, pin, m.entry_chamfer) for m in ctx.matches.values()
                        if m.found] if pin else []
-            self._play[key] = lateral_play(pkg, hold, hold.part, ctx.plane,
-                                           max([PLAY_LIMIT] + [a + 0.5 for a in allowed]),
-                                           self.not_fixed(hold.id, ("loose",) if wobbly_stops else ("loose", "wobbly")))
+            limit, way = max([PLAY_LIMIT] + [a + 0.5 for a in allowed]), (*ctx.plane.x_dir, *ctx.plane.z_dir)
+            # sideways to one of two pins that run the same way is sideways to the other
+            shared = (hold.id, wobbly_stops, rough_stops, limit, *(round(x, 9) for x in way))
+            if shared not in self._play_along:
+                self._play_along[shared] = lateral_play(pkg, hold, hold.part, ctx.plane, limit, self.not_fixed(
+                    hold.id, ("loose",) if wobbly_stops else ("loose", "wobbly")) | (set() if rough_stops else rough))
+            self._play[key] = self._play_along[shared]
         return self._play[key]
 
 
@@ -288,9 +315,18 @@ def _locating_item(sess: Session, step: Step, ins: Step, iid: str, title: str, d
     free_s = f"≥{free:.1f}" if play["unbounded"] else f"{free:.2f}"
     label = pkg.parts[step.part].label
     details = {"play": play, "holes": rows}
+    rough = [n for n in rough_parts(pkg, deps[:-1]) if n != step.part]
+    if rough:
+        details["rough_stops"] = rough
+    if worst["margin_mm"] >= 0 and not play["unbounded"] and rough:
+        sure = sess.play(step, ins, rough_stops=False)
+        if "error" in sure or sure["unbounded"] or margins(sure)["margin_mm"] < 0:
+            margins(play)
+            return Item(iid, step.id, title, UNCHECKED, f"未查：要靠 {_names(pkg, [n for n in play['stopped_by'] if n in rough] or rough)} 挡住，模型只是包络或示意，要对实物", details, deps)
+        margins(play)
     if worst["margin_mm"] >= 0 and not play["unbounded"]:
         return Item(iid, step.id, title, PASS,
-                    f"{label} 最多能横着跑 {free_s} mm，不超过孔容许的 {worst['allowed_mm']:.2f} mm："
+                    f"{label} 最多能横着跑 {free_s} mm，不超过孔容许的 {mm(worst['allowed_mm'])} mm："
                     "放上去孔就基本对正（只算平移，转动没查）", details, deps)
     wobbly = sess.not_fixed(step.id, ("wobbly",))
     if wobbly:
@@ -303,11 +339,20 @@ def _locating_item(sess: Session, step: Step, ins: Step, iid: str, title: str, d
         margins(play)
     lead = pkg.spec_dim(pkg.standard, pkg.parts[ins.part].spec, "tip_chamfer", f"standard_parts.{pkg.parts[ins.part].spec}")
     if not play["unbounded"] and worst["margin_mm"] + (lead.lo if lead else LEAD_GUESS) >= 0:
-        return unchecked(iid, step.id, title, f"{label} 能横着跑 {free_s} mm，孔只容许偏 {worst['allowed_mm']:.2f} mm，"
+        return unchecked(iid, step.id, title, f"{label} 能横着跑 {free_s} mm，孔只容许偏 {mm(worst['allowed_mm'])} mm，"
                          "差的这一点要靠销头的倒角导进去，倒角没核实过", deps)
+    # going just past what the hole allows is enough; a sketch that is further off than that cannot be what stops it
+    past = MODEL_SLACK + max(0.0, worst["allowed_mm"] - worst["hole_offset_mm"]) + (lead.hi if lead else LEAD_GUESS) + 0.01
+    vague = [n for n in rough if pkg.parts[n].model == "schematic" and geom.closer_than(pkg.parts[step.part].shape, pkg.parts[n].shape, past)]
+    if vague:
+        return Item(iid, step.id, title, UNCHECKED, f"未查：能横着跑 {free_s} mm，可旁边的 {_names(pkg, vague)} 是示意模型，实物大一点就可能挡住，要对实物", details, deps)
     return failed(iid, step.id, title, "no_locator",
-                  f"{label} 不扶的时候能横着跑 {free_s} mm，孔只容许偏 {worst['allowed_mm']:.2f} mm："
+                  f"{label} 不扶的时候能横着跑 {free_s} mm，孔只容许偏 {mm(worst['allowed_mm'])} mm："
                   "没有有效定位，要靠手扶对孔", details, deps, hold_advice(pkg, ins, [step.part]), ["只算了平移，转动没查"], lambda: _loose_evidence(pkg, ctx, pin, step.part, play, worst))
+
+
+def _names(pkg: Package, names: list[str]) -> str:
+    return "、".join(pkg.parts[n].label for n in names)
 
 
 def _loose_evidence(pkg: Package, ctx: StepContext, pin: Dim, part: str, play: dict, worst: dict) -> Evidence:
@@ -319,4 +364,4 @@ def _loose_evidence(pkg: Package, ctx: StepContext, pin: Dim, part: str, play: d
     spec = pkg.parts[ctx.step.part].spec
     found.append(dimension("pin_diameter", "销径", pin, f"standard_parts.{spec}.diameter"))
     return Evidence([], [h.id], found, [offset_limit(h, _hole_range(h, m)[0], pin, m.entry_chamfer, "free_play")],
-                    [anchor(h.start, f"{h.label} 的孔：不扶能偏 {free:.2f} mm{more}，只容许 {worst['allowed_mm']:.2f} mm", part, "free_play")])
+                    [anchor(h.start, f"{h.label} 的孔：不扶能偏 {free:.2f} mm{more}，只容许 {mm(worst['allowed_mm'])} mm", part, "free_play")])

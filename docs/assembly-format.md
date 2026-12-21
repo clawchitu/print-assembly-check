@@ -26,9 +26,9 @@
 | `version`（/2，可以不写） | `name` 这一版叫什么，`note` 可以不写 |
 | `plan[]`（/2，可以不写） | 整套装配的全部步骤，按顺序：`id`、`name`，可以有 `desc`。见「完整计划」 |
 | `patterns.<名>`（/2，可以不写） | 一组偏移 `[[x, y, z], …]`，至少两个。见「成组的螺丝」 |
-| `parts.<名>` | `file`、`sha256`（必须有，对不上就算版本不对）、`kind`（printed / bought / standard）、`label`（中文名）、`spec`（标准件规格名） |
+| `parts.<名>` | `file`、`sha256`（必须有，对不上就算版本不对）、`kind`（printed / bought / standard）、`label`（中文名）、`spec`（标准件规格名）、`model`（/2，模型画得准不准，见「不准的模型」） |
 | `standard_parts.<规格>` | 标准件尺寸：销要有 `diameter`、`length`（总长；螺丝连头一起算）。引擎会拿它核对 STEP。可以有 `tip_chamfer` |
-| `tools.<名>` | 工具：`diameter`（能伸进孔的最大直径）、`reach`（能伸多长） |
+| `tools.<名>` | 工具：`diameter`（能伸进孔的最大直径）、`reach`（能伸多长）、`straight`（/2，是不是直杆；写 `false` 时用它顶销报未查） |
 | `holes[]` | 每一段孔一条：`id`（固定编号，改版后不变）、`part`、`label`、`from`/`to`（孔轴两端的坐标，`from` 是装入时先到的那头）、`diameter`、`fit`（设计意图：tight 紧 / slip 滑 / loose 松 / self_tap 自攻螺丝咬进去）、`purpose`。**同一个零件、同一根轴上的两段孔要分成两条；两条写到同一段孔上会报不通过。** 螺丝头坐的沉孔不要写进来，配合是按进孔的那一段最粗处算的 |
 | `fit_rules` | 配合分类的界限（直径间隙，mm）：`tight_max_clearance` 默认 0.05、`slip_max_clearance` 默认 0.4；允许的过盈（直径，mm）：`tight_max_interference` 默认 0.1、`self_tap_max_interference` 默认 0.7，超过就算压不进 |
 | `steps[]` | 装配步骤，按顺序，见下。`id` 会用在图片文件名里，只能有字母、数字、`.`、`_`、`-`，最长 64 个；只差大小写算重复 |
@@ -42,6 +42,7 @@
 | `place` | 把一个件放到位 | `part`，可以有 `secured_by`（写了靠什么固定，比如「卡扣」；不写就算会动的件，不当挡块：没有销或螺丝把它连到固定件上的，当它不存在；连着的，要靠它挡住时定位报未查。确实装牢的要写） |
 | `hold` | 扶住一个件、保持孔对位（几根销都靠它时，每根各算一遍，取最差的） | `part`、`for_holes: [孔 id]`（这个件在同一根销上的别的孔也会一起查） |
 | `insert` | 沿一根轴把销（或螺丝）压进去 | `part`、`axis: {point, dir}`（`dir` 是压入方向）、`through: [孔 id，按先后]`、`approach_mm`（从入口上方多远开始查，必须大于 0，默认 20）、`aligned_by`（靠哪一个 hold 步骤对位，可以写几个）、`removal_tool`（顶出用的工具名） |
+| `join`（/2） | 把另外装好的一摊并进来，见「分开装的几摊」。并进来的动作本身（放不放得进去）还不会查 | `sub`（哪一摊），可以有 `secured_by` |
 
 一个大步骤拆成几个动作时用同一个前缀：`14a`、`14b`、`14c`。检查时 `step="14"` 查这三个，`step="14c"` 只查一个。
 
@@ -61,16 +62,53 @@
 - `hold` 的 `for_holes` 写 `cover.m3` 就是四个孔都算；别的步骤要用其中一个，写 `cover.m3#2`。
 - `--step 24c` 查四颗，`--step "24c#2"` 只查一颗。
 
+## 分开装的几摊
+
+有些件先在旁边装成一摊，再整个装上去。每个动作可以写 `in`：在哪一摊上做，不写就是 `main`（只有 /2 认）：
+
+```json
+"steps": [{"id": "1", "action": "state", "in": "head", "installed": ["shell"]}, {"id": "2", "action": "place", "in": "head", "part": "lid"},
+          {"id": "3", "action": "state", "installed": ["body"]}, {"id": "4", "action": "join", "sub": "head", "secured_by": "卡扣"}]
+```
+
+- 每一摊各算各的：在 `head` 上做的动作，只看得见 `head` 上已经装好的件。坐标不变，一律写装好以后的位置。
+- 每一摊的底座用 `state` 写，或者 `place` 时写 `secured_by`，不然算会动的件。`join` 不写 `secured_by` 时，并进来的一摊整个算会动，直到有销或螺丝连上它；并过来以前扶好的件要在并完以后重新 `hold`，不然靠它对位的销报未查。
+- 每一摊最后都要并进来，并完以后不能再往那一摊上装。
+
+## 不准的模型
+
+买来的件常常没有准确的模型。`model` 写明画的是什么，打印件不能写：
+
+| `model` | 意思 | 怎么判 |
+|---|---|---|
+| `exact`（默认） | 照实物画的 | 照模型算 |
+| `envelope` | 包络，实物只会更小 | 碰不到就是碰不到；碰到了，只有销或工具的正中进到里面 1 mm 以上才算挡住，不然报未查，要对实物 |
+| `schematic` | 示意，实物大一点小一点都可能 | 同上；另外离销或工具走的路不到 1 mm 也报未查 |
+
+靠这样的件定位、在这样的件上的孔，都报未查。写了不会多出通过。这 1 mm 是引擎自己定的。
+
+件上有孔、模型里没画，给那个孔写 `modelled: false`（只有 /2 认）。照实物画的件不会少孔，所以这样的件 `model` 要写 `envelope` 或 `schematic`。销走的路上写着有这样的孔，就不会说这个件一定挡住。
+
+## 估的位置
+
+有的件装在哪，靠一个没量准的尺寸。写进 `stackups`（只有 /2 认）：
+
+```json
+"stackups": [{"id": "horn_top", "label": "舵盘高出舵机", "dim": {"value": 3.2, "source": "estimated", "range": [1.8, 4.3]}, "dir": [0, 1, 0], "moves": "horn", "relative_to": "servo"}]
+```
+
+`moves` 是跟着动的件（一个名字，或几个名字的列表；成组的件写 `screw#1`），`dir` 是尺寸变大时往哪边走，`relative_to` 是从哪个件量起。各个动作只按画的位置查，摘要里写明哪几步碰到了这样的件；范围两头会怎样，本版还不会查，所以整套不会算通过。
+
 ## 能写、但本版还不会查的
 
 这些字段 /2 已经认，写了不会被拒绝，但引擎还不会按它判。用到它们的动作整条报未查，写明用了哪一样；顶层的几张表没查也会写进「整套为什么不是通过」。以后哪个版本会查了，就从这里拿掉。
 
-- 顶层：`rules` 间隙类的界限、`gears` 哪两件是一对齿轮、`stackups` 估的尺寸带动哪些件。
-- 动作：`join` 把装好的一摊并进来、`orient` 这一步怎么摆、`connect` 插插头。
-- 步骤：`in` 在哪一摊上做、`tool` 拧它的工具、`with` 跟着一起上的垫片（写了就算这一步装上）、`path` 从哪边放、`located_by` 靠哪些件定位、`hold` 的 `mode`（`carry` 是托着重量），和新动作用的 `sub`、`gravity`、`plug`、`to`、`port`。
+- 顶层：`rules` 间隙类的界限、`gears` 哪两件是一对齿轮、`stackups` 估的尺寸在范围两头时怎样。
+- 动作：`join` 并进来的路线和到位后碰不碰、`orient` 这一步怎么摆、`connect` 插插头。
+- 步骤：`tool` 拧它的工具、`with` 跟着一起上的垫片（写了就算这一步装上）、`path` 从哪边放、`located_by` 靠哪些件定位、`hold` 的 `mode`（`carry` 是托着重量），和新动作用的 `gravity`、`plug`、`to`、`port`。
 - 孔：`fit` 的 `thread` 金属螺纹、`heat_set` 热熔铜螺母的孔；`modelled: false` 模型里没画的孔。
-- 零件的 `model`：`exact`、`envelope` 比实物大的包络、`schematic` 示意。
-- 标准件的螺丝头、垫片、插头尺寸；工具的 `straight`。
+- 旁边有 `envelope` 或 `schematic` 的件时，`place` 到位后重不重叠。
+- 标准件的螺丝头、垫片、插头尺寸。
 
 例子见 `fixtures/walle_arm_new/`：一条机器人手臂，92 个件，28 步。
 

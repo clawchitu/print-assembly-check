@@ -55,6 +55,30 @@ def common_volume(a: bd.Shape | Body, b: bd.Shape | Body) -> tuple[float, bd.Bou
     return vol, box
 
 
+def closer_than(a: bd.Shape, b: bd.Shape, d: float) -> bool:
+    p, q = a.bounding_box(), b.bounding_box()
+    if max(max(p.min.X - q.max.X, q.min.X - p.max.X), max(p.min.Y - q.max.Y, q.min.Y - p.max.Y), max(p.min.Z - q.max.Z, q.min.Z - p.max.Z)) > d:
+        return False
+    return a.distance_to(b) <= d
+
+
+def reach_from_axis(shape: bd.Shape) -> float:
+    """How far the outside of a shape is from local Z at most, corners too; a hair more, never less."""
+    far = 0.0
+    for e in shape.edges():
+        if e.geom_type == bd.GeomType.CIRCLE:
+            far = max(far, math.hypot(e.arc_center.X, e.arc_center.Y) + e.radius)
+            continue
+        n = 1 if e.geom_type == bd.GeomType.LINE else 32
+        far = max([far, *(math.hypot(p.X, p.Y) + (0.0 if n == 1 else 0.005 * e.length / n) for p in (e.position_at(k / n) for k in range(n + 1)))])
+    return far
+
+
+def depth_inside(shape: bd.Shape, at: bd.Vector) -> float:
+    """How far a point is from the surface of the solid it is in; 0 outside."""
+    return max((min(f.distance_to(at) for f in s.faces()) for s in shape.solids() if s.is_inside(at)), default=0.0)
+
+
 def inside_point(solid: bd.Solid) -> bd.Vector:
     """A point of the solid: the middle of its box, or the corner next to it when the middle is not in it."""
     c = solid.bounding_box().center()

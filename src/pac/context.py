@@ -12,6 +12,7 @@ from . import geom
 from .evidence import Fault, middle
 from .holes import POSITION_TOL, SEARCH_RADIUS, WALL_MISSING_MAX, WALL_SLICE_MAX, HoleMatch, match
 from .package import APPROACH, Dim, Hole, Package, Step
+from .rough import MODEL_SLACK, look, rough_parts
 
 SWEEP_STEP = 0.5        # mm between sampled positions; thinner moving parts are sampled more finely
 FINE_STEP = 0.1         # mm, for a moving part that is not a stack of cylinders: nothing thicker than this is missed
@@ -48,11 +49,13 @@ class StepContext:
         self.approach = float(step.raw.get("approach_mm", APPROACH))
 
     def local(self, name: str) -> bd.Shape:
+        if name not in self._local:         # a copy each: only of the parts that are asked for
+            self._local[name] = geom.to_local(self.plane, self.pkg.parts[name].shape)
         return self._local[name]
 
     @cached_property
     def _local(self) -> dict[str, bd.Shape]:
-        return {n: geom.to_local(self.plane, p.shape) for n, p in self.pkg.parts.items() if p.usable}
+        return {}
 
     def hole_local(self, h: Hole) -> tuple[tuple[float, float], tuple[float, float]]:
         a = self.plane.to_local_coords(bd.Vector(*h.start))
@@ -282,8 +285,14 @@ class StepContext:
                 out.append(n)
         return out
 
+    def snug_text(self, name: str) -> str:
+        p = self.pkg.parts[name]
+        return f"{p.label} 是示意模型，离销走的路不到 {MODEL_SLACK:g} mm，实物会不会贴着销说不准" if p.model == "schematic" else f"{p.label} 有贴着销的地方，不是说明里的圆孔"
+
     def _touches(self, name: str, s: Segment, z0: float, z1: float) -> bool:
         r = (s.hi + self.pkg.fit_rules["tight_max_clearance"]) / 2
+        if self.pkg.parts[name].model == "schematic":       # may be there, may be not
+            return geom.common_volume(self.local(name), geom.cylinder_z(r + MODEL_SLACK, z0, z1))[0] > 1e-4
         gaps, at = [], z0
         for lo, hi, d in sorted(self.known_bores(name)):
             if d / 2 <= s.hi / 2 + 0.5:             # in a wider one the pin's skin touches nothing anyway
@@ -319,6 +328,42 @@ class StepContext:
                 shape = geom.cut_solids(shape, ring)
             self._relieved[name] = shape
         return self._relieved[name]
+
+    # --- parts that are not drawn as they are ----------------------------------------------------
+    @cached_property
+    def pin_radius(self) -> float:
+        return max([geom.reach_from_axis(self.pin), *(s.hi / 2 for s in self.segments)])
+
+    def rough(self, names: list[str], rods: list[tuple[float, float, float]], use: str, solid: bool = True) -> list[dict]:
+        """What the parts among `names` that are not drawn as they are say about a path (see rough.py), given as rods
+        (radius, from, to): it can be wider in one place than in another. `solid`: what goes there is, in the middle."""
+        rows = [look(self.pkg, n, self.local(n), rods, use, solid) for n in rough_parts(self.pkg, names)]
+        for r in rows:          # there is a hole where the model has none: it may let it through
+            if r["verdict"] == "blocks" and (said := self._undrawn_near(r["part"], max(rod[0] for rod in rods))):
+                r.update(verdict="unsure", undrawn=said)
+        return rows
+
+    def _undrawn_near(self, name: str, r: float) -> str | None:
+        for h in self.pkg.holes.values():
+            if h.part == name and not h.modelled:
+                ends = [self.plane.to_local_coords(bd.Vector(*p)) for p in (h.start, h.end)]
+                if min(math.hypot(p.X, p.Y) for p in ends) < r + h.diameter.value / 2:
+                    return h.label
+        return None
+
+    def swept(self, low: float, high: float) -> list[tuple[float, float, float]]:
+        """The rods the pin sweeps when it goes `low` further down and `high` further up than where it ends up."""
+        z0, z1 = self.pin_box.min.Z, self.pin_box.max.Z
+        if not self.segments or not geom.plain_stack(self.pin, self.pin_shafts):
+            return [(self.pin_radius, z0 - low, z1 + high)]
+        last = max(self.segments, key=lambda s: s.z1)
+        return [(s.hi / 2, (z0 if s is self.segments[0] else s.z0) - low, (z1 if s is last else s.z1) + high) for s in self.segments]
+
+    @cached_property
+    def pin_solid(self) -> bool:
+        """Is there material on the axis all along: a tube goes over a post."""
+        core = geom.cylinder_z(0.02, self.pin_box.min.Z, self.pin_box.max.Z)
+        return geom.common_volume(self.pin, core)[0] > 0.99 * core.volume
 
     @cached_property
     def sweep_step(self) -> float:

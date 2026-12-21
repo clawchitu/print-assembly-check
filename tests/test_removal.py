@@ -1,4 +1,6 @@
 """Pushing the pin back out."""
+import json
+
 import build123d as bd
 import pytest
 from synth import box, build, check, cyl, hole, plate
@@ -146,3 +148,13 @@ def test_pointed_end_has_to_leave_the_bore_too(tmp_path, up):
     r = check(build(tmp_path, parts, HOLES, pin=pin, tool_reach=31.0 if up else 60.0))["removal"]
     assert r.details["direct"][0 if up else 1]["stroke_mm"] == pytest.approx(31.5 if up else 41.5)
     assert r.status == (FAIL if up else PASS)
+
+
+@pytest.mark.parametrize("straight, want", [(True, PASS), (False, UNCHECKED)])
+def test_tool_that_is_not_straight(tmp_path, straight, want):
+    root = build(tmp_path, GOOD, HOLES)
+    f = root / "assembly.json"
+    d = json.loads(f.read_text(encoding="utf-8")) | {"schema": "pac.assembly/2"}
+    d["tools"]["rod"]["straight"] = straight
+    f.write_text(json.dumps(d), encoding="utf-8")
+    assert check(root)["removal"].status == want

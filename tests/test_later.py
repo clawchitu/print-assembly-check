@@ -7,7 +7,7 @@ from synth import build, cyl, hole, plate
 from pac import requirements as req
 from pac.core import UNCHECKED
 from pac.engine import check_assembly, run_checks
-from pac.later import ACTIONS, FITS, HOLE, PART, STEP, TABLE, TOP
+from pac.later import ACTIONS, FITS, HOLE, STEP, TABLE, TOP
 from pac.locating import Session
 from pac.package import PackageError, load
 
@@ -26,10 +26,8 @@ def described(root, change, schema="pac.assembly/2"):
 
 SIZE = {"value": 2, "source": "drawing"}
 CASES = [(lambda d, k=k: d["steps"][1].update({k: "x" if k != "with" else []}), k) for k in sorted(STEP)] + \
-        [(lambda d: d["holes"][1].update(modelled=False), "modelled")] + [(lambda d, k=k: d["holes"][1].update(fit=k), k) for k in sorted(FITS)] + \
-        [(lambda d, k=k: d["parts"]["low"].update({k: "x"}), k) for k in sorted(PART)] + \
-        [(lambda d, k=k: d["standard_parts"]["pin"].update({k: SIZE}), k) for k in sorted(TABLE["standard_parts"])] + \
-        [(lambda d, k=k: d["tools"]["rod"].update({k: True}), k) for k in sorted(TABLE["tools"])]
+        [(lambda d: (d["holes"][1].update(modelled=False), d["parts"]["low"].update(kind="bought", model="envelope")), "modelled")] + [(lambda d, k=k: d["holes"][1].update(fit=k), k) for k in sorted(FITS)] + \
+        [(lambda d, k=k: d["standard_parts"]["pin"].update({k: SIZE}), k) for k in sorted(TABLE["standard_parts"])]
 
 
 @pytest.mark.parametrize("change, field", CASES)
@@ -44,18 +42,10 @@ def test_action_that_uses_it_is_unchecked(tmp_path, change, field):
         load(described(tmp_path / "old", change, "pac.assembly/1"))
 
 
-def _state_elsewhere(d):
-    d["steps"][0]["installed"].remove("ring")
-    d["steps"].insert(1, {"id": "2", "action": "state", "in": "bench", "installed": ["ring"]})
-
-
-@pytest.mark.parametrize("change, field", [
-    (lambda d: d["parts"]["ring"].update(model="schematic"), "model"), (_state_elsewhere, "in"),
-    (lambda d: d["steps"].insert(1, {"id": "2", "action": "orient"}), "orient"), (lambda d: d["steps"].insert(1, {"id": "2", "action": "join"}), "join")])
-def test_action_after_or_next_to_it_is_unchecked_too(tmp_path, change, field):
-    """The ring is not a part of the step of the pin, but in its way or not."""
-    items = {i.step: i for i in run_checks(load(described(tmp_path, change)))}
-    assert items["9"].id == "9.not_yet" and items["9"].status == UNCHECKED and field in items["9"].reason
+def test_everything_after_an_orient_is_unchecked(tmp_path):
+    """How the whole thing lies decides what falls out from then on."""
+    items = {i.step: i for i in run_checks(load(described(tmp_path, lambda d: d["steps"].insert(1, {"id": "2", "action": "orient"}))))}
+    assert items["9"].id == "9.not_yet" and items["9"].status == UNCHECKED and "orient" in items["9"].reason
 
 
 @pytest.mark.parametrize("on, field", [("8b", "mode"), ("9", "tool")])
@@ -74,6 +64,11 @@ def test_hole_is_modelled_or_not(tmp_path, value):
         load(described(tmp_path, lambda d: d["holes"][1].update(modelled=value)))
 
 
+def test_part_drawn_as_it_is_has_all_its_holes(tmp_path):
+    with pytest.raises(PackageError, match="drawn as it is"):
+        load(described(tmp_path, lambda d: d["holes"][1].update(modelled=False)))
+
+
 def test_part_that_comes_with_a_screw_is_not_a_stop(tmp_path):
     def change(d):
         d["steps"][0]["installed"].remove("ring")
@@ -86,7 +81,7 @@ def test_part_that_comes_with_a_screw_is_not_a_stop(tmp_path):
 
 @pytest.mark.parametrize("field", sorted(TOP))
 def test_table_that_is_not_used_yet_is_said(tmp_path, field):
-    r = check_assembly(described(tmp_path, lambda d: d.update({field: {"x": 1}})), images=False)
+    r = check_assembly(described(tmp_path, lambda d: d.update({field: [GUESS] if field == "stackups" else {"x": 1}})), images=False)
     assert f"说明里的 {field} 本版没有查" in r["verdict"]["why_not_pass"] and field in r["requirements"]["entries"]
     assert r["counts"]["pass"] > 0                          # the actions do not depend on it
 
@@ -95,10 +90,14 @@ def test_table_that_is_not_used_yet_is_said(tmp_path, field):
 def test_action_of_a_new_kind_is_unchecked(tmp_path, action):
     def change(d):
         d["steps"].append({"id": "10", "action": action})
+        if action == "join":
+            d["steps"].insert(0, {"id": "0", "action": "state", "in": "bench", "installed": ["ring"]})
+            d["steps"][1]["installed"].remove("ring")
+            d["steps"][-1]["sub"] = "bench"
     r = check_assembly(described(tmp_path, change), images=False)
     assert [i["status"] for i in r["items"] if i["step"] == "10"] == [UNCHECKED]
     assert "有 1 个动作用到了本版还不会查的写法" in r["verdict"]["why_not_pass"]
-    with pytest.raises(PackageError, match="needs id and action"):
+    with pytest.raises(PackageError, match="needs id and action|unknown field 'in'"):
         load(described(tmp_path / "old", change, "pac.assembly/1"))
 
 
@@ -148,3 +147,63 @@ def test_what_is_said_of_a_part_reaches_every_action_it_is_there_for(tmp_path, c
 def test_tool_is_straight_or_not(tmp_path, value):
     with pytest.raises(PackageError, match="straight: must be true or false"):
         load(described(tmp_path, lambda d: d["tools"]["rod"].update(straight=value)))
+
+
+MM = {"source": "drawing"}
+BESIDE = {**PARTS, "scr": cyl(1, 7, 13, 6, 6)}
+
+
+def _head(d):           # the screw in place has a head, its model has none
+    d["parts"]["scr"]["spec"] = "s"
+    d["standard_parts"]["s"] = {"diameter": MM | {"value": 2}, "length": MM | {"value": 6}, "head_diameter": MM | {"value": 5.5}}
+
+
+def _plug(d):
+    d["steps"].insert(1, {"id": "5", "action": "connect", "plug": "usb"})
+
+
+def _beside(root, change):
+    build(root, BESIDE | {"lid": plate(10.5, 12, 13, half=9)}, HOLES[:2], before=[{"id": "8", "action": "place", "part": "lid"}])
+    f = root / "assembly.json"
+    d = json.loads(f.read_text(encoding="utf-8")) | {"schema": "pac.assembly/2"}
+    change(d)
+    f.write_text(json.dumps(d), encoding="utf-8")
+    return root
+
+
+@pytest.mark.parametrize("change, field", [(_head, "head_diameter"), (_plug, "connect")])
+def test_what_is_said_of_a_part_reaches_every_action_it_is_there_for(tmp_path, change, field):
+    pkg = load(_beside(tmp_path, change))
+    assert all(field in pkg.later[n] for n in ("8", "9")) and {i.status for i in run_checks(pkg)} == {UNCHECKED}
+
+
+def test_screw_in_place_that_is_drawn_with_its_head(tmp_path):
+    def change(d):
+        _head(d)
+        d["standard_parts"]["s"]["head_diameter"]["value"] = 2.0
+    assert not load(_beside(tmp_path, change)).later
+
+
+@pytest.mark.parametrize("value", ["yes", None, 1])
+def test_tool_is_straight_or_not(tmp_path, value):
+    with pytest.raises(PackageError, match="straight: must be true or false"):
+        load(described(tmp_path, lambda d: d["tools"]["rod"].update(straight=value)))
+
+
+GUESS = {"id": "h", "label": "多高", "dim": {"value": 3.2, "source": "estimated", "range": [1.8, 4.3]}, "dir": [0, 0, 1], "moves": "low", "relative_to": "top"}
+
+
+def test_part_whose_place_is_a_guess_is_judged_where_it_is_drawn(tmp_path):
+    """And that is said, of the action and of the whole."""
+    r = check_assembly(_beside(tmp_path, lambda d: d.update(stackups=[GUESS | {"moves": ["scr", "low"]}])), images=False)
+    assert r["actions"]["9"]["as_drawn"] == [{"id": "h", "label": "多高", "value": 3.2, "range": [1.8, 4.3]}] and r["actions"]["1"]["as_drawn"] == []
+    assert "多高：画的是 3.2，可能是 1.8–4.3（第 8、9 步）" in (tmp_path / "report" / "summary.md").read_text(encoding="utf-8")
+    assert r["verdict"]["whole"] != "pass" and "说明里的 stackups 本版没有查" in r["verdict"]["why_not_pass"]
+
+
+@pytest.mark.parametrize("change, why", [
+    ({"moves": "lwo"}, "unknown part 'lwo'"), ({"moves": []}, "must name a part"), ({"moves": "top"}, "not the one it is measured from"), ({"relative_to": None}, "unknown part"),
+    ({"dir": [0, 0, 0]}, "must not be zero"), ({"dim": "3"}, "expected a number"), ({"mvoes": "low"}, "unknown field"), ({"id": "a b"}, "id may only")])
+def test_guessed_place_that_is_written_wrong(tmp_path, change, why):
+    with pytest.raises(PackageError, match=why):
+        load(described(tmp_path, lambda d: d.update(stackups=[GUESS | change])))

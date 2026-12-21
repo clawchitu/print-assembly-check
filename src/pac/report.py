@@ -16,7 +16,7 @@ from pathlib import Path
 
 from . import __version__
 from .core import CATEGORY_ZH, DECIDES_ASSEMBLY, FAIL, NOT_YET, HARD, LOW, PASS, STATUS_ZH, STUCK, UNCHECKED, CANNOT, Item
-from .later import TOP, used
+from .later import TOP, as_drawn, used
 from .package import Package, Step, nth
 from .requirements import compare, dropped_steps, fingerprint, read, requirements
 from .text import canonical, deeper, no_twins, one_line, tidy
@@ -176,10 +176,10 @@ def _partly(pkg: Package, step: str, items: list[Item]) -> list[str]:
 def _only_said(pkg: Package) -> set[str]:
     """The parts that are only said to be in place, so nobody checked how they got there. One part has to be
     the first, and nothing can be in its way."""
-    states = [s for s in pkg.steps if s.action == "state"]
-    if states and states[0] is pkg.steps[0] and len(states[0].raw["installed"]) == 1:
-        states = states[1:]
-    return {n for s in states for n in s.raw["installed"]}
+    first = {}                  # of every sub-assembly
+    for s in pkg.steps:
+        first.setdefault(s.where, s)
+    return {n for s in pkg.steps if s.action == "state" and not (s is first[s.where] and len(s.raw["installed"]) == 1) for n in s.raw["installed"]}
 
 
 def plan_rows(pkg: Package, items: list[Item], only: str | None = None) -> list[dict]:
@@ -359,6 +359,7 @@ def build_report(pkg: Package, items: list[Item], step: str | None, run: dict | 
                   **_count([]), "conclusion": "未查", "reason": "基准里有，这次的说明里没有"} for n in dropped_steps(read(pkg.root)["requirements"], pkg)]
     cover = coverage(pkg, rows, items)
     says = verdict(pkg, items, cover, base)
+    drawn = {s.id: as_drawn(pkg, s) for s in pkg.steps if s.action != "state" and s.id not in pkg.later and any(i.step == s.id for i in items)}
     report = {
         "schema": SCHEMA,
         "versions": {"engine": __version__, "rules": RULES, "assembly_schema": pkg.data["schema"]},
@@ -375,7 +376,8 @@ def build_report(pkg: Package, items: list[Item], step: str | None, run: dict | 
         "baseline": base,
         "coverage": cover,
         "plan": {"known": pkg.plan is not None, "steps": rows},
-        "actions": {s.id: {"title": s.title, "action": s.action, "part": s.part, "repeat_of": s.id.partition("#")[0] if "#" in s.id else None}
+        "actions": {s.id: {"title": s.title, "action": s.action, "part": s.part, "repeat_of": s.id.partition("#")[0] if "#" in s.id else None,
+                             "as_drawn": drawn.get(s.id, [])}
                     for s in pkg.steps},
         "headline": headline(pkg, items, says["whole"], cover["unchecked_steps"]),
         "verdict": says,
@@ -406,6 +408,14 @@ def summary_zh(report: dict, passed: bool = True) -> str:
     bad_inputs = [f"- {_md(n)}：{_md(v['problem'])}" for n, v in report["inputs"].items() if v["problem"]]
     if bad_inputs:
         lines += ["输入有问题（受影响的项标了未查）：", *bad_inputs, ""]
+    guessed: dict[str, tuple[dict, list[str]]] = {}
+    for n, a in report["actions"].items():
+        for g in a.get("as_drawn", []):          # a report from before does not have it
+            guessed.setdefault(g["id"], (g, []))[1].append(_base(n))
+    if guessed:
+        lines += ["有的件画在估的位置上，下面这些步骤只按画的位置查，别的位置没查：",
+                  *[f"- {_md(g['label'])}：画的是 {g['value']:g}" + (f"，可能是 {g['range'][0]:g}–{g['range'][1]:g}" if g["range"] else "，没写可能的范围") +
+                    f"（第 {'、'.join(dict.fromkeys(steps))} 步）" for g, steps in guessed.values()], ""]
     shown = [i for i in report["items"] if passed or i["status"] != PASS]
     named = Counter(p["label"] for p in report["inputs"].values())
     shared = {n for n, p in report["inputs"].items() if named[p["label"]] > 1}

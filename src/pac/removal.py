@@ -13,6 +13,7 @@ from .core import PASS, UNCHECKED, Item, _bad_parts, advice, failed, unchecked
 from .evidence import Evidence, anchor, computed_limit, dim_limit, dimension, engine_limit, measured, middle, span
 from .locating import _hole_range, _untrusted
 from .package import Dim, Package, Step
+from .rough import MODEL_SLACK, add_evidence, doubt, holes_in, surely
 
 PUSH_DEPTH = 1.0        # mm, estimated: how deep the end of the pin has to be solid for a tool to push on it
 HAND_ROOM = 10.0        # mm, estimated, around the tool: material this close decides how far the tool must reach in
@@ -41,7 +42,9 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
         return unchecked(iid, sid, title, "说明里没写顶销用什么工具（tools 的直径、长度）", deps)
     if not tool_d.trusted or not reach.trusted:
         return unchecked(iid, sid, title, "工具尺寸是估的又没写误差范围，要复测", deps)
-    why = _untrusted(tool_d, ctx.through)
+    if pkg.tools[tool_key].get("straight") is False:
+        return unchecked(iid, sid, title, f"{pkg.tools[tool_key].get('label', tool_key)} 不是直的，伸进孔里顶销转不转得开没查", deps)
+    why = holes_in(pkg, ctx.through) or _untrusted(tool_d, ctx.through)
     if why:
         return unchecked(iid, sid, title, why, deps)
     tool_label = pkg.tools[tool_key].get("label", tool_key)
@@ -68,12 +71,12 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
 
     top = max(s.z1 for s in ctx.segments)
 
-    def stroke(direction: int, obst: list[str]) -> float:
-        """How far the pin has to go until it is in no bore any more."""
+    def stroke(direction: int, obst: list[str], drawn: bool = False) -> float:
+        """How far the pin has to go until it is in no bore any more. `drawn`: the bores of models that are not exact too."""
         need = (max(z for s in spans for z in s) - pb.min.Z if direction > 0 else pb.max.Z - min(z for s in spans for z in s)) + EXIT_MORE
         # a point or a rounded end belongs to the cylinder next to it
         pin = [(pb.min.Z if s is ctx.segments[0] else s.z0, max(pb.max.Z, s.z1) if s.z1 >= top else s.z1, s.hi) for s in ctx.segments]
-        todo = [(b, s) for n in obst for b in all_bores[n] for s in pin if b[2] / 2 <= s[2] / 2 + 0.5]
+        todo = [(b, s) for n in obst if drawn or pkg.parts[n].model == "exact" for b in all_bores[n] for s in pin if b[2] / 2 <= s[2] / 2 + 0.5]
         moved = True
         while moved:            # out of one bore, a thicker part of the pin may have come into another
             moved = False
@@ -87,7 +90,7 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
     def around_tool(n: str) -> tuple[float, float] | None:
         """Heights a part takes up where the tool and the hand holding it have to be."""
         far = 1e4
-        _, box = geom.common_volume(ctx.local(n), geom.cylinder_z(r_tool + HAND_ROOM, -far, far))
+        _, box = geom.common_volume(ctx.local(n), geom.cylinder_z(r_tool + HAND_ROOM + (MODEL_SLACK if pkg.parts[n].model == "schematic" else 0), -far, far))
         return (box.min.Z, box.max.Z) if box else None
 
     def attempt(direction: int, removed: list[str]) -> dict:
@@ -107,7 +110,16 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
             tool_len = world_hi - (pb.max.Z - need)
             side = "从入口那头往里顶（销从另一头穿出去）"
         out = {"from": "far_end" if direction > 0 else "entry", "side": side, "stroke_mm": round(need, 3), "tool_way_in_mm": round(tool_len - need - START_OUT, 3), "tool_length_needed_mm": round(tool_len, 2), "blocked_by": [], "doubts": []}
+        c0, c1 = (world_lo, pb.min.Z + need) if direction > 0 else (pb.max.Z - need, world_hi)
+        tool_by = ctx.rough(obst, [(r_tool, c0, c1)], "工具走的路")
+        pin_by = ctx.rough(obst, ctx.swept(*((0.0, need) if direction > 0 else (need, 0.0))), "销退出的路", ctx.pin_solid)
+        if stroke(direction, obst, drawn=True) > need + 0.01:
+            out["doubts"].append("路上还有孔画在不准确的模型里，销要顶多远才出得来说不准")
+        rough.extend(tool_by + pin_by)
+        soft = [{r["part"] for r in rows if r["verdict"] != "blocks"} for rows in (tool_by, pin_by)]
         for n in obst:
+            if n in soft[0]:
+                continue
             boxes = [s.bounding_box() for s in geom.common_pieces(ctx.local(n), corridor)]
             if not boxes:
                 continue
@@ -118,25 +130,35 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
             else:
                 gap = min(max(g, 0.0) for g, d in zip(gaps, deep) if d <= 0)
                 out["blocked_by"].append({"part": n, "what": "工具进不去", "distance_from_pin_end_mm": round(gap, 3)})
-        ex = ctx.sweep(ctx.pin, obst, float(direction), need)
+        ex = ctx.sweep(ctx.pin, [n for n in obst if n not in soft[1]], float(direction), need)
         if ex:
             t, who, *_ = ex
             out["blocked_by"].append({"part": who, "what": "销退出的路被挡", "pin_can_move_mm": round(t, 3),
                                       "contact_world": [round(v, 3) + 0.0 for v in ctx.contact(who, direction * t)]})
-        if tool_len > reach.lo:
-            # what makes the way in so long: the parts that reach furthest out on the tool's side
-            edge = world_lo + START_OUT if direction > 0 else world_hi - START_OUT
-            out["far_parts"] = [n for n in obst if (e := around_tool(n)) and abs((e[0] if direction > 0 else e[1]) - edge) < 1e-6]
+        # what makes the way in so long: the parts that reach furthest out on the tool's side
+        edge = world_lo + START_OUT if direction > 0 else world_hi - START_OUT
+        out_by = {n: direction * (edge - (e[0] if direction > 0 else e[1])) for n in obst if (e := around_tool(n))}         # 0 or less: how far each stays behind
+        outmost = [n for n, v in out_by.items() if v > -1e-6]
+        ends = [0.0 - abs(pb.min.Z - edge if direction > 0 else edge - pb.max.Z)]           # the end of the pin counts too
+        at_least = max(ends + [v - (0 if pkg.parts[n].model == "exact" else MODEL_SLACK) for n, v in out_by.items()])
+        at_most = max(ends + [v + (MODEL_SLACK if pkg.parts[n].model == "schematic" else 0) for n, v in out_by.items()])
+        if tool_len + at_least <= reach.lo < tool_len + at_most:
+            out["doubts"].append(f"工具够不够长只差 {MODEL_SLACK:g} mm 以内，最外面的件不是准确的模型，要对实物")
+        elif tool_len > reach.lo:
+            out["far_parts"] = outmost
             out["tool_too_short"] = f"工具要伸 {tool_len:.1f} mm，{tool_label} 最短只有 {reach.lo:g} mm"
         out["ok"] = not out["blocked_by"] and "tool_too_short" not in out
         if out["ok"]:
             # out of the holes is not yet out of the assembly
             gone = (world_hi - pb.min.Z if direction > 0 else pb.max.Z - world_lo) + 1
             then = ctx.sweep(ctx.pin, obst, float(direction), gone - need, need) if gone > need else None
+            after = ctx.rough(obst, ctx.swept(*((-need, gone) if direction > 0 else (gone, -need))), "销出了孔以后走的路", ctx.pin_solid) if gone > need else []
+            out["doubts"] += [doubt(pkg, r) for r in after if r["verdict"] == "unsure" and not (then and then[1] == r["part"])]
             if then:
                 out["then_blocked_by"] = {"part": then[1], "after_mm": round(then[0] - need, 3)}
                 out["doubts"].append(f"顶出孔以后碰到 {pkg.parts[then[1]].label}，能不能从旁边拿出来没查")
-            out["doubts"] += [f"路上 {pkg.parts[n].label} 有贴着销的地方，不是说明里的圆孔" for n in ctx.snug(direction, world_hi if direction > 0 else world_lo, obst)]
+            out["doubts"] += list(dict.fromkeys(doubt(pkg, r) for r in tool_by + pin_by if r["verdict"] == "unsure"))
+            out["doubts"] += [f"路上 {ctx.snug_text(n)}" for n in ctx.snug(direction, world_hi if direction > 0 else world_lo, obst)]
             # the tool needs something to push on: the end of the pin has to be solid in the middle
             z0 = pb.min.Z if direction > 0 else pb.max.Z - PUSH_DEPTH
             core = geom.cylinder_z(PUSH_CORE * r_tool, z0, z0 + PUSH_DEPTH)
@@ -144,12 +166,14 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
                 out["doubts"].append(f"销的这一头是空心的，{tool_label} 可能会伸进去，顶不到")
         return out
 
+    rough: list[dict] = []
     tries = [attempt(+1, []), attempt(-1, [])]
+    first_look = list(rough)
     last = [n for n in pkg.installed_at_end() if n not in names and n != step.part]
     # a long list, or one that is another for each of the four screws of a flange, is only in the details
     rest = "还有件要装" if len(last) > 3 or "#" in sid else "还要装 " + "、".join(pkg.parts[n].label for n in last)
     later = f"（后面{rest}，装完以后没查）" if last else ""
-    details: dict[str, Any] = {"installed_later": last, "tool": tool_label, "tool_diameter_mm": tool_d.hi, "direct": tries}
+    details: dict[str, Any] = {"installed_later": last, "tool": tool_label, "tool_diameter_mm": tool_d.hi, "direct": tries} | ({"rough_models": first_look} if first_look else {})
     free = [t for t in tries if t["ok"] and not t["doubts"]]
     if any(t["ok"] for t in tries) and not free:
         return Item(iid, sid, title, UNCHECKED, "未查：说不准能不能顶出来。" + "；".join(
@@ -176,6 +200,13 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
         f"{end}顶，" + "，".join(filter(None, [
             "、".join(f"{pkg.parts[b['part']].label}{_gap_txt(b)}" for b in t["blocked_by"]), t.get("tool_too_short")]))
         for end, t in zip(("从另一头", "从入口那头"), tries))
+    blockers = [b["part"] for t in tries for b in t["blocked_by"]]
+    blocked_txt += surely(pkg, first_look, blockers)
+
+    def proof() -> Evidence:
+        ev = _in_the_way(ctx, tries, tool_d, reach, tool_key, tool_label)
+        add_evidence(ev, pkg, first_look, blockers)
+        return ev
     way = _channel(ctx, tries[0], tool_label, reach)
     good = [r for r in after if r["ok"]]
     if good:
@@ -185,9 +216,9 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
                       [advice("remove_first", f"先拆 {rem}，再{first['side'].partition('（')[0]}", reprint=False,
                               verified=not first["doubts"]), *way],
                       [f"拆 {rem} 之前还要拆哪些件，本轮未查", *first["doubts"], *([later.strip("（）")] if later else [])],
-                      lambda: _in_the_way(ctx, tries, tool_d, reach, tool_key, tool_label))
+                      proof)
     return failed(iid, sid, title, "blocked", ("顶不出来，把能拆的挡路件都拆了也不行：" if after else "顶不出来：") + blocked_txt,
-                  details, deps, way, evidence=lambda: _in_the_way(ctx, tries, tool_d, reach, tool_key, tool_label))
+                  details, deps, way, evidence=proof)
 
 
 def _narrow(ctx: StepContext, tool_d: Dim, tool_key: str, tool: str) -> Evidence:

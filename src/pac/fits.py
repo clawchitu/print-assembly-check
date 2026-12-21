@@ -10,6 +10,8 @@ from .evidence import Evidence, anchor, computed_limit, dimension, engine_limit,
 from .holes import POSITION_TOL
 from .locating import Session, _allowed_offset, _hole_range, _pin_diameter, _untrusted, check_hold, hold_advice, offset_limit
 from .package import Dim, Step
+from .rough import MODEL_SLACK, holes_in
+from .text import mm
 
 NEAR_PATH = 2.0         # mm, estimated: a part that can move and is this close to the pin's path may slide into it
 MAX_TIGHT = 1           # places a pin may be pressed through at once
@@ -25,7 +27,7 @@ def _layers(sess: Session, step: Step) -> tuple[list[dict], str | None, Dim | No
         return [], "；".join(bad), pin
     if pin is None:
         return [], "缺销的直径（standard_parts）", pin
-    why = _untrusted(pin, ctx.through)
+    why = holes_in(pkg, ctx.through) or _untrusted(pin, ctx.through)
     if why:
         return [], why, pin
     # how deep the pin sits in each hole needs the pin's own model
@@ -105,8 +107,9 @@ def _longest_hits(sess: Session, step: Step, n: Dim | None) -> tuple[list[str], 
     # taken off, and a collar further back does not move with the tip
     lead = ctx.segments[0]
     tip = geom.cylinder_z(lead.hi / 2, ctx.pin_box.min.Z - more, lead.z0)
-    return ([sess.pkg.parts[p].label for p in ctx.installed if sess.pkg.parts[p].usable and
-             geom.common_volume(ctx.obstacle(p), tip)[0] > 0], _bad_parts(sess.pkg, ctx.installed))
+    far = {r["part"] for r in ctx.rough(ctx.installed, [(lead.hi / 2, ctx.pin_box.min.Z - more, lead.z0)], "销") if r["verdict"] == "clear"}
+    return ([sess.pkg.parts[p].label for p in ctx.installed if sess.pkg.parts[p].usable and p not in far and
+             (sess.pkg.parts[p].model != "exact" or geom.common_volume(ctx.obstacle(p), tip)[0] > 0)], _bad_parts(sess.pkg, ctx.installed))
 
 
 def _shortest(sess: Session, step: Step, m, short: bool = True) -> float:
@@ -224,7 +227,7 @@ def _press_item(sess, step, iid, title, deps, layers, why, pin) -> Item:
     may_clash = [L["label"] for L in maybe if L["fit"] == "clash"]
 
     def more() -> list[str]:
-        others = _bad_parts(sess.pkg, ctx.installed) or [f"{sess.pkg.parts[n].label} 有贴着销的地方，不是说明里的圆孔" for n in ctx.snug_on_the_way]
+        others = _bad_parts(sess.pkg, ctx.installed) or [ctx.snug_text(n) for n in ctx.snug_on_the_way]
         others = others or ([f"销还穿过说明里没写的孔（{_undeclared_text(sess.pkg, ctx)}）"] if ctx.undeclared else [])
         return ["；".join(others) + "，紧配合可能不止这些"] if others else []
 
@@ -338,11 +341,10 @@ def _near_path(sess: Session, ctx: StepContext, sid: str) -> list[str]:
     in a fixed part cannot come over; a placed part on such a pin can still turn."""
     pins = {s.part for s in sess.pkg.steps if s.action == "insert"}
     loose = sess.not_fixed(sid, ("loose",)) | (sess.not_fixed(sid, ("wobbly",)) - pins)
-    r = max(abs(v) for v in (ctx.pin_box.min.X, ctx.pin_box.max.X, ctx.pin_box.min.Y, ctx.pin_box.max.Y))
     top = max(z for h in ctx.through for z in ctx.hole_local(h)[1]) + ctx.approach + ctx.pin_box.size.Z
-    room = geom.cylinder_z(r + NEAR_PATH, ctx.pin_box.min.Z, top)
+    room = {m: geom.cylinder_z(ctx.pin_radius + NEAR_PATH + more, ctx.pin_box.min.Z, top) for m, more in (("exact", 0.0), ("envelope", 0.0), ("schematic", MODEL_SLACK))}
     named = {h.part for h in ctx.through}
-    return [n for n in ctx.installed if n in loose and n not in named and geom.common_volume(ctx.local(n), room)[0] > 0]
+    return [n for n in ctx.installed if n in loose and n not in named and geom.common_volume(ctx.local(n), room[sess.pkg.parts[n].model])[0] > 0]
 
 
 def _sway(pin: list[Segment], tip: float, layers: list[dict], i: int, drift) -> float:
@@ -407,7 +409,7 @@ def _entry_item(sess: Session, step: Step, iid, title, deps, layers, why, pin) -
         """How far a part can be off sideways; inf when that is not known."""
         if part not in loose:
             return 0.0
-        play = sess.play(hold_of(part), step) if hold_of(part) else None
+        play = sess.play(hold_of(part), step, rough_stops=False) if hold_of(part) else None        # only what stops it for sure
         return math.inf if not play or "error" in play or play["unbounded"] else play["max_free_mm"]
 
     for i, L in enumerate(layers):
@@ -441,7 +443,7 @@ def _entry_item(sess: Session, step: Step, iid, title, deps, layers, why, pin) -
                 row["status"] = UNCHECKED           # whether it goes in at all is for the fits to say
                 unknown.append(L["label"])
             elif row["status"] == FAIL:
-                fails.append(f"{L['label']} 偏 {off:.2f} mm，容许 {allowed:.2f} mm")
+                fails.append(f"{L['label']} 偏 {off:.2f} mm，容许 {mm(allowed)} mm")
                 kinds.append("fixed_offset")
         else:
             hold = hold_of(L["part"])
@@ -455,7 +457,7 @@ def _entry_item(sess: Session, step: Step, iid, title, deps, layers, why, pin) -
                 state = verdict.status
                 own = next((r for r in verdict.details.get("holes", []) if r["hole"] == L["hole"]), None)
                 if state == FAIL and own and own["margin_mm"] >= 0 and not play["unbounded"]:
-                    state = PASS                                    # ... unless another hole of the part is what fails
+                    state = UNCHECKED if verdict.details.get("rough_stops") else PASS       # ... unless another hole of the part is what fails
                 row.update(source=f"活动件 {pkg.parts[L['part']].label}，靠第 {hold.id} 步定位", expected_offset_mm=off,
                            status=state)
                 row["at_least"] = play["unbounded"]
@@ -463,7 +465,7 @@ def _entry_item(sess: Session, step: Step, iid, title, deps, layers, why, pin) -
                     unknown.append(L["label"])
                 elif state == FAIL:
                     free = f"≥{off:.1f}" if play["unbounded"] else f"{off:.2f}"
-                    fails.append(f"{L['label']} 是活动件，不扶能偏 {free} mm，只容许 {allowed:.2f} mm")
+                    fails.append(f"{L['label']} 是活动件，不扶能偏 {free} mm，只容许 {mm(allowed)} mm")
                     kinds.append("loose_part")
         # the pin is only as centred as the holes it is in by then let it be
         if row["status"] == PASS and i > 0:
@@ -482,7 +484,7 @@ def _entry_item(sess: Session, step: Step, iid, title, deps, layers, why, pin) -
         others = _bad_parts(pkg, [step.part] + ctx.installed) or ctx.pin_problems
         if not others:
             others = [f"{pkg.parts[n].label} 是会动的件，离销走的路不到 {NEAR_PATH:g} mm，会不会滑过来没查" for n in _near_path(sess, ctx, sid)]
-            others += [f"{pkg.parts[n].label} 有贴着销的地方，不是说明里的圆孔" for n in ctx.snug_on_the_way]
+            others += [ctx.snug_text(n) for n in ctx.snug_on_the_way]
         others = others or ([f"销还穿过说明里没写的孔（{_undeclared_text(pkg, ctx)}）"] if ctx.undeclared else [])
         return ["；".join(others) + "，要找的孔可能不止这些"] if others else []
 
