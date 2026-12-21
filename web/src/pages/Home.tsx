@@ -1,4 +1,4 @@
-import { type FormEvent, Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import { type Model, buildModel, firstIssue } from '../model/model';
 import { buildScene } from '../model/scene';
 import { headline, tally } from '../model/verdict';
@@ -6,12 +6,11 @@ import { comparePath, go, parseRoute, reportPath } from '../route';
 import { Coverage, OtherSteps, Tallies } from '../ui/Verdict';
 import { Icon } from '../ui/icons';
 import { type Recent, dropRecent, readRecent } from './recent';
+import { Stage3D } from './Stage3D';
 import { type Sample, isReportId, loadBundle } from './source';
 import { useWide } from './useLayout';
 import { FAIL_TEXT } from './useModel';
 import './home.css';
-
-const Stage = lazy(() => import('./Stage'));
 
 /** 粘进来的可以是编号，也可以是整条链接 */
 export function idFrom(text: string): string | null {
@@ -103,12 +102,12 @@ export function Home({ samples, offline }: { samples: Sample[]; offline: boolean
   );
 }
 
-function VersionCard({ sample, model }: { sample: Sample; model?: Model }) {
+function VersionCard({ sample, model }: { sample: Sample; model?: Model | null }) {
   const step = model && firstIssue(model)?.step;
   return (
     <>
-      <p><b>{model?.name ?? '正在取…'}</b>　<span className="muted">{sample.name}{sample.note && `：${sample.note}`}</span></p>
-      {model && step !== undefined && (
+      <p><b>{model?.name ?? (model === null ? '现在取不到，点开再试' : '正在取…')}</b>　<span className="muted">{sample.name}{sample.note && `：${sample.note}`}</span></p>
+      {model && step != null && (
         <>
           <p><b>第 {step} 步　{headline(model, step)}</b></p>
           <Tallies list={tally(model, step)} size={16} />
@@ -130,21 +129,20 @@ function Preview({ model }: { model: Model }) {
   return (
     <figure className="home-preview">
       <div>
-        <Suspense fallback={null}>
-          <Stage scene={scene} section insets={{ top: 24, right: 24, bottom: 24, left: 24 }} viewKey="home" label={`${model.name} ${model.version} 第 ${step} 步的 3D 画面`} />
-        </Suspense>
+        <Stage3D scene={scene} section insets={{ top: 24, right: 24, bottom: 24, left: 24 }} viewKey="home" label={`${model.name} ${model.version} 第 ${step} 步的 3D 画面`} />
       </div>
       <figcaption className="muted">{model.version}　第 {step} 步装完的样子，沿销轴剖开</figcaption>
     </figure>
   );
 }
 
-function useModels(samples: Sample[]): Map<string, Model> {
-  const [map, set] = useState(new Map<string, Model>());
+function useModels(samples: Sample[]): Map<string, Model | null> {
+  // null：取失败了
+  const [map, set] = useState(new Map<string, Model | null>());
   useEffect(() => {
     let live = true;
     for (const s of samples) {
-      loadBundle(s.id).then((b) => live && set((o) => new Map(o).set(s.id, buildModel(b))), () => {});
+      loadBundle(s.id).then((b) => live && set((o) => new Map(o).set(s.id, buildModel(b))), () => live && set((o) => new Map(o).set(s.id, null)));
     }
     return () => {
       live = false;

@@ -1,4 +1,4 @@
-import { type ReactNode, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GROUPS, GROUP_LABEL, type Pair, compareCoverage, comparePairs, incomparable, pairText, requirementChanges, requirementNotice, versionName } from '../model/compare';
 import { CATEGORY_LABEL, type Issue, type Mark, type Model, markOf, spaced, worst } from '../model/model';
 import { buildScene } from '../model/scene';
@@ -12,13 +12,13 @@ import { Switch } from '../ui/Switch';
 import { Tallies } from '../ui/Verdict';
 import { Icon } from '../ui/icons';
 import { Notice } from './Notice';
+import { Stage3D } from './Stage3D';
 import { useNarrow, useRect } from './useLayout';
 import '../ui/controls.css';
 import '../ui/issue.css';
 import './bench.css';
 import './compare.css';
 
-const Stage = lazy(() => import('./Stage'));
 type Side = 'left' | 'right';
 const PANE_MIN = 420;
 const SIDE_W = 380;
@@ -85,10 +85,12 @@ function Both({ left, right, issueId, issueFooter }: { left: Model; right: Model
   const changes = useMemo(() => requirementChanges(left, right), [left, right]);
   const notice = requirementNotice(changes, pairs);
   const model = (s: Side) => (s === 'left' ? left : right);
-  const action = pair?.show.action || 1;
+  // 两版的动作数可能不同，各用各的序号；一边没有这一项时，找它自己的同一个动作
+  const actionIn = (m: Model, own?: Issue | null) => own?.action || m.actions.find((a) => a.raw.id === pair?.show.raw.step)?.n || 1;
+  const [actL, actR] = [actionIn(left, pair?.left), actionIn(right, pair?.right)];
   const scenes = useMemo(
-    () => ({ left: buildScene(left, step, action, pair?.left ?? null), right: buildScene(right, step, action, pair?.right ?? null) }),
-    [left, right, step, action, pair],
+    () => ({ left: buildScene(left, step, actL, pair?.left ?? null), right: buildScene(right, step, actR, pair?.right ?? null) }),
+    [left, right, step, actL, actR, pair],
   );
   // 一起转的时候，零件多的那边取景，另一边跟着
   const lead: Side = scenes.left.parts.length > scenes.right.parts.length ? 'left' : 'right';
@@ -114,15 +116,13 @@ function Both({ left, right, issueId, issueFooter }: { left: Model; right: Model
     const m = model(s);
     return (
       <>
-        <Suspense fallback={null}>
-          <Stage
-            scene={scene} section={section} insets={insets} viewKey={key}
-            closeUp={narrow ? 1.9 : 1}
-            still={two && linked && s !== lead}
-            onReady={ready[s]}
-            label={`${versionName(m, s)} 第 ${step} 步的 3D 画面${section ? '，沿销轴剖开' : ''}`}
-          />
-        </Suspense>
+        <Stage3D
+          scene={scene} section={section} insets={insets} viewKey={key}
+          closeUp={narrow ? 1.9 : 1}
+          still={two && linked && s !== lead}
+          onReady={ready[s]}
+          label={`${versionName(m, s)} 第 ${step} 步的 3D 画面${section ? '，沿销轴剖开' : ''}`}
+        />
         {!scene.parts.length && (
           <div className="stage-empty muted" style={insets}><p>{spaced(versionName(m, s))}这一步没有模型。</p></div>
         )}
@@ -156,7 +156,7 @@ function Both({ left, right, issueId, issueFooter }: { left: Model; right: Model
   const steps = cover.steps.length > 1 && (
     <div className="step-pick" role="group" aria-label="看哪一步">
       {cover.steps.map((n) => (
-        <button key={n} className="btn" aria-pressed={n === step} onClick={() => { setStep(n); setOpenId(null); setSide('right'); }}>第 {n} 步</button>
+        <button key={n} className="btn" aria-pressed={n === step} onClick={() => { setStep(n); setOpenId(null); setSide('right'); }}><StatusMark mark={stepMark(left, right, n)} size={16} />第 {n} 步 {stepWord(left, right, n)}</button>
       ))}
     </div>
   );
@@ -258,7 +258,7 @@ function Group({ group, ...rest }: RowsProps & { group: Pair['group'] }) {
         {group === 'always_pass' ? (
           <button className="group-head" aria-expanded={open} onClick={() => setShown(!shown)}>
             {head}
-            {!open && rest.pairs.some((p) => p.note) && <span className="small muted group-sub"><Icon name="warn" />有 {rest.pairs.filter((p) => p.note).length} 条的要求也改了</span>}
+            {!open && rest.pairs.some((p) => p.affected) && <span className="small muted group-sub"><Icon name="warn" />有 {rest.pairs.filter((p) => p.affected).length} 条的要求也改了</span>}
             <span className="small link group-more">{open ? '收起' : '展开'}<Icon name={open ? 'up' : 'down'} /></span>
           </button>
         ) : (
@@ -305,6 +305,18 @@ function PairRows({ pairs, left, right, open, onPick, footer }: RowsProps) {
     </ul>
   );
 }
+
+/** 步骤按钮上写这一步最要紧的一组，别的步骤里新冒出来的在这里就看得到 */
+const topGroup = (left: Model, right: Model, n: number) => {
+  const all = comparePairs(left, right, n).map((p) => p.group);
+  return (['appeared', 'remains', 'changed', 'unchecked', 'solved', 'always_pass'] as const).find((g) => all.includes(g)) ?? 'unchecked';
+};
+const stepWord = (left: Model, right: Model, n: number) => GROUP_LABEL[topGroup(left, right, n)];
+const stepMark = (left: Model, right: Model, n: number): Mark => {
+  const g = topGroup(left, right, n);
+  if (g === 'appeared' || g === 'remains') return worst(comparePairs(left, right, n).filter((p) => p.group === g).map((p) => markOf(p.show)));
+  return g === 'solved' || g === 'always_pass' ? 'pass' : 'unchecked';
+};
 
 /** 先看哪一步：两版里最重的那步 */
 function worstStep(left: Model, right: Model, steps: number[]): number {

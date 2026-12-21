@@ -1,7 +1,7 @@
 // 「复制给我的 AI」：一条问题变成一段纯文本。只抄报告里有的；没有的那段整段不出。
 import { sourceName } from './compare';
 import { detailOf } from './detail';
-import { CATEGORY_LABEL, type Issue, type Model, issuesOf, partLabel, uncheckedSteps } from './model';
+import { CATEGORY_LABEL, type Issue, type Model, issuesOf, partLabel, uncheckedSteps, unseenActions } from './model';
 import type { Quantity } from './types';
 
 const quote = (s: string) => `「${s}」`;
@@ -43,9 +43,18 @@ export function copyText(m: Model, issue: Issue, link?: string): string {
   ]);
 
   const un = issuesOf(m, issue.step).filter((i) => i.status === 'unchecked' && i.id !== issue.id);
+  // 别的步骤查过、但里面还有没查的，也要说，不然读起来像都查过了
+  const others = m.steps.filter((s) => s.n !== issue.step && s.checked).flatMap((s) => {
+    const n = m.issues.filter((i) => i.step === s.n && i.status === 'unchecked').length;
+    const gaps = unseenActions(m, s.n).length;
+    return n || gaps ? [`- 第 ${s.n} 步${[n && `有 ${n} 项没查`, gaps && `有 ${gaps} 个动作没查`].filter(Boolean).join('，')}`] : [];
+  });
+  const gaps = unseenActions(m, issue.step);
   const rest = uncheckedSteps(m);
   section('还没查的', [
     ...un.map((i) => `- 动作 ${i.action || '没写'}，${i.title}：${i.reason}`),
+    ...(gaps.length ? [`- 这一步的动作 ${gaps.join('、')} 没查`] : []),
+    ...others,
     ...(m.planKnown ? (rest ? [`- 其他 ${rest} 步都没查`] : []) : ['- 一共几步没写，报告里没有的步骤都没查']),
   ]);
 
