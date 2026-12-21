@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 安全问题 / Security
+    url: https://github.com/clawchitu/print-assembly-check/security/advisories/new
+    about: 请私下报告，不要开公开 issue。Please report privately.
