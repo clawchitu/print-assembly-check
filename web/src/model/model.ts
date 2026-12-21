@@ -1,6 +1,6 @@
 // 报告 → 页面用的样子。页面和 3D 只认这里的类型，不直接碰引擎字段。
 import { type Category, checkOf, interimCategory, interimPackageName, interimPlan } from './interim';
-import type { Bundle, PlanStep, RawItem, RawStep } from './types';
+import type { Bundle, PlanStep, RawAssembly, RawItem, RawStep } from './types';
 
 export type Status = 'pass' | 'fail' | 'unchecked';
 
@@ -112,12 +112,15 @@ export const tidy = (s: string) => s.replace(/(?<=[\u3400-\u9fff）」：；，�
 /** 后面紧跟汉字时，字母数字结尾的名字要空一格 */
 export const spaced = (name: string) => (/[\w)]$/.test(name) ? `${name} ` : name);
 
+/** 整个编号，不是别的词里的一截 */
+const whole = (id: string) => new RegExp(`(?<![\\w.])${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w.])`, 'g');
+
 /** 引擎的整句里偶尔夹着内部编号（零件名、孔号、文件名、动作号），换成人看得懂的名称 */
 export function forHumans(b: Bundle, text: string, actionNo?: Map<string, number>): string {
   let out = text.replace(/（[^（）]*\.(step|stp)[^（）]*）/gi, '');
-  for (const h of b.assembly.holes ?? []) out = out.replaceAll(`（${h.id}）`, '').replaceAll(h.id, h.label);
+  for (const h of b.assembly.holes ?? []) out = out.replaceAll(`（${h.id}）`, '').replace(whole(h.id), h.label);
   for (const name of Object.keys(b.assembly.parts).sort((x, y) => y.length - x.length)) {
-    out = out.replace(new RegExp(`(?<![\\w.])${name}(?![\\w.])`, 'g'), partLabel(b, name));
+    out = out.replace(whole(name), partLabel(b, name));
   }
   return tidy(out).replace(/第? ?(\d+[a-z]) ?步?/g, (all, id) => {
     const n = actionNo?.get(id);
@@ -125,7 +128,21 @@ export function forHumans(b: Bundle, text: string, actionNo?: Map<string, number
   });
 }
 
-export function buildModel(bundle: Bundle): Model {
+/** 说明里允许简写：尺寸只写一个数就是「按模型」，孔可以不起名字。这里补全，后面不用再判断 */
+function complete(a: RawAssembly): RawAssembly {
+  const q = (v: unknown) => (typeof v === 'number' ? { value: v, source: 'model' } : v);
+  const sizes = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, q(v)])) as T;
+  const each = <T extends object>(t?: Record<string, T>) => t && Object.fromEntries(Object.entries(t).map(([k, v]) => [k, sizes(v)]));
+  return {
+    ...a,
+    holes: a.holes?.map((h) => ({ ...h, name: h.label ?? h.id, label: h.label ?? '没写名字的孔', diameter: q(h.diameter) as typeof h.diameter })),
+    ...(a.standard_parts && { standard_parts: each(a.standard_parts) }),
+    ...(a.tools && { tools: each(a.tools) }),
+  };
+}
+
+export function buildModel(given: Bundle): Model {
+  const bundle = { ...given, assembly: complete(given.assembly) };
   const { report, assembly } = bundle;
   const seen = new Map<number, number>();
   const actionNo = new Map<string, number>();
@@ -184,7 +201,9 @@ export function buildModel(bundle: Bundle): Model {
   const steps = base.map((s): Step => {
     const own = issues.filter((i) => i.step === s.n);
     // 一步里只要有没查的，就不能标成通过：worst() 里未查排在通过前面
-    return { ...s, checked: own.length > 0, mark: worst(own.map(markOf)) };
+    // 说明里有、报告里一条结果都没有的动作（只查了其中一个动作时）也是没查
+    const gap = own.length > 0 && actions.some((a) => a.step === s.n && !own.some((i) => i.raw.step === a.raw.id));
+    return { ...s, checked: own.length > 0, mark: worst([...own.map(markOf), ...(gap ? (['unchecked'] as const) : [])]) };
   });
 
   const version = report.package.version ?? bundle.version;
@@ -208,6 +227,9 @@ export function buildModel(bundle: Bundle): Model {
 
 export const issuesOf = (m: Model, step: number) =>
   m.issues.filter((i) => i.step === step).sort((a, b) => severity(markOf(a)) - severity(markOf(b)));
+/** 这一步查过，但报告里没有结果的动作 */
+export const unseenActions = (m: Model, step: number) =>
+  m.actions.filter((a) => a.step === step && !m.issues.some((i) => i.raw.step === a.raw.id)).map((a) => a.n);
 export const uncheckedSteps = (m: Model) => m.steps.filter((s) => !s.checked).length;
 
 /** 打开报告先看哪一步：最重的那条在哪就去哪 */

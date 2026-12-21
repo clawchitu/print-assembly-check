@@ -10,7 +10,7 @@ export function AllSteps({ model, step, onStep, onClose }: { model: Model; step:
   const list = model.steps.filter((s) => !onlyBad || (s.mark !== 'pass' && s.mark !== 'unchecked'));
   const hidden = model.steps.filter((s) => s.mark === 'unchecked').length;
   return (
-    <Dialog title={`全部 ${model.steps.length} 步`} onClose={onClose}>
+    <Dialog title={model.planKnown ? `全部 ${model.steps.length} 步` : `报告里的 ${model.steps.length} 步`} onClose={onClose}>
       <div className="all-steps-tools">
         <Switch on={onlyBad} onChange={setOnlyBad}>只看有问题的</Switch>
       </div>
@@ -27,6 +27,7 @@ export function AllSteps({ model, step, onStep, onClose }: { model: Model; step:
         ))}
       </ol>
       {onlyBad && hidden > 0 && <p className="all-steps-note small muted">另有 {hidden} 步未查，不代表没问题。</p>}
+      {!model.planKnown && <p className="all-steps-note small muted">一共几步没写，这里没有的步骤都没查。</p>}
     </Dialog>
   );
 }

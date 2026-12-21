@@ -49,8 +49,8 @@ export function usePlayer(model: Model, wanted: string | null): Player {
   const at = acts.findIndex((a) => a.n === s.action);
   const stepAt = model.steps.findIndex((x) => x.n === s.step);
 
-  const to = (step: number, action: number, playback: Player['playback'] = null) =>
-    set((o) => ({ ...o, step, action, playback, issueId: playback ? null : (leadIssue(model, step, action)?.id ?? null) }));
+  const to = (step: number, action: number, playback: Player['playback'] = null, open = leadIssue(model, step, action)) =>
+    set((o) => ({ ...o, step, action, playback, issueId: playback ? null : (open?.id ?? null) }));
 
   return {
     ...s,
@@ -64,7 +64,7 @@ export function usePlayer(model: Model, wanted: string | null): Player {
     goStep: (n) => {
       // 有问题的步骤直接停在最重的那条上
       const lead = issuesOf(model, n).find((i) => i.status === 'fail');
-      to(n, lead?.action || 1);
+      to(n, lead?.action || 1, null, lead);
     },
     move: (d) => {
       const a = acts[at + d];

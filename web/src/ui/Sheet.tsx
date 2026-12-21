@@ -57,6 +57,8 @@ export function Sheet({ stop, onStop, stops, head, children, label }: {
     const s = g.current;
     if (!s) return;
     if (!s.live) {
+      // 长按格子看名字的时候，手指上下晃不算拖抽屉
+      if ((e.target as Element).closest?.('.holding')) return;
       if (Math.abs(e.clientY - s.y) < 6) return;
       s.live = true;
       s.y = e.clientY;

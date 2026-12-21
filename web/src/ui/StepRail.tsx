@@ -68,6 +68,7 @@ export function StepRail({ model, step, onStep, onHold, compact }: {
       timer: window.setTimeout(() => {
         if (!hold.current) return;
         hold.current.on = true;
+        strip.current?.classList.add('holding');
         swallow.current = true;
         show(cellAt(x, y));
         onHold?.();
@@ -83,6 +84,7 @@ export function StepRail({ model, step, onStep, onHold, compact }: {
   const end = () => {
     if (!hold.current) return;
     window.clearTimeout(hold.current.timer);
+    strip.current?.classList.remove('holding');
     if (hold.current.on) setTip(null);
     hold.current = null;
   };
@@ -99,7 +101,7 @@ export function StepRail({ model, step, onStep, onHold, compact }: {
       {ends.left && ends.left !== 'unchecked' && <EndHint mark={ends.left} side="left" />}
       <ol
         className="rail-strip" ref={strip} onScroll={measure}
-        onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end}
+        onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}
         onContextMenu={(e) => e.preventDefault()}
       >
         {model.steps.map((s) => {

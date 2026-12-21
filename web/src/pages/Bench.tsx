@@ -1,4 +1,4 @@
-import { type ReactNode, Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { CATEGORY_LABEL, type Issue, type Model, issuesOf, markOf } from '../model/model';
 import { comparePath, go, homePath, reportPath } from '../route';
 import { ActionNote } from '../ui/ActionNote';
@@ -13,13 +13,12 @@ import { StepRail } from '../ui/StepRail';
 import { Switch } from '../ui/Switch';
 import { Verdict } from '../ui/Verdict';
 import { Icon } from '../ui/icons';
+import { Stage3D } from './Stage3D';
 import { type Sample, imageUrl } from './source';
 import { useNarrow, useOnce, useRect } from './useLayout';
 import { type Player, usePlayer } from './usePlayer';
 import '../ui/controls.css';
 import './bench.css';
-
-const Stage = lazy(() => import('./Stage'));
 
 export interface BenchProps {
   model: Model;
@@ -35,6 +34,9 @@ export function Bench({ model, issueId, samples, issueFooter }: BenchProps) {
   const [explode, setExplode] = useState(false);
   const [cut, setCut] = useState(0);
   const [steps, setSteps] = useState(false);
+  const [canPlay, setCanPlay] = useState(false);
+  // 链接里的问题号找不到：记下顶替它的是哪条，换到别的就不再提
+  const [missed] = useState(() => (issueId && !model.issues.some((i) => i.id === issueId) ? (p.issue?.id ?? '') : null));
   const held = useOnce('held-step');
 
   // 地址跟着展开的问题走，复制出去别人打开就是这一条
@@ -93,23 +95,28 @@ export function Bench({ model, issueId, samples, issueFooter }: BenchProps) {
     </>
   );
 
+  // 剖面图是一个压销动作一张，只拿这一步的；别的步骤的图不能顶上
+  const images = model.bundle.report.images ?? [];
+  const pictureOf = (id?: string) => images.find((x) => x === `section_${id}.png`);
+  const acts = model.actions.filter((a) => a.step === p.step);
+  const picture = pictureOf(acts.find((a) => a.n === p.action)?.raw.id) ?? acts.map((a) => pictureOf(a.raw.id)).find(Boolean);
+
   const stage = ready && (
-    <Suspense fallback={null}>
-      <Stage
-        scene={p.scene}
-        section={section}
-        cutAt={cut}
-        explode={explode}
-        insets={insets}
-        playback={p.playback}
-        onPlayed={p.played}
-        onTouch={p.stop}
-        viewKey={p.viewKey}
-        closeUp={narrow ? 1.9 : 1}
-        fallback={model.bundle.report.images?.[0] && checked ? imageUrl(model.id, model.bundle.report.images[0]) : undefined}
-        label={`第 ${p.step} 步的 3D 画面${section ? '，沿销轴剖开' : ''}`}
-      />
-    </Suspense>
+    <Stage3D
+      scene={p.scene}
+      section={section}
+      cutAt={cut}
+      explode={explode && !p.playback}
+      insets={insets}
+      playback={p.playback}
+      onPlayed={p.played}
+      onTouch={p.stop}
+      viewKey={p.viewKey}
+      closeUp={narrow ? 1.9 : 1}
+      fallback={picture && imageUrl(model.id, picture)}
+      onState={setCanPlay}
+      label={`第 ${p.step} 步的 3D 画面${section ? '，沿销轴剖开' : ''}`}
+    />
   );
   const empty = !p.scene.parts.length && (
     <div className="stage-empty muted" style={{ top: insets.top, right: insets.right, bottom: insets.bottom, left: insets.left }}>
@@ -123,6 +130,7 @@ export function Bench({ model, issueId, samples, issueFooter }: BenchProps) {
   );
   const all = steps && <AllSteps model={model} step={p.step} onStep={p.goStep} onClose={() => setSteps(false)} />;
   const note = <ActionNote model={model} step={p.step} action={p.action} />;
+  const lost = missed !== null && missed === (p.issue?.id ?? '') && <p className="pad small" role="status">链接里的那条问题，这份报告里没有。先给你看最要紧的一条。</p>;
   const list = <IssueList model={model} step={p.step} openId={p.issue?.id ?? null} onOpen={p.open} footer={issueFooter} />;
   const tabs = <ActionTabs actions={model.actions.filter((a) => a.step === p.step)} value={p.action} onPick={p.pickAction} />;
   const stepHead = (
@@ -144,7 +152,7 @@ export function Bench({ model, issueId, samples, issueFooter }: BenchProps) {
           stop={stop} onStop={setStop} stops={stops}
           head={
             <div className="sheet-tools">
-              <PlayButton p={p} disabled={!checked} compact />
+              <PlayButton p={p} disabled={!checked || !canPlay || !p.scene.parts.length} compact />
               <Switch on={section} onChange={setSection}>剖面</Switch>
               <StepRail model={model} step={p.step} onStep={p.goStep} onHold={held.done} compact />
               <button className="btn icon-only" aria-label="全部步骤" onClick={() => setSteps(true)}>
@@ -167,7 +175,10 @@ export function Bench({ model, issueId, samples, issueFooter }: BenchProps) {
               {list}
             </>
           ) : (
-            <Glance model={model} p={p} onMore={() => setStop('full')} hint={!held.used} />
+            <>
+              {lost}
+              <Glance model={model} p={p} onMore={() => setStop('full')} hint={!held.used} />
+            </>
           )}
         </Sheet>
         {all}
@@ -191,6 +202,7 @@ export function Bench({ model, issueId, samples, issueFooter }: BenchProps) {
       )}
       <aside className="bench-side card" aria-label={`第 ${p.step} 步的问题`}>
         {stepHead}
+        {lost}
         <div className="pad">{tabs}</div>
         {note}
         {list}
@@ -198,7 +210,7 @@ export function Bench({ model, issueId, samples, issueFooter }: BenchProps) {
       <div className="bench-bar card" ref={bar}>
         <div className="bar-row">
           <button className="btn" disabled={p.atStart} onClick={() => p.move(-1)}><Icon name="prev" />上一步</button>
-          <PlayButton p={p} disabled={!checked} />
+          <PlayButton p={p} disabled={!checked || !canPlay || !p.scene.parts.length} />
           <button className="btn" disabled={p.atEnd} onClick={() => p.move(1)}>下一步<Icon name="next" /></button>
           <span className="small muted">第 {p.step} 步{checked && `　动作 ${p.action}`}</span>
           <div className="bar-right">
