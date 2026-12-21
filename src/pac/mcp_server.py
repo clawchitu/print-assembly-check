@@ -1,4 +1,4 @@
-"""Local MCP server (stdio). Tools: check_assembly, get_report.
+"""Local MCP server (stdio). Tools: check_assembly, get_report, compare_reports.
 
     uv run pac-mcp            # or: python -m pac.mcp_server
 """
@@ -14,6 +14,7 @@ from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from .engine import check_assembly as _check
+from .compare import compare
 from .package import PackageError
 from .report import ReportError, summary_zh
 from .store import MANY, brief, find, issue as one_issue, last_checked, pictures
@@ -89,6 +90,24 @@ def get_report(report: str, issue: str | None = None) -> dict[str, Any]:
             return brief(r) | {"summary_zh": summary_zh(r, len(r["items"]) <= MANY), "checked_at": r["run"].get("checked_at"),
                                "last_checked_at": last_checked(r), "image_problems": r["image_problems"],
                                "report_json": str(folder / "report.json"), "images": [str(p) for p in pictures(r, folder)]}
+    except ReportError as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(structured_output=True)
+def compare_reports(base: str, head: str) -> dict[str, Any]:
+    """Compare the report of an earlier version (base) with that of a changed one (head).
+
+    base, head: as `report` in get_report.
+    new: fails now and did not before. still: failed and fails. resolved: failed, passes now, and nothing that is asked
+    of it has changed; only these are solved. requirement_changed: passes now, but what is asked was changed too, so
+    it does not count as solved. unchecked: not checked in head, whatever it was. always_pass: passed both times.
+    When stop is true, stop changing things and show stop_reasons to a person; fewer problems in all is no
+    reason to go on. When comparable is false, check both versions again first.
+    """
+    try:
+        with _one_at_a_time:
+            return compare(find(base)[0], find(head)[0])
     except ReportError as exc:
         raise ToolError(str(exc)) from exc
 

@@ -4,11 +4,13 @@
     pac report <report> [--issue 14c.removal]       a report again, or everything about one item
     pac baseline show <package_dir>                 what the package asks to be checked, and who agreed to it
     pac baseline accept <package_dir> [--by NAME]   agree to it; only a person at a terminal can
+    pac compare <report> <report>                   the older one first: what is solved, still there, new
     pac reports [--prune 30d]                       the reports kept on this computer
 
 <report> is a report id, the first 8 or more digits of one, a report.json or the folder it is in.
 
-All but `pac check` exit with 0, or with 3 or 4 as below. `pac check`: 0 all pass, 1 something failed, 2 nothing failed but something is unchecked, 3 bad input or
+`pac compare` exits with 0 when there is nothing to stop for, 1 when somebody has to look first, 3 when the two
+cannot be compared. All others but `pac check` exit with 0, or with 3 or 4 as below. `pac check`: 0 all pass, 1 something failed, 2 nothing failed but something is unchecked, 3 bad input or
 arguments, 4 the program itself went wrong. With 3 and 4 nothing was checked.
 """
 from __future__ import annotations
@@ -46,6 +48,10 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--issue", default=None, help='everything about one item, like "14c.removal", as JSON')
     ls = sub.add_parser("reports", help="list the reports kept on this computer")
     ls.add_argument("--prune", type=_days, default=None, metavar="30d", help="delete those last checked longer ago than this")
+    m = sub.add_parser("compare", help="compare two reports")
+    m.add_argument("base", help="the older report, as for `pac report`")
+    m.add_argument("head", help="the newer one")
+    m.add_argument("--json", action="store_true")
     b = sub.add_parser("baseline", help="the requirements a person agreed to")
     b.add_argument("what", choices=["show", "accept"])
     b.add_argument("package_dir")
@@ -54,7 +60,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if a.cmd != "check":
             try:
-                return _baseline(a) if a.cmd == "baseline" else _kept(a)
+                return {"baseline": _baseline, "compare": _compare}.get(a.cmd, _kept)(a)
             except OSError as exc:
                 raise ValueError(f"读写不了：{exc.strerror or exc}") from exc
         from .engine import check_assembly      # here, so that a kernel that does not load exits with 4 too
@@ -78,6 +84,14 @@ def _days(text: str) -> int:
     if not m:
         raise argparse.ArgumentTypeError('write a number of days, like "30d"')
     return int(m[1])
+
+
+def _compare(a) -> int:
+    from .compare import compare
+    from .store import find
+    c = compare(find(a.base)[0], find(a.head)[0])
+    print(json.dumps(c, indent=2, ensure_ascii=False) if a.json else c["summary_zh"])
+    return 3 if not c["comparable"] else 1 if c["stop"] else 0
 
 
 def _baseline(a) -> int:

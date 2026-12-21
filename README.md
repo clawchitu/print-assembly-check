@@ -36,7 +36,7 @@ uv run pac check fixtures/walle_step14 --step 14
 
 ## 接到 AI（MCP）
 
-本机 stdio 服务，现在有两个动作：`check_assembly(package_dir, step, out_dir, images)` 查一遍，`get_report(report, issue)` 按报告号取回以前的报告或其中一条的全部证据。在 AI 客户端的 MCP 配置里加：
+本机 stdio 服务，现在有三个动作：`check_assembly(package_dir, step, out_dir, images)` 查一遍，`get_report(report, issue)` 按报告号取回以前的报告或其中一条的全部证据，`compare_reports(base, head)` 比较改之前和改之后。在 AI 客户端的 MCP 配置里加：
 
 ```json
 {

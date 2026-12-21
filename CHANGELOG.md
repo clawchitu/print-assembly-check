@@ -19,4 +19,5 @@ Nothing has been released yet. The first release waits until the checks pass the
 - 不通过分四类：装不上、难装、拆不出、余量小。每份报告有一句话结论；办法单独列出，写明引擎有没有算过。
 - 报告按报告号存在本机，`pac report`、`pac reports` 和 MCP 的 `get_report` 可以取回，也可以只取一条的全部证据。
 - 要求（配合、必查的动作、固定方式、尺寸来源、界限）由人用 `pac baseline accept` 确认一次；以后变了，报告第一行就写出来，整套不会算通过。
+- 对比两份报告：`pac compare`、MCP 的 `compare_reports`。不通过变通过、要求又没变，才算解决；有新增、少查、要求变了就停下来让人看。
 - 每条不通过都带上量到的数、用的界限和它的来历、出问题的点的坐标。
