@@ -7,8 +7,10 @@ from __future__ import annotations
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 
 from .engine import check_assembly as _check
+from .package import PackageError
 
 mcp = MCPServer("print-assembly-check")
 
@@ -27,7 +29,10 @@ def check_assembly(package_dir: str, step: str | None = None, out_dir: str | Non
     out of date, or the check is not implemented yet (e.g. line of sight).
     Returns the overall result, a Chinese summary, every item, and the paths of the files written.
     """
-    r = _check(package_dir, step=step or None, out_dir=out_dir, images=images)
+    try:
+        r = _check(package_dir, step=step or None, out_dir=out_dir or None, images=images)
+    except (PackageError, ValueError) as exc:       # the caller can put this right, so it has to see why
+        raise ToolError(f"输入有问题，没有检查结果：{exc}") from exc
     return {
         "overall": r["overall"],
         "overall_zh": r["overall_zh"],

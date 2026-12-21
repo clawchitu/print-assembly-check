@@ -7,10 +7,13 @@ from pathlib import Path
 
 import build123d as bd
 
+from . import geom
 from .package import Package, Step
+from .text import one_line, reason
 
 PALETTE = ["#c9a227", "#4c72b0", "#55a868", "#8172b2", "#64b5cd", "#937860", "#da8bc3", "#8c8c8c", "#ccb974"]
 PIN_COLOR = "#c44e52"
+CLASH_COLOR = "#000000"
 FIT_ZH = {"tight": "紧", "slip": "滑", "loose": "松"}
 
 
@@ -28,6 +31,13 @@ def _setup_matplotlib():
 def _lighter(color: str, by: float) -> tuple[float, ...]:
     rgb = [int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
     return tuple(c + (1 - c) * by for c in rgb)
+
+
+def _text(label: str, most: int = 28) -> str:
+    """A label as matplotlib should show it: one line, no formula, not left out for a leading "_"."""
+    s = one_line(label)
+    s = s if len(s) <= most else s[:most - 1] + "…"
+    return (" " + s if s.startswith("_") else s).replace("$", r"\$")
 
 
 def _section_polys(shape: bd.Shape, cut: bd.Face, proj):
@@ -60,7 +70,7 @@ def render_sections(pkg: Package, step: str | None, out: Path) -> tuple[list[Pat
             _draw(pkg, s, path)
             files.append(path)
         except Exception as exc:  # noqa: BLE001 - a failed drawing only loses the picture, never a check result
-            problems.append(f"第 {s.id} 步的图没画出来：{exc}")
+            problems.append(f"第 {s.id} 步的图没画出来：{reason(exc)}")
     return files, problems
 
 
@@ -72,10 +82,12 @@ def _draw(pkg: Package, s: Step, path: Path) -> None:
 
     ctx = StepContext(pkg, s)
     names = [n for n in ctx.installed + [ctx.moving] if pkg.parts[n].usable]
-    colors = {n: PALETTE[i % len(PALETTE)] for i, n in enumerate(names)}
-    colors[ctx.moving] = PIN_COLOR
     # opaque: with transparency the edges of the triangles show through
-    colors = {n: _lighter(c, 0.05 if n == ctx.moving else 0.25) for n, c in colors.items()}
+    colors = {n: _lighter(PALETTE[i % len(PALETTE)], 0.25 + 0.3 * (i // len(PALETTE) % 3)) for i, n in enumerate(names)}
+    colors[ctx.moving] = _lighter(PIN_COLOR, 0.05)
+    # where the pin at home and a part are in the same place; the give of a tight bore is not shown
+    clash = [ctx.obstacle(n) & ctx.pin for n in names if n != ctx.moving and
+             geom.common_volume(ctx.obstacle(n), ctx.pin)[0] > 0]
     pb = ctx.pin_box
     zs = [z for h in ctx.through for z in ctx.hole_local(h)[1]]
     z_lo, z_hi = min(pb.min.Z, min(zs)) - 6, max(pb.max.Z, max(zs)) + 4
@@ -85,18 +97,24 @@ def _draw(pkg: Package, s: Step, path: Path) -> None:
         fig = plt.figure(figsize=(4.2 + 2.6 * len(layers), 6.2), dpi=130)
         gs = fig.add_gridspec(2, 1 + len(layers), height_ratios=[1, 1], width_ratios=[1.6] + [1] * len(layers))
         ax = fig.add_subplot(gs[:, 0])
-        w = 7.0
+        # wide enough to see the walls of the widest hole
+        w = max([7.0] + [1.2 * h.diameter.value for h in layers])
         cut = bd.Face.make_rect(2 * w, z_hi - z_lo, bd.Plane(origin=(0, 0, (z_lo + z_hi) / 2), x_dir=(1, 0, 0),
                                                                  z_dir=(0, -1, 0)))
         for n in names:
             tris = _section_polys(ctx.local(n), cut, lambda v: (v.X, v.Z))
             if tris:
-                ax.add_collection(PolyCollection(tris, facecolors=colors[n], edgecolors=colors[n], linewidths=0.3, label=pkg.parts[n].label))
+                ax.add_collection(PolyCollection(tris, facecolors=colors[n], edgecolors=colors[n], linewidths=0.3,
+                                                 label=_text(pkg.parts[n].label)))
+        hits = [t for c in clash for t in _section_polys(c, cut, lambda v: (v.X, v.Z))]
+        if clash:           # in the legend even when this cut misses it
+            ax.add_collection(PolyCollection(hits, facecolors=CLASH_COLOR, edgecolors=CLASH_COLOR, linewidths=0.6,
+                                             label="销和别的件重叠：装不进去"))
         for h in layers:
             (_, _), zz = ctx.hole_local(h)
             m = ctx.matches.get(h.id)
             fit = FIT_ZH.get(h.fit, h.fit)
-            ax.annotate(f"{h.label} Φ{h.diameter.value:g} {fit}", xy=(w * 0.98, (zz[0] + zz[1]) / 2), ha="right",
+            ax.annotate(f"{_text(h.label)} Φ{h.diameter.value:g} {fit}", xy=(w * 0.98, (zz[0] + zz[1]) / 2), ha="right",
                         va="center", fontsize=8, color="#222")
             if m and m.found and m.offset and m.offset > 0.05:
                 ax.annotate(f"偏 {m.offset:.2f}", xy=(-w * 0.98, (zz[0] + zz[1]) / 2), ha="left", va="center",
@@ -114,7 +132,7 @@ def _draw(pkg: Package, s: Step, path: Path) -> None:
         for i, h in enumerate(layers):
             (_, _), zz = ctx.hole_local(h)
             zc = (zz[0] + zz[1]) / 2
-            r = 4.0
+            r = max(4.0, 0.9 * h.diameter.value)
             cut2 = bd.Face.make_rect(2 * r, 2 * r, bd.Plane(origin=(0, 0, zc), x_dir=(1, 0, 0), z_dir=(0, 0, 1)))
             for row, with_pin in ((0, False), (1, True)):
                 a2 = fig.add_subplot(gs[row, 1 + i])
@@ -124,15 +142,18 @@ def _draw(pkg: Package, s: Step, path: Path) -> None:
                     tris = _section_polys(ctx.local(n), cut2, lambda v: (v.X, v.Y))
                     if tris:
                         a2.add_collection(PolyCollection(tris, facecolors=colors[n], edgecolors=colors[n], linewidths=0.3))
+                hits = [t for c in clash for t in _section_polys(c, cut2, lambda v: (v.X, v.Y))] if with_pin else []
+                if hits:
+                    a2.add_collection(PolyCollection(hits, facecolors=CLASH_COLOR, edgecolors=CLASH_COLOR, linewidths=0.6))
                 a2.add_patch(Circle((0, 0), h.diameter.value / 2, fill=False, ls="--", lw=0.8, color="#222"))
                 a2.plot([0], [0], "+", color="#222", ms=6)
                 a2.set_xlim(-r, r)
                 a2.set_ylim(-r, r)
                 a2.set_aspect("equal")
                 a2.tick_params(labelsize=6)
-                title = f"{h.label}（入口下 {-zc:.2f}）放销前" if row == 0 else "装上销以后"
+                title = f"{_text(h.label, 14)}（入口下 {-zc:.2f}）放销前" if row == 0 else "装上销以后"
                 a2.set_title(title, fontsize=8)
-        fig.suptitle(f"{pkg.name}：第 {s.id} 步逐层剖面（虚线 = 说明写的孔）", fontsize=10)
+        fig.suptitle(f"{_text(pkg.name, 40)}：第 {s.id} 步逐层剖面（虚线 = 说明写的孔）", fontsize=10)
         fig.tight_layout()
         fig.savefig(path)
         plt.close(fig)

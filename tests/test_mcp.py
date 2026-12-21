@@ -31,3 +31,18 @@ def test_check_assembly_over_stdio(tmp_path):
     assert [Path(p).name for p in data["images"]] == ["section_14c.png"]
     assert (tmp_path / "section_14c.png").stat().st_size > 10_000
     assert "未查的不算通过" in data["summary_zh"]
+
+
+def test_client_sees_why_there_is_no_result(tmp_path):
+    async def go():
+        params = StdioServerParameters(command=sys.executable, args=["-m", "pac.mcp_server"])
+        async with stdio_client(params) as (r, w):
+            async with ClientSession(r, w) as s:
+                await s.initialize()
+                out = str(tmp_path / "out")
+                return [await s.call_tool("check_assembly", a) for a in (
+                    {"package_dir": str(tmp_path / "nothing"), "out_dir": out},
+                    {"package_dir": str(BASE), "step": "99", "out_dir": out})]
+    missing, no_step = asyncio.run(go())
+    assert missing.is_error and "assembly.json" in missing.content[0].text
+    assert no_step.is_error and "没有第 99 步" in no_step.content[0].text

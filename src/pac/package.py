@@ -16,6 +16,7 @@ from typing import Any
 import build123d as bd
 
 from .geom import digest, load_step
+from .text import reason
 
 SCHEMA = "pac.assembly/1"
 FITS = {"tight", "slip", "loose", "self_tap"}
@@ -256,7 +257,7 @@ def _load_shape(part: Part, f: Path) -> str | None:
             return f"文件版本和说明不符（{part.file} 的 sha256 对不上）"
         part.shape = load_step(f)
     except Exception as exc:  # noqa: BLE001 - any read or kernel failure makes only this part unusable
-        return f"读不了 {part.file}：{exc}"
+        return f"读不了 {part.file}：{reason(exc)}"
     return None
 
 
@@ -318,7 +319,7 @@ def _parse(root: Path, data: dict) -> Package:
         _known_keys(p, {"file", "sha256", "kind", "label", "spec"}, f"parts.{name}")
         if not (root / p["file"]).resolve().is_relative_to(root.resolve()):
             raise PackageError(f"parts.{name}: file must be inside the package folder")
-        part = Part(name, p["file"], p.get("sha256"), p.get("kind", "printed"), p.get("label", name), p.get("spec"))
+        part = Part(name, p["file"], p.get("sha256"), p.get("kind", "printed"), str(p.get("label", name)), p.get("spec"))
         part.problem = _load_shape(part, root / part.file)
         parts[name] = part
 
@@ -334,7 +335,7 @@ def _parse(root: Path, data: dict) -> Package:
             raise PackageError(f"{where}: duplicate id {h['id']!r}")
         if h["fit"] not in FITS:
             raise PackageError(f"{where}: fit must be one of {sorted(FITS)}")
-        holes[h["id"]] = Hole(h["id"], h["part"], h.get("label", h["id"]), _vec3(h["from"], where + ".from"),
+        holes[h["id"]] = Hole(h["id"], h["part"], str(h.get("label", h["id"])), _vec3(h["from"], where + ".from"),
                               _vec3(h["to"], where + ".to"), parse_dim(h["diameter"], where + ".diameter"),
                               h["fit"], h.get("purpose", ""))
 
@@ -367,14 +368,14 @@ def _parse(root: Path, data: dict) -> Package:
             for hid in s["for_holes"]:
                 if hid not in holes:
                     raise PackageError(f"{where}: unknown hole {hid!r}")
-        steps.append(Step(str(s["id"]), s.get("title", str(s["id"])), s["action"], s.get("part"),
+        steps.append(Step(str(s["id"]), str(s.get("title", s["id"])), s["action"], s.get("part"),
                           list(s.get("installed", [])), s))
-    if len({s.id for s in steps}) != len(steps):
-        raise PackageError("duplicate step ids")
+    if len({s.id.lower() for s in steps}) != len(steps):       # files on many disks do not tell 9A from 9a
+        raise PackageError("duplicate step ids (upper and lower case count as the same)")
     if not steps:
         raise PackageError("assembly.json has no steps")
 
-    pkg = Package(root, data.get("name", root.name), data, parts, holes, steps,
+    pkg = Package(root, str(data.get("name", root.name)), data, parts, holes, steps,
                   _dim_tables(data.get("standard_parts") or {}, "standard_parts"),
                   _dim_tables(data.get("tools") or {}, "tools"),
                   _fit_rules(data.get("fit_rules") or {}), list(data.get("notes") or []))
