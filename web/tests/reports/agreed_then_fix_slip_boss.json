@@ -1,17 +1,19 @@
 {
  "schema": "pac.report/2",
- "report_id": "r-97c8dc4327c862ff",
+ "report_id": "r-6a20fcfc85574bec",
  "versions": {
   "engine": "0.1.0",
   "rules": 1,
   "assembly_schema": "pac.assembly/2"
  },
  "fingerprints": {
-  "assembly": "40d3bf549fe3c62024c09794afd06f241fed6952b07ea9c688adf83856e6c9c6",
-  "package": "8f46b7a817041989ab5293d95d0b3c54fe4bc432e89f7827567eeb20010af648"
+  "assembly": "0aab33aca8c1243c9091fa08f433fa4e820e2fae7503584d8d0846266a4b389c",
+  "package": "f26e4d9153b461124e52a1a6253c62c3ab6f5b76cc52dcc66139d3aa1d2956cd",
+  "requirements": "d9f77c2295cc19077a50b01cec93706f131ad2c5637799c50d25da183b28fb29",
+  "baseline": "48f7c9f84e7047da13d0c816daa855f9f23e22b5a5d1d2eb4ee9a217b71d35b1"
  },
  "run": {
-  "checked_at": "2026-12-21T05:05:06+00:00",
+  "checked_at": "2026-12-21T05:38:20+00:00",
   "via": "python",
   "client": null,
   "by": null
@@ -36,8 +38,8 @@
    "file": "palm.step",
    "label": "手掌 v3",
    "kind": "printed",
-   "sha256_expected": "c692a8b4214dc7c6f3f15207afad505804ca134df5213ed9caad522271399d33",
-   "sha256": "c692a8b4214dc7c6f3f15207afad505804ca134df5213ed9caad522271399d33",
+   "sha256_expected": "6198272c86953088fe944cec40db9f3f7951ff93d60fcd8854f8e90c27de2244",
+   "sha256": "6198272c86953088fe944cec40db9f3f7951ff93d60fcd8854f8e90c27de2244",
    "usable": true,
    "problem": null
   },
@@ -99,8 +101,8 @@
    "file": "link_a_l.step",
    "label": "左内连杆",
    "kind": "printed",
-   "sha256_expected": "6ac94dfd1c96f83e7f2341d49aeb352f18185979e92a45542a8e136edc05d588",
-   "sha256": "6ac94dfd1c96f83e7f2341d49aeb352f18185979e92a45542a8e136edc05d588",
+   "sha256_expected": "c036cc9048275ae35cadb30ec10a7b053dd3d68d5b1c6e472e3624acc196541e",
+   "sha256": "c036cc9048275ae35cadb30ec10a7b053dd3d68d5b1c6e472e3624acc196541e",
    "usable": true,
    "problem": null
   },
@@ -113,6 +115,347 @@
    "usable": true,
    "problem": null
   }
+ },
+ "requirements": {
+  "entries": {
+   "plan": [
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8",
+    "9",
+    "10",
+    "11",
+    "12",
+    "13",
+    "14",
+    "15",
+    "16",
+    "17",
+    "18",
+    "19",
+    "20",
+    "21",
+    "22",
+    "23",
+    "24",
+    "25",
+    "26",
+    "27",
+    "28"
+   ],
+   "limits": {
+    "tight_max_clearance": 0.05,
+    "slip_max_clearance": 0.4,
+    "tight_max_interference": 0.1,
+    "self_tap_max_interference": 0.7
+   },
+   "steps.13": {
+    "action": "state",
+    "part": null,
+    "installed": [
+     "gr_screws",
+     "horn_gr",
+     "horn_gr_screw",
+     "la_screws",
+     "link_a_r",
+     "palm",
+     "servo_gr"
+    ]
+   },
+   "steps.14a": {
+    "action": "place",
+    "part": "link_a_l",
+    "secured_by": null
+   },
+   "before.14a": {
+    "palm": "fixed",
+    "servo_gr": "fixed",
+    "horn_gr": "fixed",
+    "horn_gr_screw": "fixed",
+    "gr_screws": "fixed",
+    "link_a_r": "fixed",
+    "la_screws": "fixed"
+   },
+   "steps.14b": {
+    "action": "hold",
+    "part": "link_a_l",
+    "for_holes": [
+     "link_a_l.A"
+    ]
+   },
+   "before.14b": {
+    "palm": "fixed",
+    "servo_gr": "fixed",
+    "horn_gr": "fixed",
+    "horn_gr_screw": "fixed",
+    "gr_screws": "fixed",
+    "link_a_r": "fixed",
+    "la_screws": "fixed",
+    "link_a_l": "loose"
+   },
+   "steps.14c": {
+    "action": "insert",
+    "part": "pin_al",
+    "through": [
+     "palm.A_l.guard",
+     "link_a_l.A",
+     "palm.A_l.deck"
+    ],
+    "aligned_by": [
+     "14b"
+    ],
+    "removal_tool": "hex_1p5",
+    "approach_mm": 20.0,
+    "direction": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "off_axis": {
+     "palm.A_l.guard": 0.0,
+     "link_a_l.A": 0.0,
+     "palm.A_l.deck": 0.0
+    }
+   },
+   "before.14c": {
+    "palm": "fixed",
+    "servo_gr": "fixed",
+    "horn_gr": "fixed",
+    "horn_gr_screw": "fixed",
+    "gr_screws": "fixed",
+    "link_a_r": "fixed",
+    "la_screws": "fixed",
+    "link_a_l": "loose"
+   },
+   "parts.palm": {
+    "file": "palm.step",
+    "kind": "printed",
+    "spec": null,
+    "fixed": "state"
+   },
+   "parts.servo_gr": {
+    "file": "servo_gr.step",
+    "kind": "bought",
+    "spec": null,
+    "fixed": "state",
+    "sha256": "5d9578b06c040e582fa1f00c376fe52976f989c9d8d02598ffe095facf3222ba"
+   },
+   "parts.horn_gr": {
+    "file": "horn_gr.step",
+    "kind": "bought",
+    "spec": null,
+    "fixed": "state",
+    "sha256": "ceeb6c0f19bada1bba799a11a0d8a580f5ad21a5b8f3aa39d1c1fe377b450c4f"
+   },
+   "parts.horn_gr_screw": {
+    "file": "horn_gr_screw.step",
+    "kind": "bought",
+    "spec": null,
+    "fixed": "state",
+    "sha256": "6edd2a644b1efb6f82ab9ed8e219008540bf78c8ee4e78647ad0df6281016999"
+   },
+   "parts.gr_screws": {
+    "file": "gr_screws.step",
+    "kind": "bought",
+    "spec": null,
+    "fixed": "state",
+    "sha256": "eb6ce8ca697c56ff7598484dde18ccb19a8ef1ec8ca2241c72f0273c90c7bb87"
+   },
+   "parts.link_a_r": {
+    "file": "link_a_r.step",
+    "kind": "printed",
+    "spec": null,
+    "fixed": "state"
+   },
+   "parts.la_screws": {
+    "file": "la_screws.step",
+    "kind": "bought",
+    "spec": null,
+    "fixed": "state",
+    "sha256": "4d51955430a1682f188b172cecc38e786854593a0152efb25e95effa62783ca5"
+   },
+   "parts.link_a_l": {
+    "file": "link_a_l.step",
+    "kind": "printed",
+    "spec": null,
+    "fixed": "placed"
+   },
+   "parts.pin_al": {
+    "file": "pin_al.step",
+    "kind": "standard",
+    "spec": "pin_d2x12",
+    "fixed": "inserted",
+    "sha256": "848edf18881824b3d6c5f9690cba6d6b40f3ef4490a68228cc199f7d7fc3f0be"
+   },
+   "holes.palm.A_l.guard": {
+    "part": "palm",
+    "fit": "slip",
+    "purpose": "左 A 销上端压紧",
+    "diameter": {
+     "source": "model",
+     "range": null
+    },
+    "bore": 1,
+    "reaches": [
+     1
+    ],
+    "at": null,
+    "ends": [
+     "open",
+     "open"
+    ],
+    "beyond": [
+     0.0,
+     0.0
+    ]
+   },
+   "holes.link_a_l.A": {
+    "part": "link_a_l",
+    "fit": "slip",
+    "purpose": "左内连杆绕销转",
+    "diameter": {
+     "source": "model",
+     "range": null
+    },
+    "bore": 1,
+    "reaches": [
+     1
+    ],
+    "at": null,
+    "ends": [
+     "open",
+     "open"
+    ],
+    "beyond": [
+     0.0,
+     0.0
+    ]
+   },
+   "holes.palm.A_l.deck": {
+    "part": "palm",
+    "fit": "tight",
+    "purpose": "左 A 销下端压紧",
+    "diameter": {
+     "source": "model",
+     "range": null
+    },
+    "bore": 2,
+    "reaches": [
+     2
+    ],
+    "at": null,
+    "ends": [
+     "open",
+     "open"
+    ],
+    "beyond": [
+     0.0,
+     0.0
+    ]
+   },
+   "standard_parts.pin_d2x12": {
+    "diameter": {
+     "value": 2.0,
+     "source": "drawing",
+     "range": [
+      2.002,
+      2.008
+     ]
+    },
+    "length": {
+     "value": 12.0,
+     "source": "drawing",
+     "range": [
+      11.8,
+      12.0
+     ]
+    },
+    "tip_chamfer": {
+     "value": 0.24,
+     "source": "estimated",
+     "range": null
+    }
+   },
+   "tools.hex_1p5": {
+    "diameter": {
+     "value": 1.73,
+     "source": "drawing",
+     "range": [
+      1.7,
+      1.73
+     ]
+    },
+    "reach": {
+     "value": 40.0,
+     "source": "estimated",
+     "range": [
+      30.0,
+      50.0
+     ]
+    }
+   }
+  }
+ },
+ "baseline": {
+  "status": "changed",
+  "fingerprint": "48f7c9f84e7047da13d0c816daa855f9f23e22b5a5d1d2eb4ee9a217b71d35b1",
+  "accepted_by": "测试",
+  "accepted_at": "2026-12-21T05:38:05+00:00",
+  "changes": [
+   {
+    "ref": "holes.palm.A_l.guard",
+    "kind": "modified",
+    "before": {
+     "part": "palm",
+     "fit": "tight",
+     "purpose": "左 A 销上端压紧",
+     "diameter": {
+      "source": "model",
+      "range": null
+     },
+     "bore": 1,
+     "reaches": [
+      1
+     ],
+     "at": null,
+     "ends": [
+      "open",
+      "open"
+     ],
+     "beyond": [
+      0.0,
+      0.0
+     ]
+    },
+    "after": {
+     "part": "palm",
+     "fit": "slip",
+     "purpose": "左 A 销上端压紧",
+     "diameter": {
+      "source": "model",
+      "range": null
+     },
+     "bore": 1,
+     "reaches": [
+      1
+     ],
+     "at": null,
+     "ends": [
+      "open",
+      "open"
+     ],
+     "beyond": [
+      0.0,
+      0.0
+     ]
+    }
+   }
+  ]
  },
  "coverage": {
   "total_steps": 28,
@@ -811,9 +1154,9 @@
    "有 4 条未查",
    "其余 27 步未查",
    "有 7 个件只写了装完的状态，怎么装上的没查",
-   "基准未确认"
+   "要求和确认过的基准有 1 处不同"
   ],
-  "first_line": "共 28 步，查了 1 步（第 14 步），其余 27 步未查｜不通过 1（拆不出 1）｜未查 4｜通过 7｜视线、打印后松紧没查｜基准未确认，结果只供探索"
+  "first_line": "共 28 步，查了 1 步（第 14 步），其余 27 步未查｜不通过 1（拆不出 1）｜未查 4｜通过 7｜视线、打印后松紧没查｜要求和确认过的基准有 1 处不同，结果只供探索，要人确认"
  },
  "overall": "fail",
  "overall_zh": "不通过",

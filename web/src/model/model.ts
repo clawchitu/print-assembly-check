@@ -1,6 +1,6 @@
 // 报告 → 页面用的样子。页面和 3D 只认这里的类型，不直接碰引擎字段。
 import { interimPackageName } from './interim';
-import type { Bundle, RawAssembly, RawItem, RawStep } from './types';
+import type { Bundle, Change, PlanRow, RawAssembly, RawItem, RawStep } from './types';
 
 /** 引擎的四类，和它没归类的 */
 export type Category = 'cannot_assemble' | 'hard' | 'cannot_remove' | 'low_margin' | 'other';
@@ -57,6 +57,17 @@ export interface Step {
 
 export type Mark = Category | Status;
 
+/** 零件尺寸和要求有没有人确认过：没有、确认过没变、变了、记录坏了。报告没说，或说的不认识，就是没有 */
+export interface Agreed {
+  state: 'none' | 'locked' | 'changed' | 'invalid';
+  by: string;
+  /** 年-月-日，世界标准时间：引擎的第一行也这么写，同一段话里不能出现两个日期 */
+  at: string;
+  changes: Change[];
+  /** 按哪一份确认过的要求 */
+  key: string;
+}
+
 export interface Model {
   id: string;
   name: string;
@@ -70,8 +81,7 @@ export interface Model {
   planKnown: boolean;
   /** 有零件或孔没写标签，页面上只能显示说明里的代号 */
   codeNames: boolean;
-  /** 零件尺寸和要求有没有人确认过。报告没说就是没有 */
-  confirmed: boolean;
+  agreed: Agreed;
   /** 引擎写的整份报告的第一行，复制给 AI 时带上 */
   firstLine: string;
   problems: { part: string; text: string }[];
@@ -106,11 +116,31 @@ function toStatus(s: string): Status {
 /** 开头的数字：14c 是第 14 步。只在报告没说属于哪一步时用 */
 const leading = (id: string) => Number(/^\d+/.exec(id)?.[0] ?? 0);
 
+/** 确认过的要求里有、这次的说明里没有的步骤。没写完整计划时，步骤是从动作来的，没有动作的就是 */
+function isDropped(report: Bundle['report'], r: PlanRow): boolean {
+  if (report.baseline?.status !== 'changed') return false;
+  const plan = report.requirements?.entries?.plan;
+  return Array.isArray(plan) ? !plan.includes(r.id) : !r.actions?.length;
+}
+
+function agreedOf({ baseline: b, fingerprints }: Bundle['report']): Agreed {
+  const state = b?.status === 'locked' || b?.status === 'changed' || b?.status === 'invalid' ? b.status : 'none';
+  return { state, by: b?.accepted_by ?? '', at: (b?.accepted_at ?? '').slice(0, 10), changes: b?.changes ?? [], key: fingerprints?.baseline ?? '' };
+}
+
 /** 计划里每一步叫第几步。编号本来就是从小到大的数，照用（引擎的句子里写的也是它）；不是就按先后数 */
 function numberRows(report: Bundle['report']): Map<string, number> {
   const rows = report.plan?.steps ?? [];
-  const usable = rows.every((r, i) => /^[1-9]\d*$/.test(r.id) && (!i || Number(r.id) > Number(rows[i - 1].id)));
-  return new Map(rows.map((r, i) => [r.id, usable ? Number(r.id) : i + 1]));
+  // 确认过、现在说明里没有了的步骤，引擎排在最后：别的步骤怎么编号不看它们
+  const kept = rows.filter((r) => !isDropped(report, r));
+  const isNumber = (r: PlanRow) => /^[1-9]\d*$/.test(r.id);
+  const usable = kept.every((r, i) => isNumber(r) && (!i || Number(r.id) > Number(kept[i - 1].id)));
+  const out = new Map(kept.map((r, i) => [r.id, usable ? Number(r.id) : i + 1]));
+  const gone = rows.filter((r) => !out.has(r.id));
+  // 数字编号的先占号，其余往后排，不会两步同号
+  if (usable) for (const r of gone.filter(isNumber)) out.set(r.id, Number(r.id));
+  for (const r of gone) if (!out.has(r.id)) out.set(r.id, Math.max(0, ...out.values()) + 1);
+  return out;
 }
 
 /** 一个动作在哪一步、是第几个 */
@@ -271,10 +301,10 @@ export function buildModel(given: Bundle): Model {
   const plan = (report.plan?.steps ?? []).map((r) => ({
     n: numbers.get(r.id)!,
     // 说明里没写名称时，引擎拿动作号顶上
-    name: r.name === r.id || r.actions?.includes(r.name) ? '没写名称' : r.name,
+    name: isDropped(report, r) ? '确认过的步骤，说明里没有了' : r.name === r.id || r.actions?.includes(r.name) ? '没写名称' : r.name,
     desc: r.desc ?? '',
     // 有结果、但条条都没查的，结论里已经说了没查什么
-    conclusion: quoted(bundle, r.conclusion, names) + (r.reason && !withItems.has(numbers.get(r.id)!) ? `：${forHumans(bundle, r.reason.replace(/^这次只查了第 .+ 步，没选这一步$/, '这次没选这一步'), names)}` : ''),
+    conclusion: quoted(bundle, r.conclusion, names) + (r.reason && !withItems.has(numbers.get(r.id)!) ? `：${forHumans(bundle, r.reason.replace(/^这次只查了第 .+ 步，没选这一步$/, '这次没选这一步').replace('基准里有，这次的说明里没有', '确认过的要求里有这一步，这次的说明里没有'), names)}` : ''),
   }));
   // 查过的步骤不管总表里有没有都要在，不然它的不通过就从页面上消失了。编号不是数字开头的归到 0
   const known = new Set(plan.map((s) => s.n));
@@ -302,7 +332,7 @@ export function buildModel(given: Bundle): Model {
     planKnown: !!report.plan?.known,
     codeNames: [...Object.values(given.assembly.parts), ...(given.assembly.holes ?? [])].some((x) => !x.label),
     firstLine: quoted(bundle, report.verdict?.first_line, names),
-    confirmed: !!report.verdict?.why_not_pass && !report.verdict.why_not_pass.includes('基准未确认'),
+    agreed: agreedOf(report),
     problems: Object.entries(report.inputs ?? {})
       .filter(([, v]) => v.problem)
       .map(([part, v]) => ({ part, text: `${partLabel(bundle, part)}：${forHumans(bundle, v.problem!)}` })),

@@ -1,8 +1,9 @@
 // 「复制给我的 AI」：一条问题变成一段纯文本。只抄报告里有的；没有的那段整段不出。
-import { sourceName } from './compare';
 import { detailOf } from './detail';
 import { CATEGORY_LABEL, type Issue, type Model, issuesOf, partLabel, uncheckedSteps, unseenActions } from './model';
+import { agreedText, askedOf, changeText } from './requirements';
 import type { Quantity } from './types';
+import { sourceName } from './words';
 
 const quote = (s: string) => `「${s}」`;
 const STATUS = { pass: '通过', fail: '不通过', unchecked: '未查' } as const;
@@ -35,6 +36,14 @@ export function copyText(m: Model, issue: Issue, link?: string): string {
   const row = (cells: { text: string }[]) => `- ${e!.head.map((h, i) => `${h}：${cells[i].text}`).join('，')}`;
   section('数值', e ? [`${e.title}（引擎按零件模型和装配说明算的）`, ...e.rows.map(row), ...e.foot.map((f) => `- ${f}`)] : []);
   section('尺寸从哪来', inputs(m, holes, action?.raw.part));
+
+  const asked = askedOf(m, issue.raw.depends_on ?? []);
+  const { state, changes } = m.agreed;
+  section('不许改的要求', [
+    `${agreedText(m)}。`,
+    ...(asked.length ? [state === 'locked' ? '打印件的形状可以改。下面这些有人确认过，不要改；非改不可，先停下来问我：' : '打印件的形状可以改。下面这些不要为了让检查通过去改；觉得该改，先停下来问我：', ...asked] : []),
+    ...(changes.length ? ['下面几处已经和确认过的不一样，以确认时的为准，没重新确认前不要接着往这个方向改：', ...changes.map((c) => `- ${changeText(m, c)}`)] : []),
+  ]);
 
   section('引擎给的办法', [
     ...d.remedies.map((r) => `- ${r.kind === 'no_reprint' ? '不用重打' : '改模型'}（${r.verified ? '已验证' : '建议，未验证'}）：${r.text}`),

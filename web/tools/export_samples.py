@@ -21,6 +21,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "src")]
 from pac.engine import check_assembly  # noqa: E402
+from pac.package import load  # noqa: E402
+from pac.requirements import NAME, accept  # noqa: E402
 from tests import variants as V  # noqa: E402
 
 TOL_MM, TOL_RAD = 0.03, 0.2
@@ -41,6 +43,24 @@ def combo(dst: Path, *steps):
 BUILDS = dict(V.VARIANTS)
 BUILDS["fix_slip_boss"] = lambda d: combo(d, V.guard_slip, V.locating_boss)
 BUILDS["fix_slip_boss_clip"] = lambda d: combo(d, V.guard_slip, V.locating_boss, V.blocker_on_path)
+
+
+def agreed(root: Path) -> Path:
+    """The requirements of this package confirmed, as `pac baseline accept` writes them."""
+    (root / NAME).write_text(json.dumps(accept(load(root), "测试"), ensure_ascii=False, indent=1))
+    return root
+
+
+def broken_record(dst: Path) -> Path:
+    root = agreed(V._copy(dst))
+    (root / NAME).write_text((root / NAME).read_text().replace('"slip"', '"loose"'))
+    return root
+
+
+# What a report says once somebody confirmed the requirements: still the same, changed since, record not usable
+BUILDS["agreed"] = lambda d: agreed(V._copy(d))
+BUILDS["agreed_then_fix_slip_boss"] = lambda d: combo(d, lambda c: agreed(V._copy(c)), V.guard_slip, V.locating_boss)
+BUILDS["agreed_record_broken"] = broken_record
 
 
 def write_glb(step_file: Path, out: Path) -> None:
