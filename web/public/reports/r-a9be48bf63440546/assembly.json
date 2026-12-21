@@ -18,7 +18,7 @@
    "file": "palm.step",
    "kind": "printed",
    "label": "手掌 v3",
-   "sha256": "e2a14f2e33524c227d84ddd659a8da6205912b67aa52b189b74b45d7fae90e95"
+   "sha256": "762a65bc5a242e02cfe657c98c6ea4e5c5c687e6316203a2d6bb7770e1f21a89"
   },
   "servo_gr": {
    "file": "servo_gr.step",
@@ -60,7 +60,7 @@
    "file": "link_a_l.step",
    "kind": "printed",
    "label": "左内连杆",
-   "sha256": "347f7c68981c6da2aa1afd87efd8d4a74e5f5567f8f893110beddbc6d64dad68"
+   "sha256": "adf36457771411a04a89c992a741ca4d6fb1423f52c25087eb248b46827ef7e4"
   },
   "pin_al": {
    "file": "pin_al.step",
@@ -68,12 +68,6 @@
    "label": "左 A 销 Φ2×12",
    "spec": "pin_d2x12",
    "sha256": "848edf18881824b3d6c5f9690cba6d6b40f3ef4490a68228cc199f7d7fc3f0be"
-  },
-  "clip": {
-   "file": "clip.step",
-   "kind": "printed",
-   "label": "线夹（对照题加的）",
-   "sha256": "a234797579243adf4c5ac6455e1ed79f6864334a01fd4f1b0c212aa8f40bdae0"
   }
  },
  "standard_parts": {
@@ -322,8 +316,7 @@
     "horn_gr_screw",
     "gr_screws",
     "link_a_r",
-    "la_screws",
-    "clip"
+    "la_screws"
    ]
   },
   {

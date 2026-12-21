@@ -1,4 +1,4 @@
-// 引擎写出来的东西（pac.report/2、pac.assembly/1，字段见仓库的 docs/report-format.md）。只写页面用到的字段；
+// 引擎写出来的东西（pac.report/2、pac.assembly/2，字段见仓库的 docs/report-format.md）。只写页面用到的字段；
 // 都当成可能缺，缺了按「未查」或「没写」处理，不猜。
 
 export type Vec3 = [number, number, number];
@@ -43,6 +43,8 @@ export interface RawReport {
   /** 要求有没有人确认过 */
   baseline?: { status: string; accepted_by?: string | null; accepted_at?: string | null; changes?: Change[] };
   fingerprints?: { baseline?: string | null };
+  /** 说明里的每个动作，成组的一颗一个 */
+  actions?: Record<string, { action: string }>;
   notes?: string[];
   images?: string[];
   /** known：装配包写没写完整计划。没写时 steps 里只有说明里有动作的那几步 */
@@ -74,7 +76,9 @@ export interface RawAssembly {
   standard_parts?: Record<string, { label?: string; length?: Quantity; diameter?: Quantity }>;
   tools?: Record<string, { label?: string; diameter?: Quantity; reach?: Quantity }>;
   fit_rules?: Record<string, number>;
-  holes?: { id: string; part: string; label: string; from: Vec3; to: Vec3; fit?: string; diameter?: Quantity; purpose?: string }[];
+  holes?: { id: string; part: string; label: string; from: Vec3; to: Vec3; fit?: string; diameter?: Quantity; purpose?: string; repeat?: string }[];
+  /** 成组的螺丝：一组偏移，毫米 */
+  patterns?: Record<string, Vec3[]>;
   steps: RawStep[];
 }
 
@@ -94,6 +98,8 @@ export interface RawStep {
   approach_mm?: number;
   through?: string[];
   for_holes?: string[];
+  /** 按 patterns 里哪一组重复 */
+  repeat?: string;
 }
 
 /** 零件名 → 网格文件。没有的零件不画。 */

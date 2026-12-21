@@ -1,5 +1,6 @@
 // 报告 → 页面用的样子。页面和 3D 只认这里的类型，不直接碰引擎字段。
 import { interimPackageName } from './interim';
+import { writeOut } from './repeat';
 import type { Bundle, Change, PlanRow, RawAssembly, RawItem, RawStep } from './types';
 
 /** 引擎的四类，和它没归类的 */
@@ -203,6 +204,9 @@ function nameParts(b: Bundle, text: string): string {
     const missing = new RegExp(`${AT_START}${id}(?:、${id})*(?= (?:在模型里没找到|没有哪根靠这一步对位的销穿过))`, 'g');
     text = text.replace(missing, (ids) => ids.replace(new RegExp(`(?<=^|、)${id}(?=、|$)`, 'g'), (one) => label.get(one)!));
   }
+  // 成组的几颗同一个标签时，引擎在标签后面加零件名「螺丝 screw#3」：换成第几个
+  const nth = new Map(Object.entries(parts).flatMap(([k, p]) => (/#\d+$/.test(k) ? [[`${p.label} ${k}`, `${p.label}（第 ${k.split('#').pop()} 个）`]] : [])));
+  if (nth.size) text = text.replace(new RegExp(`${oneOf([...nth.keys()])}(?!\\d) ?`, 'g'), (t) => nth.get(t.trim())!);
   const trouble = new RegExp(`${AT_START}${oneOf(Object.keys(parts))}(?=：(?:缺文件|读不了|文件版本和说明不符|说明里没记文件指纹))`, 'g');
   return text.replace(trouble, (id) => partLabel(b, id));
 }
@@ -228,7 +232,8 @@ function nameSteps(text: string, { steps, actions }: Names): string {
 }
 
 /** 说明里允许简写：尺寸只写一个数就是「按模型」，孔、零件可以不写标签（引擎拿内部名当标签，这里一样）。这里补全，后面不用再判断 */
-function complete(a: RawAssembly): RawAssembly {
+function complete(given: RawAssembly): RawAssembly {
+  const a = writeOut(given);
   const q = (v: unknown) => (typeof v === 'number' ? { value: v, source: 'model' } : v);
   const sizes = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, q(v)])) as T;
   const each = <T extends object>(t?: Record<string, T>) => t && Object.fromEntries(Object.entries(t).map(([k, v]) => [k, sizes(v)]));
@@ -240,6 +245,13 @@ function complete(a: RawAssembly): RawAssembly {
     ...(a.standard_parts && { standard_parts: each(a.standard_parts) }),
     ...(a.tools && { tools: each(a.tools) }),
   };
+}
+
+/** 没写完整计划时，引擎拿第一个动作的名称当步骤名：说明里没写名称的是动作号，成组的后面还带着「（1/4）」 */
+function nameOf(r: PlanRow): string {
+  const first = r.actions?.[0] ?? '';
+  const name = first.endsWith('#1') ? r.name.replace(/（1\/\d+）$/, '') : r.name;
+  return [r.id, first.split('#')[0], ...(r.actions ?? [])].includes(name) ? '' : name;
 }
 
 export function buildModel(given: Bundle): Model {
@@ -301,7 +313,7 @@ export function buildModel(given: Bundle): Model {
   const plan = (report.plan?.steps ?? []).map((r) => ({
     n: numbers.get(r.id)!,
     // 说明里没写名称时，引擎拿动作号顶上
-    name: isDropped(report, r) ? '确认过的步骤，说明里没有了' : r.name === r.id || r.actions?.includes(r.name) ? '没写名称' : r.name,
+    name: isDropped(report, r) ? '确认过的步骤，说明里没有了' : nameOf(r) || '没写名称',
     desc: r.desc ?? '',
     // 有结果、但条条都没查的，结论里已经说了没查什么
     conclusion: quoted(bundle, r.conclusion, names) + (r.reason && !withItems.has(numbers.get(r.id)!) ? `：${forHumans(bundle, r.reason.replace(/^这次只查了第 .+ 步，没选这一步$/, '这次没选这一步').replace('基准里有，这次的说明里没有', '确认过的要求里有这一步，这次的说明里没有'), names)}` : ''),
