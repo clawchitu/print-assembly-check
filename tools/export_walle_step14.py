@@ -1,9 +1,9 @@
 """Export the step-14 fixture (left A pin) from the xiaobu-robot (walle) CAD code.
 
 Read-only use of walle: we import its modules and never write into that tree.
-Run with a Python that has build123d (walle's CAD venv works):
+Run with a Python that has build123d:
 
-    ~/.tomo/workspace/.venvs/cad/bin/python tools/export_walle_step14.py ~/code/walle fixtures/walle_step14
+    python tools/export_walle_step14.py <walle folder> fixtures/walle_step14
 
 Exports, in the hand design frame of walle `cad/stage1/arm.py` (X = jaw opening, Y = forward,
 Z = along the wrist axis, up = back of the hand), gripper opened 30 mm, palm v3 (2026-12-13):

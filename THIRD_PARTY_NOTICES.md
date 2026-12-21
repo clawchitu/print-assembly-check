@@ -15,10 +15,11 @@
 | `src/pac/geom.py` `open_bore` | idea of `verify_geometry.py` `_through_hole_match` probe | one probe per axial segment, fixed 0.005 mm inset |
 | `src/pac/holes.py` `match` | replaces `verify_geometry.py` `_hole_match` | matches each declared hole by axis **and axial span**, so two coaxial bores of one part (guard + deck of the palm) are matched separately instead of being rejected as a non-unique XY position; reports a misplaced bore with its offset instead of only "no match"; the wall-area comparison is replaced by a probe of the material behind the wall (`geom.wall_missing`) |
 
-## 小布同学 xiaobu-robot (CC BY-NC-SA 4.0)
+## 小布同学 xiaobu-robot: example parts (Apache-2.0)
 
-The STEP files and dimensions in `fixtures/walle_step14/` are exported from the
-xiaobu-robot CAD code (https://github.com/clawchitu/xiaobu-robot, `cad/stage1/arm.py`).
-They are licensed CC BY-NC-SA 4.0 (`LICENSES/CC-BY-NC-SA-4.0.txt`): attribution
-"小布同学（xiaobu-robot）", non-commercial, share-alike. The variants built in
-`tests/variants.py` are adaptations under the same license.
+- Files: the STEP files, sizes and descriptions in `fixtures/walle_step14/`, and the variants that `tests/variants.py` makes of them.
+- Author: the xiaobu-robot project, https://github.com/clawchitu/xiaobu-robot. Exported from its CAD code (`cad/stage1/arm.py`).
+- License: the author releases **these files in this repository** under Apache-2.0, like the code around them. That covers nothing
+  else: xiaobu-robot itself has its own licenses (models and documents CC BY 4.0, code MIT).
+- Servos, horns, screws and pins are simplified shapes drawn from measurements by the same project. None is a manufacturer's
+  model; product names only say which part is meant.

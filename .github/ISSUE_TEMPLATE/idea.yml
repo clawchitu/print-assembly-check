@@ -1,0 +1,13 @@
+name: 想查的东西 / Idea
+description: 希望它能查出来的装配问题 / an assembly problem it should find
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 装的时候遇到了什么 / What went wrong while assembling
+    validations: {required: true}
+  - type: textarea
+    id: clue
+    attributes:
+      label: 从模型里能看出来吗 / Could the model have shown it

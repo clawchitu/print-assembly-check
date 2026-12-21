@@ -1,0 +1,101 @@
+English | [中文](README.md)
+
+# print-assembly-check
+
+[![ci](https://github.com/clawchitu/print-assembly-check/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/clawchitu/print-assembly-check/actions/workflows/ci.yml)
+[![license](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+
+**Assemble your 3D-printed parts on the computer before you print them.** It reports what cannot go together, what
+cannot be pressed in, which holes you will not find, and what will never come apart again.
+For AI agents (a local MCP server) and for people (a summary and section drawings, in Chinese for now).
+
+![Section of a Φ2 pin going through a guard, a link and a deck](docs/images/section_14c.png)
+
+The picture is the example that ships with this repository: a Φ2×12 pin pressed through three layers. The check finds
+three problems:
+
+- The guard and the deck are both press fits, and the pin has to go through both at once.
+- Nothing holds the link in the middle, so its hole drifts and the pin misses it.
+- Once in, the pin cannot be pushed back out: a servo is in the way.
+
+## Five-minute start
+
+You need [uv](https://docs.astral.sh/uv/). It brings its own Python 3.12.
+
+```bash
+git clone https://github.com/clawchitu/print-assembly-check
+cd print-assembly-check
+uv sync
+uv run pac check fixtures/walle_step14 --step 14
+```
+
+The summary is printed in the terminal; `report.json`, `summary.md` and the drawings are in `fixtures/walle_step14/report/`.
+
+Exit code: 0 everything passed, 1 something failed, 2 nothing failed but something is unchecked, 3 bad input or
+arguments, 4 the program itself went wrong. With 3 and 4 there is no result.
+
+[examples/](examples/) has a smaller package that shows how to write your own.
+
+## Use it from an AI agent (MCP)
+
+A local stdio server with one tool for now, `check_assembly(package_dir, step, out_dir, images)`. Add this to the MCP
+configuration of your client:
+
+```json
+{
+  "mcpServers": {
+    "print-assembly-check": {
+      "command": "uv",
+      "args": ["run", "--directory", "/path/to/print-assembly-check", "pac-mcp"]
+    }
+  }
+}
+```
+
+Everything is computed on your machine and nothing is uploaded. If your agent runs in the cloud, though, it does see the
+sizes in the result, and it may read the drawings and part files.
+
+## What it checks
+
+One kind of action so far: **pressing a pin or a screw in along a straight axis**.
+
+| Check | How |
+|---|---|
+| Pin and holes match the description | position, diameter and length of the model against the description; several bores of one part on one axis are matched one by one; blocked bores |
+| Straight insertion | the pin is moved all the way in; the first contact is located to 0.01 mm |
+| Fit of every layer | tight, slip or loose, for the worst sizes in the given range |
+| Can it be pressed | how many press fits are pressed at once, and how long each one is |
+| Finding the holes | how far off each entry may be, against how far the pin and loose parts can really be off |
+| Pushing it back out | whether the tool gets in and is long enough, whether the pin gets out, what has to come off first |
+
+Every item is **pass / fail / unchecked**. Missing data, a file of another version or something that cannot be computed is
+always unchecked. **Unchecked is not a pass.**
+
+## What it does not check
+
+- Parts that are turned or tilted into place, snap fits, wires and plugs.
+- The way a part takes to its place: only whether it overlaps something once it is there.
+- Line of sight and room for a hand: reported as unchecked.
+- Pressing force and the real fit after printing: that needs test prints from the same printer and material. Without them it
+  says unchecked and does not guess.
+- Strength, wear, collisions in motion.
+- Loose parts are only shifted, not turned about another point.
+
+Known small gaps are listed in [docs/TODO.md](docs/TODO.md) (Chinese). This is a filter before printing, not a replacement
+for a test assembly.
+
+## Assembly packages
+
+A folder with the part STEP files (each in its assembled position) and `assembly.json` (sizes, holes, steps). The format is
+described in [docs/assembly-format.md](docs/assembly-format.md) (Chinese). Results are only as good as this description.
+
+## Contributing
+
+[CONTRIBUTING.md](CONTRIBUTING.md) tells how to run the tests and open a pull request. The most useful report is a **false
+pass**: it said the parts go together and they do not. Changes are in [CHANGELOG.md](CHANGELOG.md); for security problems see
+[SECURITY.md](SECURITY.md).
+
+## License
+
+Apache-2.0, including the example parts in `fixtures/`; commercial use is fine. Sources of borrowed code and parts are in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
