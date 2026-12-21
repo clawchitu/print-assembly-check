@@ -6,6 +6,7 @@ Whatever was not checked in the newer report stays unchecked, whatever it was be
 from __future__ import annotations
 
 from .core import CATEGORY_ZH, FAIL, PASS, UNCHECKED
+from .report import ReportError
 from .requirements import differences, same
 
 GROUPS = {"new": "新增", "still": "仍在", "resolved": "解决", "requirement_changed": "要求变化", "unchecked": "未查", "always_pass": "一直通过"}
@@ -58,6 +59,13 @@ def _pair(old: dict | None, new: dict | None, was: dict, now: dict) -> tuple[str
 
 def compare(base: dict, head: dict) -> dict:
     """`base` and `head` as `read_report` gives them. `stop` is true when somebody has to look before going on."""
+    try:
+        return _compare(base, head)
+    except (AttributeError, IndexError, KeyError, TypeError, ValueError) as exc:         # somebody made up a report and its id
+        raise ReportError("有一份报告的内容不全或坏了，对比不了；重新查一遍") from exc
+
+
+def _compare(base: dict, head: dict) -> dict:
     why = _why_not(base, head)
     out: dict = {"base": base["report_id"], "head": head["report_id"], "comparable": why is None, "not_comparable_reason": why,
                  "counts": dict.fromkeys(GROUPS, 0), **{g: [] for g in GROUPS}, "coverage_change": None, "requirement_changes": [],

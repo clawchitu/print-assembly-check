@@ -88,7 +88,7 @@ def _beside(h: Hole, axis: dict) -> float:
 def _bore(pkg: Package, h: Hole) -> dict:
     """Which bore of its part a declared hole is, counted from where the pin comes in, all the bores it reaches
     into, what is at its two ends (`open`, `closed`, or `goes_on` when only a piece of the bore was declared), and
-    how far the bore goes on there (less than 0: the description goes on beyond the bore and its chamfer). Bore 0:
+    how far the bore and its chamfer go on there (less than 0: the description goes on beyond them). Bore 0:
     none can be made out where the description says, so the place itself is what is agreed on (`at`), as it is where
     another bore is so near that a pin between them could be in either. None: the part cannot be read."""
     part = pkg.parts[h.part]
@@ -122,8 +122,8 @@ def _bore(pkg: Package, h: Hole) -> dict:
         return "goes_on" if past else "closed" if geom.common_volume(shape, probe)[0] > 0 else "open"
     more = [top, -size - bottom]
     for k, (z, side) in enumerate(((top, 1), (bottom, -1))):
-        if more[k] < 0:         # the opening ends where its chamfer does
-            more[k] = min(0.0, more[k] + side * (_chamfer(shape, off.X / 2, off.Y / 2, d / 2, z, side)[1] - z))
+        # the opening ends where its chamfer does; said without the chamfer, the hole goes on, and nobody looks in there
+        more[k] += side * (_chamfer(shape, off.X / 2, off.Y / 2, d / 2, z, side)[1] - z)
     return {"bore": -n, "reaches": sorted(-m[2] for m in mine), "at": at, "ends": [end(0.0, 1, more[0] > POSITION_TOL), end(-size, -1, more[1] > POSITION_TOL)],
             "beyond": [round(m, 2) if abs(m) > POSITION_TOL else 0.0 for m in more]}
 

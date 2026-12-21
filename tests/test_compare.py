@@ -308,6 +308,19 @@ def test_leaving_a_step_out_is_less_checked(tmp_path):
     assert row(c, "10.final_clear")["marks"] == ["lost", "dropped", "requirements_changed"] and c["stop"]
 
 
+OUT = plate(0, 3) - bd.Pos(0, 0, .25) * bd.Cone(1.6, 1.1, .5)
+IN = plate(0, 3) - bd.Pos(0, 0, 2.75) * bd.Cone(1.1, 1.6, .5)
+
+
+@pytest.mark.parametrize("low, end, z", [(OUT + box(.9, 2, -.2, .2, .1, .3), "to", .5), (IN + box(1.02, 2, -.2, .2, 2.7, 2.9), "from", 2.5)])
+def test_saying_the_hole_without_its_chamfer_solves_nothing(tmp_path, low, end, z):
+    """Something sticks into the chamfer. Said as far as the straight wall only, nobody looks there."""
+    root = build(tmp_path, {"top": plate(7, 10), "low": low}, HOLES, pin=cyl(1, .6, 12))
+    old, c = solved(root, lambda d: d["holes"][1].update({end: [0, 0, z]}))
+    assert next(i for i in old["items"] if i["id"] == "9.holes")["status"] == FAIL
+    assert c["stop"] and where(c, "9.holes") == "requirement_changed" and "holes.b" in row(c, "9.holes")["requirements"]
+
+
 # ---------------------------------------------------------------- the command
 
 def test_command_line(tmp_path, monkeypatch, capsys):
@@ -326,3 +339,18 @@ def test_command_line(tmp_path, monkeypatch, capsys):
     other["report_id"] = report_id(other)
     (tmp_path / "b" / "report" / "report.json").write_text(json.dumps(other), encoding="utf-8")
     assert main(["compare", a, str(tmp_path / "b" / "report")]) == 3
+
+
+@pytest.mark.parametrize("gone", [("versions", "rules"), ("requirements", "entries"), ("fingerprints", "baseline"), ("items", 0, "depends_on")])
+def test_made_up_report_is_bad_input(tmp_path, capsys, gone):
+    good = report(build(tmp_path / "a", PARTS, HOLES))
+    bad = copy.deepcopy(good)
+    at = bad
+    for k in gone[:-1]:
+        at = at[k]
+    del at[gone[-1]]
+    bad["report_id"] = report_id(bad)
+    f = tmp_path / "bad" / "report.json"
+    f.parent.mkdir()
+    f.write_text(json.dumps(bad), encoding="utf-8")
+    assert main(["compare", str(tmp_path / "a" / "report"), str(f.parent)]) == 3 and "重新查一遍" in capsys.readouterr().err
