@@ -97,7 +97,7 @@ def standard(new: bool) -> dict:
     }
     if new:
         out["horn_tap"] = {"label": "舵盘袋原装小自攻，头下垫打印垫圈", "diameter": dim(1.8, "model"), "length": dim(8.76, "model", note="连头和垫圈"),
-                           "head_diameter": dim(5.0, "model", note="垫圈的外径"), "head_height": dim(1.26, "estimated", note="没量")}
+                           "head_diameter": dim(3.42, "model", note="螺丝头自己；下面的垫圈 Ø5 画在一起"), "head_height": dim(1.26, "estimated", note="没量")}
         out["m4_washer_pair"] = {"label": "2 片 M4×9×0.8 垫片", "outer_diameter": dim(9.0, "drawing"), "inner_diameter": dim(4.3, "drawing"), "thickness": dim(1.6, "drawing")}
     else:
         out["m2x6_cap"] = cap("M2×6 内六角圆柱头", 2.0, 6, 3.8, 3.62, 2.0, 1.86)
@@ -215,15 +215,16 @@ class Model:
                 hi = max(hi, b)
         return lo, hi
 
-    def solid(self, part: str, fastener: str, to_tip: bool = True) -> tuple[float, float]:
-        """Where the fastener runs through the material of a part that has no hole drawn."""
+    def solid(self, part: str, fastener: str, through: bool = False) -> tuple[float, float]:
+        """Where the fastener runs through the material of a part that has no hole drawn; with `through`, out of the other
+        side of the first wall it comes to, however far the fastener itself gets."""
         top, d, length = self.fastener(fastener)
-        line = self.bd.Edge.make_line(top, top + d * length) & self.parts[part]
+        line = self.bd.Edge.make_line(top, top + d * (length + 20 * through)) & self.parts[part]
         edges = line.edges() if line is not None else []
         if not edges:
             raise SystemExit(f"{fastener} does not come into {part}")
-        t = sorted((v.center() - top).dot(d) for e in edges for v in e.vertices())
-        return t[0], t[-1]
+        spans = sorted(sorted((v.center() - top).dot(d) for v in e.vertices()) for e in edges)
+        return (spans[0][0], spans[0][-1]) if through else (spans[0][0], max(s[-1] for s in spans))
 
 
 # ---------------------------------------------------------------- the description
@@ -260,7 +261,7 @@ class Writer:
             if opt.get("drawn", True):
                 z0, z1 = self.m.bore(solid, one, opt.get("as", size["value"]), z1)
             else:
-                z0, z1 = self.m.solid(solid, one)
+                z0, z1 = self.m.solid(solid, one, opt.get("through", False))
             hole = {"id": f"{host}.{name}", "part": host, "label": label, "from": self.at(one, z0), "to": self.at(one, z1), "diameter": size, "fit": fit, "purpose": purpose}
             if not opt.get("drawn", True):
                 hole["modelled"] = False
@@ -298,7 +299,7 @@ def describe(m: Model, new: bool) -> dict:
     tapped = {"drawn": False}
     est = lambda v, why: dim(v, "estimated", note=why)  # noqa: E731
     m3_brass = lambda host: (host, "m3", "铜螺母", "thread", dim(3.0, "drawing", note="M3，模型画的是小径 2.5"), "M3 螺纹", {"as": 2.5})  # noqa: E731
-    m3_horn = lambda horn, zh: (horn, "m3", f"{zh} M3 螺纹孔", "thread", dim(3.0, "drawing", note="飞特规格书：4-M3"), "M3 螺纹", tapped)  # noqa: E731
+    m3_horn = lambda horn, zh: (horn, "m3", f"{zh} M3 螺纹孔", "thread", dim(3.0, "drawing", note="飞特规格书：4-M3"), "M3 螺纹", {"drawn": False, "through": True})  # noqa: E731
     pin = lambda host, name, label, fit, purpose="": (host, name, label, fit, 2.0 if fit == "tight" else 2.2, purpose)  # noqa: E731
 
     # 1-2

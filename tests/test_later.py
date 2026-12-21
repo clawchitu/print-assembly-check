@@ -8,7 +8,7 @@ from synth import build, cyl, hole, plate
 from pac import requirements as req
 from pac.core import UNCHECKED
 from pac.engine import check_assembly, run_checks
-from pac.later import ACTIONS, FITS, HOLE, STEP, TABLE, TOP
+from pac.later import ACTIONS, RULE_KEYS, STEP, TOP
 from pac.locating import Session
 from pac.package import PackageError, load
 from pac.store import issue
@@ -26,10 +26,7 @@ def described(root, change, schema="pac.assembly/2"):
     return root
 
 
-SIZE = {"value": 2, "source": "drawing"}
-CASES = [(lambda d, k=k: d["steps"][1].update({k: "x" if k != "with" else []}), k) for k in sorted(STEP)] + \
-        [(lambda d: (d["holes"][1].update(modelled=False), d["parts"]["low"].update(kind="bought", model="envelope")), "modelled")] + [(lambda d, k=k: d["holes"][1].update(fit=k), k) for k in sorted(FITS)] + \
-        [(lambda d, k=k: d["standard_parts"]["pin"].update({k: SIZE}), k) for k in sorted(TABLE["standard_parts"])]
+CASES = [(lambda d, k=k: d["steps"][1].update({k: "x"}), k) for k in sorted(STEP)]
 
 
 @pytest.mark.parametrize("change, field", CASES)
@@ -40,17 +37,17 @@ def test_action_that_uses_it_is_unchecked(tmp_path, change, field):
     assert [(i.id, i.status) for i in items] == [("9.not_yet", UNCHECKED)] and field in items[0].reason
     plain = req.requirements(load(described(tmp_path / "plain", lambda d: None)))
     assert req.differences(plain, req.requirements(pkg))           # and it is something a person agrees to
-    with pytest.raises(PackageError, match="unknown field|fit must be"):
+    with pytest.raises(PackageError, match="unknown field"):
         load(described(tmp_path / "old", change, "pac.assembly/1"))
 
 
-def test_everything_after_an_orient_is_unchecked(tmp_path):
-    """How the whole thing lies decides what falls out from then on."""
-    items = {i.step: i for i in run_checks(load(described(tmp_path, lambda d: d["steps"].insert(1, {"id": "2", "action": "orient"}))))}
-    assert items["9"].id == "9.not_yet" and items["9"].status == UNCHECKED and "orient" in items["9"].reason
+def test_orient_says_nothing_about_what_comes_after(tmp_path):
+    """How the whole thing lies is looked at where it is said; a pin goes in along its axis all the same."""
+    items = run_checks(load(described(tmp_path, lambda d: d["steps"].insert(1, {"id": "2", "action": "orient"}))))
+    assert [i.id for i in items if i.check == "not_yet"] == ["2.not_yet"] and any(i.step == "9" and i.status == "pass" for i in items)
 
 
-@pytest.mark.parametrize("on, field", [("8b", "mode"), ("9", "tool")])
+@pytest.mark.parametrize("on, field", [("8b", "mode"), ("9", "path")])
 def test_hold_and_the_pin_that_relies_on_it_go_together(tmp_path, on, field):
     def change(d):
         d["steps"][0]["installed"].remove("low")
@@ -86,6 +83,19 @@ def test_table_that_is_not_used_yet_is_said(tmp_path, field):
     r = check_assembly(described(tmp_path, lambda d: d.update({field: [GUESS] if field == "stackups" else {"x": 1}})), images=False)
     assert f"说明里的 {field} 本版没有查" in r["verdict"]["why_not_pass"] and field in r["requirements"]["entries"]
     assert r["counts"]["pass"] > 0                          # the actions do not depend on it
+
+
+@pytest.mark.parametrize("key", sorted(RULE_KEYS))
+def test_rule_that_is_not_used_yet_is_said(tmp_path, key):
+    r = check_assembly(described(tmp_path, lambda d: d.update(rules={key: 1, "tip_min_gap": 2})), images=False)
+    assert f"说明里的 rules.{key} 本版没有查" in r["verdict"]["why_not_pass"] and r["requirements"]["entries"]["rules"] == {key: 1}
+    assert r["requirements"]["entries"]["limits"]["tip_min_gap"] == 2
+
+
+@pytest.mark.parametrize("rules, why", [({"tip_mingap": 1}, "unknown field"), ({"tip_min_gap": -1}, "0 or more"), ({"min_gap": "1"}, "0 or more")])
+def test_rules_are_known_and_numbers(tmp_path, rules, why):
+    with pytest.raises(PackageError, match=why):
+        load(described(tmp_path, lambda d: d.update(rules=rules)))
 
 
 @pytest.mark.parametrize("action", sorted(ACTIONS))
@@ -190,20 +200,21 @@ def _statuses(r):
     return {i["id"]: i["status"] for i in r["items"] if i["step"] == "9"}
 
 
-@pytest.mark.parametrize("gone_in", [True, False])
-@pytest.mark.parametrize("shape", [HEADED, cyl(1, 0, 10)])
-def test_sizes_next_to_an_action_are_said_to_be_open(tmp_path, shape, gone_in):
-    """The action is judged with the screw as it is drawn. Whether that is what the description says is another question:
-    it is open, where the screw goes in, next to every action that has it there, and for the whole."""
-    r, text = _next_to(tmp_path / "said", shape, {"head_diameter": 5.5, "head_height": 3}, gone_in)
+@pytest.mark.parametrize("shape, height, gone_in, left, pin", [
+    (HEADED, 2, True, {}, "pass"),                                                      # held against the model where it goes in
+    (HEADED, 2, False, {"scr": ["diameter", "length", "head_diameter", "head_height"]}, None),                # nothing puts it in
+    (HEADED, 3, True, {"scr": ["head_height"]}, "fail"), (cyl(1, 0, 10), 2, True, {"scr": ["head_diameter", "head_height"]}, "fail")])
+def test_sizes_next_to_an_action(tmp_path, shape, height, gone_in, left, pin):
+    """The action is judged with the screw as it is drawn. Whether that is what the description says is asked where the
+    screw goes in; a size its model was not found to have is said next to every action that has it there, and for the whole."""
+    r, text = _next_to(tmp_path / "said", shape, {"head_diameter": 4.4, "head_height": height}, gone_in)
     plain, plain_text = _next_to(tmp_path / "plain", shape, {}, gone_in)
     assert _statuses(r) == _statuses(plain) and "pass" in _statuses(r).values()
-    assert r["actions"]["9"]["not_compared"] == {"scr": ["diameter", "length", "head_diameter", "head_height"]} and plain["actions"]["9"]["not_compared"] == {}
-    why = "有 1 个标准件的尺寸没和模型核对"
-    assert r["verdict"]["whole"] != "pass" and why in r["verdict"]["why_not_pass"] and why not in plain["verdict"]["why_not_pass"]
-    assert "还没和模型核对" in text and "还没和模型核对" not in plain_text
-    if gone_in:
-        assert [(i["id"], i["status"]) for i in r["items"] if i["step"] == "3"] == [("3.not_yet", UNCHECKED)]
+    assert r["actions"]["9"]["not_compared"] == left and plain["actions"]["9"]["not_compared"] == {}
+    why = "有 1 个标准件的尺寸没和模型核对，或对不上"
+    assert r["verdict"]["whole"] != "pass" and (why in r["verdict"]["why_not_pass"]) == bool(left) and why not in plain["verdict"]["why_not_pass"]
+    assert ("和模型核对" in text) == bool(left) and "和模型核对" not in plain_text
+    assert next((i["status"] for i in r["items"] if i["id"] == "3.pin"), None) == pin
 
 
 def test_screw_whose_own_action_is_not_checked_yet_was_not_measured_at_all(tmp_path):

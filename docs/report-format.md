@@ -19,7 +19,7 @@
 | `inputs.<零件>` | `file`、`label`、`kind`；`sha256_expected` 说明里写的指纹，`sha256` 查的那份文件的指纹，缺文件或打不开是 `null`；`usable`、`problem` |
 | `coverage` | 查了多少：`total_steps`（没写完整计划是 `null`）、`checked_steps`、`unchecked_steps`、`text` 一句话、`unchecked_kinds` 引擎还不会查的几类；`standing_unchecked` 这几类一共几条（`total`）、各几条（`by_check`），也都算在 `counts.unchecked` 里 |
 | `plan` | `known` 装配包里有没有完整计划；`steps[]` 每一步一行，见下 |
-| `actions.<动作>` | 装配说明里的每个动作：`title`、`action`（`state` / `place` / `hold` / `insert`）、`part`；成组展开的有 `repeat_of`（`24c#1` 是 `24c`），其他是 `null`；`as_drawn[]` 是这个动作碰到的、位置靠估的尺寸定的件：`id`、`label`、`value` 画的是多少、`range` 可能的范围，动作只按画的位置查，没选到或没查的动作是空的；`not_compared` 是旁边的标准件里，说明写了尺寸、还没和模型核对的（装它的动作报未查时，直径和长度也算）；只有直径和长度、又没有动作装它的不列：`{零件: [字段]}`，动作按画的模型判 |
+| `actions.<动作>` | 装配说明里的每个动作：`title`、`action`（`state` / `place` / `hold` / `insert`）、`part`；成组展开的有 `repeat_of`（`24c#1` 是 `24c`），其他是 `null`；`as_drawn[]` 是这个动作碰到的、位置靠估的尺寸定的件：`id`、`label`、`value` 画的是多少、`range` 可能的范围，动作只按画的位置查，没选到或没查的动作是空的；`not_compared` 是旁边的标准件里，说明写了尺寸、还没和模型核对的，和头、垫片尺寸对不上的（装它的 `insert` 核对；那个动作整条未查时，直径和长度也算）；只有直径和长度、又不是 `insert` 装上的不列：`{零件: [字段]}`，动作按画的模型判 |
 | `verdict` | 整套的结论，见下 |
 | `headline` | 一句话结论，写法见下：有不通过的步骤各一句（多于 5 步只写最重的 5 步） |
 | `overall`、`overall_zh`、`counts` | 查过的那些条目的结果（不是整套的）、它的中文，和三种状态各几条。有一条不通过就是不通过；没有不通过但有未查，就是未查 |
@@ -128,7 +128,7 @@
 | `cannot_assemble` | 装不上 | 按模型的尺寸就会碰、插不进、到不了位，或者说明和模型对不上 |
 | `hard_to_assemble` | 难装 | 这一条不会让它装不上，但要靠手找、几处一起压或多一只手 |
 | `cannot_remove` | 拆不出 | 装上以后顶不出来，或要先拆别的件 |
-| `low_margin` | 余量小 | 按模型的尺寸不碰，只是低于界限（现在还没有检查会报这一类） |
+| `low_margin` | 余量小 | 按模型的尺寸不碰，只是低于界限（比如螺丝尖离前面的件不到 1 mm） |
 
 哪种失败算哪一类写在 `src/pac/core.py` 的 `FAILURES`。一条检查里有几种失败时取最重的。
 

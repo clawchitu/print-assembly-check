@@ -39,7 +39,7 @@ def _dim(raw, where: str) -> dict:
 def requirements(pkg: Package) -> dict[str, dict | list | None]:
     """{reference: what is asked there}, with the references the items of a report depend on."""
     out: dict = {"plan": [s["id"] for s in pkg.plan] if pkg.plan is not None else None,
-                 "limits": {k: float(v) for k, v in pkg.fit_rules.items()}}
+                 "limits": {k: float(v) for k, v in (pkg.fit_rules | (pkg.rules if pkg.data["schema"] != "pac.assembly/1" else {})).items()}}
     sess, fixed = Session(pkg), {}
     for s in pkg.steps:
         r = s.raw
@@ -62,6 +62,7 @@ def requirements(pkg: Package) -> dict[str, dict | list | None]:
                     "direction": [round(v / size, 6) + 0.0 for v in (x, y, z)],
                     "off_axis": {n: _beside(pkg.holes[n], r["axis"]) for n in r["through"]}}
             fixed.setdefault(s.part, "inserted")
+            row |= {k: r[k] for k in ("with", "tool") if k in r}
         for n in s.brings:
             fixed.setdefault(n, f"with {s.part}")
         out[f"steps.{s.id}"] = row | {k: r[k] for k in later.used(r, later.STEP)}
@@ -79,6 +80,8 @@ def requirements(pkg: Package) -> dict[str, dict | list | None]:
         for n, row in rows.items():
             out[f"{table}.{n}"] = {k: v if isinstance(v, bool) else _dim(v, f"{table}.{n}.{k}") for k, v in row.items() if k not in ("label", "note")}
     out |= {k: pkg.data[k] for k in later.used(pkg.data, later.TOP)}
+    if rest := {k: v for k, v in (pkg.data.get("rules") or {}).items() if k in later.RULE_KEYS}:
+        out["rules"] = rest
     return tidy(out)
 
 

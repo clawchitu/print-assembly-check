@@ -14,7 +14,7 @@ from .text import one_line, reason
 PALETTE = ["#c9a227", "#4c72b0", "#55a868", "#8172b2", "#64b5cd", "#937860", "#da8bc3", "#8c8c8c", "#ccb974"]
 PIN_COLOR = "#c44e52"
 CLASH_COLOR = "#000000"
-FIT_ZH = {"tight": "紧", "slip": "滑", "loose": "松"}
+FIT_ZH = {"tight": "紧", "slip": "滑", "loose": "松", "self_tap": "自攻", "thread": "螺纹", "heat_set": "热熔"}
 
 
 def _setup_matplotlib():

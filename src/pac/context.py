@@ -10,7 +10,7 @@ import build123d as bd
 
 from . import geom
 from .evidence import Fault, middle
-from .holes import POSITION_TOL, SEARCH_RADIUS, WALL_MISSING_MAX, WALL_SLICE_MAX, HoleMatch, match
+from .holes import DIAMETER_TOL, POSITION_TOL, SEARCH_RADIUS, WALL_MISSING_MAX, WALL_SLICE_MAX, HoleMatch, as_described, match
 from .package import APPROACH, Dim, Hole, Package, Step
 from .rough import MODEL_SLACK, look, rough_parts
 
@@ -20,11 +20,15 @@ ENGAGE_MIN = 0.1        # mm: a pin that overlaps a declared hole by less than t
 BISECT_TOL = 0.01       # mm: first contact is located to this resolution
 SPEC_TOL = 0.02         # mm: modelled pin diameter vs. standard_parts
 LENGTH_TOL = 0.05       # mm: modelled pin length vs. standard_parts
+THREAD_PLAY = 0.25      # mm, estimated: sizes of a screw and a thread that differ by more do not belong together
+
+
+THREAD_CORE = 0.75      # share, estimated: a thread may be drawn as a plain hole this much narrower than its size
 
 
 def _max_interference(declared: str, rules: dict) -> float:
     """Diametral interference a described fit may have; 0 = none."""
-    return {"tight": rules["tight_max_interference"], "self_tap": rules["self_tap_max_interference"]}.get(declared, 0.0)
+    return rules.get(f"{declared}_max_interference", 0.0)
 
 
 @dataclass(frozen=True)
@@ -73,7 +77,17 @@ class StepContext:
             if h.part not in cache:
                 cache[h.part] = geom.bores(shape)
             xy, z = self.hole_local(h)
-            out[h.id] = match(h.id, shape, xy, z, h.diameter.value, cache[h.part])
+            if not h.modelled:
+                out[h.id] = as_described(h.id, shape, xy, z, h.diameter.value, MODEL_SLACK if self.pkg.parts[h.part].model == "schematic" else 0.0)
+                continue
+            m = out[h.id] = match(h.id, shape, xy, z, h.diameter.value, cache[h.part])
+            if h.fit == "thread" and m.found:       # drawn as a plain hole, anywhere from the core of the thread up to its size
+                m.faults = [f for f in m.faults if f.key != "diameter_off"]
+                least = THREAD_CORE * h.diameter.value
+                if not least - DIAMETER_TOL <= m.diameter <= h.diameter.value + DIAMETER_TOL:
+                    m.faults.append(Fault(f"螺纹孔：说明写 M{h.diameter.value:g}，模型里的孔是 {m.diameter:.2f}，应该在 {least:.2f}–{h.diameter.value:g}", "thread_size",
+                                          "螺纹孔画的孔径", m.diameter, (">=", least, f"公称直径的 {THREAD_CORE:.0%}（自己推的）") if m.diameter < least else
+                                          ("<=", h.diameter.value, "螺纹的公称直径")))
         for i, a in enumerate(self.through):        # one bore must not pass for two
             for b in self.through[:i]:
                 m, n = out.get(a.id), out.get(b.id)
@@ -263,6 +277,23 @@ class StepContext:
             out.append(Segment(b.z0, b.z1, min(d.lo, d.value) + more, max(d.hi, d.value) + more))
         return sorted(out, key=lambda s: s.z0)
 
+    @cached_property
+    def seat(self) -> float:
+        """Height of the underside of the head: the topmost cylinder and what is as wide right under it, a washer drawn
+        along with it. The top of the pin when it has no head. A shoulder further down, or a thin tip, is none."""
+        segments = sorted(self.segments, key=lambda s: s.z1, reverse=True)
+        spec = self.pkg.parts[self.moving].spec
+        d = self.pkg.spec_dim(self.pkg.standard, spec, "diameter", f"standard_parts.{spec}")
+        top = segments[0]
+        if top.lo <= (d.value if d else min(s.lo for s in segments)) + 0.5:
+            return self.pin_box.max.Z
+        seat = top.z0
+        for s in segments[1:]:
+            if s.lo < top.lo or s.z1 < seat - 0.5:
+                break
+            seat = min(seat, s.z0)
+        return seat
+
     def known_bores(self, name: str) -> list[tuple[float, float, float]]:
         """(z0, z1, diameter) of the round bores of a part around the pin axis, declared or not."""
         if name not in self._known:
@@ -292,7 +323,7 @@ class StepContext:
 
     def _touches(self, name: str, s: Segment, z0: float, z1: float) -> bool:
         r = (s.hi + self.pkg.fit_rules["tight_max_clearance"]) / 2
-        if self.pkg.parts[name].model == "schematic":       # may be there, may be not
+        if self.pkg.parts[name].model == "schematic" and name not in {h.part for h in self.through if not h.modelled}:    # may be there, may be not; a hole that is only said is known
             return geom.common_volume(self.local(name), geom.cylinder_z(r + MODEL_SLACK, z0, z1))[0] > 1e-4
         gaps, at = [], z0
         for lo, hi, d in sorted(self.known_bores(name)):
@@ -320,8 +351,15 @@ class StepContext:
             shape = self.local(name)
             for h in self.through:
                 m = self.matches.get(h.id)
+                if h.part != name or m is None or not m.found:
+                    continue
                 give = _max_interference(h.fit, self.pkg.fit_rules) / 2
-                if h.part != name or m is None or not m.found or give <= 0:
+                if h.fit == "thread":               # the screw is drawn at its full size, the thread as a hole
+                    give = max(0.0, max((s.hi for s in self.segments if s.z0 < m.z1 and s.hi <= h.diameter.hi + THREAD_PLAY), default=0.0) - m.diameter) / 2 + 0.01
+                if not m.drawn:                     # said to be there: cut it out as said
+                    shape = geom.cut_solids(shape, geom.cylinder_z(m.diameter / 2 + give, m.z0, m.z1, m.x, m.y))
+                    continue
+                if give <= 0:
                     continue
                 r, z0, z1 = m.diameter / 2, m.z0 - give, m.z1 + give
                 ring = (geom.cylinder_z(r + give, z0, z1, m.x, m.y) -
@@ -335,10 +373,21 @@ class StepContext:
     def pin_radius(self) -> float:
         return max([geom.reach_from_axis(self.pin), *(s.hi / 2 for s in self.segments)])
 
-    def rough(self, names: list[str], rods: list[tuple[float, float, float]], use: str, solid: bool = True) -> list[dict]:
+    def rough(self, names: list[str], rods: list[tuple[float, float, float]], use: str, solid: bool = True, relieved: bool = False) -> list[dict]:
         """What the parts among `names` that are not drawn as they are say about a path (see rough.py), given as rods
-        (radius, from, to): it can be wider in one place than in another. `solid`: what goes there is, in the middle."""
-        rows = [look(self.pkg, n, self.local(n), rods, use, solid) for n in rough_parts(self.pkg, names)]
+        (radius, from, to): it can be wider in one place than in another. `solid`: what goes there is, in the middle.
+        `relieved`: the holes of this step in such a part are where the description says."""
+        wide = max(rod[0] for rod in rods) + MODEL_SLACK + 0.1
+
+        def beside(n: str) -> bd.Shape:
+            """The part without what is around the holes it is said to have: how close that comes is known."""
+            shape = self.obstacle(n)
+            for m in (self.matches[h.id] for h in self.through if h.part == n and not h.modelled):
+                shape = geom.cut_solids(shape, geom.cylinder_z(wide, m.z0 - MODEL_SLACK, m.z1 + 0.01, m.x, m.y))
+            return shape
+        own = {h.part for h in self.through if not h.modelled} if relieved else set()
+        rows = [look(self.pkg, n, self.obstacle(n) if relieved else self.local(n), rods, use, solid, beside(n) if n in own and self.pkg.parts[n].model == "schematic" else None)
+                for n in rough_parts(self.pkg, names)]
         for r in rows:          # there is a hole where the model has none: it may let it through
             if r["verdict"] == "blocks" and (said := self._undrawn_on(r["part"], rods)):
                 r.update(verdict="unsure", undrawn=said)
@@ -368,11 +417,12 @@ class StepContext:
         last = max(self.segments, key=lambda s: s.z1)
         return [(s.hi / 2, (z0 if s is self.segments[0] else s.z0) - low, (z1 if s is last else s.z1) + high) for s in self.segments]
 
-    @cached_property
-    def pin_solid(self) -> bool:
-        """Is there material on the axis all along: a tube goes over a post."""
-        core = geom.cylinder_z(0.02, self.pin_box.min.Z, self.pin_box.max.Z)
-        return geom.common_volume(self.pin, core)[0] > 0.99 * core.volume
+    def pin_solid(self, direction: int) -> bool:
+        """Is the end that goes first, up (+1) or down (-1), solid on the axis: a tube goes over a post. Looked at a little
+        behind the end: a point is solid."""
+        end = self.pin_box.max.Z if direction > 0 else self.pin_box.min.Z
+        core = geom.cylinder_z(0.02, *sorted((end - 0.2 * direction, end - 0.7 * direction)))
+        return geom.common_volume(self.pin, core)[0] > 0.9 * core.volume
 
     @cached_property
     def sweep_step(self) -> float:
@@ -402,20 +452,20 @@ class StepContext:
                 return n, vol, box
         return None
 
-    def sweep(self, shape: bd.Shape, names: list[str], direction: float, length: float, start: float = 0.0):
+    def sweep(self, shape: bd.Shape, names: list[str], direction: float, length: float, start: float = 0.0, step: float | None = None):
         """Move `shape` along local Z by `direction`*t, t from `start` to `start`+`length`.
         Returns None if the whole path is clear, else (t_first_contact, part, volume, box)."""
         if length <= 0:
             raise ValueError(f"nothing to sweep: travel {length:.3f} mm")
 
-        me = geom.body(shape)
+        me, step = geom.body(shape), step or self.sweep_step
 
         def at(t):
             return me.shifted(0, 0, direction * t)
-        n = max(1, math.ceil(length / self.sweep_step))
+        n = max(1, math.ceil(length / step))
         prev = start
         for i in range(n + 1):
-            t = start + min(length, i * self.sweep_step)
+            t = start + min(length, i * step)
             h = self.hit(at(t), names)
             if h:
                 if i == 0:

@@ -1,6 +1,7 @@
 """Parts whose model is only a hull (envelope) or a sketch (schematic): never more passes, and a failure only when it is sure."""
 import json
 
+import build123d as bd
 import pytest
 from synth import box, build, check, cyl, hole, plate
 
@@ -261,3 +262,19 @@ def test_undrawn_hole_for_the_shank_of_a_pin_with_a_square_head(tmp_path, d, wan
     f.write_text(json.dumps(data), encoding="utf-8")
     r = check(root)["path"]
     assert truth.status == PASS and r.status == want, r.summary
+
+
+def test_held_part_that_is_not_exact(tmp_path):
+    root = rough(tmp_path, {}, {"low": "envelope"}, before=HOLD, insert={"aligned_by": "8b"})
+    assert "model" in load(root).later["8b"]
+
+
+@pytest.mark.parametrize("x, want", [(0, UNCHECKED), (3, FAIL)])
+def test_hole_that_is_drawn_in_a_sketch_is_not_taken_at_its_word(tmp_path, x, want):
+    """Not where it is drawn, and not when the pin is nowhere near it."""
+    assert check(rough(tmp_path, {"top": plate(7, 10, x=x)}, {"top": "schematic"}))["path"].status == want
+
+
+def test_point_of_a_pin_is_solid(tmp_path):
+    pin = cyl(1.0, 0, 11) + bd.Pos(0, 0, -0.5) * bd.Cone(0.001, 1.0, 1.0)
+    assert check(rough(tmp_path, {"lid": box(-5, 5, -5, 5, 12, 16)}, {"lid": "envelope"}, pin=pin))["path"].status == FAIL

@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 import build123d as bd
 
 from .evidence import Fault
-from .geom import Bore, bore_fill, bores, cones, wall_missing
+from .geom import Bore, bore_fill, bores, common_volume, cones, cylinder_z, wall_missing
 
 POSITION_TOL = 0.05   # mm: bore axis must be this close to the declared axis to count as "the" hole
 DIAMETER_TOL = 0.01   # mm: declared vs. modelled diameter
@@ -44,6 +44,7 @@ class HoleMatch:
     entry_chamfer: float = 0.0           # radial size of a conical entry at the top (insertion side), 0 = none
     mouth: float | None = None           # height where the opening ends: z1, or the wide end of the cone above it
     faults: list[Fault] = field(default_factory=list)
+    drawn: bool = True                   # False: not in the model, everything here is as the description says
 
     @property
     def problems(self) -> list[str]:
@@ -130,6 +131,21 @@ def match(hole_id: str, part_local: bd.Shape, decl_xy: tuple[float, float], decl
     if gone:
         text, share, limit = gone
         m.faults.append(Fault(f"孔壁不完整，{text}（开了槽、一边被切掉，或孔口在斜面上）", "wall_missing", "孔壁缺", share * 100, limit, "%"))
+    return m
+
+
+def as_described(hole_id: str, part_local: bd.Shape, xy: tuple[float, float], z: tuple[float, float], d: float, slack: float = 0.0) -> HoleMatch:
+    """A hole that is not in the model. All that can be seen is whether there is something it could be in. `slack`: the
+    part may be that much bigger than it is drawn."""
+    lo, hi = min(z), max(z)
+    m = HoleMatch(hole_id, True, d, lo, hi, *xy, math.hypot(*xy), True, mouth=hi, drawn=False)
+    core = cylinder_z(d / 2, lo, hi, *xy)
+    share = common_volume(part_local, core)[0] / core.volume
+    if share < 1 - WALL_MISSING_MAX and not (slack and part_local.distance_to(core) <= slack):
+        m.faults.append(Fault(f"模型里没画这个孔，可说明写的地方有 {1 - share:.0%} 不在这个件里面", "outside", "说明写的孔不在件里的部分",
+                              (1 - share) * 100, ("<=", WALL_MISSING_MAX * 100, "没画的孔要整段在件的里面（自己推的）"), "%"))
+    if m.offset > POSITION_TOL:
+        m.faults.append(Fault(f"孔离销轴 {m.offset:.2f} mm", "pin_axis_offset", "离销轴", m.offset, "holes.POSITION_TOL"))
     return m
 
 

@@ -9,7 +9,7 @@ from . import geom
 from .context import StepContext
 from .core import FAIL, PASS, UNCHECKED, Item, _bad_parts, advice, failed, guarded, unchecked
 from .evidence import Evidence, anchor, computed_limit, dimension, measured
-from .holes import HoleMatch
+from .holes import POSITION_TOL, HoleMatch
 from .package import Dim, Hole, Package, Step
 from .rough import MODEL_SLACK, rough_parts
 from .text import mm
@@ -128,15 +128,16 @@ def _pin_diameter(pkg: Package, ins: Step) -> Dim | None:
     return pkg.spec_dim(pkg.standard, spec, "diameter", f"standard_parts.{spec}")
 
 
-def _allowed_offset(hole_d: float, pin: Dim, chamfer: float) -> float:
-    """Largest sideways offset at which the pin still enters the straight bore (worst case pin)."""
-    return (hole_d - pin.hi) / 2 + chamfer
+def _allowed_offset(hole_d: float, pin: Dim, chamfer: float, fit: str = "") -> float:
+    """Largest sideways offset at which the pin still enters the straight bore (worst case pin). A screw is wider than
+    the hole it cuts or turns into; it only has to stand on its axis."""
+    return max((hole_d - pin.hi) / 2 + chamfer, POSITION_TOL if fit in ("thread", "self_tap", "heat_set") else -math.inf)
 
 
 def offset_limit(h: Hole, hole_d: float, pin: Dim, chamfer: float, of: str) -> dict:
     """What the hole allows, as a limit, with how it was worked out."""
-    return computed_limit(f"allowed_offset.{h.id}", f"{h.label} 入口容许偏", "<=", round(_allowed_offset(hole_d, pin, chamfer), 3),
-                          f"（孔最小 {hole_d:.3g} − 销最大 {pin.hi:.4g}）÷ 2 + 入口倒角 {chamfer:.2g}", f"holes.{h.id}",
+    return computed_limit(f"allowed_offset.{h.id}", f"{h.label} 入口容许偏", "<=", round(_allowed_offset(hole_d, pin, chamfer, h.fit), 3),
+                          ("螺丝只要在孔的轴线上就找得到；" if h.fit in ("thread", "self_tap", "heat_set") else "") + f"（孔最小 {hole_d:.3g} − 销最大 {pin.hi:.4g}）÷ 2 + 入口倒角 {chamfer:.2g}", f"holes.{h.id}",
                           of=of, guessed="、".join(n for n, d in (("销径", pin), ("孔径", h.diameter)) if d.source == "estimated"))
 
 
@@ -298,7 +299,7 @@ def _locating_item(sess: Session, step: Step, ins: Step, iid: str, title: str, d
         rows.clear()
         for h in holes:
             m = ctx.matches[h.id]
-            allowed = _allowed_offset(_hole_range(h, m)[0], pin, m.entry_chamfer)
+            allowed = _allowed_offset(_hole_range(h, m)[0], pin, m.entry_chamfer, h.fit)
             rows.append({"hole": h.id, "allowed_mm": round(allowed, 3), "hole_offset_mm": round(m.offset, 3),
                          "margin_mm": round(allowed - play["max_free_mm"] - m.offset, 3)})
         return min(rows, key=lambda x: x["margin_mm"])

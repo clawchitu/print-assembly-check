@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from importlib import import_module
 
-from .package import FIT_DEFAULTS, SOURCE_ZH, Dim, Hole, Package
+from .package import FIT_DEFAULTS, HEAT_SET, RULE_DEFAULTS, SOURCE_ZH, Dim, Hole, Package
 
 BASIS_ZH = {"project": "项目自己的规矩", "standard": "标准或规格书", "experience": "经验值，未核实", "guess": "自己推的", "geometry": "按尺寸算的"}
 # Every number the engine itself judges by: (label, unit, basis, why this number). Values stay where they are used.
@@ -24,9 +24,13 @@ ENGINE = {
     "context.ENGAGE_MIN": ("插进孔里至少这么深才算进了", "mm", "guess", "自己推的"),
     "context.BISECT_TOL": ("碰到的位置算到这么准", "mm", "guess", "自己推的：只影响算得多细"),
     "context.SPEC_TOL": ("销径和说明最多差", "mm", "guess", "自己推的：模型常按名义尺寸画"),
+    "sizes.SIZE_TOL": ("螺丝头、垫片的尺寸和说明最多差", "mm", "guess", "自己推的：模型常按名义尺寸画"),
     "context.LENGTH_TOL": ("销长和说明最多差", "mm", "guess", "自己推的：模型常按名义尺寸画"),
     "fits.NEAR_PATH": ("会动的件离销走的路这么近就可能滑过来", "mm", "guess", "自己推的"),
     "fits.MAX_TIGHT": ("同时压的紧配合最多", "处", "experience", "打印件经验：一根销只留一处紧配合。未核实"),
+    "context.THREAD_PLAY": ("螺丝和螺纹的公称直径最多差", "mm", "guess", "自己推的：小螺丝相邻两种规格差 0.4 以上"),
+    "context.THREAD_CORE": ("螺纹孔至少画到公称直径的", "%", "guess", "自己推的：M2 到 M3 粗牙的小径是公称的 80% 上下"),
+    "overrun.TIP_REACH": ("螺丝尖前面往外多找这么远", "mm", "guess", "自己推的：更远的只写「以上」"),
     "locating.PLAY_LIMIT": ("会跑多远至少找到这么远", "mm", "guess", "自己推的：更远的只写「以上」"),
     "locating.PLAY_DIRS": ("找会跑多远时试多少个方向", "个", "guess", "自己推的：只影响算得多细"),
     "locating.MAX_DIPS": ("找会跑多远时追几处局部最小", "个", "guess", "自己推的：只影响算得多细"),
@@ -40,7 +44,8 @@ ENGINE = {
     "removal.HAND_ROOM": ("工具周围这么近的料算挡手", "mm", "guess", "自己推的"),
 }
 RULE_ZH = {"tight_max_clearance": "直径间隙不超过这个数算紧", "slip_max_clearance": "直径间隙不超过这个数算滑配合",
-           "tight_max_interference": "紧配合最多过盈", "self_tap_max_interference": "自攻最多过盈"}
+           "tight_max_interference": "紧配合最多过盈", "self_tap_max_interference": "自攻最多过盈", "heat_set_max_interference": "热熔铜螺母最多过盈"}
+DESIGN_ZH = {"tip_min_gap": ("螺丝尖沿轴往前，离别的件至少", "1 mm 是打印件项目常留的缝，未核实")}
 DIM_BASIS = {"drawing": "standard", "measured": "project", "model": "geometry", "estimated": "guess"}
 
 
@@ -103,7 +108,7 @@ def engine_limit(name: str, op: str = "<=", of: str | None = None) -> dict:
 def rule_limit(pkg: Package, key: str, op: str = "<=", hole: Hole | None = None, counting: bool = False) -> dict:
     """A limit of the fits: the package may set it. As limits of the clearance, interferences are negative.
     `counting`: it decides which holes count as tight, not whether a hole is as described."""
-    value, default = pkg.fit_rules[key], FIT_DEFAULTS[key]
+    value, default = pkg.fit_rules[key], (FIT_DEFAULTS | HEAT_SET)[key]
     sign = -1 if key.endswith("interference") else 1
     name, label, of = key, RULE_ZH[key], None
     if hole:
@@ -115,6 +120,16 @@ def rule_limit(pkg: Package, key: str, op: str = "<=", hole: Hole | None = None,
     # a lower end of the clearance lets more through when it is smaller, and fewer holes count as tight
     looser = value < default if counting or op == ">" else value > default
     return out | ({"looser_than_default": True} if looser else {})
+
+
+def design_limit(pkg: Package, key: str, op: str, of: str) -> dict:
+    """A limit of `rules`; the package may set it. All of them ask for at least so much."""
+    value, default, (label, why) = pkg.rules[key], RULE_DEFAULTS[key], DESIGN_ZH[key]
+    if key not in (pkg.data.get("rules") or {}):
+        return _limit(key, label, op, value, "mm", "engine", f"rules.{key}", "experience", f"{why}（引擎默认）", of)
+    return _limit(key, label, op, value, "mm", "package", f"rules.{key}", "project",
+                  "装配说明里写的" + ("（和引擎默认相同）" if value == default else f"（引擎默认 {default:g}）"), of) | (
+                      {"looser_than_default": True} if value < default else {})
 
 
 def dim_limit(key: str, label: str, op: str, value: float, dim: Dim, ref: str, of: str | None = None) -> dict:
