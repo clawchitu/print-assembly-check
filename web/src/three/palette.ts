@@ -18,3 +18,5 @@ export const ROLE: Record<Role, { tint?: string; amount?: number; lighten?: numb
   ok: { tint: '#1A7F4B', amount: 0.4, lighten: 0.12, edge: '#0E4D2C', edgeOpacity: 0.75 },
 };
 export const SECTION = { darken: 0.2, hatchSpacing: 7, hatchStrength: 0.16, edgeWidth: 1.4, edgeColor: '#16181B', edgeOpacity: 0.85 };
+/** 被切掉的那半：本色往页面底色里淡掉 fade 这么多，加一道细边。paper 要和 tokens.css 的 --bg 一样 */
+export const GHOST = { paper: '#F1F2F3', fade: 0.8, edgeOpacity: 0.3, edgeWidth: 0.9 };
