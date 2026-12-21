@@ -112,3 +112,17 @@ def test_guessed_hole_size_is_not_used_for_the_tool(tmp_path):
 def test_part_that_makes_the_tool_too_short_is_taken_off(tmp_path):
     r = removal(tmp_path, {**GOOD, "wall": box(5, 7, -3, 3, -60, 60)}, tool_reach=30.0)
     assert r.status == FAIL and "先拆 wall" in r.summary and "：；" not in r.summary
+
+
+def test_two_bores_above_the_pin(tmp_path):
+    arms = box(-10, 10, -10, 10, 14, 16) + box(-10, 10, -10, 10, 18, 20) + box(8, 10, -10, 10, 14, 20) - cyl(1.1, 13, 21)
+    r = check(build(tmp_path, {"top": plate(7, 10), "low": plate(0, 3), "arms": arms},
+                    [hole("p", "arms", 20, 18), hole("q", "arms", 16, 14), hole("a", "top", 10, 7), hole("b", "low", 3, 0)]))
+    assert r["removal"].status == PASS
+
+
+def test_collar_in_a_long_unlisted_bore(tmp_path):
+    parts = {"top": plate(7, 10), "low": plate(0, 3), "tube": plate(10, 45, 4.1)}
+    r = check(build(tmp_path, parts, [hole("a", "top", 10, 7), hole("b", "low", 3, 0)],
+                    pin=cyl(1, -1, 11) + cyl(2, 11, 13), tool_reach=25.0))
+    assert r["removal"].status == FAIL

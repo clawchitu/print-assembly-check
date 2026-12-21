@@ -10,8 +10,8 @@ from .core import FAIL, PASS, UNCHECKED, Item, _bad_parts, unchecked
 from .locating import _hole_range, _untrusted
 from .package import Package, Step
 
-PUSH_DEPTH = 1.0        # mm: how deep the end of the pin has to be solid for a tool to push on it
-HAND_ROOM = 10.0        # mm around the tool: material this close decides how far the tool must reach in
+PUSH_DEPTH = 1.0        # mm, estimated: how deep the end of the pin has to be solid for a tool to push on it
+HAND_ROOM = 10.0        # mm, estimated, around the tool: material this close decides how far the tool must reach in
 
 
 def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: str, deps: list[str]) -> Item:
@@ -58,11 +58,14 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
     def stroke(direction: int, obst: list[str]) -> float:
         """How far the pin has to go until it is in no bore any more."""
         need = (max(z for s in spans for z in s) - pb.min.Z if direction > 0 else pb.max.Z - min(z for s in spans for z in s)) + 0.5
-        todo = sorted((s for n in obst for s in all_bores[n]), key=lambda s: s[0] * direction)
-        for z0, z1 in todo:
-            lo, hi = pb.min.Z + direction * need, pb.max.Z + direction * need
-            if min(hi, z1) - max(lo, z0) > ENGAGE_MIN:
-                need = (z1 - pb.min.Z if direction > 0 else pb.max.Z - z0) + 0.5
+        todo = [(b, s) for n in obst for b in all_bores[n] for s in ctx.segments if b[2] / 2 <= s.hi / 2 + 0.5]
+        moved = True
+        while moved:            # out of one bore, a thicker part of the pin may have come into another
+            moved = False
+            for (z0, z1, _), s in todo:
+                if min(s.z1 + direction * need, z1) - max(s.z0 + direction * need, z0) > ENGAGE_MIN:
+                    need = (z1 - s.z0 if direction > 0 else s.z1 - z0) + 0.5
+                    moved = True
         return need
 
     @lru_cache(maxsize=None)
@@ -111,8 +114,7 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
             if then:
                 out["then_blocked_by"] = {"part": then[1], "after_mm": round(then[0] - need, 3)}
                 out["doubts"].append(f"顶出孔以后碰到 {pkg.parts[then[1]].label}，能不能从旁边拿出来没查")
-            lo, hi = (pb.min.Z, world_hi) if direction > 0 else (world_lo, pb.max.Z)
-            out["doubts"] += [f"路上 {pkg.parts[n].label} 有贴着销的地方，不是说明里的圆孔" for n in ctx.snug(lo, hi, obst)]
+            out["doubts"] += [f"路上 {pkg.parts[n].label} 有贴着销的地方，不是说明里的圆孔" for n in ctx.snug(direction, world_hi if direction > 0 else world_lo, obst)]
             # the tool needs something to push on: the end of the pin has to be solid in the middle
             z0 = pb.min.Z if direction > 0 else pb.max.Z - PUSH_DEPTH
             core = geom.cylinder_z(0.2 * r_tool, z0, z0 + PUSH_DEPTH)

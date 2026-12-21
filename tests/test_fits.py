@@ -291,3 +291,79 @@ def test_wide_hole_above_does_not_guide_the_pin_into_a_close_one(tmp_path):
     parts = {"top": plate(7, 10, 3.4), "low": plate(0, 3, 2.05)}
     r = check(build(tmp_path, parts, [hole("a", "top", 10, 7, 3.4, "loose"), hole("b", "low", 3, 0, 2.05, "tight")]))
     assert r["entry"].status == UNCHECKED and "晃" in r["entry"].summary
+
+
+# --- a pin that is not the same all the way: what counts is the part that is there at that moment ---
+LOW_TIGHT = hole("b", "low", 3, 0, 2.05, "tight")
+
+
+def test_shoulder_is_not_in_the_hole_yet_when_the_tip_arrives(tmp_path):
+    parts = {"top": plate(7, 10, 3.4), "low": plate(0, 3, 2.05)}
+    r = check(build(tmp_path, parts, [hole("a", "top", 10, 7, 3.4), LOW_TIGHT], pin=cyl(1, -1, 7) + cyl(1.65, 7, 11)))
+    assert r["entry"].status == UNCHECKED and r["entry"].details["layers"][1]["sway_mm"] == pytest.approx(0.7)
+
+
+def test_ring_the_pin_has_left_does_not_guide(tmp_path):
+    parts = {"ring": plate(30, 31, 2.05), "top": plate(7, 10, 3.4), "low": plate(0, 3, 2.05)}
+    holes = [hole("r", "ring", 31, 30, 2.05, "tight"), hole("a", "top", 10, 7, 3.4, "loose"), LOW_TIGHT]
+    assert check(build(tmp_path, parts, holes))["entry"].status == UNCHECKED
+
+
+def test_pin_that_no_hole_holds_any_more_is_not_centred(tmp_path):
+    parts = {"ring": plate(30, 31, 2.05), "low": plate(0, 3, 2.05)}
+    r = check(build(tmp_path, parts, [hole("r", "ring", 31, 30, 2.05, "tight"), LOW_TIGHT]))
+    assert r["entry"].status == UNCHECKED and r["entry"].details["layers"][1]["sway_mm"] is None
+
+
+def test_loose_link_does_not_centre_the_pin(tmp_path):
+    link = box(-2, 2, -2, 2, 4, 6) - cyl(1.025, 3, 7) - bd.Pos(0, 0, 5.75) * bd.Cone(1.025, 1.525, 0.5)
+    parts = {"top": plate(7, 10, 2.9), "link": link, "low": plate(0, 3, 2.1),
+             "walls": box(-3, 3, -3, 3, 4, 6) - box(-2.3, 2.3, -2.3, 2.3, 3, 7)}
+    holes = [hole("a", "top", 10, 7, 2.9, "loose"), hole("m", "link", 6, 4, 2.05, "tight"), hole("b", "low", 3, 0, 2.1)]
+    r = check(build(tmp_path, parts, holes, insert={"aligned_by": "3"},
+                    before=[{"id": "2", "action": "place", "part": "link"},
+                            {"id": "3", "action": "hold", "part": "link", "for_holes": ["m"]}]))
+    assert r["entry"].status == UNCHECKED
+
+
+def test_collar_in_a_snug_square_opening(tmp_path):
+    clip = box(-4, 4, -4, 4, 11, 13) - box(-1.5, 1.5, -1.5, 1.5, 10, 14)
+    r = check(build(tmp_path, {"top": plate(7, 10), "low": plate(0, 3), "clip": clip}, HOLES,
+                    pin=cyl(1, -1, 11) + cyl(1.5, 11, 13)))
+    assert r["press"].status == r["entry"].status == UNCHECKED
+
+
+def test_thickest_pin_in_a_square_opening(tmp_path):
+    clip = box(-4, 4, -4, 4, 4, 6) - box(-1.03, 1.03, -1.03, 1.03, 3, 7)
+    r = check(build(tmp_path, {"top": plate(7, 10), "low": plate(0, 3), "clip": clip}, HOLES,
+                    diameter={"value": 2.0, "source": "measured", "range": [2.0, 2.05]}))
+    assert r["press"].status == UNCHECKED
+
+
+def test_part_with_two_bores_above_the_pin_does_not_break_the_checks(tmp_path):
+    arms = box(-10, 10, -10, 10, 25, 27) + box(-10, 10, -10, 10, 30, 32) + box(8, 10, -10, 10, 25, 32) - cyl(1.1, 24, 33)
+    r = check(build(tmp_path, {"top": plate(7, 10), "low": plate(0, 3), "arms": arms}, HOLES, insert={"approach_mm": 1}))
+    assert not [k for k, i in r.items() if "几何运算出错" in i.summary]
+    assert r["removal"].status == PASS
+
+
+@pytest.mark.parametrize("collar,want", [(1, PASS), (5, FAIL)])
+def test_collar_is_in_two_tight_holes_only_when_it_is_long_enough(tmp_path, collar, want):
+    parts = {"ring": plate(14, 15), "top": plate(8, 10), "low": plate(0, 3, 2.3)}
+    holes = [hole("r", "ring", 15, 14, 2.2, "tight"), hole("a", "top", 10, 8, 2.2, "tight"), hole("b", "low", 3, 0, 2.3)]
+    pin = cyl(1, -1, 5) + cyl(1.1, 5, 5 + collar) + cyl(1, 5 + collar, 11)
+    assert check(build(tmp_path, parts, holes, pin=pin))["press"].status == want
+
+
+def test_thin_part_that_is_tight_too_counts_in_the_length(tmp_path):
+    parts = {"top": plate(7, 10, 2.4), "low": plate(0, 3, 2.04)}
+    r = check(build(tmp_path, parts, [hole("a", "top", 10, 7, 2.4), hole("b", "low", 3, 0, 2.04, "tight")],
+                    pin=cyl(1, -1, 2) + cyl(1.015, 2, 11)))
+    assert r["press"].details["tight_length_mm"] == pytest.approx(3.0)
+
+
+@pytest.mark.parametrize("x,want", [(0.8, UNCHECKED), (1.1, PASS)])
+def test_edge_of_the_longest_pin_counts_too(tmp_path, x, want):
+    parts = {"top": plate(7, 10), "low": plate(0, 3), "floor": box(x, 2.5, -0.2, 0.2, -1.8, -1.4)}
+    r = check(build(tmp_path, parts, HOLES, length={"value": 12.0, "source": "drawing", "range": [12.0, 12.8]}))
+    assert r["fits"].status == want
