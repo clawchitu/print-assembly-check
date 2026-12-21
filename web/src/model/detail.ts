@@ -55,16 +55,18 @@ export function entryLayer(m: Model, l: any): { seen: boolean; moving: boolean; 
   const seen = source.startsWith('第一层');
   const why = forHumans(m.bundle, String(l.why ?? source)) || '引擎没写原因';
   if (typeof l.expected_offset_mm !== 'number') return { seen, moving: false, off: null, why };
-  // 活动件的偏差来自定位那一项（可能再加上销和孔本来的偏差）。认准它写的是哪一步，「以上」要跟着带过来
-  const from = /靠第 (\S+) 步定位/.exec(source)?.[1];
-  const play = from ? m.issues.find((i) => i.check === 'locating' && i.raw.step === from)?.raw.details?.play : undefined;
   const moving = source.startsWith('活动件');
   if (!moving) return { seen, moving, off: mm(l.expected_offset_mm), why };
-  // 只查一个动作时报告里没有定位那一项，就看引擎自己的话里有没有「≥」；都看不出来就说明白
-  const said = m.issues.find((i) => i.raw.details?.layers?.includes(l))?.summary ?? '';
-  const open = play ? !!play.unbounded : said.includes(`≥${l.expected_offset_mm.toFixed(1)}`);
-  const known = play || said.includes(`能偏 ${l.expected_offset_mm.toFixed(2)} mm`);
-  const off = open ? `${l.expected_offset_mm.toFixed(1)} mm 以上` : `${mm(l.expected_offset_mm)}${known ? '' : '（可能不止）'}`;
+  // 偏多少、有没有「以上」，只抄引擎对这一段孔说的原话。定位那一条说的可能是另一根销，不能拿来套。
+  const label = holeLabel(m, l.hole);
+  const said = m.issues
+    .filter((i) => i.raw.details?.layers?.includes(l))
+    .flatMap((i) => [...i.raw.summary.matchAll(/([^；：。]*?) 是活动件，不扶能偏 (≥?)([\d.]+) mm/g)])
+    .find((x) => x[1] === label && Math.abs(Number(x[3]) - l.expected_offset_mm) < 0.051);
+  const off =
+    said ? `${said[3]} mm${said[2] ? ' 以上' : ''}`
+    : l.status === 'pass' ? mm(l.expected_offset_mm) // 引擎不会让没有上限的通过
+    : `${mm(l.expected_offset_mm)}（可能不止）`;
   return { seen, moving, off, why };
 }
 

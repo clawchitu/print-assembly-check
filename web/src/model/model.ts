@@ -166,7 +166,10 @@ export function buildModel(bundle: Bundle): Model {
 
   const plan = report.plan?.steps?.length ? report.plan.steps : interimPlan(report.package.name);
   const checked = new Set(issues.map((i) => i.step));
-  const base: PlanStep[] = plan ?? [...checked].sort((a, b) => a - b).map((n) => ({ n, name: '', desc: '' }));
+  // 查过的步骤不管总表里有没有都要在，不然它的不通过就从页面上消失了。编号不是数字开头的归到 0
+  const known = new Set(plan?.map((s) => s.n));
+  const extra = [...checked].filter((n) => !known.has(n)).map((n) => ({ n, name: n ? '' : '编号不是数字的步骤', desc: '' }));
+  const base: PlanStep[] = [...(plan ?? []), ...extra].sort((a, b) => a.n - b.n);
   const steps = base.map((s): Step => {
     const own = issues.filter((i) => i.step === s.n);
     // 一步里只要有没查的，就不能标成通过：worst() 里未查排在通过前面

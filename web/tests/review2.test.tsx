@@ -104,5 +104,5 @@ it.each(['file:///Users/me/a.step', '模型:/Users/me/a.step', '见 https://a.co
   expect(() => sanitize({ notes: [p] })).toThrow('本机路径');
 });
 it('网址和相对路径照常放行', () => {
-  expect(() => sanitize({ notes: ['https://a.com/home/x', 'parts/tmp/a.step'] })).not.toThrow();
+  expect(() => sanitize({ notes: ['https://a.com/docs/home/x', 'parts/tmp/a.step'] })).not.toThrow();
 });

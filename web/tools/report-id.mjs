@@ -4,8 +4,9 @@
 // 引擎给了 report_id 以后直接用它的。
 import { createHash } from 'node:crypto';
 
-// 绝对路径、家目录、Windows 盘符。网址先去掉再找，这样 file:///Users/ 和「模型:/Users/」都拦得住
-const URL = /https?:\/\/[^\s，。；）]+/g;
+// 绝对路径、家目录、Windows 盘符。只先去掉网址的「https://域名」，后面的照查：
+// 宁可误拦一个 https://x.com/home/ 这样的网址，也不放过紧跟在网址后面的本机路径。
+const URL = /https?:\/\/[\w.-]+/g;
 const LOCAL_PATH = /(?<![\w.])(\/(Users|home|private|tmp|var|root|Volumes|opt|mnt|media|etc|srv|usr)\/|~\/|[A-Za-z]:[\\/])/;
 const strings = (v) => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(strings) : []);
 

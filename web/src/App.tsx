@@ -37,6 +37,14 @@ function Report({ id }: { id: string }) {
   if (got.state === 'loading') return <p>正在取报告…</p>;
   if (got.state === 'failed') return <p>{FAIL_TEXT[got.why]}</p>;
   const { model } = got;
+  if (!model.issues.length) {
+    return (
+      <main>
+        <p>这份报告里没有检查结果。</p>
+        {model.problems.map((p) => <p key={p.part}>{p.text}</p>)}
+      </main>
+    );
+  }
   return (
     <main style={{ maxWidth: 420, margin: '24px auto' }}>
       {/* 查过的步骤都列出来，不挑一步 */}
