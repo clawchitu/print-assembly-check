@@ -87,15 +87,62 @@ def test_wall_cut_away_over_most_of_its_length_is_reported():
     assert not m.ok and any("孔壁不完整" in p for p in m.problems)
 
 
-@pytest.mark.parametrize("bore, declared, cut", [(40, 3, 3), (30, 10, 2.9), (40, 40, 1.9), (40, 3, 0.9)])
+@pytest.mark.parametrize("bore, declared, cut", [(40, 3, 3), (30, 10, 2.9), (40, 40, 1.9), (40, 3, 0.9),
+                                                 (1000, 1, 1), (1000, 1000, 1)])
 def test_good_wall_elsewhere_does_not_hide_a_gap(bore, declared, cut):
     s = drilled(bore) - bd.Pos(5, 0, cut / 2) * bd.Box(10, 20, cut)
     assert not match("a", s, (0, 0), (declared, 0), 2.0).ok
 
 
-def test_gap_in_the_middle_of_a_long_wall_is_reported():
-    s = drilled(40) - bd.Pos(5, 0, 20.5) * bd.Box(10, 20, 1.9)
+@pytest.mark.parametrize("z", [20.0, 20.25, 20.5, 21.0])
+def test_gap_in_the_middle_of_a_long_wall_is_reported(z):
+    s = drilled(40) - bd.Pos(5, 0, z + 0.5) * bd.Box(10, 20, 1.0)
     assert not match("a", s, (0, 0), (40, 0), 2.0).ok
+
+
+@pytest.mark.parametrize("bore", [3, 10, 60, 1000])
+@pytest.mark.parametrize("gap", [0.2, 1.0, 3.0])
+@pytest.mark.parametrize("at", [0.0, 0.37, 0.5, 1.0])          # where the gap sits, as a share of the free length
+@pytest.mark.parametrize("span", ["all", "at the gap", "elsewhere"])
+def test_wall_rule_against_the_same_rule_worked_out_by_hand(bore, gap, at, span):
+    """Half of the wall is gone over `gap` mm. The answer may depend on the rule only: not on how long the
+    bore is, where the gap sits, or how much of the bore is declared."""
+    gap = min(gap, bore)
+    z0 = at * (bore - gap)
+    s = drilled(bore) - bd.Pos(5, 0, z0 + gap / 2) * bd.Box(10, 20, gap)
+    lo, hi = {"all": (0, bore), "at the gap": (z0, z0 + gap),
+              "elsewhere": (0, 1) if at >= 0.5 else (bore - 1, bore)}[span]
+    in_span = max(0.0, min(hi, z0 + gap) - max(lo, z0))
+    slice_ = 0.5 * min(gap, 1.0)                                # worst 1 mm of the bore
+    bad = 0.5 * gap / bore > 0.05 or 0.5 * in_span / (hi - lo) > 0.05 or slice_ > 0.35
+    m = match("a", s, (0, 0), (hi, lo), 2.0)
+    assert m.ok is not bad, m.problems
+
+
+def sector(a0, width, z0, z1):
+    """A wedge of `width` degrees from angle a0, cut out of the wall between z0 and z1."""
+    cut = bd.Cylinder(4, z1 - z0, arc_size=width, align=(bd.Align.NONE, bd.Align.NONE, bd.Align.MIN))
+    return bd.Pos(0, 0, z0) * bd.Rot(0, 0, a0) * cut
+
+
+@pytest.mark.parametrize("bore, cuts", [
+    (60, [(0, 10, 10, 16), (10, 145, 12.25, 13.25)]),       # a slot beside a wide gap
+    (40, [(0, 40, 10, 10.6), (180, 200, 10.6, 11.2)]),      # two gaps that share the worst millimetre
+])
+def test_worst_millimetre_is_found_wherever_it_starts(bore, cuts):
+    s = drilled(bore)
+    for c in cuts:
+        s -= sector(*c)
+    m = match("a", s, (0, 0), (bore, 0), 2.0)
+    assert not m.ok and any("最差" in p for p in m.problems)
+
+
+def test_boolean_that_comes_back_empty_is_an_error_not_a_complete_wall(monkeypatch):
+    from pac import geom
+    s = drilled(40) - bd.Pos(5, 0, 20) * bd.Box(10, 20, 1.0)
+    monkeypatch.setattr(geom, "_solids", lambda shape: [])
+    with pytest.raises(ValueError, match="inconsistent"):
+        geom.wall_missing(s, 1.0, 0, 40)
 
 
 def test_slightly_slanted_entry_is_accepted():

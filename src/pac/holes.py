@@ -23,7 +23,7 @@ from .geom import Bore, bores, cones, open_bore, wall_missing
 POSITION_TOL = 0.05   # mm: bore axis must be this close to the declared axis to count as "the" hole
 DIAMETER_TOL = 0.01   # mm: declared vs. modelled diameter
 WALL_MISSING_MAX = 0.05   # estimated: share of the wall that may be open, enough for a small cross hole
-WALL_SLICE = 1.0          # mm, estimated: the wall is also judged slice by slice ...
+WALL_SLICE = 1.0          # mm, estimated: the wall is also judged over its worst 1 mm ...
 WALL_SLICE_MAX = 0.35     # ... so that a long good bore cannot average away a short stretch with half a wall
 SEARCH_RADIUS = 1.5   # mm: look this far off-axis for a misplaced bore before saying "no hole"
 
@@ -123,20 +123,13 @@ def _wall_gap(part_local: bd.Shape, r: float, x: float, y: float, found: tuple[f
     """Where the wall is too incomplete to count as a hole, or None.
 
     Judged over the declared span, over the whole wall that was found (later checks take the pin's
-    grip from it), and slice by slice."""
-    whole = wall_missing(part_local, r, *found, x, y)
-    if whole < 1e-3:
-        return None
-    share = max(whole, wall_missing(part_local, r, *declared, x, y))
+    grip from it), and over the worst 1 mm anywhere in it."""
+    whole, worst = wall_missing(part_local, r, *found, x, y, WALL_SLICE)
+    share = max(whole, wall_missing(part_local, r, *declared, x, y)[0]) if whole > 0 else 0.0
     if share > WALL_MISSING_MAX:
         return f"缺 {share:.0%}"
-    z0, z1 = found
-    n = max(1, round((z1 - z0) / WALL_SLICE))
-    for i in range(n):
-        a, b = z0 + (z1 - z0) * i / n, z0 + (z1 - z0) * (i + 1) / n
-        part = wall_missing(part_local, r, a, b, x, y)
-        if part > WALL_SLICE_MAX:
-            return f"z {a:.1f}–{b:.1f} 这一截缺 {part:.0%}"
+    if worst > WALL_SLICE_MAX:
+        return f"最差的 {WALL_SLICE:g} mm 缺 {worst:.0%}"
     return None
 
 

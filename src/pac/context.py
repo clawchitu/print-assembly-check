@@ -8,7 +8,7 @@ from functools import cached_property
 import build123d as bd
 
 from . import geom
-from .holes import POSITION_TOL, SEARCH_RADIUS, WALL_MISSING_MAX, HoleMatch, match
+from .holes import POSITION_TOL, SEARCH_RADIUS, WALL_MISSING_MAX, WALL_SLICE_MAX, HoleMatch, match
 from .package import Dim, Hole, Package, Step
 
 SWEEP_STEP = 0.5        # mm between sampled positions; thinner moving parts are sampled more finely
@@ -100,9 +100,9 @@ class StepContext:
         elif d is not None:
             z0, z1 = self.shank(d)
             b = self.shank_faces(d)[0]
-            gone = geom.shaft_missing(self.pin, b.diameter / 2, z0, z1, b.x, b.y)
-            if gone > WALL_MISSING_MAX:
-                out.append(f"销不是整根圆的，外皮缺 {gone:.0%}（削扁或开了槽），按圆销算不准")
+            gone, worst = geom.shaft_missing(self.pin, b.diameter / 2, z0, z1, b.x, b.y)
+            if gone > WALL_MISSING_MAX or worst > WALL_SLICE_MAX:
+                out.append(f"销不是整根圆的，外皮缺 {gone:.0%}、最差的 1 mm 缺 {worst:.0%}（削扁或开了槽），按圆销算不准")
         n = self.pkg.spec_dim(self.pkg.standard, spec, "length", f"standard_parts.{spec}")
         size = self.pin_box.max.Z - self.pin_box.min.Z
         if n is not None and not min(n.lo, n.value) - LENGTH_TOL <= size <= max(n.hi, n.value) + LENGTH_TOL:
