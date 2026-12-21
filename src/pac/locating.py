@@ -281,7 +281,7 @@ def _locating_item(sess: Session, step: Step, ins: Step, iid: str, title: str, d
             return unchecked(iid, step.id, title, "它要靠销或螺丝带着的件挡住，能晃多少算不出：" + (second or {}).get("error", "有件不能用"), deps)
         if not second["unbounded"] and margins(second)["margin_mm"] >= 0:
             return unchecked(iid, step.id, title, "要靠 " + "、".join(pkg.parts[n].label for n in ([n for n in second["stopped_by"] if n in wobbly] or sorted(wobbly))) +
-                             " 挡住，可它只是被销或螺丝带着，说明里没写固定，会不会一起动没算；确实装牢的，在它的 place 里写 secured_by", deps)
+                             " 挡住，可它只是被销或螺丝带着，说明里没写固定，会不会一起动没算；确实装牢的，在它的 place 里写 secured_by；是销或螺丝本身的，列进后面一步 state", deps)
         margins(play)
     lead = pkg.spec_dim(pkg.standard, pkg.parts[ins.part].spec, "tip_chamfer", f"standard_parts.{pkg.parts[ins.part].spec}")
     if not play["unbounded"] and worst["margin_mm"] + (lead.lo if lead else LEAD_GUESS) >= 0:
