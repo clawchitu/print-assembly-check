@@ -11,7 +11,7 @@ import { Logger, NodeIO, getBounds } from '@gltf-transform/core';
 import { EXTMeshoptCompression, KHRMeshQuantization } from '@gltf-transform/extensions';
 import { meshopt } from '@gltf-transform/functions';
 import { MeshoptEncoder } from 'meshoptimizer';
-import { reportId, sanitize } from './report-id.mjs';
+import { parseReport, reportId, sanitize } from './report-id.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name) => {
@@ -28,7 +28,7 @@ if (!src) {
 
 const PUBLIC = path.resolve(import.meta.dirname, '../public');
 const read = (f) => JSON.parse(fs.readFileSync(path.join(src, f), 'utf8'));
-const raw = read('report.json');
+const raw = parseReport(fs.readFileSync(path.join(src, 'report.json'), 'utf8'));
 const id = reportId(raw);
 const report = sanitize(raw);
 const assembly = read('assembly.json');

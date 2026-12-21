@@ -77,7 +77,7 @@ describe('结论', () => {
   it.each(DESIGN)('%s：不说没证明的话，有没查的就说有', (name) => {
     const t = headline(design(name), 14);
     expect(t).not.toMatch(/能装上|压得进|全部通过/);
-    expect(t).toMatch(/没查$/);
+    expect(t).toMatch(/没查(（只查了动作 [\d、]+）)?$/);
   });
   it('按类拆开的数，和其余步数', () => {
     const m = design('original');

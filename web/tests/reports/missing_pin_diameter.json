@@ -1,6 +1,6 @@
 {
  "schema": "pac.report/2",
- "report_id": "r-c40df950ef4e146f",
+ "report_id": "r-8ce452bb0399be3d",
  "versions": {
   "engine": "0.1.0",
   "rules": 1,
@@ -11,7 +11,7 @@
   "package": "6ed530d75c91399bea9537936691d5dc4a74e685122e14f1e97f50feef1a78b4"
  },
  "run": {
-  "checked_at": "2026-12-21T04:26:21+00:00",
+  "checked_at": "2026-12-21T05:04:46+00:00",
   "via": "python",
   "client": null,
   "by": null
@@ -26,7 +26,7 @@
    "project": "小布同学 xiaobu-robot（https://github.com/clawchitu/xiaobu-robot）",
    "walle_commit": "cf47a27",
    "palm_version": "手掌 v3（2026-12-13，盘 8c）",
-   "grip_mm": 30,
+   "grip_mm": 30.0,
    "exported_by": "tools/export_walle_step14.py"
   }
  },
@@ -118,7 +118,7 @@
   "total_steps": 28,
   "checked_steps": 1,
   "unchecked_steps": 27,
-  "text": "共 28 步，查了 1 步（第 14 步），其余 27 步未查",
+  "text": "共 28 步，查了 1 步（第 14 步），其余 27 步未查，其中第 14 步只查了 14a、14c",
   "unchecked_kinds": [
    "视线",
    "打印后松紧"
@@ -452,7 +452,7 @@
      "cannot_remove": 1,
      "low_margin": 0
     },
-    "conclusion": "装上后拆不出；左内连杆放入路线等 8 项没查",
+    "conclusion": "装上后拆不出；左内连杆放入路线等 8 项没查（只查了动作 14a、14c）",
     "reason": null
    },
    {
@@ -779,7 +779,29 @@
    }
   ]
  },
- "headline": "装上后拆不出；左内连杆放入路线等 8 项没查",
+ "actions": {
+  "13": {
+   "title": "第 13 步装完：右内连杆已用 2 颗舵盘螺丝装在舵盘上",
+   "action": "state",
+   "part": null
+  },
+  "14a": {
+   "title": "放左内连杆，齿咬上右内连杆",
+   "action": "place",
+   "part": "link_a_l"
+  },
+  "14b": {
+   "title": "扶住左内连杆，保持孔对位",
+   "action": "hold",
+   "part": "link_a_l"
+  },
+  "14c": {
+   "title": "Φ2×12 销从护板上面压下去，穿过护板、左内连杆、顶板",
+   "action": "insert",
+   "part": "pin_al"
+  }
+ },
+ "headline": "装上后拆不出；左内连杆放入路线等 8 项没查（只查了动作 14a、14c）",
  "verdict": {
   "checked": "fail",
   "whole": "fail",
@@ -788,10 +810,11 @@
    "有 1 条不通过",
    "有 8 条未查",
    "其余 27 步未查",
+   "第 14 步只查了一部分",
    "有 7 个件只写了装完的状态，怎么装上的没查",
    "基准未确认"
   ],
-  "first_line": "共 28 步，查了 1 步（第 14 步），其余 27 步未查｜不通过 1（拆不出 1）｜未查 8｜通过 3｜视线、打印后松紧没查｜基准未确认，结果只供探索"
+  "first_line": "共 28 步，查了 1 步（第 14 步），其余 27 步未查，其中第 14 步只查了 14a、14c｜不通过 1（拆不出 1）｜未查 8｜通过 3｜视线、打印后松紧没查｜基准未确认，结果只供探索"
  },
  "overall": "fail",
  "overall_zh": "不通过",
@@ -1028,14 +1051,14 @@
       "hole": "palm.A_l.guard",
       "label": "护板",
       "found": true,
-      "diameter": 2,
+      "diameter": 2.0,
       "z": [
-       -3,
-       0
+       -3.0,
+       0.0
       ],
-      "offset_mm": 0,
+      "offset_mm": 0.0,
       "open": true,
-      "entry_chamfer_mm": 0,
+      "entry_chamfer_mm": 0.0,
       "problems": []
      },
      {
@@ -1047,23 +1070,23 @@
        -8.65,
        -4.25
       ],
-      "offset_mm": 0,
+      "offset_mm": 0.0,
       "open": true,
-      "entry_chamfer_mm": 0,
+      "entry_chamfer_mm": 0.0,
       "problems": []
      },
      {
       "hole": "palm.A_l.deck",
       "label": "顶板",
       "found": true,
-      "diameter": 2,
+      "diameter": 2.0,
       "z": [
        -11.7,
        -8.85
       ],
-      "offset_mm": 0,
+      "offset_mm": 0.0,
       "open": true,
-      "entry_chamfer_mm": 0,
+      "entry_chamfer_mm": 0.0,
       "problems": []
      }
     ]
@@ -1118,8 +1141,8 @@
     "standard_parts.pin_d2x12"
    ],
    "details": {
-    "travel_mm": 32,
-    "approach_mm": 20,
+    "travel_mm": 32.0,
+    "approach_mm": 20.0,
     "sample_step_mm": 0.5,
     "final_position_clear": true,
     "passed_through": []
@@ -1352,13 +1375,13 @@
     {
      "key": "tool_reach",
      "label": "1.5 内六角扳手 能伸",
-     "value": 40,
+     "value": 40.0,
      "unit": "mm",
      "source": "estimated",
      "ref": "tools.hex_1p5.reach",
      "range": [
-      30,
-      50
+      30.0,
+      50.0
      ]
     }
    ],
@@ -1402,7 +1425,7 @@
      "key": "tool_reach_min",
      "label": "1.5 内六角扳手 最短能伸",
      "op": "<=",
-     "value": 30,
+     "value": 30.0,
      "unit": "mm",
      "source": "package",
      "ref": "tools.hex_1p5.reach",
@@ -1414,7 +1437,7 @@
      "key": "hand_room",
      "label": "工具周围这么近的料算挡手",
      "op": "<=",
-     "value": 10,
+     "value": 10.0,
      "unit": "mm",
      "source": "engine",
      "ref": "engine:removal.HAND_ROOM",
@@ -1425,7 +1448,7 @@
      "key": "start_out",
      "label": "工具至少从最外面的件再往外这么远开始伸",
      "op": ">=",
-     "value": 1,
+     "value": 1.0,
      "unit": "mm",
      "source": "engine",
      "ref": "engine:removal.START_OUT",
@@ -1448,13 +1471,13 @@
    "anchors": [
     {
      "at": [
-      -6,
+      -6.0,
       22.2,
       13.2
      ],
      "text": "销的另一头到 夹爪舵机 SC09 3.65 mm，工具进不去",
      "to": [
-      -6,
+      -6.0,
       22.2,
       9.55
      ],
@@ -1514,7 +1537,7 @@
       "from": "entry",
       "side": "从入口那头往里顶（销从另一头穿出去）",
       "stroke_mm": 12.2,
-      "tool_way_in_mm": 0,
+      "tool_way_in_mm": 0.0,
       "tool_length_needed_mm": 13.2,
       "blocked_by": [
        {
@@ -1522,7 +1545,7 @@
         "what": "销退出的路被挡",
         "pin_can_move_mm": 3.656,
         "contact_world": [
-         -6,
+         -6.0,
          22.2,
          9.547
         ]
@@ -1554,7 +1577,7 @@
       "from": "entry",
       "side": "从入口那头往里顶（销从另一头穿出去）",
       "stroke_mm": 12.2,
-      "tool_way_in_mm": 0,
+      "tool_way_in_mm": 0.0,
       "tool_length_needed_mm": 13.2,
       "blocked_by": [],
       "doubts": [],
