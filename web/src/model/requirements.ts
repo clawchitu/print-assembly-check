@@ -8,7 +8,7 @@ import { SIZE_KEY, STEP_KEY, same, showSize } from './words';
 const quote = (s: string) => `「${s}」`;
 const list = (v: unknown, f: (x: string) => string) => (Array.isArray(v) && v.length ? v.map((x) => f(String(x))).join('、') : '没写');
 
-const ACTION: Record<string, string> = { state: '开始时装好', place: '放入', insert: '插入', hold: '扶住对准' };
+const ACTION: Record<string, string> = { state: '开始时装好', place: '放入', insert: '插入', hold: '扶住对准', join: '把装好的一摊并进来', orient: '摆好姿势', connect: '插插头' };
 const KIND: Record<string, string> = { printed: '打印件', bought: '买来的件', standard: '标准件' };
 const FIXED: Record<string, string> = { fixed: '固定', wobbly: '只被销或螺丝带着', loose: '没固定' };
 const LIMIT: Record<string, string> = {

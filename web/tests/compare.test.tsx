@@ -187,6 +187,16 @@ describe('两版步骤分法不一样', () => {
     expect(said).toMatch(/，其余 1 步未查$/);
     expect(said).not.toContain('两版都');
   });
+  it('动作只有一条「写法还不会查」：不算两版都查全', () => {
+    const some = () => {
+      const b: any = structuredClone(plan(['prep', 'link']).bundle);
+      const why = '用到了本版还不会查的写法：in';
+      const was = b.report.items.find((i: any) => i.step === '14b');
+      b.report.items = [...b.report.items.filter((i: any) => i.step !== '14b'), { ...was, id: '14b.not_yet', title: '这一步的写法', status: 'unchecked', category: null, summary: `未查：${why}`, reason: why, where: null, details: {}, anchors: [], suggestions: [], unknowns: [] }];
+      return buildModel(b);
+    };
+    expect(compareCoverage(some(), some())).toMatch(/第 2 步的动作 1 没查/);
+  });
   it('一步都没查的那版，直说一步都没查', () => {
     const none = (ids: string[]) => {
       const b: any = structuredClone(plan(ids).bundle);

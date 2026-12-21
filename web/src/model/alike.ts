@@ -30,8 +30,11 @@ function keyOf(m: Model, i: Issue): string {
   const group = m.bundle.report.actions?.[i.raw.step]?.repeat_of;
   if (!group) return i.id;
   const d = detailOf(m, i);
-  const said = JSON.stringify([i.title, i.summary, i.reason, d.body, d.remedies, d.noRemedy, i.suggestions, i.unknowns])
+  // 引擎的原句也要一样：页面上去掉了孔号，两层孔标签相同时只有原句分得开。自己的号先去掉
+  const { summary, reason, suggestions, unknowns } = i.raw;
+  const said = JSON.stringify([i.title, i.summary, i.reason, d.body, d.remedies, d.noRemedy, summary, reason, suggestions, unknowns])
     .replaceAll(`（第 ${own(i)} 个）`, '')
+    .replace(new RegExp(`#${own(i)}(?!\\d)`, 'g'), '#')
     .replace(/\d+\.\d+/g, two);
   return JSON.stringify([group, i.check, i.status, i.category, said, meant(m, i)]);
 }

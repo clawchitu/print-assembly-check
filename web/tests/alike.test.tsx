@@ -58,6 +58,15 @@ describe('合不合', () => {
     put(1, 'a'); put(4, 'b'); put(3, 'b');
     expect(rows(buildModel(b), 'holes').filter((r) => !r.includes('24c#2'))).toEqual([['24c#1'], ['24c#3', '24c#4']]);
   });
+  it.each([
+    ['path', (k: number, h: string, i: any) => { i.summary += `；装好以后销不在 支架（${h}#${k}） 里，只是路过`; }],
+    ['pin', (k: number, h: string, i: any) => { const why = `销在支架（${h}#${k}）里的那段是 1.90，不是 2.00`; Object.assign(i, { status: 'unchecked', summary: `未查：${why}`, reason: why, where: null, details: { reason: why } }); }],
+  ])('两层孔同一个标签，孔号只在句子里（%s）：不同层不合', (check, put) => {
+    const b = load('four_ok');
+    for (const h of b.assembly.holes) h.label = '支架';
+    ([[1, 'a'], [2, 'a'], [3, 'b'], [4, 'b']] as const).forEach(([k, h]) => put(k, h, b.report.items.find((x: any) => x.id === `24c#${k}.${check}`)));
+    expect(rows(buildModel(b), check)).toEqual([['24c#1', '24c#2'], ['24c#3', '24c#4']]);
+  });
   it('正好卡在 5 上的数，进位和引擎不一样，不合', () => {
     const b = load('four_ok');
     for (const [k, v] of [[2, '+0.125'], [3, '+0.130']]) { const i = b.report.items.find((x: any) => x.id === `24c#${k}.fits`); i.summary = i.summary.replace('+0.100', v); }

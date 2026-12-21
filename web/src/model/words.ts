@@ -20,7 +20,7 @@ const LATER: Record<string, string> = {
   in: '在哪一摊上装', join: '把装好的一摊并进来', sub: '把装好的一摊并进来', orient: '这一步怎么摆', gravity: '这一步怎么摆',
   connect: '插插头', plug: '插插头', to: '插插头', port: '插插头', tool: '拧它的工具', with: '跟着装上的垫片', path: '从哪边放',
   located_by: '靠哪些件定位', mode: '怎么托住', thread: '金属螺纹孔', heat_set: '热熔铜螺母的孔', modelled: '模型里没画的孔',
-  model: '零件模型不是实物的样子', stackups: '估的尺寸带动别的件', straight: '工具是不是直的',
+  model: '零件模型和实物像不像', stackups: '估的尺寸带动别的件', straight: '工具是不是直的',
   ...Object.fromEntries(['head_diameter', 'head_height', 'outer_diameter', 'inner_diameter', 'thickness', 'width', 'height', 'body_length', 'bend_room'].map((k) => [k, '螺丝头、垫片或插头的尺寸'])),
 };
 export const laterText = (s: string) =>
