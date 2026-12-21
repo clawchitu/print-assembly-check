@@ -88,13 +88,16 @@ LONGEST = 30            # characters, spaces not counted: a longer conclusion go
 
 def _name(pkg: Package, part: str) -> str:
     """The label of a part for a sentence: without the remark in brackets at its end, and with a space where
-    Chinese follows a letter or a digit. The remark stays when it is what tells two parts apart."""
+    Chinese follows a letter or a digit. The remark stays when it is what tells two parts apart, and the
+    name in the description is added when nothing else does."""
     def bare(n: str) -> str:
         label = one_line(pkg.parts[n].label) or n
         return re.sub(r"\s*（[^（）]*）$", "", label) or label
     label = bare(part)
     if any(n != part and bare(n) == label for n in pkg.parts):
         label = one_line(pkg.parts[part].label) or part
+        if any(n != part and (one_line(pkg.parts[n].label) or n) == label for n in pkg.parts):
+            label += f" {part}"
     return label + (" " if label[-1:].isascii() else "")
 
 
@@ -150,9 +153,18 @@ def _count(items: list[Item]) -> dict:
 
 def _partly(pkg: Package, step: str, items: list[Item]) -> list[str]:
     """The actions of a step that were checked, when that was not all of them."""
-    done = list(dict.fromkeys(i.step for i in items if pkg.plan_step(i.step) == step))
+    done = list(dict.fromkeys(i.step for i in items if i.status != UNCHECKED and pkg.plan_step(i.step) == step))
     there = [s.id for s in pkg.steps if s.action != "state" and pkg.plan_step(s.id) == step]
     return done if len(done) < len(there) else []
+
+
+def _only_said(pkg: Package) -> set[str]:
+    """The parts that are only said to be in place, so nobody checked how they got there. One part has to be
+    the first, and nothing can be in its way."""
+    states = [s for s in pkg.steps if s.action == "state"]
+    if states and states[0] is pkg.steps[0] and len(states[0].raw["installed"]) == 1:
+        states = states[1:]
+    return {n for s in states for n in s.raw["installed"]}
 
 
 def plan_rows(pkg: Package, items: list[Item], only: str | None = None) -> list[dict]:
@@ -186,7 +198,8 @@ def coverage(pkg: Package, rows: list[dict], items: list[Item]) -> dict:
     if total is None:
         text = f"总步数未知（装配包里没有完整计划），查了 {len(done)} 步" + (f"：{which}" if done else "")
     elif len(done) == total and not parts:
-        text = f"共 {total} 步，都查了"
+        said = len(_only_said(pkg))
+        text = f"共 {total} 步，" + (f"每步都查过，但有 {said} 个件只写了装完的状态" if said else "都查了")
     else:
         text = f"共 {total} 步，查了 {len(done)} 步" + (f"（{which}）" if done else "") + (f"，其余 {total - len(done)} 步未查" if total > len(done) else "")
     if parts:
@@ -202,12 +215,12 @@ def verdict(pkg: Package, items: list[Item], cover: dict, baseline: str = "none"
     c, kinds = found["counts"], [f"{CATEGORY_ZH[k]} {n}" for k, n in found["counts_by_category"].items() if n]
     parts = [n for n in dict.fromkeys(pkg.plan_step(i.step) for i in items)
              if _partly(pkg, n, items)]
-    given = {n for s in pkg.steps if s.action == "state" for n in s.raw["installed"]}     # one part has to be the first
+    given = _only_said(pkg)
     why = [text for bad, text in (
         (c[FAIL], f"有 {c[FAIL]} 条不通过"), (c[UNCHECKED], f"有 {c[UNCHECKED]} 条未查"), (not items, "什么都没查"),
         (cover["total_steps"] is None, "总步数未知"), (cover["unchecked_steps"], f"其余 {cover['unchecked_steps']} 步未查"),
         (parts, f"第 {'、'.join(parts)} 步只查了一部分"),
-        (len(given) > 1, f"有 {len(given)} 个件只写了装完的状态，怎么装上的没查"), (baseline != "locked", "基准未确认")) if bad]
+        (given, f"有 {len(given)} 个件只写了装完的状态，怎么装上的没查"), (baseline != "locked", "基准未确认")) if bad]
     whole = FAIL if c[FAIL] else UNCHECKED if why else PASS
     line = [cover["text"], f"不通过 {c[FAIL]}" + (f"（{'、'.join(kinds)}）" if kinds else ""), f"未查 {c[UNCHECKED]}", f"通过 {c[PASS]}"]
     line += [f"{'、'.join(cover['unchecked_kinds'])}没查"] if cover["unchecked_kinds"] else []
@@ -378,8 +391,9 @@ def summary_zh(report: dict) -> str:
 
 
 def _md(text) -> str:
-    """Text from a package where a "*" or a "[" of its own would change what the page looks like."""
-    return re.sub(r"([\\*`<\[])", r"\\\1", one_line(text))
+    """Text from a package where a "*" or a "[" of its own would change what the page looks like, or a "#" at the start of a line."""
+    text = re.sub(r"([\\*`<\[])", r"\\\1", one_line(text))
+    return re.sub(r"^([#>+~-]|\d+(?=[.)](\s|$)))", lambda m: m[1] + "\\" if m[1].isdigit() else "\\" + m[1], text)
 
 
 def _way(s: dict) -> str:
