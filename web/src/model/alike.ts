@@ -30,9 +30,10 @@ function keyOf(m: Model, i: Issue): string {
   const group = m.bundle.report.actions?.[i.raw.step]?.repeat_of;
   if (!group) return i.id;
   const d = detailOf(m, i);
+  // 证据里的数也要一样（四舍五入以后）：都通过，一颗余量 0.10、一颗只剩 0.02，不能说结果一样。这一条比引擎严。
   // 引擎的原句也要一样：页面上去掉了孔号，两层孔标签相同时只有原句分得开。自己的号先去掉
   const { summary, reason, suggestions, unknowns } = i.raw;
-  const said = JSON.stringify([i.title, i.summary, i.reason, d.body, d.remedies, d.noRemedy, summary, reason, suggestions, unknowns])
+  const said = JSON.stringify([i.title, i.summary, i.reason, d.body, d.remedies, d.noRemedy, d.evidence, summary, reason, suggestions, unknowns])
     .replaceAll(`（第 ${own(i)} 个）`, '')
     .replace(new RegExp(`#${own(i)}(?!\\d)`, 'g'), '#')
     .replace(/\d+\.\d+/g, two);

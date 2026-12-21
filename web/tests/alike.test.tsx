@@ -67,6 +67,12 @@ describe('合不合', () => {
     ([[1, 'a'], [2, 'a'], [3, 'b'], [4, 'b']] as const).forEach(([k, h]) => put(k, h, b.report.items.find((x: any) => x.id === `24c#${k}.${check}`)));
     expect(rows(buildModel(b), check)).toEqual([['24c#1', '24c#2'], ['24c#3', '24c#4']]);
   });
+  it('原句一样、证据里的数不一样：不合', () => {
+    const b = load('four_ok');
+    const layer = b.report.items.find((x: any) => x.id === '24c#4.entry').details.layers.at(-1);
+    layer.expected_offset_mm = 0.08;
+    expect(rows(buildModel(b), 'entry')).toEqual([['24c#1', '24c#2', '24c#3'], ['24c#4']]);
+  });
   it('正好卡在 5 上的数，进位和引擎不一样，不合', () => {
     const b = load('four_ok');
     for (const [k, v] of [[2, '+0.125'], [3, '+0.130']]) { const i = b.report.items.find((x: any) => x.id === `24c#${k}.fits`); i.summary = i.summary.replace('+0.100', v); }
