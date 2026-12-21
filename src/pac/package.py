@@ -28,6 +28,7 @@ STEP_KEYS = {"all": {"id", "action", "title", "note"}, "state": {"installed"}, "
              "insert": {"part", "axis", "approach_mm", "through", "aligned_by", "removal_tool"}}
 FIT_DEFAULTS = {"tight_max_clearance": 0.05, "slip_max_clearance": 0.4, "tight_max_interference": 0.1,
                 "self_tap_max_interference": 0.7}
+APPROACH = 20.0         # mm above the entry a pin starts from, when the description does not say
 SOURCES = {"measured", "drawing", "model", "estimated"}
 SOURCE_ZH = {"measured": "实测", "drawing": "图纸", "model": "模型", "estimated": "估的"}
 
@@ -333,7 +334,7 @@ def _check_insert(s: dict, holes: dict[str, Hole], where: str) -> None:
     d = d.normalized()
     if not s["through"]:
         raise PackageError(f"{where}.through: needs at least one hole")
-    ap = s.get("approach_mm", 20.0)
+    ap = s.get("approach_mm", APPROACH)
     if not _is_number(ap) or ap <= 0:
         raise PackageError(f"{where}.approach_mm: must be a positive number")
     last = None
@@ -391,6 +392,8 @@ def _parse(root: Path, data: dict) -> Package:
             raise PackageError(f"parts.{name}: file must be written relative to the package folder, without '..'")
         if not (root / p["file"]).resolve().is_relative_to(root.resolve()):
             raise PackageError(f"parts.{name}: file must be inside the package folder")
+        if any((root / p["file"]).resolve() == (root / q.file).resolve() for q in parts.values()):
+            raise PackageError(f"parts.{name}: another part has the same file")
         part = Part(name, p["file"], p.get("sha256"), p.get("kind", "printed"), str(p.get("label", name)), p.get("spec"))
         part.problem = _load_shape(part, root / part.file)
         parts[name] = part

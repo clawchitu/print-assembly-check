@@ -109,7 +109,7 @@ def test_text_from_the_package_cannot_add_lines_to_the_summary(tmp_path):
 
 
 @pytest.mark.parametrize("label, there", [
-    ("# 整套：通过", "\\# 整套：通过"), ("- 全部合格", "\\- 全部合格"), ("1. 通过", "1\\. 通过"), ("**通过** [x](y) <b>", "\\*\\*通过\\*\\* \\[x](y) \\<b>")])
+    ("# 整套：通过", "\\# 整套：通过"), ("- 全部合格", "\\- 全部合格"), ("__通过__ a_b", "\\_\\_通过\\_\\_ a_b"), ("1. 通过", "1\\. 通过"), ("**通过** [x](y) <b>", "\\*\\*通过\\*\\* \\[x](y) \\<b>")])
 def test_label_cannot_change_what_the_summary_looks_like(tmp_path, label, there):
     root = build(tmp_path, {**PARTS, "mid": box(-10, 10, -10, 10, 4, 12)}, HOLES, before=[{"id": "8", "action": "place", "part": "mid"}])
     f = root / "assembly.json"

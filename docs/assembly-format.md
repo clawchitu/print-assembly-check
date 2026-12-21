@@ -28,7 +28,7 @@
 | `parts.<名>` | `file`、`sha256`（必须有，对不上就算版本不对）、`kind`（printed / bought / standard）、`label`（中文名）、`spec`（标准件规格名） |
 | `standard_parts.<规格>` | 标准件尺寸：销要有 `diameter`、`length`（总长；螺丝连头一起算）。引擎会拿它核对 STEP。可以有 `tip_chamfer` |
 | `tools.<名>` | 工具：`diameter`（能伸进孔的最大直径）、`reach`（能伸多长） |
-| `holes[]` | 每一段孔一条：`id`（固定编号，改版后不变）、`part`、`label`、`from`/`to`（孔轴两端的坐标，`from` 是装入时先到的那头）、`diameter`、`fit`（设计意图：tight 紧 / slip 滑 / loose 松 / self_tap 自攻螺丝咬进去）、`purpose`。**同一个零件、同一根轴上的两段孔要分成两条。** 螺丝头坐的沉孔不要写进来，配合是按进孔的那一段最粗处算的 |
+| `holes[]` | 每一段孔一条：`id`（固定编号，改版后不变）、`part`、`label`、`from`/`to`（孔轴两端的坐标，`from` 是装入时先到的那头）、`diameter`、`fit`（设计意图：tight 紧 / slip 滑 / loose 松 / self_tap 自攻螺丝咬进去）、`purpose`。**同一个零件、同一根轴上的两段孔要分成两条；两条写到同一段孔上会报不通过。** 螺丝头坐的沉孔不要写进来，配合是按进孔的那一段最粗处算的 |
 | `fit_rules` | 配合分类的界限（直径间隙，mm）：`tight_max_clearance` 默认 0.05、`slip_max_clearance` 默认 0.4；允许的过盈（直径，mm）：`tight_max_interference` 默认 0.1、`self_tap_max_interference` 默认 0.7，超过就算压不进 |
 | `steps[]` | 装配步骤，按顺序，见下。`id` 会用在图片文件名里，只能有字母、数字、`.`、`_`、`-`，最长 64 个；只差大小写算重复 |
 | `notes[]` | 给人看的备注，原样进报告 |
@@ -57,7 +57,7 @@
 
 ## 会被直接拒绝的写法
 
-有不认识的字段（多半是拼错了）；`units` 不是 `"mm"`；`file` 在包外面、是绝对路径或带 `..`；`fit` 不在上面四种里；`dir` 是零向量；`through` 是空的或没按销先后穿过的顺序写；孔的 `from`→`to` 和压入方向相反或不平行；`approach_mm` 不是正数；`hold` 没写 `for_holes`；`aligned_by` 指向的不是前面的 hold 步骤，或那一步扶的孔不在 `through` 里；销要穿的件、要扶的件还没装；同一个件装两次；同一个键写了两遍；`spec`、`removal_tool` 指向表里没有的东西；有零件没有哪一步装它；`plan` 是空的、号重复，或者有动作不属于计划里的任何一步、属于两步，或者 `steps` 的先后和计划相反。
+有不认识的字段（多半是拼错了）；`units` 不是 `"mm"`；`file` 在包外面、是绝对路径或带 `..`；`fit` 不在上面四种里；`dir` 是零向量；`through` 是空的或没按销先后穿过的顺序写；孔的 `from`→`to` 和压入方向相反或不平行；`approach_mm` 不是正数；`hold` 没写 `for_holes`；`aligned_by` 指向的不是前面的 hold 步骤，或那一步扶的孔不在 `through` 里；销要穿的件、要扶的件还没装；同一个件装两次；同一个键写了两遍；`spec`、`removal_tool` 指向表里没有的东西；有零件没有哪一步装它；两个零件用同一个文件；`plan` 是空的、号重复，或者有动作不属于计划里的任何一步、属于两步，或者 `steps` 的先后和计划相反。
 
 一次压几颗销或螺丝时，每颗单独一个 STEP、单独一个 `insert` 步骤。
 

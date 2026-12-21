@@ -1,6 +1,8 @@
 """Text that goes into reports."""
 from __future__ import annotations
 
+import json
+import math
 import re
 from pathlib import Path
 
@@ -20,3 +22,24 @@ def one_line(text) -> str:
     """Text from a package on one line and without control characters, so that it can neither pass for a
     line of the report nor change what a terminal shows."""
     return " ".join("".join(c if c.isprintable() else " " for c in str(text)).split())
+
+
+def canonical(data) -> bytes:
+    """The one way to write this down, for a fingerprint."""
+    return json.dumps(data, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+
+def no_twins(pairs: list) -> dict:
+    """A key written twice shows a reader one value and a program the other."""
+    if len(dict(pairs)) != len(pairs):
+        raise ValueError("同一个键写了两遍")
+    return dict(pairs)
+
+
+def tidy(x):
+    """Numbers as they go into the report: the last digits differ from one machine to the next."""
+    if isinstance(x, float) and math.isfinite(x):
+        return round(x, 6) + 0.0        # + 0.0: no -0.0
+    if isinstance(x, dict):
+        return {k: tidy(v) for k, v in x.items()}
+    return [tidy(v) for v in x] if isinstance(x, (list, tuple)) else x

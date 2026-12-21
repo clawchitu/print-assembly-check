@@ -2,11 +2,13 @@
 
     pac check <package_dir> [--step 14] [--out DIR] [--no-images] [--no-store]
     pac report <report> [--issue 14c.removal]       a report again, or everything about one item
+    pac baseline show <package_dir>                 what the package asks to be checked, and who agreed to it
+    pac baseline accept <package_dir> [--by NAME]   agree to it; only a person at a terminal can
     pac reports [--prune 30d]                       the reports kept on this computer
 
 <report> is a report id, the first 8 or more digits of one, a report.json or the folder it is in.
 
-`pac report` and `pac reports` exit with 0, or with 3 or 4 as below. `pac check`: 0 all pass, 1 something failed, 2 nothing failed but something is unchecked, 3 bad input or
+All but `pac check` exit with 0, or with 3 or 4 as below. `pac check`: 0 all pass, 1 something failed, 2 nothing failed but something is unchecked, 3 bad input or
 arguments, 4 the program itself went wrong. With 3 and 4 nothing was checked.
 """
 from __future__ import annotations
@@ -44,13 +46,17 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--issue", default=None, help='everything about one item, like "14c.removal", as JSON')
     ls = sub.add_parser("reports", help="list the reports kept on this computer")
     ls.add_argument("--prune", type=_days, default=None, metavar="30d", help="delete those last checked longer ago than this")
+    b = sub.add_parser("baseline", help="the requirements a person agreed to")
+    b.add_argument("what", choices=["show", "accept"])
+    b.add_argument("package_dir")
+    b.add_argument("--by", default=None, help="name of who accepts")
     a = ap.parse_args(argv)
     try:
         if a.cmd != "check":
             try:
-                return _kept(a)
+                return _baseline(a) if a.cmd == "baseline" else _kept(a)
             except OSError as exc:
-                raise ValueError(f"本机的存放区用不了：{exc.strerror or exc}") from exc
+                raise ValueError(f"读写不了：{exc.strerror or exc}") from exc
         from .engine import check_assembly      # here, so that a kernel that does not load exits with 4 too
         r = check_assembly(a.package_dir, step=a.step, out_dir=a.out, images=not a.no_images,
                            store=not a.no_store, via="cli", by=a.by)
@@ -72,6 +78,44 @@ def _days(text: str) -> int:
     if not m:
         raise argparse.ArgumentTypeError('write a number of days, like "30d"')
     return int(m[1])
+
+
+def _baseline(a) -> int:
+    from . import requirements as req
+    from .package import load
+    from .store import write
+    pkg = load(a.package_dir)
+    now = req.requirements(pkg)
+    try:
+        base = req.read(pkg.root)
+    except ValueError as exc:
+        print(f"{exc}，按没有基准处理")
+        base = None
+    if base:
+        changes = req.differences(base["requirements"], now)
+        print(f"{one_line(base['accepted_by'])} {base['accepted_at'][:10]} 确认过，" + (f"现在有 {len(changes)} 处不同：" if changes else "现在的要求和那时相同。"))
+        for x in changes:
+            print(f"  {one_line(x['ref'])}\n    原来：{req.said(x['before'])}\n    现在：{req.said(x['after'])}")
+    else:
+        changes = True
+        print("还没有确认过。要求有这些：")
+        for ref, value in now.items():
+            print(f"  {one_line(ref)}：{req.said(value)}")
+    if a.what == "show" or not changes:
+        return 0
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        raise ValueError("确认要求要人在终端里做，不能由程序代替")
+    try:
+        by = (a.by or input("确认人的名字：")).strip()
+        if not by:
+            raise ValueError("没写确认人，没有确认")
+        if input(f"以上要求由 {one_line(by)} 确认，写进 {req.NAME}。确认请输入 yes：").strip().lower() != "yes":
+            raise ValueError("没有确认")
+    except EOFError:
+        raise ValueError("没有确认") from None
+    write(pkg.root / req.NAME, (json.dumps(req.accept(pkg, by), indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
+    print("确认好了。以后要求一变，报告第一行就会写出来。")
+    return 0
 
 
 def _kept(a) -> int:

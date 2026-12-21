@@ -37,7 +37,7 @@ def test_check_assembly_over_stdio(tmp_path):
     assert {k: data[k] for k in ("first_line", "whole", "why_not_pass")} == {k: written["verdict"][k] for k in ("first_line", "whole", "why_not_pass")}
     assert data["headline"] == written["headline"] != data["first_line"]
     same = again.structured_content
-    assert all(same[k] == data[k] for k in ("report_id", "first_line", "whole", "headline", "items", "summary_zh", "coverage"))
+    assert all(same[k] == data[k] for k in ("report_id", "first_line", "whole", "headline", "items", "summary_zh", "coverage", "baseline")) and data["baseline"] == "none"
     assert len(json.dumps(same, ensure_ascii=False)) < 6000 and data["store_problem"] is None
     one = one.structured_content
     assert one["anchors"] and one["limits"] and one["suggestions"] and [Path(p).name for p in one["image_paths"]] == ["section_14c.png"]

@@ -65,6 +65,16 @@ def test_changed_report_is_refused_and_the_next_check_puts_it_right(tmp_path, ho
     assert check_assembly(tmp_path / "p", images=False)["report_id"] == r["report_id"] and store.find(r["report_id"])
 
 
+@pytest.mark.parametrize("items", [5, None, [5]])
+def test_report_with_items_that_are_none_is_put_right_too(tmp_path, home, items):
+    r = made(tmp_path)
+    f = home / "reports" / r["report_id"] / "report.json"
+    f.write_text(json.dumps(json.loads(f.read_text(encoding="utf-8")) | {"items": items}), encoding="utf-8")
+    with pytest.raises(ReportError):
+        store.find(r["report_id"])
+    assert check_assembly(tmp_path / "p", images=False)["store_problem"] is None and store.find(r["report_id"])
+
+
 def test_another_report_put_under_an_id_is_not_taken_for_it(tmp_path, home):
     a = made(tmp_path)
     b = check_assembly(build(tmp_path / "q", {**PARTS, "low": plate(0, 3, 2.3)}, HOLES), images=False)
@@ -96,6 +106,23 @@ def test_report_with_a_broken_part_that_is_not_in_its_id_is_refused(tmp_path, ch
     f.write_text(json.dumps(d), encoding="utf-8")
     with pytest.raises(ReportError, match="重新查一遍"):
         store.find(str(f))
+
+
+def test_picture_that_is_gone_is_said(tmp_path, home):
+    r = check_assembly(build(tmp_path / "p", PARTS, HOLES))
+    (home / "reports" / r["report_id"] / "section_9.png").write_bytes(b"x")
+    again, _ = store.find(r["report_id"].upper())
+    assert again["images"] == [] and "section_9.png" in again["image_problems"][-1] and "section_9.png" in engine.summary_zh(again)
+
+
+def test_same_result_found_again_says_when(tmp_path, home):
+    r = made(tmp_path)
+    line = lines(home)[0] | {"checked_at": "2031-01-01T00:00:00"}
+    with (home / "log.jsonl").open("a", encoding="utf-8") as f:
+        f.write(json.dumps(line) + "\n")
+    kept, _ = store.find(r["report_id"])
+    assert store.last_checked(kept) == "2031-01-01T00:00:00" != kept["run"]["checked_at"]
+    assert store.prune(0) == ([], [])                   # that is still to come; without a time zone it is UTC
 
 
 def test_every_part_of_a_report_is_asked_for_when_it_is_read(tmp_path):
@@ -133,7 +160,9 @@ def test_folder_is_read_checked_and_kept_without_what_does_not_belong_to_it(tmp_
     store.find(str(folder))
     at = home / "reports" / r["report_id"]
     assert {p.name for p in at.iterdir()} == {"report.json", "summary.md", "section_9.png"}
-    assert (at / "summary.md").read_text(encoding="utf-8") == r["summary_zh"] and not (home / "log.jsonl").exists()
+    text = (at / "summary.md").read_text(encoding="utf-8")
+    assert "全部通过" not in text and r["verdict"]["first_line"] in text and "assembly.json" not in text and "有 1 张图不在了" in text
+    assert not (home / "log.jsonl").exists()
 
 
 def test_check_goes_on_when_nothing_can_be_kept(tmp_path, home, capsys):
@@ -202,3 +231,5 @@ def test_summary_needs_nothing_but_the_report(tmp_path):
     r = made(tmp_path)
     read = json.loads((tmp_path / "p" / "report" / "report.json").read_text(encoding="utf-8"))
     assert engine.summary_zh(read) == r["summary_zh"]
+    short = engine.summary_zh(read, passed=False)
+    assert "✅" not in short and f"通过的 {r['counts']['pass']} 条没列" in short and short.count("⬜") == r["counts"]["unchecked"]

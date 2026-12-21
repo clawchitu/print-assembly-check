@@ -11,6 +11,7 @@ from pac.package import PackageError, load
 from pac.report import _name, build_report, coverage, headline, plan_rows, verdict
 
 PARTS = {"top": plate(7, 10), "low": plate(0, 3)}
+LOCKED = {"status": "locked", "changes": [], "accepted_by": "x", "accepted_at": "2026-12-21T00:00:00+00:00"}
 HOLES = [hole("a", "top", 10, 7), hole("b", "low", 3, 0)]
 
 
@@ -86,13 +87,13 @@ def test_whole_assembly_passes_only_when_nothing_is_left_open(tmp_path):
     unknown = load(root)
     full = load(planned(root, ["8", "9"]))
     done = _pass(full, ["8", "9"])
-    good = _whole(full, done, baseline="locked")
+    good = _whole(full, done, base=LOCKED)
     assert good["whole"] == PASS and good["why_not_pass"] == [] and good["checked"] == PASS
     assert headline(full, done, PASS) == "全部通过" and headline(full, done) == "已查的都通过"
     left = Item("9.sight", "9", "", UNCHECKED, "")
-    for pkg, items, kw, why in ((full, done, {}, "基准未确认"), (unknown, done, {"baseline": "locked"}, "总步数未知"),
-                                (full, done[:1], {"baseline": "locked"}, "其余 1 步未查"), (full, [*done, left], {"baseline": "locked"}, "有 1 条未查"),
-                                (full, [], {"baseline": "locked"}, "什么都没查")):
+    for pkg, items, kw, why in ((full, done, {}, "基准未确认"), (unknown, done, {"base": LOCKED}, "总步数未知"),
+                                (full, done[:1], {"base": LOCKED}, "其余 1 步未查"), (full, [*done, left], {"base": LOCKED}, "有 1 条未查"),
+                                (full, [], {"base": LOCKED}, "什么都没查")):
         v = _whole(pkg, items, **kw)
         assert v["whole"] == UNCHECKED and any(why in w for w in v["why_not_pass"]), why
 
@@ -103,7 +104,7 @@ def test_step_with_an_action_left_out_keeps_the_whole_from_passing(tmp_path):
     d["steps"][0]["id"] = "9s"
     (root / "assembly.json").write_text(json.dumps(d), encoding="utf-8")
     pkg = load(planned(root, ["9"]))
-    v = _whole(pkg, _pass(pkg, ["9"]), baseline="locked")
+    v = _whole(pkg, _pass(pkg, ["9"]), base=LOCKED)
     assert v["whole"] == UNCHECKED and v["why_not_pass"] == ["第 9 步只查了一部分"]
     assert v["first_line"].startswith("共 1 步，查了 1 步（第 9 步），其中第 9 步只查了 9｜") and "都查了" not in v["first_line"]
     assert "共 1 步，都查了" in _whole(pkg, _pass(pkg, ["9a", "9"]))["first_line"]
@@ -112,7 +113,7 @@ def test_step_with_an_action_left_out_keeps_the_whole_from_passing(tmp_path):
 def test_parts_that_are_only_said_to_be_there_keep_the_whole_from_passing(tmp_path):
     pkg = load(planned(build(tmp_path, PARTS, HOLES), ["1", "9"]))
     pkg.plan = pkg.plan[1:]
-    v = _whole(pkg, _pass(pkg, ["9"]), baseline="locked")
+    v = _whole(pkg, _pass(pkg, ["9"]), base=LOCKED)
     assert v["whole"] == UNCHECKED and v["why_not_pass"] == ["有 2 个件只写了装完的状态，怎么装上的没查"]
 
 
@@ -123,7 +124,7 @@ def test_part_that_is_said_to_be_there_later_on_is_not_the_first(tmp_path):
     d["steps"][0] = {"id": "9a", "action": "place", "part": "low"}
     f.write_text(json.dumps(d), encoding="utf-8")
     pkg = load(planned(root, ["9"]))
-    v = _whole(pkg, _pass(pkg, ["9a", "9"]), baseline="locked")
+    v = _whole(pkg, _pass(pkg, ["9a", "9"]), base=LOCKED)
     assert v["whole"] == UNCHECKED and v["why_not_pass"] == ["有 1 个件只写了装完的状态，怎么装上的没查"]
     assert v["first_line"].startswith("共 1 步，每步都查过，但有 1 个件只写了装完的状态｜")
 

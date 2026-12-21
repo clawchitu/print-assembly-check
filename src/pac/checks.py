@@ -1,6 +1,7 @@
 """The checks of a place step and of an insert step."""
 from __future__ import annotations
 
+import math
 from typing import Any
 
 import build123d as bd
@@ -166,7 +167,8 @@ def _path_item(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[
         return failed(iid, ctx.step.id, title, "not_reached", "按模型里装好的位置，销没有进到 " +
                       "、".join(f"{h.label}（{h.id}）" for h in ctx.not_reached) + "：销的位置或孔的位置写错了，或者销太短",
                       {"not_reached": [h.id for h in ctx.not_reached]}, deps, evidence=lambda: no_depth(ctx, ctx.not_reached))
-    tops = [max(ctx.hole_local(h)[1]) for h in ctx.through]
+    # from the mouth in the model: one that is declared too low must not hide what is in the way above it
+    tops = [max(max(ctx.hole_local(h)[1]), m.mouth if (m := ctx.matches.get(h.id)) and m.found else -math.inf) for h in ctx.through]
     pin_bottom = ctx.pin_box.min.Z
     S = max(tops) + ctx.approach - pin_bottom
     # move from S (pin well above the entry) down to 0 (final position)

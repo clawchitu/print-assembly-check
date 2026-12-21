@@ -22,6 +22,7 @@ from .report import ReportError, read_report, summary_zh
 
 ID = re.compile(r"r-[0-9a-f]{16}")
 START = re.compile(r"(?:r-)?([0-9a-f]{8,16})")
+MANY = 40               # items; a longer report is told to an AI without those that passed
 PICTURE = re.compile(r"section_[A-Za-z0-9._-]+\.png")
 
 
@@ -66,6 +67,9 @@ def _read(folder: Path) -> dict:
     """A report that fits its id. The names of its pictures do not count for that: only those that are there are left."""
     report = read_report(folder)
     names = [p.name for p in pictures(report, folder)]
+    gone = [n for n in report["images"] if PICTURE.fullmatch(n) and n not in names]
+    if gone:
+        report["image_problems"] = [*report["image_problems"], f"有 {len(gone)} 张图不在了，或者不是查的时候那张：{'、'.join(gone[:5])}"]
     report["images"] = names
     for i in report["items"]:
         i["images"] = [n for n in i.get("images") or [] if n in names]
@@ -129,7 +133,7 @@ def find(ref: str) -> tuple[dict, Path]:
     """The report `ref` stands for and the folder it is in: a whole id, the first 8 or more digits of one,
     or a report.json or the folder it is in, which is then kept in the store too."""
     ref = str(ref).strip()
-    start = START.fullmatch(ref)
+    start = START.fullmatch(ref.lower())
     if start:
         rows = [r for r in listed() if r["report_id"].startswith(f"r-{start[1]}")]
         if len(rows) == 1:
@@ -157,6 +161,11 @@ def find(ref: str) -> tuple[dict, Path]:
     raise ReportError(f"找不到报告 {ref}。" + (f"最近的几份：{_said(rows)}" if rows else "这台机器上还没有存过报告"))
 
 
+def last_checked(report: dict) -> str | None:
+    """When this result was last found again; the report itself keeps the time of the first check."""
+    return next((r.get("checked_at") for r in listed() if r["report_id"] == report["report_id"]), None) or report["run"].get("checked_at")
+
+
 def prune(days: float) -> tuple[list[str], list[str]]:
     """Delete the reports that were last checked more than `days` ago: (their ids, those that could not be deleted).
     The log stays."""
@@ -167,6 +176,7 @@ def prune(days: float) -> tuple[list[str], list[str]]:
         try:
             try:
                 when = _dt.datetime.fromisoformat(r["checked_at"])
+                when = when if when.tzinfo else when.replace(tzinfo=_dt.timezone.utc)
             except (KeyError, TypeError, ValueError):
                 when = _dt.datetime.fromtimestamp((at / "report.json").stat().st_mtime, _dt.timezone.utc)
             if when < before:
@@ -183,10 +193,11 @@ def brief(report: dict) -> dict:
     items = [{k: i[k] for k in ("id", "status", "category", "summary")} for i in report["items"]]
     out = {k: report[k] for k in ("report_id", "overall", "overall_zh", "headline", "counts", "counts_by_category")}
     out |= {k: report["verdict"][k] for k in ("first_line", "whole", "why_not_pass")}
+    out["baseline"] = report["baseline"]["status"]
     c = report["coverage"]
     out["coverage"] = {k: c[k] for k in ("total_steps", "checked_steps", "unchecked_steps", "text")} | {
         "unchecked_step_ids": [s["id"] for s in report["plan"]["steps"] if not s["checked"]]}
-    if len(items) > 40:
+    if len(items) > MANY:
         out["passed_ids"] = [i["id"] for i in items if i["status"] == "pass"]
         items = [i for i in items if i["status"] != "pass"]
     return out | {"items": items}
