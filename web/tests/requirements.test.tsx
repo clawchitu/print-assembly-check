@@ -166,16 +166,29 @@ describe('没写完整计划，拿掉的步骤又不是数字编号', () => {
   it('留下的步骤还叫原来的号', () => {
     const m = edit('agreed_then_fix_slip_boss', (b) => {
       b.report.requirements.entries.plan = null;
-      b.report.plan = { known: false, steps: [b.report.plan.steps[13], { id: 'x', name: '', actions: [], conclusion: '未查', reason: '基准里有，这次的说明里没有' }] };
+      b.report.plan = { known: false, steps: [b.report.plan.steps[13], ...['x', '15'].map((id) => ({ id, name: '', actions: [], conclusion: '未查', reason: '基准里有，这次的说明里没有' }))] };
     });
-    expect(m.steps.map((s) => s.n)).toEqual([14, 15]);
+    expect(m.steps.map((s) => s.n)).toEqual([14, 15, 16]);
     expect(m.issues.every((i) => i.step === 14)).toBe(true);
+  });
+});
+
+describe('确认记录被手工写成别的东西', () => {
+  it.each(['parts.palm', 'steps.14c', 'before.14c', 'holes.palm.A_l.guard', 'limits', 'plan'])('%s 写成一个词，页面照样打得开', (ref) => {
+    const m = edit('agreed', (b) => {
+      b.report.baseline.status = 'changed';
+      b.report.baseline.changes = [{ ref, kind: 'modified', before: 'x', after: b.report.requirements.entries[ref] }, { ref: 'tools.hex_1p5', kind: 'removed', before: 'x', after: null }];
+    });
+    const { container } = render(<Verdict model={m} step={14} />);
+    expect(container.querySelectorAll('.verdict-changes li')).toHaveLength(2);
+    for (const i of m.issues) expect(copyText(m, i)).not.toMatch(/undefined|\[object/);
   });
 });
 
 describe('复制给 AI：带上不许改的要求', () => {
   it('确认的就是没写的，也说：不要补写', () => {
     expect(copy(design('agreed'), '14a.path')).toContain('靠什么固定：没写（不要补写）');
+    expect(copy(design('original'), '14a.path')).not.toContain('没写');
   });
   it('日期和引擎的第一行一样', () => {
     const t = copy(design('agreed'));

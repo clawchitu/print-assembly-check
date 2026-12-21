@@ -92,12 +92,15 @@ function say(m: Model, ref: string, value: any): Said {
   }
 }
 
+/** 确认记录是能手改的文件，写成别的东西也不能让页面打不开 */
+const row = (v: unknown): Record<string, any> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, any>) : {});
+
 /** 和确认过的哪里不同，一处一句 */
 export function changeText(m: Model, c: Change): string {
-  const { what, fields } = say(m, c.ref, c.ref.startsWith('before.') ? { ...(c.before as object), ...(c.after as object) } : (c.after ?? c.before));
+  const { what, fields } = say(m, c.ref, c.ref.startsWith('before.') ? { ...row(c.before), ...row(c.after) } : (c.after ?? c.before));
   if (c.kind === 'added') return `${what}：确认的时候没有，后来加的`;
   if (c.kind === 'removed') return `${what}：确认过，现在的说明里没有了`;
-  const [x, y] = [c.before ?? {}, c.after ?? {}] as Record<string, any>[];
+  const [x, y] = [row(c.before), row(c.after)];
   if (c.ref === 'plan') return `${what}：${planText(c.before, c.after)}`;
   const said: string[] = [];
   const skip = new Set<string>();
@@ -144,9 +147,11 @@ export function askedOf(m: Model, refs: string[]): string[] {
   const entries = m.bundle.report.requirements?.entries ?? {};
   const used = refs.flatMap((ref) => {
     const c = m.agreed.changes.find((x) => x.ref === ref);
-    const value: any = c ? c.before : entries[ref];
-    return value ? [{ ref, value, now: c ? (c.after as Record<string, any> | null) : value, tail: c ? DIFFERS : '' }] : [];
+    const value = row(c ? c.before : entries[ref]);
+    return Object.keys(value).length ? [{ ref, value, now: c ? (c.after as Record<string, any> | null) : value, tail: c ? DIFFERS : '' }] : [];
   });
+  // 没人确认过时，没写的可能正是缺的，不能叫人别补
+  const agreed = m.agreed.state === 'locked' || m.agreed.state === 'changed';
   const bought = used.filter((u) => u.ref.startsWith('parts.') && u.value.kind !== 'printed').map((u) => say(m, u.ref, u.value).what + u.tail);
   const rest = used.filter((u) => !u.ref.startsWith('parts.')).flatMap(({ ref, value, now, tail }) => {
     const { what, fields } = say(m, ref, value);
@@ -156,7 +161,7 @@ export function askedOf(m: Model, refs: string[]): string[] {
     }
     const said = Object.entries(fields).flatMap(([k, [name, show]]) => {
       const v = value[k];
-      if (k in value && MAY_BE_EMPTY.has(k) && (!v || !v.length)) return [`${name}：没写（不要补写）`];
+      if (k in value && MAY_BE_EMPTY.has(k) && (!v || !v.length)) return agreed ? [`${name}：没写（不要补写）`] : [];
       // 孔径跟着模型走、又没限定范围的，本来就可以改
       if (!show || v === undefined || v === null || (Array.isArray(v) && !v.length) || (k === 'diameter' && v.source === 'model' && !v.range)) return [];
       return [`${name}：${show(v)}`];

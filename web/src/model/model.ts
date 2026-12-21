@@ -136,7 +136,10 @@ function numberRows(report: Bundle['report']): Map<string, number> {
   const isNumber = (r: PlanRow) => /^[1-9]\d*$/.test(r.id);
   const usable = kept.every((r, i) => isNumber(r) && (!i || Number(r.id) > Number(kept[i - 1].id)));
   const out = new Map(kept.map((r, i) => [r.id, usable ? Number(r.id) : i + 1]));
-  for (const r of rows) if (!out.has(r.id)) out.set(r.id, usable && isNumber(r) ? Number(r.id) : Math.max(0, ...out.values()) + 1);
+  const gone = rows.filter((r) => !out.has(r.id));
+  // 数字编号的先占号，其余往后排，不会两步同号
+  if (usable) for (const r of gone.filter(isNumber)) out.set(r.id, Number(r.id));
+  for (const r of gone) if (!out.has(r.id)) out.set(r.id, Math.max(0, ...out.values()) + 1);
   return out;
 }
 
