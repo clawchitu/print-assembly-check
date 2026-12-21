@@ -15,6 +15,7 @@ from .text import mm
 HEAD_REACH = 4.0        # mm, estimated: looked this far around a head; more is reported as "≥"
 HEAD_STEP = 0.005       # mm: the room around a head is found to this resolution
 OFF_SEAT = 0.05         # mm: the face the head sits on is not beside it
+HANDLE_REACH = 10.0     # mm, estimated: half of a handle whose size nobody said
 HANDLE = 60.0           # mm, estimated: how long the handle of a screwdriver is
 
 
@@ -25,7 +26,7 @@ def _ready(sess, step: Step, iid: str, title: str, deps: list[str]) -> Item | No
     if ctx.pin_problems or not ctx.segments:
         return unchecked(iid, step.id, title, "螺丝的模型和说明对不上", deps)
     if ctx.seat >= ctx.pin_box.max.Z:
-        return unchecked(iid, step.id, title, "螺丝的模型里没有头", deps)
+        return unchecked(iid, step.id, title, "螺丝的模型里找不到圆柱形的头（六角头，或沉头没有直边），周围的空没法量", deps)
     return None
 
 
@@ -37,26 +38,29 @@ def head_item(sess, step: Step, iid: str, title: str, deps: list[str]) -> Item:
     wide = pkg.spec_dim(pkg.standard, spec, "head_diameter", f"standard_parts.{spec}")
     if wide is None or not wide.trusted:
         return unchecked(iid, sid, title, "说明里没写螺丝头多大" if wide is None else "螺丝头的直径是估的又没写误差范围，要量", deps)
+    if any(c.wide_up and abs(c.z1 - ctx.seat) < 0.02 and c.r_max - c.r_min > 0.1 for c in geom.cones(ctx.pin)):
+        return unchecked(iid, sid, title, "这是沉头螺丝，头本来就贴着锥面坐，这条界限不适用；坐不坐得平没查", deps)
     need, z0, z1 = pkg.rules["head_recess_extra"], ctx.seat + OFF_SEAT, ctx.pin_box.max.Z
+    reach = max(HEAD_REACH, need / 2 + MODEL_SLACK + 1.0)
     r = max(wide.hi / 2, wide.value / 2, geom.reach_from_axis(ctx.pin))        # what is drawn wider goes in with it, a washer or a hexagon
 
     def meets(n: str, c: float) -> bool:
         return geom.common_volume(ctx.local(n), geom.cylinder_z(r + c, z0, z1))[0] > 0
 
     def room(n: str) -> float | None:
-        if not meets(n, HEAD_REACH):
+        if not meets(n, reach):
             return None
         if meets(n, 0.0):
             return 0.0
-        lo, hi = 0.0, HEAD_REACH
+        lo, hi = 0.0, reach
         while hi - lo > HEAD_STEP:
             mid = (lo + hi) / 2
             lo, hi = (lo, mid) if meets(n, mid) else (mid, hi)
         return lo
     near = sorted((2 * c, n) for n in ctx.installed if (c := room(n)) is not None)
-    details: dict = {"head_diameter_mm": round(2 * r, 3), "head_height_mm": round(z1 - ctx.seat, 3), "asked_mm": need, "room_diameter_mm": 2 * HEAD_REACH, "at_least": True, "beside": None}
+    details: dict = {"head_diameter_mm": round(2 * r, 3), "head_height_mm": round(z1 - ctx.seat, 3), "asked_mm": need, "room_diameter_mm": 2 * reach, "at_least": True, "beside": None}
     if not near:
-        return Item(iid, sid, title, PASS, f"螺丝头周围 {HEAD_REACH:g} mm 以内没有东西", details, deps)
+        return Item(iid, sid, title, PASS, f"螺丝头周围 {reach:g} mm 以内没有东西", details, deps)
     more, who = near[0]
     details |= {"room_diameter_mm": round(more, 3), "at_least": False, "beside": who,
                 "around": [{"part": n, "room_diameter_mm": round(m, 3), "model": pkg.parts[n].model} for m, n in near]}
@@ -123,6 +127,9 @@ def tool_item(sess, step: Step, iid: str, title: str, deps: list[str]) -> Item:
                        advice("tool_channel", f"在 {names} 上对着螺丝头开一条 Ø{2 * rods[0][0] + 1:.1f} 以上的通道", reprint=True)], evidence=proof)
     if unsure := [r for r in rough.values() if r["verdict"] == "unsure"]:
         return Item(iid, sid, title, UNCHECKED, "未查：" + "；".join(doubt(pkg, r) for r in unsure), details, deps)
+    around = [] if handle else [n for n in ctx.installed if geom.common_volume(ctx.local(n), geom.cylinder_z(HANDLE_REACH, top + long_, top + long_ + HANDLE))[0] > 0]
+    if around:
+        return Item(iid, sid, title, UNCHECKED, f"未查：{name} 伸得到螺丝头，可它只伸 {long_:g} mm，再往外还有 {'、'.join(pkg.parts[n].label for n in around[:3])}，手柄多粗（handle_diameter）说明里没写", details, deps)
     if not row.get("straight"):
         return Item(iid, sid, title, UNCHECKED, f"未查：{name} 伸得到螺丝头，但说明没写它是直杆（straight），弯的扳手转不转得开没查", details, deps)
     return Item(iid, sid, title, PASS, f"{name} 从外面直着伸到螺丝头，{long_ + (HANDLE if handle else 0):g} mm 以内没有东西挡，直杆转得动", details, deps)

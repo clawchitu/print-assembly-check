@@ -141,3 +141,82 @@ def test_without_a_way_it_stays_open(tmp_path):
 def test_written_wrong(tmp_path, change, why):
     with pytest.raises(PackageError, match=why):
         put(tmp_path, {}, block(), **change)
+
+
+def rel(x0, x1, *rest):
+    return box(AT + x0, AT + x1, *rest)
+
+
+@pytest.mark.parametrize("low", [9.6, 9.7, 9.83])
+def test_thin_things_that_meet_on_the_way(tmp_path, low):
+    """A sheet through a shelf, each 0.2 thick: they meet over less than a step."""
+    i = put(tmp_path, {"shelf": rel(0, 20, -5, 5, low, low + 0.2)}, rel(-5, 5, -5, 5, 0, 0.2))["path"]
+    assert i.status == FAIL and i.details["blocked_by"]["remaining_mm"] == pytest.approx(low + 0.2, abs=0.02)
+
+
+def corner(over, along):
+    """A block whose upper right corner is `over` in the way of the lower left one of `block(x=5)`, coming in at 45 degrees."""
+    x, z = (over - along) / 2 ** 0.5, (over + along) / 2 ** 0.5
+    return rel(x - 6, x, -5, 5, z - 6, z)
+
+
+@pytest.mark.parametrize("along", [10.25, 10.4, 10.5])
+@pytest.mark.parametrize("over, path, gap", [(0.2, FAIL, None), (0.12, FAIL, None), (-0.6, PASS, 0.6), (-1.05, PASS, None)])
+def test_corner_past_corner(tmp_path, over, path, gap, along):
+    r = put(tmp_path, {"c": corner(over, along)}, rel(0, 10, -5, 5, 0, 10), path={"dir": [1, 0, -1], "approach_mm": 20})
+    assert r["path"].status == path and r["passage"].status == (UNCHECKED if path == FAIL else FAIL if gap else PASS)
+    if gap:
+        assert r["passage"].margin["value"] == pytest.approx(gap, abs=0.01)
+
+
+def test_thin_rim_through_a_thin_frame(tmp_path):
+    r = put(tmp_path, {"fr": frame(0.1, 9.5, 9.9)}, block(z1=0.4))
+    assert r["path"].status == PASS and r["passage"].margin["value"] == pytest.approx(0.1, abs=0.01)
+
+
+@pytest.mark.parametrize("d, asked", [(0.4, 1), (1.2, 3), (2.0, 5)])
+def test_thin_posts_side_by_side(tmp_path, d, asked):
+    """Moved over by all that is asked for, the one would be on the other side of the other."""
+    posts = {"p": cyl(d / 2, 0, 10, AT, 0)}, cyl(d / 2, 0, 10, AT + d + 0.1, 0)
+    r = put(tmp_path, *posts, lambda x: x.update(rules={"passage_min": asked}))
+    assert r["passage"].status == FAIL and r["passage"].margin["value"] == pytest.approx(0.1, abs=0.01)
+    assert "缝 0.10" in put(tmp_path / "by", *posts, located_by=["p"])["passage"].summary
+
+
+@pytest.mark.parametrize("there", [box(AT - 20, AT + 20, -20, 20, -2, 40) - box(AT - 15, AT + 15, -15, 15, -1, 39), box(AT - 20, AT + 20, -20, 20, 40, 43)])
+def test_start_that_is_shut_in(tmp_path, there):
+    """The way is free from where it starts, but nothing gets there along it."""
+    i = put(tmp_path, {"box": there}, block())["path"]
+    assert i.status == UNCHECKED and "从外面怎么到起点没查" in i.reason
+
+
+@pytest.mark.parametrize("names", ["ab", "ba"])
+def test_the_first_of_two_contacts_close_together(tmp_path, names):
+    bars = {names[0]: rel(3, 12, -2, 2, 14, 14.8), names[1]: rel(-12, -3, -2, 2, 14, 14.95)}
+    i = put(tmp_path, bars, block())["path"]
+    assert i.evidence.parts == [names[1]] and i.details["blocked_by"]["remaining_mm"] == pytest.approx(14.95, abs=0.02)
+
+
+def test_rough_part_beside_an_exact_one(tmp_path):
+    """The hull touches the wall; the exact part in the same lot is still too near to it."""
+    def both(d):
+        d["steps"][0]["installed"].append("hull")
+        d["steps"][1]["installed"].remove("hull")
+    r = put(tmp_path, {"wall": rel(5, 8, -20, 20, 0, 10), "hull": rel(0, 5.3, -5, 5, 5, 9)}, rel(0, 4.8, -5, 5, 0, 4), both, {"hull": "envelope"}, action="join")
+    assert r["passage"].status == FAIL and r["passage"].margin["value"] == pytest.approx(0.2, abs=0.01)
+
+
+def test_pin_that_comes_with_the_lot_into_a_bore(tmp_path):
+    """The other way round than a pocket over a pin: neither is an opening."""
+    def pinned(d):
+        d["steps"][0]["installed"] = ["me"]
+        d["steps"][1]["installed"].remove("pin2")
+        d["steps"].insert(1, {"id": "0b", "action": "insert", "in": "s", "part": "pin2", "axis": {"point": [AT, 0, 12], "dir": [0, 0, -1]}, "through": ["c"]})
+        d["holes"].append({"id": "c", "part": "me", "label": "c", "from": [AT, 0, 12], "to": [AT, 0, 10], "diameter": 2.2, "fit": "slip"})
+    r = put(tmp_path, {"base": rel(-10, 10, -10, 10, 0, 5) - cyl(1.2, -1, 6, AT, 0), "pin2": cyl(1, 0, 12, AT, 0)}, rel(-3, 3, -3, 3, 10, 12) - cyl(1.1, 9, 13, AT, 0), pinned, action="join")
+    assert r["passage"].status == PASS and "不判" in r["passage"].summary
+
+
+def test_located_by_without_a_way_is_said(tmp_path):
+    r = put(tmp_path, {"fr": frame(0.3)}, block(), lambda d: d["steps"][-1].pop("path"), located_by=["fr"])
+    assert "用不上" in r["path"].reason

@@ -1,7 +1,8 @@
 """Room around the head of a screw, and for the tool that turns it."""
+import build123d as bd
 import pytest
 from synth import box, cyl
-from test_screws import PARTS, screwed
+from test_screws import PARTS, holes, screwed
 
 from pac.core import FAIL, LOW, PASS, UNCHECKED
 from pac.package import PackageError
@@ -68,13 +69,16 @@ def test_way_in_for_the_tool(tmp_path):
     r = turned(tmp_path / "lid", {"lid": box(-3, 3, -3, 3, 30, 31)})["tool"]
     assert r.status == FAIL and (r.category, r.failure) == ("hard_to_assemble", "tool_blocked") and "lid" in r.summary
     assert r.details["blocked_by"] == [{"part": "lid", "above_head_mm": pytest.approx(18.6, abs=0.01)}] and r.evidence.measurements[0]["value"] == pytest.approx(18.6, abs=0.01)
-    assert turned(tmp_path / "far", {"lid": box(-3, 3, -3, 3, 62, 63)})["tool"].status == PASS          # beyond its reach
+    assert turned(tmp_path / "far", {"lid": box(-3, 3, -3, 3, 62, 63)})["tool"].status == UNCHECKED     # beyond its reach, and nobody said how thick the handle is
+    assert turned(tmp_path / "far_thin", {"lid": box(1.6, 3, -3, 3, 62, 63)}, tool=BIT | {"handle_diameter": {"value": 3, "source": "drawing"}})["tool"].status == PASS
     assert turned(tmp_path / "beside", {"lid": box(1.1, 3, -3, 3, 30, 31)})["tool"].status == PASS
 
 
 def test_handle_is_thicker(tmp_path):
     lid = {"lid": box(5, 8, -3, 3, 70, 75)}
-    assert turned(tmp_path / "a", lid)["tool"].status == PASS
+    assert turned(tmp_path / "a", lid)["tool"].status == UNCHECKED
+    assert turned(tmp_path / "c", {"lid": box(11, 14, -3, 3, 70, 75)})["tool"].status == PASS
+    assert turned(tmp_path / "d", {"lid": box(5, 8, -3, 3, 130, 135)})["tool"].status == PASS          # past the end of the handle
     assert turned(tmp_path / "b", lid, tool=BIT | {"handle_diameter": {"value": 20, "source": "drawing"}})["tool"].status == FAIL
 
 
@@ -95,3 +99,23 @@ def test_tool_that_is_not_there(tmp_path):
 def test_tool_beside_a_part_that_is_not_drawn_as_it_is(tmp_path, model, lid, want):
     x = lid[0] - (3 if not lid[0] else 0)
     assert turned(tmp_path, {"lid": box(x, x + 6, -3, 3, 30, 36)}, models={"lid": model})["tool"].status == want
+
+
+def test_tool_too_short_to_come_out_of_the_well(tmp_path):
+    i = turned(tmp_path, {"well": well(5.4, top=50)}, tool=BIT | {"reach": {"value": 10, "source": "drawing"}})["tool"]
+    assert i.status == UNCHECKED and "只伸 10 mm" in i.summary
+
+
+@pytest.mark.parametrize("rule, wide, model, want", [(10, 9, "exact", FAIL), (10, 10.1, "exact", PASS), (7.5, 8.2, "schematic", UNCHECKED), (7.5, 9.6, "schematic", PASS)])
+def test_much_room_asked_for(tmp_path, rule, wide, model, want):
+    """Looked for as far as it is asked for."""
+    r = turned(tmp_path, {"well": well(3.8 + wide)}, rules={"head_recess_extra": rule}, models={"well": model} if model != "exact" else {})
+    assert r["head"].status == want
+
+
+def test_countersunk_head_sits_against_its_cone(tmp_path):
+    """No room around it is asked for: it is meant to be close."""
+    screw = cyl(1.0, 1, 8.9) + bd.Pos(0, 0, 9.25) * bd.Cone(1.0, 1.9, 0.9) + cyl(1.9, 9.7, 10)
+    cover = PARTS["cover"] - bd.Pos(0, 0, 9.25) * bd.Cone(1.05, 1.95, 0.9) - cyl(1.95, 9.7, 11)
+    i = turned(tmp_path, {"cover": cover}, pin=screw, wanted=[holes()[0] | {"from": [0, 0, 8.8]}, holes()[1]])["head"]
+    assert i.status == UNCHECKED and "沉头" in i.reason
