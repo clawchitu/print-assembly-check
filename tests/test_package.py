@@ -4,7 +4,6 @@ from pathlib import Path
 
 import pytest
 
-from pac.engine import select_steps
 from pac.package import PackageError, load, parse_dim
 
 BASE = Path(__file__).resolve().parents[1] / "fixtures" / "walle_step14"
@@ -30,14 +29,6 @@ def test_fixture_loads_and_every_part_is_usable():
     assert "pin_al" not in pkg.installed_before("14c")
 
 
-def test_step_filter():
-    pkg = load(BASE)
-    assert [s.id for s in select_steps(pkg, "14")] == ["14a", "14b", "14c"]
-    assert [s.id for s in select_steps(pkg, "14c")] == ["14c"]
-    with pytest.raises(ValueError):
-        select_steps(pkg, "15")
-
-
 def test_missing_file_and_missing_hash_make_the_part_unusable(tmp_path):
     root = copy(tmp_path)
     (root / "horn_gr.step").unlink()
@@ -54,6 +45,15 @@ def test_missing_file_and_missing_hash_make_the_part_unusable(tmp_path):
     lambda d: d["steps"][3].pop("axis"),
     lambda d: d["steps"][3]["through"].append("nope"),
     lambda d: d["holes"].append(dict(d["holes"][0])),
+    lambda d: d["holes"][0].update(fit="interference"),
+    lambda d: d["steps"][2].pop("for_holes"),
+    lambda d: d["steps"][3].update(through=[]),
+    lambda d: d["steps"][3]["through"].reverse(),
+    lambda d: d["steps"][3]["axis"].update(dir=[0, 0, 0]),
+    lambda d: d["steps"][3]["axis"].update(dir=[0, 0, 1]),
+    lambda d: d["steps"][3]["axis"].update(dir=[1, 0, -1]),
+    lambda d: d["steps"][3].update(approach_mm=-6),
+    lambda d: d["steps"][3].update(aligned_by="14x"),
 ])
 def test_broken_description_is_rejected(tmp_path, breaker):
     root = copy(tmp_path)

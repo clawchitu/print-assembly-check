@@ -40,6 +40,31 @@ def test_blind_segment_is_not_open():
     assert any("只到" in p or "有料" in p for p in low.problems)
 
 
+def test_thin_membrane_inside_the_bore_is_found():
+    s = plate_pair() + bd.Pos(0, 0, 1.5) * bd.Cylinder(1.0, 0.1)
+    low = match("low", s, (0, 0), (3, 0), 2.0)
+    assert not low.ok
+
+
+def test_entry_chamfer_is_measured_and_may_be_part_of_the_declared_span():
+    s = bd.Box(10, 10, 3) - bd.Cylinder(1.0, 3) - bd.Pos(0, 0, 1.25) * bd.Cone(1.0, 1.5, 0.5)
+    m = match("a", s, (0, 0), (1.5, -1.5), 2.0)
+    assert m.ok and abs(m.entry_chamfer - 0.5) < 0.01
+
+
+def test_wall_split_into_two_half_cylinders_is_one_bore():
+    whole = bd.Box(10, 10, 3) - bd.Cylinder(1.0, 3)
+    left = whole & (bd.Pos(-5, 0, 0) * bd.Box(10, 20, 10))
+    right = whole & (bd.Pos(5, 0, 0) * bd.Box(10, 20, 10))
+    m = match("a", bd.Compound([*left.solids(), *right.solids()]), (0, 0), (1.5, -1.5), 2.0)
+    assert m.ok and (round(m.z0, 2), round(m.z1, 2)) == (-1.5, 1.5)
+
+
+def test_half_a_wall_is_not_a_hole():
+    half = (bd.Box(10, 10, 3) - bd.Cylinder(1.0, 3)) & (bd.Pos(5, 0, 0) * bd.Box(10, 20, 10))
+    assert not match("a", half, (0, 0), (1.5, -1.5), 2.0).found
+
+
 def test_wrong_diameter_is_reported():
     up = match("top", plate_pair(), (0, 0), (13, 10), 2.2)
     assert any("孔径" in p for p in up.problems)

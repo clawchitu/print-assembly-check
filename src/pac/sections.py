@@ -40,7 +40,7 @@ def _section_polys(shape: bd.Shape, cut: bd.Face, proj):
 
 
 def render_sections(pkg: Package, step: str | None, out: Path) -> list[Path]:
-    from .checks import StepContext
+    from .context import StepContext
     from .engine import select_steps
     plt = _setup_matplotlib()
     from matplotlib.collections import PolyCollection

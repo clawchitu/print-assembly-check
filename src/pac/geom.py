@@ -35,6 +35,9 @@ def load_step(path: Path) -> bd.Shape:
     solids = shape.solids()
     if not solids or any(not 0 < s.volume < math.inf for s in solids):
         raise ValueError(f"{Path(path).name}: no valid solids")
+    if len(shape.faces()) > sum(len(s.faces()) for s in solids):
+        # a surface has no volume, so every collision test would silently see through it
+        raise ValueError(f"{Path(path).name}: has surfaces that do not belong to a solid")
     return shape
 
 
@@ -42,21 +45,31 @@ def common_volume(a: bd.Shape, b: bd.Shape) -> tuple[float, bd.BoundBox | None]:
     """Volume of the common solid of a and b, and its bounding box.
 
     Adapted from assembly_fit.boolean_solids / measure_pair.
-    Modified: returns the total volume and bounds only (no closest points), and
-    skips the boolean when bounding boxes are disjoint.
+    Modified: returns the total volume and bounds only (no closest points), skips the
+    boolean when bounding boxes are disjoint, and intersects solid by solid: a part
+    whose own solids overlap each other (common in vendor models) makes a boolean on
+    the whole compound "succeed" with an empty result. Overlapping solids are counted
+    twice, so the volume is an upper bound; only zero / non-zero decides a check.
     """
-    ba, bb = a.bounding_box(), b.bounding_box()
-    if not _boxes_overlap(ba, bb):
+    if not _boxes_overlap(a.bounding_box(), b.bounding_box()):
         return 0.0, None
-    op = BRepAlgoAPI_Common(a.wrapped, b.wrapped)
-    if not op.IsDone() or op.Shape().IsNull():
-        raise ValueError("incomplete boolean during collision test")
-    shape = bd.Compound.cast(op.Shape())
-    solids = shape.solids()
-    vol = sum(abs(s.volume) for s in solids)
-    if vol <= VOLUME_EPS:
-        return 0.0, None
-    return vol, shape.bounding_box()
+    vol, box = 0.0, None
+    sb = [(s, s.bounding_box()) for s in b.solids()]
+    for x in a.solids():
+        xb = x.bounding_box()
+        for y, yb in sb:
+            if not _boxes_overlap(xb, yb):
+                continue
+            op = BRepAlgoAPI_Common(x.wrapped, y.wrapped)
+            if not op.IsDone() or op.Shape().IsNull():
+                raise ValueError("incomplete boolean during collision test")
+            common = bd.Compound.cast(op.Shape())
+            v = sum(abs(s.volume) for s in common.solids())
+            if v > VOLUME_EPS:
+                vol += v
+                cb = common.bounding_box()
+                box = cb if box is None else box.add(cb)
+    return vol, box
 
 
 def _boxes_overlap(a: bd.BoundBox, b: bd.BoundBox, pad: float = 1e-6) -> bool:
@@ -81,7 +94,7 @@ def to_local(plane: bd.Plane, shape: bd.Shape) -> bd.Shape:
 
 @dataclass
 class Bore:
-    """A complete inward cylindrical face (a hole wall) in the local axis frame."""
+    """A full-circle cylindrical wall (of a hole, or of a shaft) in the local axis frame."""
     x: float
     y: float
     diameter: float
@@ -94,14 +107,16 @@ class Bore:
         return math.hypot(self.x, self.y)
 
 
-def bores(part: bd.Shape) -> list[Bore]:
-    """Inward full-revolution cylinders of a part (already in the local axis frame).
+def _cylinders(part: bd.Shape, inward: bool) -> list[Bore]:
+    """Full-circle cylindrical walls of a part (already in the local axis frame).
 
     Adapted from verify_geometry._cylinders.
-    Modified: works in a caller-provided frame, keeps only the fields we need and
-    records whether the bore axis is parallel to local Z instead of returning raw axes.
+    Modified: works in a caller-provided frame, keeps only the fields we need, records
+    whether the axis is parallel to local Z instead of returning raw axes, can look for
+    shafts as well as holes, and joins a wall that is split into several arcs (many CAD
+    systems export a hole as two half cylinders).
     """
-    found = []
+    full, arcs = [], []
     for face in part.faces():
         surface = BRepAdaptor_Surface(face.wrapped, True)
         if surface.GetType() != GeomAbs_Cylinder:
@@ -115,14 +130,55 @@ def bores(part: bd.Shape) -> list[Bore]:
         radial = radial - dv * radial.dot(dv)
         if radial.length < 1e-9:
             continue
-        inward = face.normal_at(0.5, 0.5).dot(radial.normalized()) < -0.999999
-        span = surface.LastUParameter() - surface.FirstUParameter()
-        if not inward or abs(span - 2 * math.pi) > 1e-5:
+        facing = face.normal_at(0.5, 0.5).dot(radial.normalized())
+        if (facing > -0.999999) if inward else (facing < 0.999999):
             continue
+        span = surface.LastUParameter() - surface.FirstUParameter()
         parallel = abs(abs(dv.Z) - 1) < 1e-6
         bb = face.bounding_box()
-        found.append(Bore(p.X(), p.Y(), 2 * cyl.Radius(), bb.min.Z, bb.max.Z, parallel))
-    return found
+        b = Bore(p.X(), p.Y(), 2 * cyl.Radius(), bb.min.Z, bb.max.Z, parallel)
+        if abs(span - 2 * math.pi) <= 1e-5:
+            full.append(b)
+        elif parallel:
+            arcs.append((b, span))
+    return full + _join_arcs(arcs)
+
+
+def _join_arcs(arcs: list[tuple[Bore, float]]) -> list[Bore]:
+    """Arcs on one cylinder that together go all the way round, over the heights where they do."""
+    groups: list[list[tuple[Bore, float]]] = []
+    for b, span in arcs:
+        for g in groups:
+            o = g[0][0]
+            if math.hypot(b.x - o.x, b.y - o.y) < 1e-4 and abs(b.diameter - o.diameter) < 1e-4:
+                g.append((b, span))
+                break
+        else:
+            groups.append([(b, span)])
+    out = []
+    for g in groups:
+        zs = sorted({round(z, 6) for b, _ in g for z in (b.z0, b.z1)})
+        run = None
+        for z0, z1 in zip(zs, zs[1:]):
+            mid = (z0 + z1) / 2
+            closed = sum(s for b, s in g if b.z0 < mid < b.z1) >= 2 * math.pi - 1e-4
+            if closed:
+                run = (run[0], z1) if run else (z0, z1)
+            if run and (not closed or z1 == zs[-1]):
+                o = g[0][0]
+                out.append(Bore(o.x, o.y, o.diameter, run[0], run[1], True))
+                run = None
+    return out
+
+
+def bores(part: bd.Shape) -> list[Bore]:
+    """Hole walls."""
+    return _cylinders(part, inward=True)
+
+
+def shafts(part: bd.Shape) -> list[Bore]:
+    """Outer cylindrical walls (pin and screw shanks, heads, washers)."""
+    return _cylinders(part, inward=False)
 
 
 @dataclass

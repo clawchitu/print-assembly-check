@@ -1,0 +1,189 @@
+"""Geometry of one insertion, in its own frame: the pin axis is local Z through the origin and the
+pin moves towards -Z while it is pressed in."""
+from __future__ import annotations
+
+import math
+from functools import cached_property
+
+import build123d as bd
+
+from . import geom
+from .holes import POSITION_TOL, SEARCH_RADIUS, HoleMatch, match
+from .package import Dim, Hole, Package, Step
+
+SWEEP_STEP = 0.5        # mm between sampled positions; thinner moving parts are sampled more finely
+BISECT_TOL = 0.01       # mm: first contact is located to this resolution
+SPEC_TOL = 0.02         # mm: modelled pin diameter vs. standard_parts
+LENGTH_TOL = 0.05       # mm: modelled pin length vs. standard_parts
+
+
+def _max_interference(declared: str, rules: dict) -> float:
+    """Diametral interference a described fit may have; 0 = none."""
+    return {"tight": rules["tight_max_interference"], "self_tap": rules["self_tap_max_interference"]}.get(declared, 0.0)
+
+
+class StepContext:
+    """Geometry of one insertion step in its local frame, built lazily and shared by the checks."""
+
+    def __init__(self, pkg: Package, step: Step):
+        self.pkg, self.step = pkg, step
+        ax = step.raw["axis"]
+        self.plane = geom.axis_plane(ax["point"], ax["dir"])
+        self.moving = step.part
+        self.installed = [n for n in pkg.installed_before(step.id) if n != self.moving]
+        self.through = [pkg.holes[h] for h in step.raw["through"]]
+        self.approach = float(step.raw.get("approach_mm", 20.0))
+
+    def local(self, name: str) -> bd.Shape:
+        return self._local[name]
+
+    @cached_property
+    def _local(self) -> dict[str, bd.Shape]:
+        return {n: geom.to_local(self.plane, p.shape) for n, p in self.pkg.parts.items() if p.usable}
+
+    def hole_local(self, h: Hole) -> tuple[tuple[float, float], tuple[float, float]]:
+        a = self.plane.to_local_coords(bd.Vector(*h.start))
+        b = self.plane.to_local_coords(bd.Vector(*h.end))
+        return ((a.X + b.X) / 2, (a.Y + b.Y) / 2), (a.Z, b.Z)
+
+    @cached_property
+    def matches(self) -> dict[str, HoleMatch]:
+        out = {}
+        cache: dict[str, list] = {}
+        for h in self.through:
+            if not self.pkg.parts[h.part].usable:
+                continue
+            shape = self.local(h.part)
+            if h.part not in cache:
+                cache[h.part] = geom.bores(shape)
+            xy, z = self.hole_local(h)
+            out[h.id] = match(h.id, shape, xy, z, h.diameter.value, cache[h.part])
+        return out
+
+    # --- the moving pin -------------------------------------------------------------------------
+    @cached_property
+    def pin(self) -> bd.Shape:
+        return self.local(self.moving)
+
+    @cached_property
+    def pin_box(self) -> bd.BoundBox:
+        return self.pin.bounding_box()
+
+    @cached_property
+    def pin_shafts(self) -> list[geom.Bore]:
+        return [b for b in geom.shafts(self.pin) if b.parallel]
+
+    def shank(self, diameter: Dim) -> tuple[float, float] | None:
+        """Heights of the modelled shank: the on-axis cylinder with the described diameter."""
+        on = [b for b in self.pin_shafts if b.offset <= POSITION_TOL and
+              min(abs(b.diameter - diameter.value), abs(b.diameter - diameter.lo),
+                  abs(b.diameter - diameter.hi)) <= SPEC_TOL]
+        return (min(b.z0 for b in on), max(b.z1 for b in on)) if on else None
+
+    @cached_property
+    def pin_problems(self) -> list[str]:
+        """Why the modelled pin cannot stand for the described one."""
+        out = []
+        off = [round(math.hypot(b.center().X, b.center().Y), 2)
+               for b in (s.bounding_box() for s in self.pin.solids())]
+        if max(off) > 0.1:
+            out.append(f"销的模型不在说明写的轴线上（或一个文件里有好几个件，要拆成单件）：最远偏 {max(off):.2f} mm")
+        spec = self.pkg.parts[self.moving].spec
+        d = self.pkg.spec_dim(self.pkg.standard, spec, "diameter", f"standard_parts.{spec}")
+        if d is not None and self.shank(d) is None:
+            have = "、".join(f"{x:.2f}" for x in sorted({round(b.diameter, 2) for b in self.pin_shafts})) or "没有圆柱面"
+            out.append(f"销的直径：说明写 {d.value:g}，模型是 {have}")
+        n = self.pkg.spec_dim(self.pkg.standard, spec, "length", f"standard_parts.{spec}")
+        size = self.pin_box.max.Z - self.pin_box.min.Z
+        if n is not None and not min(n.lo, n.value) - LENGTH_TOL <= size <= max(n.hi, n.value) + LENGTH_TOL:
+            out.append(f"销的长度：说明写 {n.value:g}，模型是 {size:.2f}")
+        return out
+
+    @cached_property
+    def undeclared(self) -> list[dict]:
+        """Bores the pin goes through (or past) that the step does not list."""
+        r_pin = max((b.diameter for b in self.pin_shafts if b.offset <= POSITION_TOL), default=0.0) / 2
+        out = []
+        for n in self.installed:
+            if not self.pkg.parts[n].usable:
+                continue
+            known = [m for h, m in self.matches.items() if self.pkg.holes[h].part == n and m.found]
+            for b in geom.bores(self.local(n)):
+                if (not b.parallel or b.offset > SEARCH_RADIUS or b.diameter / 2 > r_pin + 0.5 or
+                        b.z1 - max(b.z0, self.pin_box.min.Z) <= 0.1):
+                    continue
+                if any(min(b.z1, m.z1) - max(b.z0, m.z0) > 0 for m in known):
+                    continue
+                out.append({"part": n, "diameter": round(b.diameter, 3), "z": [round(b.z0, 3), round(b.z1, 3)],
+                            "offset_mm": round(b.offset, 3)})
+        return out
+
+    @cached_property
+    def _relieved(self) -> dict[str, bd.Shape]:
+        return {}
+
+    def obstacle(self, name: str) -> bd.Shape:
+        """An installed part as the moving pin sees it: the wall of a bore described as tight or
+        self-tapping gives way by the allowed interference, and nothing else does. Only a thin ring of
+        the wall is taken off, so material inside the bore or beyond the allowance still blocks."""
+        if name not in self._relieved:
+            shape = self.local(name)
+            for h in self.through:
+                m = self.matches.get(h.id)
+                give = _max_interference(h.fit, self.pkg.fit_rules) / 2
+                if h.part != name or m is None or not m.found or give <= 0:
+                    continue
+                r, z0, z1 = m.diameter / 2, m.z0 - give, m.z1 + give
+                ring = (geom.cylinder_z(r + give, z0, z1, m.x, m.y) -
+                        geom.cylinder_z(max(r - 0.005, 1e-3), z0 - 1, z1 + 1, m.x, m.y))
+                shape = shape - ring
+            self._relieved[name] = shape
+        return self._relieved[name]
+
+    @cached_property
+    def sweep_step(self) -> float:
+        """Never longer than half the thinnest solid or collar of the moving part."""
+        thin = [s.bounding_box().size.Z for s in self.pin.solids()]
+        thin += [b.z1 - b.z0 for b in self.pin_shafts if b.z1 - b.z0 > 0.05]
+        return max(0.05, min([SWEEP_STEP] + [t / 2 for t in thin]))
+
+    def hit(self, shape: bd.Shape, names: list[str]) -> tuple[str, float, bd.BoundBox] | None:
+        """First obstacle (by name order) that intersects `shape`."""
+        sb = shape.bounding_box()
+        for n in names:
+            o = self.obstacle(n)
+            if not geom.boxes_overlap(sb, o.bounding_box()):
+                continue
+            vol, box = geom.common_volume(o, shape)
+            if vol > 0:
+                return n, vol, box
+        return None
+
+    def sweep(self, shape: bd.Shape, names: list[str], direction: float, length: float, start: float = 0.0):
+        """Move `shape` along local Z by `direction`*t, t from `start` to `start`+`length`.
+        Returns None if the whole path is clear, else (t_first_contact, part, volume, box)."""
+        def at(t):
+            return bd.Pos(0, 0, direction * t) * shape
+        n = max(1, math.ceil(length / self.sweep_step))
+        prev = start
+        for i in range(n + 1):
+            t = start + min(length, i * self.sweep_step)
+            h = self.hit(at(t), names)
+            if h:
+                if i == 0:
+                    return t, *h
+                lo, hi = prev, t   # lo clear, hi blocked
+                while hi - lo > BISECT_TOL:
+                    mid = (lo + hi) / 2
+                    if self.hit(at(mid), names):
+                        hi = mid
+                    else:
+                        lo = mid
+                h = self.hit(at(hi), names)
+                return hi, *h
+            prev = t
+        return None
+
+
+def _undeclared_text(pkg: Package, ctx: StepContext) -> str:
+    return "、".join(f"{pkg.parts[u['part']].label} Ø{u['diameter']:.2f}" for u in ctx.undeclared)

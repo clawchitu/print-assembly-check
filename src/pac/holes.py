@@ -29,6 +29,8 @@ class HoleMatch:
     diameter: float | None = None
     z0: float | None = None
     z1: float | None = None
+    x: float = 0.0                       # bore axis in the local frame
+    y: float = 0.0
     offset: float | None = None          # distance of the bore axis from the pin axis (local origin)
     is_open: bool | None = None
     entry_chamfer: float = 0.0           # radial size of a conical entry at the top (insertion side), 0 = none
@@ -73,24 +75,33 @@ def match(hole_id: str, part_local: bd.Shape, decl_xy: tuple[float, float], decl
     x, y, d, z0, z1 = _merge(group)
     m.found = True
     m.diameter, m.z0, m.z1 = d, z0, z1
+    m.x, m.y = x, y
     m.offset = math.hypot(x, y)
     if abs(d - decl_d) > DIAMETER_TOL:
         m.problems.append(f"孔径：说明写 {decl_d:g}，模型是 {d:.3f}")
-    if z0 > z_lo + POSITION_TOL or z1 < z_hi - POSITION_TOL:
+    if m.offset > POSITION_TOL and not m.problems:
+        m.problems.append(f"孔离销轴 {m.offset:.2f} mm")   # drawn where declared, but the step's axis misses it
+    m.entry_chamfer, top = _chamfer(part_local, x, y, d / 2, z1, +1)
+    _, bottom = _chamfer(part_local, x, y, d / 2, z0, -1)
+    # a declared end may sit on the part's face, i.e. at the far end of a chamfer
+    if bottom > z_lo + POSITION_TOL or top < z_hi - POSITION_TOL:
         m.problems.append(f"孔只到 z {z0:.2f}–{z1:.2f}，说明写 {z_lo:.2f}–{z_hi:.2f}")
     m.is_open = open_bore(part_local, d / 2, max(z0, z_lo), min(z1, z_hi), x, y)
     if not m.is_open:
         m.problems.append("孔里有料（被封住或有薄膜）")
-    m.entry_chamfer = _entry_chamfer(part_local, x, y, d / 2, z1)
     return m
 
 
-def _entry_chamfer(part_local: bd.Shape, x: float, y: float, r: float, z_top: float) -> float:
-    best = 0.0
+def _chamfer(part_local: bd.Shape, x: float, y: float, r: float, z_end: float, side: int) -> tuple[float, float]:
+    """Radial size of the cone that widens the bore at one end (side +1 = entry, -1 = exit), and the
+    height where the opening ends (`z_end` itself when there is no cone)."""
+    best, end = 0.0, z_end
     for c in cones(part_local):
-        if math.hypot(c.x - x, c.y - y) <= POSITION_TOL and abs(c.z0 - z_top) <= 0.05 and c.r_min <= r + 0.02:
-            best = max(best, c.r_max - r)
-    return best
+        near, far = (c.z0, c.z1) if side > 0 else (c.z1, c.z0)
+        if math.hypot(c.x - x, c.y - y) <= POSITION_TOL and abs(near - z_end) <= 0.05 and c.r_min <= r + 0.02:
+            if c.r_max - r > best:
+                best, end = c.r_max - r, far
+    return best, end
 
 
 def _overlap(a0: float, a1: float, b0: float, b1: float) -> float:

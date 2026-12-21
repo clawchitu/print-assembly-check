@@ -232,8 +232,8 @@ LLM 评审最常见的两个毛病：把小事当大事提；凭函数名或想�
 
 ### 12.2 高风险路径
 
-- `src/pac/checks.py`、`src/pac/holes.py`、`src/pac/geom.py`：判定逻辑。
-- `tests/test_contrasts.py`、`tests/variants.py`：验收题。改它们 = 改验收标准，PR 里必须写为什么。
+- `src/pac/` 里的 `checks.py`、`fits.py`、`locating.py`、`removal.py`、`context.py`、`holes.py`、`geom.py`、`package.py`：判定逻辑。
+- `tests/test_contrasts.py`、`tests/variants.py`、`tests/test_false_pass.py`：验收题。改它们 = 改验收标准，PR 里必须写为什么。
 - `fixtures/**/assembly.json`：考题的装配说明。
 - `.github/workflows/`、`REVIEW.md`、`pyproject.toml`（依赖和 pytest 配置）、`tests/conftest.py`：改了就能改变拦截规则或换几何内核。
 
@@ -254,15 +254,15 @@ LLM 评审最常见的两个毛病：把小事当大事提；凭函数名或想�
 - 「视线」「打印后松紧」标未查是第一周的范围决定，不是缺陷。
 - 压入力不估：没有试片数据不猜，这是规则。
 - 定位只查平移，不查绕别的点的转动：已写进 README 的局限，第二周再做。
-- `PROBE_INSET`（0.005 mm）、`VOLUME_EPS`（1e-4 mm³）是数值容差，不是公差设计。
+- `VOLUME_EPS`（1e-4 mm³）、孔壁让位圈往里的 0.005 mm 是数值容差，不是公差设计。
 - 第 1 层（入口那层）不算盲装：这一周的口径，视线做完后再改。
 
 ### 12.6 运行记录要求
 
 本项目没有服务器和真机写入，第 3 节第 5 条的「真实环境 e2e 记录」在本项目指：
 
-- 改到 `src/pac/` 的 PR，在「怎么测的」里贴：`uv run pytest -q` 全量结果，以及 `uv run pac check fixtures/walle_step14 --step 14 --no-images` 的摘要输出（有了 `pac` 命令以后）。
-- 只改 CI、配置或文档的 PR：贴本 PR 的 CI 运行链接。
+- 改到 `src/pac/`、`fixtures/`、`tests/`，或改了依赖版本（`pyproject.toml` / `uv.lock`）的 PR，在「怎么测的」里贴：`uv run pytest -q` 全量结果，以及 `uv run pac check fixtures/walle_step14 --step 14 --no-images` 的摘要输出（有了 `pac` 命令以后）。
+- 其他（只改 CI、配置或文档）的 PR：贴本 PR 的 CI 运行链接。
 
 ### 12.7 待办记在哪
 

@@ -3,10 +3,13 @@ from __future__ import annotations
 
 import datetime as _dt
 import json
+import re
 from pathlib import Path
 
 from . import __version__
-from .checks import FAIL, PASS, STATUS_ZH, UNCHECKED, Item, Session, check_hold, check_insert, check_place
+from .checks import check_insert, check_place
+from .core import FAIL, PASS, STATUS_ZH, UNCHECKED, Item
+from .locating import Session, check_hold
 from .package import Package, load
 
 
@@ -15,10 +18,9 @@ def select_steps(pkg: Package, step: str | None):
     steps = [s for s in pkg.steps if s.action != "state"]
     if step is None:
         return steps
-    exact = [s for s in steps if s.id == step]
-    if exact:
-        return exact
-    pref = [s for s in steps if s.id.startswith(step) and not s.id[len(step):].isdigit()]
+    # "14" also selects 14a, 14b ...; "1" must not select 14a
+    pref = [s for s in steps if s.id == step or
+            (step[-1:].isdigit() and re.fullmatch(re.escape(step) + "[A-Za-z]+", s.id))]
     if not pref:
         known = ", ".join(s.id for s in steps)
         raise ValueError(f"没有第 {step} 步（有：{known}）")
@@ -30,7 +32,7 @@ def run_checks(pkg: Package, step: str | None = None) -> list[Item]:
     items: list[Item] = []
     for s in select_steps(pkg, step):
         if s.action == "place":
-            items += check_place(pkg, s)
+            items += check_place(sess, s)
         elif s.action == "hold":
             items += check_hold(sess, s)
         elif s.action == "insert":
@@ -86,6 +88,8 @@ def summary_zh(report: dict, pkg: Package) -> str:
     lines.append("")
     if report.get("images"):
         lines += ["剖面图：", *[f"- {Path(p).name}" for p in report["images"]], ""]
+    if report.get("image_error"):
+        lines += [report["image_error"], ""]
     if report["notes"]:
         lines += ["备注：", *[f"- {n}" for n in report["notes"]], ""]
     return "\n".join(lines)
@@ -102,8 +106,11 @@ def check_assembly(package_dir: str | Path, step: str | None = None, out_dir: st
     out.mkdir(parents=True, exist_ok=True)
     report["images"] = []
     if images:
-        from .sections import render_sections
-        report["images"] = [str(p) for p in render_sections(pkg, step, out)]
+        try:
+            from .sections import render_sections
+            report["images"] = [str(p) for p in render_sections(pkg, step, out)]
+        except Exception as exc:  # noqa: BLE001 - a failed drawing must not lose the check results
+            report["image_error"] = f"剖面图没画出来：{exc}"
     text = summary_zh(report, pkg)
     (out / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     (out / "summary.md").write_text(text, encoding="utf-8")

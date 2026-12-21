@@ -17,6 +17,7 @@ import build123d as bd
 from .geom import digest, load_step
 
 SCHEMA = "pac.assembly/1"
+FITS = {"tight", "slip", "loose", "self_tap"}
 SOURCES = {"measured", "drawing", "model", "estimated"}
 SOURCE_ZH = {"measured": "实测", "drawing": "图纸", "model": "模型", "estimated": "估的"}
 
@@ -110,6 +111,12 @@ class Step:
     installed: list[str] = field(default_factory=list)
     raw: dict = field(default_factory=dict)
 
+    @property
+    def aligned_by(self) -> list[str]:
+        """Hold steps that keep the holes of this insert in line (one id or a list of ids)."""
+        ref = self.raw.get("aligned_by") or []
+        return [str(r) for r in ref] if isinstance(ref, list) else [str(ref)]
+
 
 @dataclass
 class Package:
@@ -136,6 +143,28 @@ class Package:
                 out = list(dict.fromkeys(out + [s.part]))
         raise KeyError(step_id)
 
+    def installed_at_end(self) -> list[str]:
+        """Parts in place after the last step."""
+        last = self.steps[-1]
+        return list(dict.fromkeys(self.installed_before(last.id) + last.installed +
+                                  ([last.part] if last.action in ("place", "insert") else [])))
+
+    def loose_before(self, step_id: str) -> list[str]:
+        """Placed parts that nothing holds yet when `step_id` starts. A placed part stays loose until an
+        insert goes through one of its holes, or its place step says how it stays put (`secured_by`)."""
+        loose: list[str] = []
+        for s in self.steps:
+            if s.id == step_id:
+                return loose
+            if s.action == "place" and not s.raw.get("secured_by"):
+                loose.append(s.part)
+            elif s.action == "state":
+                loose = [n for n in loose if n not in s.installed]
+            elif s.action == "insert":
+                pinned = {self.holes[h].part for h in s.raw["through"]}
+                loose = [n for n in loose if n not in pinned]
+        raise KeyError(step_id)
+
     def spec_dim(self, table: dict[str, dict], key: str | None, field_: str, where: str) -> Dim | None:
         """A dimension from the standard-part or tool table, or None when it is missing."""
         if not key or key not in table or field_ not in table[key]:
@@ -148,6 +177,30 @@ def _vec3(raw: Any, where: str) -> tuple[float, float, float]:
             not all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in raw)):
         raise PackageError(f"{where}: expected [x, y, z]")
     return (float(raw[0]), float(raw[1]), float(raw[2]))
+
+
+def _check_insert(s: dict, holes: dict[str, Hole], where: str) -> None:
+    """The parts of an insert a wrong value would turn into a wrong answer instead of an error."""
+    d = bd.Vector(*s["axis"]["dir"])
+    if d.length < 1e-9:
+        raise PackageError(f"{where}.axis.dir: must not be zero")
+    d = d.normalized()
+    if not s["through"]:
+        raise PackageError(f"{where}.through: needs at least one hole")
+    ap = s.get("approach_mm", 20.0)
+    if not isinstance(ap, (int, float)) or isinstance(ap, bool) or not math.isfinite(ap) or ap <= 0:
+        raise PackageError(f"{where}.approach_mm: must be a positive number")
+    last = None
+    for hid in s["through"]:
+        a, b = bd.Vector(*holes[hid].start), bd.Vector(*holes[hid].end)
+        run = (b - a).dot(d)
+        if run <= 0:
+            raise PackageError(f"{where}: hole {hid!r} must run from -> to along axis.dir")
+        if ((b - a) - d * run).length > 0.05:
+            raise PackageError(f"{where}: hole {hid!r} is not parallel to axis.dir")
+        if last is not None and a.dot(d) < last - 1e-6:
+            raise PackageError(f"{where}.through: holes must be listed in the order they are reached")
+        last = a.dot(d)
 
 
 def load(root: Path | str) -> Package:
@@ -188,6 +241,8 @@ def load(root: Path | str) -> Package:
             raise PackageError(f"{where}: unknown part {h['part']!r}")
         if h["id"] in holes:
             raise PackageError(f"{where}: duplicate id {h['id']!r}")
+        if h["fit"] not in FITS:
+            raise PackageError(f"{where}: fit must be one of {sorted(FITS)}")
         holes[h["id"]] = Hole(h["id"], h["part"], h.get("label", h["id"]), _vec3(h["from"], where + ".from"),
                               _vec3(h["to"], where + ".to"), parse_dim(h["diameter"], where + ".diameter"),
                               h["fit"], h.get("purpose", ""))
@@ -211,12 +266,24 @@ def load(root: Path | str) -> Package:
             for hid in s["through"]:
                 if hid not in holes:
                     raise PackageError(f"{where}: unknown hole {hid!r}")
+            _check_insert(s, holes, where)
+        if s["action"] == "hold":
+            if not s.get("for_holes"):
+                raise PackageError(f"{where}: hold needs for_holes")
+            for hid in s["for_holes"]:
+                if hid not in holes:
+                    raise PackageError(f"{where}: unknown hole {hid!r}")
         steps.append(Step(str(s["id"]), s.get("title", str(s["id"])), s["action"], s.get("part"),
                           list(s.get("installed", [])), s))
     if len({s.id for s in steps}) != len(steps):
         raise PackageError("duplicate step ids")
+    for i, s in enumerate(steps):
+        for ref in s.aligned_by:
+            if not any(p.id == ref and p.action == "hold" for p in steps[:i]):
+                raise PackageError(f"steps[{i}]: aligned_by {ref!r} is not an earlier hold step")
 
-    rules = {"tight_max_clearance": 0.05, "slip_max_clearance": 0.4}
+    rules = {"tight_max_clearance": 0.05, "slip_max_clearance": 0.4, "tight_max_interference": 0.1,
+             "self_tap_max_interference": 0.7}
     rules.update(data.get("fit_rules") or {})
     return Package(root, data.get("name", root.name), data, parts, holes, steps,
                    data.get("standard_parts") or {}, data.get("tools") or {}, rules, list(data.get("notes") or []))
