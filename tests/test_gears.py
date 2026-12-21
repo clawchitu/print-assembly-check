@@ -395,7 +395,7 @@ def test_wheel_screwed_to_what_holds_its_pin(tmp_path):
         put(tmp_path, d, "lid", box(X - 20, X - 15, -15, 15, 8.3, 12.3))
         screw(tmp_path, d, "s1", X + 15, (0, 8), ("two", 8, 4), ("floor", 4, -4))
     i = pair(tmp_path, below=0, change=change)["gear.g.float"]
-    assert i.status == UNCHECKED and "没有哪个齿轮" in i.reason
+    assert i.status == UNCHECKED and "说不清是谁托着它" in i.reason
 
 
 @pytest.mark.parametrize("r", [5.5, 6.5])
@@ -431,3 +431,83 @@ def test_trimmed_tooth_at_the_edge(tmp_path):
         return do
     assert pair(tmp_path, apart=11.9, change=change(60))["gear.g.mesh"].status == PASS
     assert pair(tmp_path, apart=11.9, change=change(30))["gear.g.mesh"].status == UNCHECKED
+
+
+def on_two_pins(root, more):
+    """Both wheels turn on pins that are tight in the floor. The lid is over the first one only."""
+    def change(d):
+        put(root, d, "one", wheel(X, 7, 4, 8, 1.05, 0))
+        put(root, d, "floor", box(X - 20, X + 30, -15, 15, -4, 3.7) - cyl(1.0, -5, 5, X + 11.9, 0) - cyl(1.0, -5, 5, X, 0))
+        put(root, d, "lid", box(X - 20, X + 4.5, -15, 15, 8.3, 12.3) - cyl(1.5, 5, 20, X, 0))
+        add(root, d, "p1", cyl(1.0, -2, 8, X, 0), kind="standard", spec="axle")
+        d["holes"] += [{"id": "t1", "part": "one", "label": "t1", "from": [X, 0, 8], "to": [X, 0, 4], "diameter": 2.1, "fit": "slip"},
+                       {"id": "f1", "part": "floor", "label": "f1", "from": [X, 0, 3.7], "to": [X, 0, -4], "diameter": 2.0, "fit": "tight"}]
+        d["steps"].append({"id": "21", "action": "insert", "part": "p1", "axis": {"point": [X, 0, 8], "dir": [0, 0, -1]}, "through": ["t1", "f1"]})
+        d["gears"][0]["a"] = {"part": "one", "teeth": 12, "axis_hole": "t1"}
+        more(d)
+    return pair(root, apart=11.9, change=change)
+
+
+def pin_of(d):
+    return next(s for s in d["steps"] if s["id"] == "20")
+
+
+def two_holes(d, fit="slip", diameter=2.1):
+    """The bore of the second wheel is written as two holes, as for a fork."""
+    first = next(h for h in d["holes"] if h["id"] == "turn")
+    first["to"][2] = 6
+    first.update(fit=fit, diameter=diameter)
+    d["holes"].append({**first, "id": "turn2", "from": [X + 11.9, 0, 6], "to": [X + 11.9, 0, 4]})
+    pin_of(d)["through"] = ["turn", "turn2", "seat"]
+
+
+def plate_on_it(root, d, fit):
+    """A plate is screwed to the second wheel; `fit`: how it sits on the pin, if that is said."""
+    x, r = X + 11.9, 1.0 if fit == "tight" else 1.05
+    add(root, d, "plate", cyl(3, 8, 9, x, 0) - cyl(r, 5, 20, x, 0))
+    d["steps"][0]["installed"].append("plate")
+    screw(root, d, "s", x + 2, (6, 9), ("plate", 9, 8), ("two", 8, 4))
+    if fit:
+        put(root, d, "axle", cyl(1.0, -1, 9, x, 0))
+        d["holes"].append({"id": "pl", "part": "plate", "label": "pl", "from": [x, 0, 9], "to": [x, 0, 8], "diameter": 2 * r, "fit": fit})
+        pin_of(d)["axis"]["point"][2] = 9
+        pin_of(d)["through"] = ["pl", "turn", "seat"]
+
+
+@pytest.mark.parametrize("how", ["one_hole", "two_holes", "plate", "plate_on_the_pin"])
+def test_wheel_that_nothing_stops(tmp_path, how):
+    more = {"one_hole": lambda d: None, "two_holes": two_holes, "plate": lambda d: plate_on_it(tmp_path, d, None), "plate_on_the_pin": lambda d: plate_on_it(tmp_path, d, "slip")}[how]
+    r = on_two_pins(tmp_path, more)
+    assert r["gear.g.float"].status == FAIL and r["gear.g.mesh"].status == PASS
+
+
+@pytest.mark.parametrize("how", ["two tight holes", "tight plate"])
+def test_wheel_and_pin_go_together(tmp_path, how):
+    """The pin is loose in the floor, tight in the wheel or in what is screwed to it: all of it goes up."""
+    def more(d):
+        next(h for h in d["holes"] if h["id"] == "seat").update(fit="slip", diameter=2.4)
+        two_holes(d, "tight", 2.0) if how == "two tight holes" else plate_on_it(tmp_path, d, "tight")
+        if how == "two tight holes":
+            put(tmp_path, d, "two", wheel(X + 11.9, 7, 4, 8, 1.0, 15))
+    r = on_two_pins(tmp_path, more)
+    assert r["gear.g.float"].status == FAIL and {w["part"] for w in r["gear.g.float"].details["wheels"]} == {"one", "two"}
+    assert r["gear.g.mesh"].status == FAIL and r["gear.g.mesh"].details["play_mm"] >= 0.2
+
+
+def test_loose_plate_does_not_hold_a_pin(tmp_path):
+    """Tight in the wheel, loose in the floor, and loose in a plate that is screwed to the wheel."""
+    def more(d):
+        plate_on_it(tmp_path, d, "slip")
+        put(tmp_path, d, "two", wheel(X + 11.9, 7, 4, 8, 1.0, 15))
+        fits(d, {"fit": "tight", "diameter": 2.0}, {"fit": "slip", "diameter": 2.4})
+    r = on_two_pins(tmp_path, more)
+    assert r["gear.g.float"].status == FAIL and r["gear.g.mesh"].status == FAIL
+
+
+@pytest.mark.parametrize("through", [["turn", "turn2"], ["turn"]])
+def test_pin_only_in_the_wheel(tmp_path, through):
+    def change(d):
+        two_holes(d)
+        pin_of(d)["through"] = through
+    i = pair(tmp_path, apart=11.9, change=change)["gear.g.mesh"]
+    assert i.status == UNCHECKED and "没写它还穿过哪个件" in i.reason

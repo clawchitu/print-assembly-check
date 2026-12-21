@@ -45,7 +45,8 @@ class Wheel:
     thick: float = 0.0
     face: float = 0.0               # mm along the axis in which both wheels have teeth
     axle: Step | None = None        # the action that puts in the pin it is on
-    seats: tuple[str, ...] = ()     # the other parts that pin goes through
+    seats: tuple[str, ...] = ()     # the parts that pin goes through, but for the wheel and what is tied to it
+    carries: bool = False           # the pin goes along with the wheel
 
 
 def at_action(pkg: Package, gear: dict) -> Step:
@@ -201,7 +202,7 @@ def _wheel(pkg: Package, plane: bd.Plane, raw: dict, pins: list[Step]) -> Wheel:
     at = min(walls, key=lambda w: w.offset_from((q.X, q.Y)))
     if hole is None and (free := next((h for h in pkg.holes.values() if h.part == part.name and h.fit in ("slip", "loose") and _on(plane, h, at)), None)):
         raise Open(f"{part.label} 的轴那里，说明里有个间隙配合的孔（{free.id}）：套在它上面转的话要写成 axis_hole")
-    play, held, doubt, may, mine, seats = 0.0, True, "", 0.0, [], []
+    play, held, doubt, may, mine, seats, carries = 0.0, True, "", 0.0, [], [], False
     if hole is None:
         _said_fixed(pkg, plane, part.name, shape, at)
     else:
@@ -211,32 +212,38 @@ def _wheel(pkg: Package, plane: bd.Plane, raw: dict, pins: list[Step]) -> Wheel:
         d = pkg.spec_dim(pkg.standard, spec, "diameter", f"standard_parts.{spec}")
         if d is None or not d.trusted or not hole.diameter.trusted:
             raise Open(f"{hole.label} 里那根轴或者孔的直径没写，或是估的又没写误差范围，晃多少算不出")
-        turns = hole.fit in ("slip", "loose")
+        turns, axle, ties = hole.fit in ("slip", "loose"), mine[0].part, tied(pkg)[1]
         play = max(0.0, (max(at.diameter, hole.diameter.hi) - d.lo) / 2) if turns else 0.0
-        seats = [pkg.holes[h] for h in mine[0].raw["through"] if h != hole.id]
+        # what is tied to the wheel is as good as the wheel, and holds no pin for it
+        own = grown({part.name}, ties if turns else [t for t in ties if axle not in t])
+        carries = not turns or axle in own
+        seats = [h for i in mine[0].raw["through"] if (h := pkg.holes[i]).part not in own]
         if not seats:
-            raise Open(f"{hole.label} 里那根轴，说明里没写它还穿过哪个件，晃多少算不出")
-        held, doubt = _pin_held(pkg, mine[0], part.name)
+            raise Open(f"{hole.label} 里那根轴，说明里没写它还穿过哪个件，晃多少算不出" if all(pkg.holes[h].part == part.name for h in mine[0].raw["through"]) else
+                       f"{hole.label} 里那根轴穿过的件都和 {part.label} 固定在一起，说不清是谁托着它")
+        held, doubt = _pin_held(pkg, mine[0], own)
         if not held:      # the axle moves in what carries it, too
             loose = [h for h in seats if h.fit in ("slip", "loose")]
             if not all(h.diameter.trusted for h in loose):
                 raise Open(f"{seats[0].label} 的直径是估的又没写误差范围，晃多少算不出")
             wander = max(max(0.0, (h.diameter.hi - d.lo) / 2) for h in loose)
             play, may = (play, wander) if doubt else (play + wander, 0.0)
-    return Wheel(part.name, raw["teeth"], shape, at.x, at.y, play, hole, held, doubt, may, axle=mine[0] if mine else None, seats=tuple(dict.fromkeys(h.part for h in seats)))
+    return Wheel(part.name, raw["teeth"], shape, at.x, at.y, play, hole, held, doubt, may, axle=mine[0] if mine else None, seats=tuple(dict.fromkeys(h.part for h in seats)), carries=bool(mine) and carries)
 
 
-def _pin_held(pkg: Package, step: Step, wheel: str) -> tuple[bool, str]:
-    """(whether a pin stays where it is, and if not, why that is not certain). A pin that is loose in one part and tight in
-    another stays when those two are tied together, and goes along with the second (a collar, say) when they are not."""
-    seats = [(pkg.holes[h].part, pkg.holes[h].fit) for h in step.raw["through"] if pkg.holes[h].part != wheel]
+def _pin_held(pkg: Package, step: Step, own: set[str]) -> tuple[bool, str]:
+    """(whether a pin stays where it is, and if not, why that is not certain), `own` being the wheel and what is tied to it.
+    A pin that is loose in one part and tight in another stays when those two are tied together, and goes along with the
+    second (a collar, say) when they are not."""
+    seats = [(pkg.holes[h].part, pkg.holes[h].fit) for h in step.raw["through"] if pkg.holes[h].part not in own]
     loose, tight = ([n for n, f in seats if (f in GRIPS) == g] for g in (False, True))
-    if not loose or grown({step.part}, tied(pkg)[1]) & set(loose):
-        return True, ""
     if not tight:
         return False, ""
-    label = {n: pkg.parts[n].label for n in (step.part, tight[0], loose[0])}
-    return False, f"{label[step.part]} 在 {label[loose[0]]} 里是松的，在 {label[tight[0]]} 里是紧的，没写这两件怎么固定在一起，说不清它会不会动"
+    away = grown({step.part}, [t - (own - {step.part}) for t in tied(pkg)[1]])
+    if not (left := [n for n in loose if n not in away]):
+        return True, ""
+    label = {n: pkg.parts[n].label for n in (step.part, tight[0], left[0])}
+    return False, f"{label[step.part]} 在 {label[left[0]]} 里是松的，在 {label[tight[0]]} 里是紧的，没写这两件怎么固定在一起，说不清它会不会动"
 
 
 def _said_fixed(pkg: Package, plane: bd.Plane, name: str, shape: bd.Shape, at: geom.Bore) -> None:
@@ -256,7 +263,9 @@ def _said_fixed(pkg: Package, plane: bd.Plane, name: str, shape: bd.Shape, at: g
     steps = [s for s in pkg.steps if s.action == "insert" and (s.part == name or here & set(s.raw["through"]) and at_it(s))]
     for s in steps:
         parts = {pkg.holes[h].part for h in s.raw["through"]}
-        if parts - {name} and not _pin_held(pkg, s, name)[0]:
+        own = {name} if s.part == name else grown({name}, [t for t in tied(pkg)[1] if s.part not in t])
+        inside = parts <= own and all(pkg.holes[h].fit in GRIPS for h in s.raw["through"])         # it only holds the wheel itself together
+        if not inside and not _pin_held(pkg, s, own)[0]:
             raise Open(f"{label} 的轴那里，第 {s.id} 步装的 {pkg.parts[s.part].label} 在别的件里有松的地方，晃多少没算进来：套在或压在它上面的，要写成 axis_hole")
         if s.part != name and name not in parts and not any(pkg.holes[h].fit in CLAMPS for h in s.raw["through"]):
             raise Open(f"{label} 的轴那里有第 {s.id} 步装的 {pkg.parts[s.part].label}，没写它在 {label} 里是松是紧：套在或压在它上面的，要写成 axis_hole")
@@ -343,11 +352,10 @@ def _float_item(sess, gear: dict, step: Step, wheels, there: list[str], iid: str
     start, ties = tied(pkg, bodies)
     turning, goes = [], {}
     for w in (a, b):
-        if w.hole and ((slips := w.hole.fit in ("slip", "loose")) or not w.held):
-            # all that is tied to the wheel goes along; so does the pin it sits tight on, which nothing else holds
-            goes[w.part] = grown({w.part} if slips else {w.part, w.axle.part}, ties)
-            if not goes[w.part] & {*w.seats, *([w.axle.part] if slips else [])} or not slips and w.doubt:         # else it is fast to what it is on
-                turning.append(w)
+        if w.hole and (not w.carries or not w.held):         # else it is fast to what holds its pin
+            # all that is tied to the wheel goes along, the pin too when it does
+            goes[w.part] = grown({w.part, w.axle.part} if w.carries else {w.part}, ties)
+            turning.append(w)
     if not turning:
         return unchecked(iid, step.id, title, "说明里没有哪个齿轮是套在销上转的（axis_hole 指向一个滑配合的孔），窜多少没查", deps)
     reach, rows, adrift, open_, said = max(3.0, limit + 1.0), [], [], [], []
@@ -374,11 +382,14 @@ def _float_item(sess, gear: dict, step: Step, wheels, there: list[str], iid: str
         # what stays: all that is tied to the pin, or to everything the pin is loose in
         mine = set() if w.held else grown({pin}, ties)
         firm = [t - along - mine for t in (*start, *ties)]
-        stays = set.intersection(*(grown({n}, firm) for n in ([pin] if w.held else [n for n in w.seats if n not in mine])))
+        bases = [n for n in ([pin] if w.held else w.seats) if n not in mine | along]
+        stays = set.intersection(*(grown({n}, firm) for n in bases)) if bases else set()
+        if not bases:
+            said.append(f"{pkg.parts[w.part].label} 和托着它的销的件像是固定在一起，说不清谁跟着它动")
         unsure_of = [n for n in by if n and n not in stays]
         adrift += unsure_of
         rows.append({"part": w.part, "float_mm": round(sum(ways), 3), "least_mm": round(least, 3), "ways_mm": ways, "stopped_by": by, "met": met, "overlaps_as_drawn": already})
-        said += [w.doubt] if w.doubt and (unsure_of or w.hole.fit not in ("slip", "loose")) else []
+        said += [w.doubt] if w.doubt and (unsure_of or w.carries) else []
     worst = max(rows, key=lambda r: r["float_mm"])
     free_end = None in worst["stopped_by"]
     details = {"float_mm": worst["float_mm"], "at_least": free_end, "limit_mm": limit, "both_toothed_mm": round(a.face, 3), "wheels": rows}
