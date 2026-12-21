@@ -199,16 +199,19 @@ def _path_item(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[
     if asked.status != PASS:
         return asked
     # from where it is said to start it is clear; what is in the way further out leaves the sides
-    side, shut = motion.from_the_side(
+    side = motion.from_the_side(
         {n: bd.Pos(0, 0, start) * s for n, s in (("", ctx.pin), *((n, ctx.local(n)) for n in under))}, {n: ctx.local(n) for n in ctx.installed}, SIDE_DIRS,
-        lambda m, f: MODEL_SLACK if "schematic" in [pkg.parts[n].model for n in (m, f) if n] else 0.0, lambda m, f: all(pkg.parts[n].model == "exact" for n in (m, f) if n))
+        lambda m, f: MODEL_SLACK if "schematic" in [pkg.parts[n].model for n in (m, f) if n] else 0.0)
     if side:
         turn = bd.Vector(math.cos(side[0]), math.sin(side[0]), 0)
         asked.details |= {"side_dir": [round(v, 6) + 0.0 for v in ctx.plane.from_local_coords(turn) - ctx.plane.from_local_coords(bd.Vector(0, 0, 0))], "side_travel_mm": round(side[2], 3)}
         asked.summary = f"从侧面拿进来，再{asked.summary}"
         return asked
-    if shut and whole.status == FAIL:
-        return whole
+    if whole.status == FAIL:
+        wide = max((s.lo for s in ctx.segments), default=0.0) if geom.plain_stack(ctx.pin, ctx.pin_shafts) else 0.0
+        hole = max(h.diameter.hi for h in ctx.through) / 2 + 0.05
+        if motion.shut_in([s for n in ctx.installed if pkg.parts[n].model == "exact" for s in ctx.local(n).solids()], pin_bottom + start, max(tops), hole, wide, ctx.pin_radius):
+            return whole
     return Item(iid, ctx.step.id, title, UNCHECKED, f"未查：从入口上方 {ctx.approach:g} mm 压到底不碰，可再往外直着进不来（{whole.summary}），试了 {SIDE_DIRS} 个侧向也没找到能进来的路", asked.details, deps)
 
 

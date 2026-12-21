@@ -5,10 +5,6 @@ as the path in from outside, and the handle from where it starts. Only what is i
 """
 from __future__ import annotations
 
-import math
-
-import build123d as bd
-
 from . import geom, motion
 from .core import PASS, UNCHECKED, Item, _bad_parts, advice, failed, unchecked
 from .evidence import Evidence, anchor, computed_limit, design_limit, measured
@@ -20,7 +16,6 @@ HEAD_REACH = 4.0        # mm, estimated: looked this far around a head; more is 
 HEAD_STEP = 0.005       # mm: the room around a head is found to this resolution
 OFF_SEAT = 0.001        # mm: the face the head sits on is not beside it; anything that stands up from it is
 HANDLE = 60.0           # mm, estimated: how long the handle of a screwdriver is
-SIDES = 24              # directions from which it might be brought in below what is in the way
 HANDLE_REACH = 10.0     # mm, estimated: half of a handle whose size nobody said
 
 
@@ -94,17 +89,6 @@ def head_item(sess, step: Step, iid: str, title: str, deps: list[str]) -> Item:
     return Item(iid, sid, title, PASS, f"螺丝头 Ø{2 * r:g}，周围最近的是 {pkg.parts[who].label}，比它大 {more:.2f} mm（直径）", details, deps)
 
 
-def _from_the_side(ctx, rods: list[tuple[float, float, float]]) -> bool:
-    """Whether these rods, upright over the head, might come there from some side: nothing that is drawn as it is shuts them all."""
-    solid = [ctx.local(n) for n in ctx.installed if ctx.pkg.parts[n].model == "exact"]
-    far = max((math.hypot(max(abs(b.min.X), abs(b.max.X)), max(abs(b.min.Y), abs(b.max.Y))) for b in (s.bounding_box() for s in solid)), default=0.0) + 1.0
-    for k in range(SIDES):
-        way = [bd.Rot(0, 0, 360 * k / SIDES) * bd.Pos(far / 2, 0, (z0 + z1) / 2) * bd.Box(far, 2 * r, z1 - z0) for r, z0, z1 in rods]
-        if not any(geom.common_volume(s, w)[0] > 0 for s in solid for w in way):
-            return True
-    return False
-
-
 def tool_item(sess, step: Step, iid: str, title: str, deps: list[str]) -> Item:
     pkg, ctx, sid = sess.pkg, sess.ctx(step), step.id
     if not_now := _ready(sess, step, iid, title, deps):
@@ -146,8 +130,10 @@ def tool_item(sess, step: Step, iid: str, title: str, deps: list[str]) -> Item:
         details["blocked_segments"] = blocked
         details["blocked_by"] = [{"part": n, "above_head_mm": round(a, 3)} for a, n in hits]
         names = "、".join(pkg.parts[n].label for _, n in hits)
-        whole = [(rods[0][0], top, top + long_), (rods[-1][0], top + long_, top + long_ + HANDLE)]
-        if away >= long_ + HANDLE and _from_the_side(ctx, whole):       # all of it fits below what is in the way
+        widest = min(handle.lo, handle.value) if handle else min(d.lo, d.value)
+        # all of it fits below what is in the way: only the straight way in is shut, unless there is no other
+        if away >= long_ + HANDLE and not motion.shut_in([s for n in ctx.installed if pkg.parts[n].model == "exact" for s in ctx.local(n).solids()] + ctx.pin.solids(),
+                                                         top + (long_ if handle else 0.0) + 0.01, ctx.seat, 0.0, widest, rods[-1][0]):
             return Item(iid, sid, title, UNCHECKED, f"未查：{names} 挡在正上方，离螺丝头 {away:.2f} mm，{name} 整把放得进它下面，要从侧面拿进来，没查", details, deps)
         width = max(2 * r for r, _, _ in rods) if any("手柄" in kinds for kinds in blocked.values()) else 2 * rods[0][0]
 

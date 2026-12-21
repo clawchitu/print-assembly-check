@@ -4,7 +4,7 @@ import json
 import build123d as bd
 import pytest
 from synth import box, build, check, cyl, hole, plate
-from test_head import turned
+from test_head import BIT, turned
 
 from pac.core import FAIL, PASS, UNCHECKED
 from pac.engine import check_assembly
@@ -128,6 +128,29 @@ def test_pin_that_is_shut_in_from_all_sides(tmp_path, model, want):
     d["parts"]["can"] |= {"kind": "bought", "model": model}
     f.write_text(json.dumps(d), encoding="utf-8")
     assert check(root)["path"].status == want
+
+
+WELL = box(-10, 10, -10, 10, 10, 25) - cyl(4, 9, 26)
+CAN = cyl(12, 10, 60) - cyl(10, 9, 58)
+WINDOW = box(5, 15, -2, 2, 38, 57)
+
+
+@pytest.mark.parametrize("around", [
+    {"well": WELL, "roof": box(-10, 10, -10, 10, 100, 101)}, {"can": CAN - WINDOW}, {"can": CAN - bd.Rot(0, 0, 7.5) * box(5, 15, -1.2, 1.2, 12, 57)},
+    {"can": CAN - cyl(1.5, 57, 61, 5, 0)}], ids=["above the well", "high window", "between the directions", "beside the axis"])
+def test_way_in_that_was_not_found_is_not_shut(tmp_path, around):
+    r = check(build(tmp_path, {**PLATES, **around}, HOLES))["path"]
+    assert r.status == UNCHECKED, r.summary
+
+
+@pytest.mark.parametrize("d, want", [(1.9, FAIL), (2.1, PASS)])
+def test_can_with_a_hole_for_the_pin(tmp_path, d, want):
+    assert check(build(tmp_path, {**PLATES, "can": CAN - cyl(d / 2, 57, 61)}, HOLES))["path"].status == want
+
+
+@pytest.mark.parametrize("handle", [{}, {"handle_diameter": {"value": 16, "source": "drawing"}}])
+def test_tool_over_a_low_well_and_under_a_beam(tmp_path, handle):
+    assert turned(tmp_path, tool=BIT | handle, extra={"well": box(-10, 10, -10, 10, 10, 13) - cyl(4, 9, 14), "beam": box(-3, 3, -3, 3, 312, 313)})["tool"].status == UNCHECKED
 
 
 def test_way_out_that_is_open_does_not_hide_what_stops_the_tool(tmp_path):

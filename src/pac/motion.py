@@ -123,26 +123,58 @@ class Part:
         return None
 
 
-def from_the_side(moving, fixed, sides, gap=None, certain=None):
-    """A straight line on which the whole lot gets to where it is drawn, square to local Z: ((angle, parts turned so that it
-    runs along Z, how far out it starts) or None, whether something that is `certain` is in the way of every one)."""
-    shut = certain is not None
+def from_the_side(moving, fixed, sides, gap=None):
+    """A straight line on which the whole lot gets to where it is drawn, square to local Z: (angle, parts turned so that it
+    runs along Z, how far out it starts), or None: none was found, which does not say that there is none."""
     for k in range(sides):
         angle = 2 * math.pi * k / sides
         plane = geom.axis_plane((0, 0, 0), (math.cos(angle), math.sin(angle), 0))
         parts = {n: Part(geom.to_local(plane, s)) for n, s in {**fixed, **moving}.items()}
         length = outside([parts[m].body for m in moving], (parts[f].body for f in fixed))
-        free, blocked = True, False
-        for m, f in ((m, f) for m in moving for f in fixed):
-            status = travel(parts[m], parts[f], f, length, 0.0, gap(m, f) if gap else 0.0).status
-            free &= status == PASS
-            blocked |= status == FAIL and certain is not None and certain(m, f)
-            if blocked or not free and not shut:
-                break
-        if free:
-            return (angle, parts, length), False
-        shut &= blocked
-    return None, shut
+        if all(travel(parts[m], parts[f], f, length, 0.0, gap(m, f) if gap else 0.0).status == PASS for m in moving for f in fixed):
+            return angle, parts, length
+    return None
+
+
+def _across(face: bd.Face) -> float:
+    """No two places of this flat face are further apart: how wide a circle around it is, or its box."""
+    b = face.bounding_box()
+    mid, reach = b.center(), 0.0
+    for e in face.edges():
+        if e.geom_type == bd.GeomType.CIRCLE:
+            reach = max(reach, (e.arc_center - mid).length + e.radius)
+        elif e.geom_type == bd.GeomType.LINE:
+            reach = max(reach, *((v.center() - mid).length for v in e.vertices()))
+        else:
+            reach = math.inf
+    return min(2 * reach, b.diagonal)
+
+
+def shut_in(solids: list[bd.Solid], at: float, floor: float, plug: float, wide: float, bar: float) -> bool:
+    """Whether nothing as wide as `wide` (round, on the axis) can have come, on any way at all, to the place on the axis at
+    height `at` from outside: the air around that place ends at walls, at the floor (whose hole, up to `plug` from the axis, is
+    not a way in), and further up at a lid whose openings are all smaller. When a disk goes through an opening, a whole diameter
+    of it lies in the opening at some moment. `bar`: how thick the rod is that the lid stops."""
+    if not solids:
+        return False
+    boxes = [s.bounding_box() for s in solids]
+    far = 2.0 + max(math.hypot(max(abs(b.min.X), abs(b.max.X)), max(abs(b.min.Y), abs(b.max.Y))) for b in boxes)
+    stops = [geom.cylinder_z(bar, at, max(b.max.Z for b in boxes) + 1)] if max(b.max.Z for b in boxes) > at else []
+    lids = sorted({round((b.min.Z + b.max.Z) / 2, 6) for r in stops for s in solids for p in geom.common_pieces(s, r) for b in [p.bounding_box()]})
+    bottom = floor - 0.01
+    for lid in lids[:3]:
+        air = [geom.cylinder_z(far, bottom, lid) - geom.cylinder_z(plug, bottom - 1, floor)]
+        for s in solids:
+            air = [p for a in air for p in (a - s).solids()]
+        here = [a for a in air if a.is_inside(bd.Vector(0, 0, at))]
+        if len(here) != 1:
+            continue
+        b = here[0].bounding_box()
+        if max(abs(v) for v in (b.min.X, b.min.Y, b.max.X, b.max.Y)) > far - 1.5 or b.min.Z < bottom + 0.005:
+            continue
+        if all(_across(f) < wide - EPS for f in here[0].faces() if f.bounding_box().min.Z > lid - 1e-6):
+            return True
+    return False
 
 
 def rod(name, fixed, radius, bottom, outside_z):
@@ -185,7 +217,10 @@ def _inside_opening(curve, box, flat, z, lo, hi, gap):
 def _separated(me, fixed, gap, t):
     """Try a separating plane parallel to travel. The nearest pair only suggests
     a direction. The extrema of the entire solids in that direction are the proof."""
-    _, p, q = geom.nearest(me.shape.moved(bd.Pos(0, 0, t)), fixed.shape)
+    try:
+        _, p, q = geom.nearest(me.shape.moved(bd.Pos(0, 0, t)), fixed.shape)
+    except Exception:       # noqa: BLE001  the kernel gave up on these two: nothing is shown
+        return False
     normal = bd.Vector(q.X - p.X, q.Y - p.Y, 0)
     if normal.length <= EPS:
         return False

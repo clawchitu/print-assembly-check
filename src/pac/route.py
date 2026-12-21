@@ -166,7 +166,7 @@ class Route:
     def _side_entry(self):
         """The whole lot must get to the specified start along the same line."""
         return motion.from_the_side({m: bd.Pos(0, 0, self.length) * self.shapes[m] for m in self.moving}, {f: self.shapes[f] for f in self.fixed},
-                                    SIDE_DIRS, lambda m, f: MODEL_SLACK if self.schematic(m, f) else 0.0)[0]
+                                    SIDE_DIRS, lambda m, f: MODEL_SLACK if self.schematic(m, f) else 0.0)
 
     def schematic(self, m, f):
         return "schematic" in (self.pkg.parts[m].model, self.pkg.parts[f].model)
