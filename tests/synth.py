@@ -33,7 +33,7 @@ def build(root, parts, holes, *, through=None, installed=None, before=(), after=
     size = pin.bounding_box().size.Z
     placed = {s["part"] for s in (*before, *after) if s["action"] in ("place", "insert")}
     data = {
-        "schema": "pac.assembly/1", "name": "synthetic", "parts": {},
+        "schema": "pac.assembly/1", "name": "synthetic", "units": "mm", "parts": {},
         "standard_parts": {"pin": {"diameter": diameter or {"value": 2.0, "source": "drawing"},
                                    "length": length or {"value": round(size, 3), "source": "drawing"}}},
         "tools": {"rod": {"label": "顶杆", "diameter": {"value": 1.7, "source": "measured"},
