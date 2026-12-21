@@ -136,19 +136,27 @@ class StepContext:
             for h in self.through:
                 lo, hi = sorted(self.hole_local(h)[1])
                 other = [q.diameter for q in on if q.diameter < d0 - SPEC_TOL and min(q.z1, hi) - max(q.z0, lo) >= ENGAGE_MIN]
-                below = min(z0, hi) - max(self.pin_box.min.Z, lo)      # a point or a chamfer, no cylinder
                 if other:
                     out.append(f"销在{h.label}（{h.id}）里的那段是 {min(other):.2f}，不是 {d0:.2f}")
-                elif below > d0:
-                    out.append(f"销在{h.label}（{h.id}）里有 {below:.1f} mm 不是圆柱")
+                    continue
+                # any other shape: the skin at the shank's radius is missing, but for a point or a rounded end
+                lo, hi = max(lo, self.pin_box.min.Z + d0), min(hi, self.pin_box.max.Z - d0 / 2)
+                if hi - lo >= ENGAGE_MIN:
+                    gone, worst = geom.shaft_missing(self.pin, d0 / 2, lo, hi, b.x, b.y)
+                    if gone > WALL_MISSING_MAX or worst > WALL_SLICE_MAX:
+                        out.append(f"销在{h.label}（{h.id}）里的那段不是 {d0:.2f} 的圆柱，外皮缺 {max(gone, worst):.0%}")
         return out
 
     @cached_property
     def passed(self) -> list[Hole]:
         """Declared holes the pin went through on its way and is no longer in once it is home."""
-        on = [b for b in self.pin_shafts if b.offset <= POSITION_TOL]
-        spans = [(h, sorted(self.hole_local(h)[1])) for h in self.through if h not in self.not_reached]
-        return [h for h, (lo, hi) in spans if all(min(b.z1, hi) - max(b.z0, lo) < ENGAGE_MIN for b in on)]
+        out = []
+        for h in self.through:
+            (x, y), z = self.hole_local(h)
+            room = geom.cylinder_z(h.diameter.value / 2, min(z), max(z), x, y)
+            if h not in self.not_reached and geom.common_volume(self.pin, room)[0] < 0.01:
+                out.append(h)
+        return out
 
     @cached_property
     def not_reached(self) -> list[Hole]:
