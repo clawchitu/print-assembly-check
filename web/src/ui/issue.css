@@ -42,6 +42,16 @@
 .nowrap {
   white-space: nowrap;
 }
+.issue-same {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  padding: 0 0 4px 26px;
+}
+.issue-same button {
+  min-height: 32px;
+}
 .issue-body {
   display: flex;
   flex-direction: column;
@@ -197,4 +207,9 @@
 }
 .issue-foot > :has(> .evidence-head[aria-expanded='true']) {
   flex-basis: 100%;
+}
+@media (pointer: coarse) {
+  .issue-same button {
+    min-height: 44px;
+  }
 }

@@ -44,7 +44,7 @@ export interface RawReport {
   baseline?: { status: string; accepted_by?: string | null; accepted_at?: string | null; changes?: Change[] };
   fingerprints?: { baseline?: string | null };
   /** 说明里的每个动作，成组的一颗一个 */
-  actions?: Record<string, { action: string }>;
+  actions?: Record<string, { action: string; repeat_of?: string | null }>;
   notes?: string[];
   images?: string[];
   /** known：装配包写没写完整计划。没写时 steps 里只有说明里有动作的那几步 */
