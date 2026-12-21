@@ -49,6 +49,20 @@ describe('合不合', () => {
     expect(rows(m, 'path')).toEqual([['24c#1', '24c#2'], ['24c#3', '24c#4']]);
     expect(rows(m, 'press')).toHaveLength(1);
   });
+  it('两层孔同一个标签：坏在不同层的不合，坏在自己同一层的合', () => {
+    const b = load('four');
+    for (const h of b.assembly.holes) h.label = '支架';
+    const at = (k: number) => b.report.items.find((i: any) => i.id === `24c#${k}.holes`);
+    const bad = at(3);
+    const put = (k: number, hole: string) => Object.assign(at(k), { ...bad, id: `24c#${k}.holes`, step: `24c#${k}`, anchors: [], summary: `支架（${hole}#${k}）孔径：说明写 2.2，模型是 1.800`, where: { parts: [], holes: [`${hole}#${k}`] } });
+    put(1, 'a'); put(4, 'b'); put(3, 'b');
+    expect(rows(buildModel(b), 'holes').filter((r) => !r.includes('24c#2'))).toEqual([['24c#1'], ['24c#3', '24c#4']]);
+  });
+  it('正好卡在 5 上的数，进位和引擎不一样，不合', () => {
+    const b = load('four_ok');
+    for (const [k, v] of [[2, '+0.125'], [3, '+0.130']]) { const i = b.report.items.find((x: any) => x.id === `24c#${k}.fits`); i.summary = i.summary.replace('+0.100', v); }
+    expect(rows(buildModel(b), 'fits')).toEqual([['24c#1', '24c#4'], ['24c#2'], ['24c#3']]);
+  });
   it('不成组的步骤一条都不合', () => {
     const m = sample('原样');
     expect(alike(m, m.issues).every((r) => r.length === 1)).toBe(true);

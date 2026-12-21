@@ -101,6 +101,7 @@ describe('对比文件和报告对不上，不照着显示', () => {
     ['明明要停，写成不用停', (c) => { c.stop = false; }],
     ['少写了没有的条目', (c) => { c.coverage_change.dropped_items = ['14c.pin']; }],
     ['一条写了两遍', (c) => c.still.push(c.still[0])],
+    ['要求变了、却没写变了什么', (c) => { const p = c.resolved.pop()!; c.requirement_changed.push({ ...p, requirements: [] }); }],
     ['要求变了的挪进解决了', (c) => { const p = c.resolved[0]; p.requirements = ['limits']; }],
   ])('%s', (_n, spoil) => {
     const c = real();
@@ -182,7 +183,20 @@ describe('两版步骤分法不一样', () => {
     expect(compareCoverage(l, r)).toMatch(/，其余 1 步未查$/);
   });
   it('同一个号不是同一步：不说「两版都只查了第 N 步」', () => {
-    expect(compareCoverage(plan(['link', 'prep']), plan(['prep', 'link']))).not.toContain('两版都');
+    const said = compareCoverage(plan(['link', 'prep', 'tail']), plan(['prep', 'link', 'tail']));
+    expect(said).toMatch(/，其余 1 步未查$/);
+    expect(said).not.toContain('两版都');
+  });
+  it('分法不一样，但两版每一步都查过：没有未查要提醒', () => {
+    expect(compareCoverage(plan(['link', 'prep']), plan(['prep', 'link']))).toBe('');
+  });
+  it('动作没查的号碰巧一样、其实不是同一步：两版各说各的', () => {
+    const gap = (ids: string[]) => {
+      const b: any = structuredClone(plan(ids).bundle);
+      b.report.items = b.report.items.filter((i: any) => i.step !== '14b');
+      return buildModel(b);
+    };
+    expect(compareCoverage(gap(['prep', 'link', 'x']), gap(['prep', 'link', 'y'])).match(/第 2 步的动作 1 没查/g)).toHaveLength(2);
   });
   it('新版说明里没有、只在确认过的要求里留着的步骤：按原来的号说', () => {
     const l = plan(['base', 'prep', 'link']);

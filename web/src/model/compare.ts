@@ -236,7 +236,8 @@ export function compareCoverage(left: Model, right: Model): string {
   if (!left.planKnown || !right.planKnown) return `${who}，报告里没有的步骤都没查`;
   // 两版都没查的才算，步骤分法不一样时按新版的步骤数
   const rest = right.steps.filter((s) => !s.checked && !left.steps.find((x) => x.n === sameStep(right, left, s.n))?.checked).length;
-  if (!rest && aligned && same(a, b) && !holes.length) return '';
+  // 两版每一步、每个动作都查过，没有要提醒的。分法一样不一样都是
+  if (!holes.length && [left, right].every((m) => m.steps.every((s) => s.checked))) return '';
   return rest ? `${who}，其余 ${rest} 步未查` : who;
 }
 

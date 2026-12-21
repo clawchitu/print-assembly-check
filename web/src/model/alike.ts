@@ -5,13 +5,15 @@ import { type Issue, type Model, whichOne } from './model';
 
 const own = (i: Issue) => i.raw.step.split('#')[1] ?? '';
 
-/** 说到的件里，光看名字分不清是谁的那几个。每颗自己的件（自己的螺母）算一样 */
+/** 说到的件和出问题的孔里，光看名字分不清是谁的那几个：同一根销两层孔的标签可以一样。每颗自己的件、自己的孔算一样 */
 function meant(m: Model, i: Issue): string[] {
   const { parts } = m.bundle.assembly;
   const found = new Set<string>();
+  const mine = (x: string) => (x.endsWith(`#${own(i)}`) ? x.slice(0, x.lastIndexOf('#')) : x);
+  for (const h of i.raw.where?.holes ?? []) found.add(`孔 ${mine(h)}`);
   const look = (x: unknown): void => {
     if (typeof x === 'string') {
-      if (Object.hasOwn(parts, x) && whichOne(parts, x)) found.add(x.endsWith(`#${own(i)}`) ? x.slice(0, x.lastIndexOf('#')) : x);
+      if (Object.hasOwn(parts, x) && whichOne(parts, x)) found.add(mine(x));
     } else if (x && typeof x === 'object') {
       // 后面还要装哪些件，每颗都比前一颗少一个
       for (const [k, v] of Object.entries(x)) if (k !== 'installed_later') look(v);
@@ -21,13 +23,16 @@ function meant(m: Model, i: Issue): string[] {
   return [...found].sort();
 }
 
+/** 正好卡在 5 上的（0.125），引擎和这里进位不一样，原样留着，宁可不合 */
+const two = (n: string) => (Math.abs((Number(n) * 8) % 2) === 1 ? n : Number(n).toFixed(2));
+
 function keyOf(m: Model, i: Issue): string {
   const group = m.bundle.report.actions?.[i.raw.step]?.repeat_of;
   if (!group) return i.id;
   const d = detailOf(m, i);
-  const said = JSON.stringify([i.title, i.summary, i.reason, d.body, d.remedies, d.noRemedy, i.unknowns])
+  const said = JSON.stringify([i.title, i.summary, i.reason, d.body, d.remedies, d.noRemedy, i.suggestions, i.unknowns])
     .replaceAll(`（第 ${own(i)} 个）`, '')
-    .replace(/\d+\.\d+/g, (n) => Number(n).toFixed(2));
+    .replace(/\d+\.\d+/g, two);
   return JSON.stringify([group, i.check, i.status, i.category, said, meant(m, i)]);
 }
 
