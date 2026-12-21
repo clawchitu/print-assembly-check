@@ -167,7 +167,7 @@ def rule_limit(pkg: Package, key: str, op: str = "<=", hole: Hole | None = None,
 def design_limit(pkg: Package, key: str, op: str, of: str | None) -> dict:
     """A limit of `rules`; the package may set it."""
     value, default, (label, why) = pkg.rules[key], RULE_DEFAULTS[key], DESIGN_ZH[key]
-    unit = {"gear_min_depth_coef": "个模数", "gear_min_contact_ratio": ""}.get(key, "mm")
+    unit = {"gear_min_depth_coef": "个模数", "gear_min_contact_ratio": "对齿"}.get(key, "mm")
     if key not in (pkg.data.get("rules") or {}):
         return _limit(key, label, op, value, unit, "engine", f"rules.{key}", "guess" if why.startswith("自己推的") else "experience", f"{why}（引擎默认）", of)
     return _limit(key, label, op, value, unit, "package", f"rules.{key}", "project",

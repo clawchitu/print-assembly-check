@@ -162,13 +162,13 @@ def _mesh_item(pkg: Package, gear: dict, step: Step, wheels, there: list[str], i
         mid = plane.from_local_coords(bd.Vector((a.x + b.x) / 2, (a.y + b.y) / 2, b.shape.bounding_box().center().Z))
         return Evidence([a.part, b.part], [w.hole.id for w in (a, b) if w.hole],
                         [measured("depth", "齿咬进去", depth), measured("worst_depth", "轴孔晃开时咬进去", depth - play), measured("axes_apart", "两根轴的距离", apart), measured("play", "两个轴孔一共能晃开", play),
-                         measured("contact_ratio", "轴孔晃开时的重合度", worst, "", "computed")],
+                         measured("contact_ratio", "轴孔晃开时的重合度", worst, "对齿", "computed")],
                         [computed_limit("depth_needed", "齿至少咬进去", ">=", need, f"模数 {m:g} 乘 gear_min_depth_coef", "gears", of="worst_depth"),
                          design_limit(pkg, "gear_min_depth_coef", ">=", None), design_limit(pkg, "gear_min_contact_ratio", ">=", "contact_ratio")],
                         [anchor(mid, f"齿只咬进去 {depth:.2f} mm", b.part, "worst_depth")])
     why = [f"至少要咬 {need:.2f} mm"] * short + [f"重合度至少要 {need_ratio:g}"] * few
     margin = {"value": round(depth - play, 3), "limit": need, "short_by": round(need - depth + play, 3), "unit": "mm"} if short else {
-        "value": round(worst, 3), "limit": need_ratio, "short_by": round(need_ratio - worst, 3), "unit": ""}
+        "value": round(worst, 3), "limit": need_ratio, "short_by": round(need_ratio - worst, 3), "unit": "对齿"}
     return failed(iid, step.id, title, "mesh_shallow", f"{say}；{'，'.join(why)}", details, deps,
                   [advice("closer_axes", "把两根轴挪近，或者把齿顶做高", reprint=True)], evidence=proof, margin=margin)
 

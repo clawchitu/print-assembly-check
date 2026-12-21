@@ -9,7 +9,10 @@ import build123d as bd
 import pytest
 from synth import box, build, check, cyl, hole, plate
 from test_categories import BOTH_TIGHT, CASES, HOLD, HOLES, PARTS, TIGHT
+from test_gears import pair
+from test_plug import plug, wall
 from test_route import block, frame, put
+from test_stackups import stack
 from variants import VARIANTS, _json, _load, _save, _write
 
 from pac import core
@@ -41,6 +44,9 @@ def complete(i):
     assert len(set(keys)) == len(keys) and {a["measurement"] for a in ev.anchors if "measurement" in a} <= set(keys)
 
 
+MORE["mesh_shallow"] = lambda root: pair(root, coef=0.85)["gear.g.mesh"]
+MORE["floats"] = lambda root: pair(root, above=1.25)["gear.g.float"]
+MORE["range_too_close"] = lambda root: stack(root, (4.9, 6.5), lid=12.3)
 MORE["passage_small"] = lambda root: put(root, {"fr": frame(0.3)}, block())["passage"]
 
 
@@ -62,6 +68,10 @@ def test_versions_of_step_14(tmp_path, name):
             complete(i)
         else:
             assert not i.evidence.measurements and not i.evidence.limits and not i.evidence.anchors
+
+
+def test_plug_that_does_not_go_in(tmp_path):
+    complete(plug(tmp_path, {"rib": wall(58.5)}))
 
 
 def broken(ev):
@@ -199,7 +209,7 @@ def test_estimated_sizes_are_called_so(tmp_path):
 def test_every_number_the_engine_judges_by_has_a_source():
     """A new constant without a row, or a row without a reason, is not let through."""
     found = set()
-    for f in ("geom", "holes", "context", "fits", "locating", "removal", "checks", "rough", "overrun", "washers", "sizes", "head", "route", "motion"):
+    for f in ("geom", "holes", "context", "fits", "locating", "removal", "checks", "rough", "overrun", "washers", "sizes", "head", "route", "motion", "gears", "stackups", "plug"):
         for node in ast.parse((SRC / f"{f}.py").read_text(encoding="utf-8")).body:
             if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, (int, float)):
                 found |= {f"{f}.{t.id}" for t in node.targets}
