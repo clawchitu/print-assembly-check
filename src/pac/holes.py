@@ -139,7 +139,8 @@ def _chamfer(part_local: bd.Shape, x: float, y: float, r: float, z_end: float, s
     best, end = 0.0, z_end
     for c in cones(part_local):
         near, far = (c.z0, c.z1) if side > 0 else (c.z1, c.z0)
-        if math.hypot(c.x - x, c.y - y) <= POSITION_TOL and abs(near - z_end) <= 0.05 and c.r_min <= r + 0.02:
+        if (math.hypot(c.x - x, c.y - y) <= POSITION_TOL and abs(near - z_end) <= 0.05 and
+                c.r_min <= r + 0.02 and c.wide_up == (side > 0)):
             if c.r_max - r > best:
                 best, end = c.r_max - r, far
     return best, end

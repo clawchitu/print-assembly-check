@@ -12,6 +12,8 @@ from .holes import POSITION_TOL, SEARCH_RADIUS, WALL_MISSING_MAX, WALL_SLICE_MAX
 from .package import Dim, Hole, Package, Step
 
 SWEEP_STEP = 0.5        # mm between sampled positions; thinner moving parts are sampled more finely
+FINE_STEP = 0.1         # mm, for a moving part that is not a stack of cylinders: nothing thicker than this is missed
+ENGAGE_MIN = 0.1        # mm: a pin that overlaps a declared hole by less than this is not in it
 BISECT_TOL = 0.01       # mm: first contact is located to this resolution
 SPEC_TOL = 0.02         # mm: modelled pin diameter vs. standard_parts
 LENGTH_TOL = 0.05       # mm: modelled pin length vs. standard_parts
@@ -85,12 +87,15 @@ class StepContext:
         return (min(b.z0 for b in on), max(b.z1 for b in on)) if on else None
 
     @cached_property
-    def pin_problems(self) -> list[str]:
-        """Why the modelled pin cannot stand for the described one."""
+    def pin_mismatch(self) -> list[str]:
+        """What the modelled pin contradicts in the description."""
         out = []
-        off = [round(math.hypot(b.center().X, b.center().Y), 2)
-               for b in (s.bounding_box() for s in self.pin.solids())]
-        if max(off) > 0.1:
+        off = []
+        for s in self.pin.solids():
+            if not any(b.parallel and b.offset <= POSITION_TOL for b in geom.shafts(s)):
+                c = s.bounding_box().center()
+                off.append(math.hypot(c.X, c.Y))
+        if off:
             out.append(f"销的模型不在说明写的轴线上（或一个文件里有好几个件，要拆成单件）：最远偏 {max(off):.2f} mm")
         spec = self.pkg.parts[self.moving].spec
         d = self.pkg.spec_dim(self.pkg.standard, spec, "diameter", f"standard_parts.{spec}")
@@ -98,16 +103,42 @@ class StepContext:
             have = "、".join(f"{x:.2f}" for x in sorted({round(b.diameter, 2) for b in self.pin_shafts})) or "没有圆柱面"
             out.append(f"销的直径：说明写 {d.value:g}，模型是 {have}")
         elif d is not None:
-            z0, z1 = self.shank(d)
-            b = self.shank_faces(d)[0]
-            gone, worst = geom.shaft_missing(self.pin, b.diameter / 2, z0, z1, b.x, b.y)
-            if gone > WALL_MISSING_MAX or worst > WALL_SLICE_MAX:
-                out.append(f"销不是整根圆的，外皮缺 {gone:.0%}、最差的 1 mm 缺 {worst:.0%}（削扁或开了槽），按圆销算不准")
+            z0, _ = self.shank(d)
+            front = [b.diameter for b in self.pin_shafts
+                     if b.offset <= POSITION_TOL and b.z0 < z0 and b.diameter > max(d.value, d.hi) + SPEC_TOL]
+            if front:
+                out.append(f"销的直径：说明写 {d.value:g}，模型里先进孔的那一头有 {max(front):.2f}")
         n = self.pkg.spec_dim(self.pkg.standard, spec, "length", f"standard_parts.{spec}")
         size = self.pin_box.max.Z - self.pin_box.min.Z
         if n is not None and not min(n.lo, n.value) - LENGTH_TOL <= size <= max(n.hi, n.value) + LENGTH_TOL:
             out.append(f"销的长度：说明写 {n.value:g}，模型是 {size:.2f}")
         return out
+
+    @cached_property
+    def pin_problems(self) -> list[str]:
+        """Why the modelled pin cannot be used: it contradicts the description, or it is not a plain
+        round pin (a flat, a slot, a groove), which the checks cannot judge."""
+        out = list(self.pin_mismatch)
+        spec = self.pkg.parts[self.moving].spec
+        d = self.pkg.spec_dim(self.pkg.standard, spec, "diameter", f"standard_parts.{spec}")
+        if d is not None and self.shank(d) is not None:
+            z0, z1 = self.shank(d)
+            b = self.shank_faces(d)[0]
+            gone, worst = geom.shaft_missing(self.pin, b.diameter / 2, z0, z1, b.x, b.y)
+            if gone > WALL_MISSING_MAX or worst > WALL_SLICE_MAX:
+                out.append(f"销不是整根圆的，外皮缺 {gone:.0%}、最差的 1 mm 缺 {worst:.0%}（削扁、开了槽），按圆销算不准")
+        return out
+
+    @cached_property
+    def not_reached(self) -> list[Hole]:
+        """Declared holes the pin has not come to once it is home; all of them when it is in none.
+        A hole it has passed (a ring that only the way in goes through) is fine."""
+        on = [b for b in self.pin_shafts if b.offset <= POSITION_TOL]
+        tip = min((b.z0 for b in on), default=math.inf)
+        spans = [(h, sorted(self.hole_local(h)[1])) for h in self.through]
+        if not any(min(b.z1, hi) - max(b.z0, lo) >= ENGAGE_MIN for b in on for _, (lo, hi) in spans):
+            return list(self.through)
+        return [h for h, (_, hi) in spans if hi - tip < ENGAGE_MIN]
 
     @cached_property
     def undeclared(self) -> list[dict]:
@@ -146,13 +177,18 @@ class StepContext:
                 r, z0, z1 = m.diameter / 2, m.z0 - give, m.z1 + give
                 ring = (geom.cylinder_z(r + give, z0, z1, m.x, m.y) -
                         geom.cylinder_z(max(r - 0.005, 1e-3), z0 - 1, z1 + 1, m.x, m.y))
-                shape = shape - ring
+                # solid by solid: overlapping solids in one part make a boolean on the whole unreliable
+                cut = [q for solid in shape.solids() for q in (solid - ring).solids()]
+                shape = bd.Compound(cut)
             self._relieved[name] = shape
         return self._relieved[name]
 
     @cached_property
     def sweep_step(self) -> float:
-        """Never longer than half the thinnest solid or collar of the moving part."""
+        """Never longer than half the thinnest solid or collar of the moving part, and short when a
+        flange, cone or barb sticks out: such a shape can touch over a very short stretch only."""
+        if not geom.plain_stack(self.pin, self.pin_shafts):
+            return FINE_STEP
         thin = [s.bounding_box().size.Z for s in self.pin.solids()]
         thin += [b.z1 - b.z0 for b in self.pin_shafts if b.z1 - b.z0 > 0.05]
         return max(0.05, min([SWEEP_STEP] + [t / 2 for t in thin]))
@@ -172,6 +208,9 @@ class StepContext:
     def sweep(self, shape: bd.Shape, names: list[str], direction: float, length: float, start: float = 0.0):
         """Move `shape` along local Z by `direction`*t, t from `start` to `start`+`length`.
         Returns None if the whole path is clear, else (t_first_contact, part, volume, box)."""
+        if length <= 0:
+            raise ValueError(f"nothing to sweep: travel {length:.3f} mm")
+
         def at(t):
             return bd.Pos(0, 0, direction * t) * shape
         n = max(1, math.ceil(length / self.sweep_step))
