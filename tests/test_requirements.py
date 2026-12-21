@@ -158,7 +158,55 @@ def test_easier_hole_is_not_what_was_agreed_on(tmp_path, low, pin, then, now, un
         (root / "away").rename(root / "low.step")
     assert check_assembly(root, images=False)["overall"] == FAIL
     r = check_assembly(edit(root, lambda d: d["holes"][1].update({"from": now[0], "to": now[1]})), images=False)
-    assert [c["ref"] for c in r["baseline"]["changes"]] == ["holes.c"]
+    assert "holes.c" in [c["ref"] for c in r["baseline"]["changes"]]
+
+
+SIDE = plate(0, 3) - cyl(1.1, -1, 4, x=5)                                       # two bores beside each other
+OFF = plate(0, 3) + plate(-8, -5, x=0.3) + box(-10, -8, -10, 10, -5, 0)         # one above the other, 0.3 apart
+NEAR = plate(0, 3, x=-0.04) + plate(-8, -5, x=0.04) + box(-10, -8, -10, 10, -5, 0)      # the pin half way between
+SQUARE = plate(0, 3) + box(-10, 10, -10, 10, -4, 0) - box(-1.1, 1.1, -1.1, 1.1, -5, 0)      # round, then square
+
+
+@pytest.mark.parametrize("low, then, now", [
+    (SIDE, ([5, 0, 3], [5, 0, 0]), ([0, 0, 3], [0, 0, 0])), (SIDE, ([5, 0, 3], [5, 0, 0]), ([0.04, 0, 3], [0, 0, 0])),
+    (OFF, ([0.3, 0, -5], [0.3, 0, -8]), ([0, 0, 3], [0, 0, 0])), (OFF, ([0, 0, 3], [0, 0, -8]), ([0, 0, 3], [0, 0, 0])),
+    (NEAR, ([0.04, 0, -5], [0.04, 0, -8]), ([-0.04, 0, 3], [-0.04, 0, 0])), (NEAR, ([0.09, 0, -5], [0.09, 0, -8]), ([-0.09, 0, 3], [-0.09, 0, 0])),
+    (SQUARE, ([0, 0, 3], [0, 0, -4]), ([0, 0, 3], [0, 0, 0])),
+])
+def test_hole_on_another_axis_is_not_what_was_agreed_on(tmp_path, low, then, now):
+    root = agreed(edit(build(tmp_path, {"top": plate(7, 10), "low": low}, [HOLES[0], hole("c", "low", 0, -1)]),
+                       lambda d: d["holes"][1].update({"from": then[0], "to": then[1]})))
+    r = check_assembly(root, images=False)
+    assert r["baseline"]["status"] == "locked" and r["overall"] == FAIL
+    assert base(edit(root, lambda d: d["holes"][1].update({"from": now[0], "to": now[1]})))[0]["status"] == "changed"
+
+
+def test_holes_and_pin_may_move_together(root):
+    for n in ("top", "low", "pin"):
+        bd.export_step(bd.Pos(5, 0, 0) * bd.import_step(str(root / f"{n}.step")), str(root / f"{n}.step"))
+
+    def move(d):
+        step(d, "9")["axis"]["point"][0] += 5
+        for h in d["holes"]:
+            h["from"][0] += 5
+            h["to"][0] += 5
+    assert base(edit(root, move))[0]["status"] == "locked"
+
+
+def test_hole_of_two_pins_is_beside_the_one_that_moved(root):
+    def second(d):
+        bd.export_step(cyl(1.0, 20, 32), str(root / "other.step"))
+        d["parts"]["other"] = {"file": "other.step", "spec": "pin"}
+        d["steps"].append({**step(d, "9"), "id": "10", "part": "other"})
+    agreed(edit(root, second))
+    assert base(root)[0]["status"] == "locked"
+    b, _ = base(edit(root, lambda d: step(d, "10")["axis"].update(point=[1, 0, 10])))
+    assert [c["ref"] for c in b["changes"]] == ["steps.10"] and set(b["changes"][0]["after"]["off_axis"].values()) == {1.0}
+
+
+def test_example_holes_are_all_made_out():
+    asked = req.requirements(load("fixtures/walle_step14"))
+    assert [(v["bore"], v["at"]) for k, v in asked.items() if k.startswith("holes.")] == [(1, None), (1, None), (2, None)]
 
 
 def test_place_without_a_bore_is_agreed_on_as_it_is_written(root):
@@ -183,7 +231,7 @@ def test_what_is_in_the_way_above_a_hole_is_seen_however_the_hole_is_declared(tm
 def test_bought_part_may_not_be_swapped(root):
     edit(root, lambda d: d["parts"]["top"].update(kind="bought"))
     agreed(root)
-    bd.export_step(plate(7, 9), str(root / "top.step"))
+    bd.export_step(plate(7, 10, half=9), str(root / "top.step"))
     edit(root, lambda d: d["parts"]["top"].update(sha256=hashlib.sha256((root / "top.step").read_bytes()).hexdigest()))
     assert [c["ref"] for c in base(root)[0]["changes"]] == ["parts.top"]
 

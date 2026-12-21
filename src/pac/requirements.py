@@ -57,7 +57,8 @@ def requirements(pkg: Package) -> dict[str, dict | list | None]:
             size = (x * x + y * y + z * z) ** 0.5
             row |= {"through": list(r["through"]), "aligned_by": s.aligned_by, "removal_tool": r.get("removal_tool"),
                     "approach_mm": float(r.get("approach_mm", APPROACH)),
-                    "direction": [round(v / size, 6) + 0.0 for v in (x, y, z)]}
+                    "direction": [round(v / size, 6) + 0.0 for v in (x, y, z)],
+                    "off_axis": {n: _beside(pkg.holes[n], r["axis"]) for n in r["through"]}}
             fixed.setdefault(s.part, "inserted")
         out[f"steps.{s.id}"] = row
         if s.action != "state":         # what is in place by then, and what of it may move: depends on the order too
@@ -76,10 +77,18 @@ def requirements(pkg: Package) -> dict[str, dict | list | None]:
     return tidy(out)
 
 
+def _beside(h: Hole, axis: dict) -> float:
+    """How far a hole is declared from the axis of the pin, half way down as the checks look at it. 0 when they allow it:
+    any other hole than the one on the axis is a hole the pin does not go through."""
+    middle = (bd.Vector(*h.start) + bd.Vector(*h.end)) / 2 - bd.Vector(*axis["point"])
+    off = middle.cross(bd.Vector(*axis["dir"]).normalized()).length
+    return round(off, 2) if off > POSITION_TOL else 0.0
+
+
 def _bore(pkg: Package, h: Hole) -> dict:
     """Which bore of its part a declared hole is, counted from where the pin comes in, all the bores it reaches
     into, what is at its two ends (`open`, `closed`, or `goes_on` when only a piece of the bore was declared), and
-    how far the bore goes on there. Bore 0: none can be made out where the description says, so the place itself is
+    how far the bore goes on there (less than 0: the description goes on beyond the bore). Bore 0: none can be made out where the description says, so the place itself is
     what is agreed on (`at`). None: the part cannot be read."""
     part = pkg.parts[h.part]
     a, b = bd.Vector(*h.start), bd.Vector(*h.end)
@@ -91,7 +100,10 @@ def _bore(pkg: Package, h: Hole) -> dict:
     way = _along(part.shape, a, b)
     shape = bd.Plane(origin=a, z_dir=way).to_local_coords(part.shape)         # comes in at z 0, runs down
     size, off = (a - b).dot(way), bd.Plane(origin=a, z_dir=way).to_local_coords(b)
-    walls = sorted(((x.z1, x.z0, round(x.diameter, 3)) for x in geom.bores(shape) if x.parallel and math.hypot(x.x - off.X / 2, x.y - off.Y / 2) <= POSITION_TOL), reverse=True)       # half way down, as the checks do
+    there = [(math.hypot(x.x - off.X / 2, x.y - off.Y / 2), x) for x in geom.bores(shape) if x.parallel]       # half way down, as the checks do
+    if any(POSITION_TOL < d <= 6 * POSITION_TOL for d, _ in there):         # so near that a pin between them could be in either
+        return nothing
+    walls = sorted(((x.z1, x.z0, round(x.diameter, 3)) for d, x in there if d <= POSITION_TOL), reverse=True)
     segments: list[list[float]] = []
     for z1, z0, d in walls:                 # the wall of one bore can be in several faces
         last = next((s for s in segments if s[2] == d and z1 >= s[1] - POSITION_TOL), None)
@@ -110,7 +122,7 @@ def _bore(pkg: Package, h: Hole) -> dict:
         return "goes_on" if past else "closed" if geom.common_volume(shape, probe)[0] > 0 else "open"
     more = [top, -size - bottom]
     return {"bore": -n, "reaches": sorted(-m[2] for m in mine), "at": None, "ends": [end(0.0, 1, more[0] > POSITION_TOL), end(-size, -1, more[1] > POSITION_TOL)],
-            "beyond": [round(m, 2) if m > POSITION_TOL else 0.0 for m in more]}
+            "beyond": [round(m, 2) if abs(m) > POSITION_TOL else 0.0 for m in more]}
 
 
 def _along(shape: bd.Shape, a: bd.Vector, b: bd.Vector) -> bd.Vector:
