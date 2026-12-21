@@ -14,10 +14,10 @@ HOLES = [hole("a", "top", 10, 7), hole("b", "low", 3, 0)]
 HOLD = [{"id": "8", "action": "place", "part": "low"}, {"id": "8b", "action": "hold", "part": "low", "for_holes": ["b"]}]
 
 
-def rough(root, extra, models, **kw):
+def rough(root, extra, models, low=2.2, **kw):
     """The two plates and the pin, with `extra` parts; `models` = {part: envelope or schematic}."""
-    parts = {**PARTS, **extra}
-    build(root, parts, HOLES, **kw)
+    parts = {**PARTS, "low": plate(0, 3, low), **extra}
+    build(root, parts, [HOLES[0], hole("b", "low", 3, 0, low)], **kw)
     f = root / "assembly.json"
     d = json.loads(f.read_text(encoding="utf-8")) | {"schema": "pac.assembly/2"}
     for n in d["parts"]:
@@ -108,7 +108,7 @@ FRAME = box(-12, 12, -12, 12, -1, 5) - box(-10.05, 10.05, -10.05, 10.05, -2, 6)
 @pytest.mark.parametrize("model", ["envelope", "schematic"])
 def test_located_only_by_such_a_part(tmp_path, model):
     """The frame leaves 0.05 mm. Drawn exactly that locates the plate; as a hull nobody knows."""
-    kw = {"before": HOLD, "insert": {"aligned_by": "8b"}}
+    kw = {"low": 2.5, "before": HOLD, "insert": {"aligned_by": "8b"}}
     exact, r = check(rough(tmp_path / "e", {"block": FRAME}, {}, **kw), None), check(rough(tmp_path / "r", {"block": FRAME}, {"block": model}, **kw), None)
     assert exact["locating"].status == PASS and exact["entry"].status == PASS
     assert r["locating"].status == UNCHECKED and "block" in r["locating"].reason and r["entry"].status == UNCHECKED

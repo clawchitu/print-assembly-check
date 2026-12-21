@@ -112,7 +112,7 @@ def test_benches_that_contradict_each_other_are_refused(tmp_path, change, match)
 def test_hold_from_before_the_whole_thing_was_moved(tmp_path, secured, again, want):
     """The frame keeps the plate in place, but on a bench of its own: joined without being fixed, all of it can move."""
     frame = box(-12, 12, -12, 12, -1, 5) - box(-10.05, 10.05, -10.05, 10.05, -2, 6)
-    build(tmp_path, {**PARTS, "frame": frame}, HOLES, installed=["top"])
+    build(tmp_path, {**PARTS, "low": plate(0, 3, 2.5), "frame": frame}, [HOLES[0], hole("b", "low", 3, 0, 2.5)], installed=["top"])
     f = tmp_path / "assembly.json"
     d = json.loads(f.read_text(encoding="utf-8")) | {"schema": "pac.assembly/2"}
     for n in ("lid", "knob"):

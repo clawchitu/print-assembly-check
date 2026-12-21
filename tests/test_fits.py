@@ -50,7 +50,7 @@ def test_range_that_spans_two_fits_is_unchecked(tmp_path):
 def test_worst_end_of_the_range_decides_the_entry(tmp_path):
     off = {"top": plate(7, 10), "low": plate(0, 3, 2.2, x=0.08)}
     holes = [HOLES[0], {**HOLES[1], "from": [0.08, 0, 3], "to": [0.08, 0, 0]}]
-    assert check(build(tmp_path / "a", off, holes))["entry"].status == PASS
+    assert check(build(tmp_path / "a", off, holes))["entry"].status == UNCHECKED
     wide = check(build(tmp_path / "b", off, holes, diameter={"value": 2.0, "source": "measured", "range": [2.0, 2.1]}))
     assert wide["entry"].status == FAIL
 
@@ -106,9 +106,10 @@ def linked(tmp_path, x):
 
 
 def test_entry_agrees_with_the_hold_step(tmp_path):
+    """It is never better; what the pin can sway comes on top of it."""
     for x, want in ((0.0, PASS), (0.049, UNCHECKED)):
         root = linked(tmp_path / str(x), x)
-        assert check(root, "3")["locating"].status == check(root)["entry"].status == want
+        assert check(root, "3")["locating"].status == want and check(root)["entry"].status == UNCHECKED
 
 
 @pytest.mark.parametrize("collar", [2.17, 2.2])
@@ -151,7 +152,7 @@ def test_two_pins_that_share_a_hold_are_judged_one_by_one(tmp_path):
     data = json.loads((root / "assembly.json").read_text())
     data["standard_parts"]["first"]["diameter"]["value"] = 1.6
     (root / "assembly.json").write_text(json.dumps(data))
-    assert check(root, "4")["entry"].status == PASS
+    assert check(root, "4")["entry"].status == UNCHECKED        # not off by itself, but with what the pin can sway
     assert check(root)["entry"].status == FAIL and check(root, "3")["locating"].status == FAIL
 
 
@@ -254,12 +255,12 @@ def test_longest_pin_may_be_in_two_tight_holes_at_once(tmp_path):
 
 
 def test_the_last_hold_of_a_part_counts(tmp_path):
-    parts = {**GOOD, "link": box(-2, 2, -2, 2, 4, 6) - cyl(1.1, 3, 7),
+    parts = {**GOOD, "link": box(-2, 2, -2, 2, 4, 6) - cyl(1.2, 3, 7),
              "walls": box(-3, 3, -3, 3, 4, 6) - box(-2.04, 2.04, -2.04, 2.04, 3, 7)}
     before = [{"id": "2", "action": "place", "part": "link"}, {"id": "3", "action": "hold", "part": "link", "for_holes": ["m"]},
               {"id": "4", "action": "place", "part": "walls", "secured_by": "胶水"}, {"id": "5", "action": "hold", "part": "link", "for_holes": ["m"]}]
     for ids in (["3", "5"], ["5", "3"]):
-        root = build(tmp_path / ids[0], parts, [HOLES[0], hole("m", "link", 6, 4), HOLES[1]], before=before, insert={"aligned_by": ids})
+        root = build(tmp_path / ids[0], parts, [HOLES[0], hole("m", "link", 6, 4, 2.4), HOLES[1]], before=before, insert={"aligned_by": ids})
         assert check(root)["entry"].status == PASS
 
 
