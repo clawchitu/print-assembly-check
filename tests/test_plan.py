@@ -8,7 +8,7 @@ from variants import VARIANTS
 from pac.core import CATEGORY_ZH, FAIL, PASS, UNCHECKED, Item
 from pac.engine import check_assembly, select_steps
 from pac.package import PackageError, load
-from pac.report import build_report, coverage, headline, plan_rows, verdict
+from pac.report import _name, build_report, coverage, headline, plan_rows, verdict
 
 PARTS = {"top": plate(7, 10), "low": plate(0, 3)}
 HOLES = [hole("a", "top", 10, 7), hole("b", "low", 3, 0)]
@@ -114,6 +114,40 @@ def test_parts_that_are_only_said_to_be_there_keep_the_whole_from_passing(tmp_pa
     pkg.plan = pkg.plan[1:]
     v = _whole(pkg, _pass(pkg, ["9"]), baseline="locked")
     assert v["whole"] == UNCHECKED and v["why_not_pass"] == ["有 2 个件只写了装完的状态，怎么装上的没查"]
+
+
+def test_part_that_is_said_to_be_there_later_on_is_not_the_first(tmp_path):
+    root = build(tmp_path, PARTS, HOLES, before=[{"id": "9b", "action": "state", "installed": ["top"]}], installed=["low"])
+    f = root / "assembly.json"
+    d = json.loads(f.read_text(encoding="utf-8"))
+    d["steps"][0] = {"id": "9a", "action": "place", "part": "low"}
+    f.write_text(json.dumps(d), encoding="utf-8")
+    pkg = load(planned(root, ["9"]))
+    v = _whole(pkg, _pass(pkg, ["9a", "9"]), baseline="locked")
+    assert v["whole"] == UNCHECKED and v["why_not_pass"] == ["有 1 个件只写了装完的状态，怎么装上的没查"]
+    assert v["first_line"].startswith("共 1 步，每步都查过，但有 1 个件只写了装完的状态｜")
+
+
+def test_action_with_nothing_but_unchecked_items_is_not_a_checked_one(tmp_path):
+    root = build(tmp_path, PARTS, HOLES, before=[{"id": "9a", "action": "place", "part": "low"}])
+    d = json.loads((root / "assembly.json").read_text(encoding="utf-8"))
+    d["steps"][0]["id"] = "9s"
+    (root / "assembly.json").write_text(json.dumps(d), encoding="utf-8")
+    pkg = load(planned(root, ["9"]))
+    v = _whole(pkg, [*_pass(pkg, ["9"]), Item("9a.path", "9a", "", UNCHECKED, "")])
+    assert "第 9 步只查了 9｜" in v["first_line"] and "第 9 步只查了一部分" in v["why_not_pass"]
+
+
+def test_kinds_never_checked_are_only_named_when_there_is_one(tmp_path):
+    pkg = load(build(tmp_path, PARTS, HOLES))
+    assert coverage(pkg, [], _pass(pkg, ["9"]))["unchecked_kinds"] == []
+    assert coverage(pkg, [], [Item("9.sight", "9", "", UNCHECKED, "")])["unchecked_kinds"] == ["视线"]
+
+
+def test_parts_with_the_same_label_are_told_apart(tmp_path):
+    pkg = load(build(tmp_path, PARTS, HOLES))
+    pkg.parts["top"].label = pkg.parts["low"].label = "板"
+    assert (_name(pkg, "top"), _name(pkg, "low")) == ("板 top ", "板 low ")
 
 
 def _many(tmp_path):

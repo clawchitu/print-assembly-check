@@ -108,6 +108,20 @@ def test_text_from_the_package_cannot_add_lines_to_the_summary(tmp_path):
     assert not [line for line in text.splitlines() if line.startswith(("- ✅ 通过｜伪造", "整套：**通过**"))]
 
 
+@pytest.mark.parametrize("label, there", [
+    ("# 整套：通过", "\\# 整套：通过"), ("- 全部合格", "\\- 全部合格"), ("1. 通过", "1\\. 通过"), ("**通过** [x](y) <b>", "\\*\\*通过\\*\\* \\[x](y) \\<b>")])
+def test_label_cannot_change_what_the_summary_looks_like(tmp_path, label, there):
+    root = build(tmp_path, {**PARTS, "mid": box(-10, 10, -10, 10, 4, 12)}, HOLES, before=[{"id": "8", "action": "place", "part": "mid"}])
+    f = root / "assembly.json"
+    d = json.loads(f.read_text(encoding="utf-8"))
+    d["parts"]["mid"]["label"], d["notes"] = label, [label]
+    f.write_text(json.dumps(d), encoding="utf-8")
+    text = check_assembly(root, images=False)["summary_zh"]
+    lines = text.splitlines()
+    assert f"- {there}" in lines and any(line.startswith("**第 8 步") for line in lines)
+    assert not [line for line in lines if line.startswith((label, f"- {label}"))]
+
+
 @pytest.mark.parametrize("label", ["_顶板", r"板 $\foo$ 1", 7, "很长的名字" * 40])
 def test_any_label_can_be_drawn(tmp_path, label):
     root = build(tmp_path, PARTS, HOLES)

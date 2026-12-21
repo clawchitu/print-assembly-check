@@ -18,8 +18,13 @@ from .package import Package, Step
 from .text import one_line
 
 SCHEMA = "pac.report/2"
+TITLE = "# 装配检查："
 RULES = 1               # goes up with every change that gives the same input another status, category or number
 NOT_THE_RESULT = ("report_id", "run", "images", "image_problems", "image_sha256", "meshes")
+
+
+KEYS = ("versions", "fingerprints", "run", "package", "step_filter", "inputs", "coverage", "plan", "actions", "headline", "verdict",
+        "overall", "overall_zh", "counts", "counts_by_category", "items", "notes", "images", "image_problems", "image_sha256")
 
 
 class ReportError(ValueError):
@@ -54,6 +59,12 @@ def read_report(path: Path | str) -> dict:
         same = False
     if not same:
         raise ReportError(f"{path.name} 的内容和报告号对不上：报告被改过")
+    if any(k not in report for k in KEYS):
+        raise ReportError(f"{path.name} 是更早的版本写的，缺内容；重新查一遍")
+    names = [report["images"], report["image_problems"], *(i.get("images", []) for i in report["items"])]     # not in the id
+    if not (isinstance(report["run"], dict) and isinstance(report["image_sha256"], dict)
+            and all(isinstance(x, list) and all(isinstance(n, str) for n in x) for x in names)):
+        raise ReportError(f"{path.name} 里图片或调用记录的内容坏了；重新查一遍")
     return report
 
 
@@ -87,13 +98,16 @@ LONGEST = 30            # characters, spaces not counted: a longer conclusion go
 
 def _name(pkg: Package, part: str) -> str:
     """The label of a part for a sentence: without the remark in brackets at its end, and with a space where
-    Chinese follows a letter or a digit. The remark stays when it is what tells two parts apart."""
+    Chinese follows a letter or a digit. The remark stays when it is what tells two parts apart, and the
+    name in the description is added when nothing else does."""
     def bare(n: str) -> str:
         label = one_line(pkg.parts[n].label) or n
         return re.sub(r"\s*（[^（）]*）$", "", label) or label
     label = bare(part)
     if any(n != part and bare(n) == label for n in pkg.parts):
         label = one_line(pkg.parts[part].label) or part
+        if any(n != part and (one_line(pkg.parts[n].label) or n) == label for n in pkg.parts):
+            label += f" {part}"
     return label + (" " if label[-1:].isascii() else "")
 
 
@@ -149,9 +163,18 @@ def _count(items: list[Item]) -> dict:
 
 def _partly(pkg: Package, step: str, items: list[Item]) -> list[str]:
     """The actions of a step that were checked, when that was not all of them."""
-    done = list(dict.fromkeys(i.step for i in items if pkg.plan_step(i.step) == step))
+    done = list(dict.fromkeys(i.step for i in items if i.status != UNCHECKED and pkg.plan_step(i.step) == step))
     there = [s.id for s in pkg.steps if s.action != "state" and pkg.plan_step(s.id) == step]
     return done if len(done) < len(there) else []
+
+
+def _only_said(pkg: Package) -> set[str]:
+    """The parts that are only said to be in place, so nobody checked how they got there. One part has to be
+    the first, and nothing can be in its way."""
+    states = [s for s in pkg.steps if s.action == "state"]
+    if states and states[0] is pkg.steps[0] and len(states[0].raw["installed"]) == 1:
+        states = states[1:]
+    return {n for s in states for n in s.raw["installed"]}
 
 
 def plan_rows(pkg: Package, items: list[Item], only: str | None = None) -> list[dict]:
@@ -185,7 +208,8 @@ def coverage(pkg: Package, rows: list[dict], items: list[Item]) -> dict:
     if total is None:
         text = f"总步数未知（装配包里没有完整计划），查了 {len(done)} 步" + (f"：{which}" if done else "")
     elif len(done) == total and not parts:
-        text = f"共 {total} 步，都查了"
+        said = len(_only_said(pkg))
+        text = f"共 {total} 步，" + (f"每步都查过，但有 {said} 个件只写了装完的状态" if said else "都查了")
     else:
         text = f"共 {total} 步，查了 {len(done)} 步" + (f"（{which}）" if done else "") + (f"，其余 {total - len(done)} 步未查" if total > len(done) else "")
     if parts:
@@ -201,12 +225,12 @@ def verdict(pkg: Package, items: list[Item], cover: dict, baseline: str = "none"
     c, kinds = found["counts"], [f"{CATEGORY_ZH[k]} {n}" for k, n in found["counts_by_category"].items() if n]
     parts = [n for n in dict.fromkeys(pkg.plan_step(i.step) for i in items)
              if _partly(pkg, n, items)]
-    given = {n for s in pkg.steps if s.action == "state" for n in s.raw["installed"]}     # one part has to be the first
+    given = _only_said(pkg)
     why = [text for bad, text in (
         (c[FAIL], f"有 {c[FAIL]} 条不通过"), (c[UNCHECKED], f"有 {c[UNCHECKED]} 条未查"), (not items, "什么都没查"),
         (cover["total_steps"] is None, "总步数未知"), (cover["unchecked_steps"], f"其余 {cover['unchecked_steps']} 步未查"),
         (parts, f"第 {'、'.join(parts)} 步只查了一部分"),
-        (len(given) > 1, f"有 {len(given)} 个件只写了装完的状态，怎么装上的没查"), (baseline != "locked", "基准未确认")) if bad]
+        (given, f"有 {len(given)} 个件只写了装完的状态，怎么装上的没查"), (baseline != "locked", "基准未确认")) if bad]
     whole = FAIL if c[FAIL] else UNCHECKED if why else PASS
     line = [cover["text"], f"不通过 {c[FAIL]}" + (f"（{'、'.join(kinds)}）" if kinds else ""), f"未查 {c[UNCHECKED]}", f"通过 {c[PASS]}"]
     line += [f"{'、'.join(cover['unchecked_kinds'])}没查"] if cover["unchecked_kinds"] else []
@@ -322,6 +346,7 @@ def build_report(pkg: Package, items: list[Item], step: str | None, run: dict | 
                        "sha256": p.sha256_found, "usable": p.usable, "problem": p.problem} for n, p in pkg.parts.items()},
         "coverage": cover,
         "plan": {"known": pkg.plan is not None, "steps": rows},
+        "actions": {s.id: {"title": s.title, "action": s.action, "part": s.part} for s in pkg.steps},
         "headline": headline(pkg, items, says["whole"]),
         "verdict": says,
         "overall": overall(items),
@@ -332,3 +357,54 @@ def build_report(pkg: Package, items: list[Item], step: str | None, run: dict | 
         "images": [], "image_problems": [], "image_sha256": {},
     }
     return {"schema": SCHEMA, "report_id": report_id(report), **report}
+
+
+def summary_zh(report: dict) -> str:
+    """summary.md, from nothing but the report."""
+    c, kinds = report["counts"], [f"{CATEGORY_ZH[k]} {n}" for k, n in report["counts_by_category"].items() if n]
+    plan = {s["id"]: s for s in report["plan"]["steps"] if s["checked"]}
+    lines = [TITLE + f"{_md(report['package']['name'])}",
+             "",
+             report["verdict"]["first_line"],
+             "",
+             f"整套：**{report['verdict']['whole_zh']}**。查过的：**{report['overall_zh']}**（通过 {c[PASS]}，不通过 {c[FAIL]}"
+             f"{'（' + '、'.join(kinds) + '）' if kinds else ''}，未查 {c[UNCHECKED]}）。未查的不算通过。",
+             "",
+             _md(report["headline"]) + "。",
+             *([f"只查了第 {report['step_filter']} 步，其余步骤没查。"] if report["step_filter"] else []),
+             ""]
+    bad_inputs = [f"- {_md(n)}：{_md(v['problem'])}" for n, v in report["inputs"].items() if v["problem"]]
+    if bad_inputs:
+        lines += ["输入有问题（受影响的项标了未查）：", *bad_inputs, ""]
+    cur = group = None
+    for it in report["items"]:
+        if it["step"] != cur:
+            cur = it["step"]
+            if it["plan_step"] != group:
+                group = it["plan_step"]
+                if len(plan) > 1 and group in plan:
+                    lines += ([""] if lines[-1] else []) + [f"**第 {group} 步 {_md(plan[group]['name'])}：{_md(plan[group]['conclusion'])}**", ""]
+            lines += ([""] if lines[-1] else []) + [f"## 第 {cur} 步：{_md(report['actions'][cur]['title'])}", ""]
+        mark = {"pass": "✅", "fail": "❌", "unchecked": "⬜"}[it["status"]]
+        lines.append(f"- {mark} {it['category_zh'] or it['status_zh']}｜{_md(it['title'])}：{_md(it['summary'])}")
+        lines += [f"  - {_way(s)}：{_md(s['text'])}" for s in it["suggestions"]]
+        lines += [f"  - 还不知道：{_md(u)}" for u in it["unknowns"]]
+    lines.append("")
+    if report.get("images"):
+        lines += ["剖面图：", *[f"- {p}" for p in report["images"]], ""]
+    if report["image_problems"]:
+        lines += ["剖面图有问题（不影响上面的结论）：", *[f"- {_md(p)}" for p in report["image_problems"]], ""]
+    if report["notes"]:
+        lines += ["备注：", *[f"- {_md(n)}" for n in report["notes"]], ""]
+    lines += [f"报告号 {report['report_id']}", ""]
+    return "\n".join(lines)
+
+
+def _md(text) -> str:
+    """Text from a package where a "*" or a "[" of its own would change what the page looks like, or a "#" at the start of a line."""
+    text = re.sub(r"([\\*`<\[])", r"\\\1", one_line(text))
+    return re.sub(r"^([#>+~-]|\d+(?=[.)](\s|$)))", lambda m: m[1] + "\\" if m[1].isdigit() else "\\" + m[1], text)
+
+
+def _way(s: dict) -> str:
+    return ("不用重打" if s["kind"] == "no_reprint" else "改模型") + ("（算过）" if s["verified"] else "（建议，未验证）")

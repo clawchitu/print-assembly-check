@@ -3,6 +3,8 @@
 每次检查在输出文件夹里写三样：`report.json`（给程序读）、`summary.md`（给人看）、每个压入步骤一张 `section_<步骤>.png`。
 路径都从装配包的文件夹写起，不带本机的文件夹。
 
+每份报告还按报告号在本机存一份：`~/.pac/reports/<报告号>/`（用环境变量 `PAC_HOME` 换地方），`log.jsonl` 每查一次记一行。取回来：`pac report <报告号>`，只看一条加 `--issue 14c.removal`；`pac reports` 列出，`pac reports --prune 30d` 删掉 30 天没再查过的。报告号可以只写前 8 位。不想存就加 `--no-store`。
+
 | 字段 | 说明 |
 |---|---|
 | `schema` | 固定是 `pac.report/2` |
@@ -15,6 +17,7 @@
 | `inputs.<零件>` | `file`、`label`、`kind`；`sha256_expected` 说明里写的指纹，`sha256` 查的那份文件的指纹，缺文件或打不开是 `null`；`usable`、`problem` |
 | `coverage` | 查了多少：`total_steps`（没写完整计划是 `null`）、`checked_steps`、`unchecked_steps`、`text` 一句话、`unchecked_kinds` 引擎还不会查的几类 |
 | `plan` | `known` 装配包里有没有完整计划；`steps[]` 每一步一行，见下 |
+| `actions.<动作>` | 装配说明里的每个动作：`title`、`action`（`state` / `place` / `hold` / `insert`）、`part` |
 | `verdict` | 整套的结论，见下 |
 | `headline` | 一句话结论，写法见下：有不通过的步骤各一句（多于 5 步只写最重的 5 步） |
 | `overall`、`overall_zh`、`counts` | 查过的那些条目的结果（不是整套的）、它的中文，和三种状态各几条。有一条不通过就是不通过；没有不通过但有未查，就是未查 |
@@ -31,7 +34,7 @@
 `verdict`：
 
 - `checked`：和 `overall` 一样，只说查过的。
-- `whole`、`whole_zh`：整套装配的结论。有不通过就是不通过；完整计划里每一步都查全了、每一条都通过、没有件只写了装完的状态（开头的第一个件除外）、要求也确认过，才是通过；其余都是未查。**现在还不能确认要求（基准），所以整套不会是通过。**
+- `whole`、`whole_zh`：整套装配的结论。有不通过就是不通过；完整计划里每一步都查全了、每一条都通过、没有件只写了装完的状态（第一个动作里单独的那个件除外：总得有一个先放）、要求也确认过，才是通过；其余都是未查。**现在还不能确认要求（基准），所以整套不会是通过。**
 - `why_not_pass`：整套为什么不是通过，全部列出。
 - `first_line`：给人看的第一行：查了几步、几条不通过、什么没查。转述报告时这一行要原样带上。
 

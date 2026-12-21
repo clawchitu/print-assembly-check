@@ -2,6 +2,7 @@
 import asyncio
 import hashlib
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -14,15 +15,18 @@ BASE = Path(__file__).resolve().parents[1] / "fixtures" / "walle_step14"
 
 def test_check_assembly_over_stdio(tmp_path):
     async def go():
-        params = StdioServerParameters(command=sys.executable, args=["-m", "pac.mcp_server"])
+        params = StdioServerParameters(command=sys.executable, args=["-m", "pac.mcp_server"], env={**os.environ})
         async with stdio_client(params) as (r, w):
             async with ClientSession(r, w) as s:
                 await s.initialize()
                 names = [t.name for t in (await s.list_tools()).tools]
-                assert names == ["check_assembly"]
-                return await s.call_tool("check_assembly", {"package_dir": str(BASE), "step": "14c",
+                assert names == ["check_assembly", "get_report"]        # nothing that accepts requirements or changes files
+                first = await s.call_tool("check_assembly", {"package_dir": str(BASE), "step": "14c",
                                                             "out_dir": str(tmp_path)})
-    res = asyncio.run(go())
+                ref = first.structured_content["report_id"]
+                return first, [await s.call_tool("get_report", a) for a in (
+                    {"report": ref}, {"report": ref[2:12], "issue": "14c.removal"}, {"report": ref, "issue": "14c.nothing"}, {"report": "r-00000000"})]
+    res, (again, one, no_item, no_report) = asyncio.run(go())
     assert not res.is_error
     data = res.structured_content or json.loads(res.content[0].text)
     data = data.get("result", data)
@@ -32,6 +36,12 @@ def test_check_assembly_over_stdio(tmp_path):
     written = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
     assert {k: data[k] for k in ("first_line", "whole", "why_not_pass")} == {k: written["verdict"][k] for k in ("first_line", "whole", "why_not_pass")}
     assert data["headline"] == written["headline"] != data["first_line"]
+    same = again.structured_content
+    assert all(same[k] == data[k] for k in ("report_id", "first_line", "whole", "headline", "items", "summary_zh", "coverage"))
+    assert len(json.dumps(same, ensure_ascii=False)) < 6000 and data["store_problem"] is None
+    one = one.structured_content
+    assert one["anchors"] and one["limits"] and one["suggestions"] and [Path(p).name for p in one["image_paths"]] == ["section_14c.png"]
+    assert no_item.is_error and "14c.removal" in no_item.content[0].text and no_report.is_error and data["report_id"] in no_report.content[0].text
     ids = {i["id"]: i["status"] for i in data["items"]}
     assert ids["14c.press"] == "fail" and ids["14c.sight"] == "unchecked"
     assert (tmp_path / "report.json").is_file() and (tmp_path / "summary.md").is_file()
@@ -42,7 +52,7 @@ def test_check_assembly_over_stdio(tmp_path):
 
 def test_client_sees_why_there_is_no_result(tmp_path):
     async def go():
-        params = StdioServerParameters(command=sys.executable, args=["-m", "pac.mcp_server"])
+        params = StdioServerParameters(command=sys.executable, args=["-m", "pac.mcp_server"], env={**os.environ})
         async with stdio_client(params) as (r, w):
             async with ClientSession(r, w) as s:
                 await s.initialize()

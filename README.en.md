@@ -39,7 +39,7 @@ With a pin to press in, 2 is the best you can get for now: line of sight and the
 
 ## Use it from an AI agent (MCP)
 
-A local stdio server with one tool for now, `check_assembly(package_dir, step, out_dir, images)`. Add this to the MCP
+A local stdio server with two tools: `check_assembly(package_dir, step, out_dir, images)` runs the checks, `get_report(report, issue)` brings back an earlier report by its id, or everything about one item of it. Add this to the MCP
 configuration of your client:
 
 ```json

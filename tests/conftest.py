@@ -1,4 +1,6 @@
+import os
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -9,6 +11,9 @@ from variants import VARIANTS  # noqa: E402
 
 from pac.engine import run_checks  # noqa: E402
 from pac.package import load  # noqa: E402
+
+
+os.environ["PAC_HOME"] = tempfile.mkdtemp(prefix="pac-home-")        # never the reports of whoever runs the tests
 
 
 @pytest.fixture(scope="session")
