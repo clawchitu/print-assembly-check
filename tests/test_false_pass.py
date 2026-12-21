@@ -358,9 +358,14 @@ def test_wall_relief_that_returns_nothing_is_an_error(monkeypatch):
 
 
 def held_by(root):
+    """{part: fixed / wobbly / loose} when step 10 starts, seen along the default pin."""
     from pac.locating import Session
     from pac.package import load
-    return Session(load(root)).held("10")
+    pkg = load(root)
+    sess, along = Session(pkg), next(s for s in pkg.steps if s.id == "9")
+    wobbly, loose = (sess.not_fixed("10", along, (k,)) for k in ("wobbly", "loose"))
+    seen = [s.part for s in pkg.steps if s.action in ("place", "insert")]
+    return {n: "wobbly" if n in wobbly else "loose" if n in loose else "fixed" for n in seen}
 
 
 @pytest.mark.parametrize("name, d, fit, want", [
@@ -399,6 +404,86 @@ def test_grip_that_cannot_be_measured_holds_nothing_firmly(tmp_path, wrong):
     if wrong == "file":
         (root / "pin.step").write_text((root / "one.step").read_text())
     assert held_by(root)["one"] == "wobbly"
+
+
+def pocketed(tmp_path, d=2.0, peg=None, chain=1, lay=False, gap=0.03):
+    """A link in the pocket of a frame that pegs hold: straight to the base, or through a second part."""
+    peg = peg if peg is not None else cyl(1.0, -1, 6.5, 6)
+    frame = box(-9, 9, -3, 3, 4, 6) - box(-2 - gap, 2 + gap, -2 - gap, 2 + gap, 3, 7) - cyl(d / 2, 3, 7, 6)
+    parts = {**GOOD, "low": plate(0, 3) - cyl(d / 2, -1, 4, 6), "link": box(-2, 2, -2, 2, 4, 6) - cyl(1.1, 3, 7),
+             "frame": frame, "peg": peg}
+
+    def at(h, x):
+        return {**h, "from": [x, 0, h["from"][2]], "to": [x, 0, h["to"][2]]}
+    holes = [*HOLES, hole("m", "link", 6, 4), at(hole("f", "frame", 6, 4, d, "tight"), 6), at(hole("g", "low", 3, 0, d, "tight"), 6)]
+    before = [{"id": "1a", "action": "place", "part": "frame"},
+              {"id": "1b", "action": "insert", "part": "peg", "axis": {"point": [6, 0, 6], "dir": [0, 0, -1]}, "through": ["f", "g"]}]
+    if chain == 2:       # base - peg - arm - peg2 - frame
+        parts["low"] = plate(0, 3) - cyl(d / 2, -1, 4, 20)
+        parts["low"] = parts["low"] + (box(9, 24, -3, 3, 0, 3) - cyl(d / 2, -1, 4, 20))
+        parts["arm"] = box(3, 24, -3, 3, 6.2, 9) - cyl(d / 2, 6, 10, 20) - cyl(d / 2, 6, 10, 6)
+        parts["top"] = plate(12, 15)
+        parts["peg"], parts["peg2"] = cyl(1.0, -1, 9, 20), cyl(1.0, 4, 9, 6)
+        holes = [hole("a", "top", 15, 12), *holes[1:4], at(hole("g", "low", 3, 0, d, "tight"), 20),
+                 at(hole("h", "arm", 9, 6.2, d, "tight"), 20), at(hole("k", "arm", 9, 6.2, d, "tight"), 6)]
+        before = [{"id": "0a", "action": "place", "part": "arm"},
+                  {"id": "0b", "action": "insert", "part": "peg", "axis": {"point": [20, 0, 9], "dir": [0, 0, -1]}, "through": ["h", "g"]},
+                  {"id": "1a", "action": "place", "part": "frame"},
+                  {"id": "1b", "action": "insert", "part": "peg2", "axis": {"point": [6, 0, 9], "dir": [0, 0, -1]}, "through": ["k", "f"]}]
+    root = build(tmp_path, parts, holes, before=[*before, {"id": "2", "action": "place", "part": "link"}, HOLD],
+                 through=["a", "m", "b"], insert={"aligned_by": "3"})
+    return check(root, "3")["locating"]
+
+
+def test_play_of_the_stop_itself_counts(tmp_path):
+    assert pocketed(tmp_path / "exact").status == PASS
+    assert pocketed(tmp_path / "room", 2.05).details["holes"][0]["stop_play_mm"] == 0.05
+    assert pocketed(tmp_path / "used up", 2.05, gap=0.06).status != PASS
+
+
+def test_play_adds_up_along_a_chain_of_pins(tmp_path):
+    assert pocketed(tmp_path / "exact", chain=2).status == PASS
+    assert pocketed(tmp_path / "play", 2.05, chain=2).status == UNCHECKED
+
+
+@pytest.mark.parametrize("name", ["cone in the frame", "short", "two pieces"])
+def test_peg_whose_shank_is_not_in_both_bores_is_no_grip(tmp_path, name):
+    peg = {"cone in the frame": cyl(1.0, -1, 4.05, 6) + bd.Pos(6, 0, 5.05) * bd.Cone(1.0, 0.3, 2),
+           "short": cyl(1.0, -1, 4.02, 6),
+           "two pieces": bd.Compound([cyl(1.0, -1, 3.4, 6), cyl(1.0, 3.6, 6.5, 6)])}[name]
+    assert pocketed(tmp_path, peg=peg).status != PASS
+
+
+def test_peg_across_the_axis_does_not_stop_sliding_along_it(tmp_path):
+    def flat(r, y0, y1):
+        return bd.Pos(6, (y0 + y1) / 2, 5) * bd.Rot(90, 0, 0) * bd.Cylinder(r, y1 - y0)
+    frame = box(-9, 9, -3, 3, 4, 6) - box(-2.03, 2.03, -2.03, 2.03, 3, 7) - flat(0.8, -4, 4)
+    parts = {**GOOD, "low": plate(0, 3) + (box(3, 9, 5, 8, 0, 6) - flat(0.8, 4, 9)), "frame": frame,
+             "link": box(-2, 2, -2, 2, 4, 6) - cyl(1.1, 3, 7), "peg": flat(0.8, -3, 8)}
+    holes = [*HOLES, hole("m", "link", 6, 4),
+             {**hole("g", "low", 0, 0, 1.6, "tight"), "from": [6, 8, 5], "to": [6, 5, 5]},
+             {**hole("f", "frame", 0, 0, 1.6, "tight"), "from": [6, 3, 5], "to": [6, -3, 5]}]
+    before = [{"id": "1a", "action": "place", "part": "frame"},
+              {"id": "1b", "action": "insert", "part": "peg", "axis": {"point": [6, 8, 5], "dir": [0, -1, 0]}, "through": ["g", "f"]},
+              {"id": "2", "action": "place", "part": "link"}, HOLD]
+    root = build(tmp_path, parts, holes, before=before, through=["a", "m", "b"], insert={"aligned_by": "3"})
+    data = json.loads((root / "assembly.json").read_text())
+    data["standard_parts"]["peg"] = {"diameter": {"value": 1.6, "source": "drawing"}, "length": {"value": 11, "source": "drawing"}}
+    (root / "assembly.json").write_text(json.dumps(data))
+    assert check(root, "1b")["path"].status == PASS          # the peg itself is fine
+    assert check(root, "3")["locating"].status == UNCHECKED
+
+
+def test_part_already_held_by_a_screw_is_not_called_unlocated(tmp_path):
+    def at6(h):
+        return {**h, "from": [6, 0, h["from"][2]], "to": [6, 0, h["to"][2]]}
+    parts = {"top": plate(7, 10) - cyl(1.2, 6, 11, 6), "low": plate(0, 3), "screw": cyl(1.0, 4, 11, 6),
+             "link": box(-3, 9, -3, 3, 4, 6) - cyl(1.1, 3, 7) - cyl(0.8, 3, 7, 6)}
+    holes = [*HOLES, hole("m", "link", 6, 4), at6(hole("g", "top", 10, 7, 2.4, "loose")), at6(hole("t", "link", 6, 4, 1.6, "self_tap"))]
+    before = [{"id": "2", "action": "place", "part": "link"},
+              {"id": "2b", "action": "insert", "part": "screw", "axis": {"point": [6, 0, 10], "dir": [0, 0, -1]}, "through": ["g", "t"]}, HOLD]
+    root = build(tmp_path, parts, holes, before=before, through=["a", "m", "b"], insert={"aligned_by": "3"})
+    assert check(root, "3")["locating"].status == UNCHECKED
 
 
 @pytest.mark.parametrize("rear", ["square", "taper"])
