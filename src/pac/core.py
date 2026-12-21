@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Callable
 
+from .evidence import Evidence
 from .package import Package
 
 PASS, FAIL, UNCHECKED = "pass", "fail", "unchecked"
@@ -49,10 +50,14 @@ class Item:
     failure: str | None = None                                  # kind of failure, a key of FAILURES
     suggestions: list[dict] = field(default_factory=list)       # see `advice`
     unknowns: list[str] = field(default_factory=list)           # what is still open about a failure
+    evidence: Evidence = field(default_factory=Evidence)        # what a failure rests on
+    margin: dict | None = None                                  # how much is missing; goes with LOW and only with it
 
     def __post_init__(self):
         if (self.status == FAIL) != (self.failure is not None) or self.failure and (self.check, self.failure) not in FAILURES:
             raise ValueError(f"{self.id}: {self.status} with failure {self.failure!r}, which FAILURES does not have")
+        if (self.category == LOW) != (self.margin is not None):
+            raise ValueError(f"{self.id}: a small margin has to say how much is missing, and nothing else has one")
 
     @property
     def category(self) -> str | None:
@@ -74,9 +79,25 @@ def unchecked(id_: str, step: str, title: str, why: str, deps: list[str]) -> Ite
 
 
 def failed(id_: str, step: str, title: str, kind: str, summary: str, details: dict, deps: list[str],
-           suggestions: list[dict] = (), unknowns: list[str] = ()) -> Item:
-    """`summary` says why, and nothing else: what to do about it goes into `suggestions`."""
-    return Item(id_, step, title, FAIL, summary, details, deps, kind, list(suggestions), list(unknowns))
+           suggestions: list[dict] = (), unknowns: list[str] = (),
+           evidence: Callable[[], Evidence] | None = None, margin: dict | None = None) -> Item:
+    """`summary` says why, and nothing else: what to do about it goes into `suggestions`.
+    `evidence` is worked out here: if that goes wrong, the failure still stands."""
+    unknowns = list(unknowns)
+    try:
+        found = evidence() if evidence else Evidence()
+    except Exception as exc:  # noqa: BLE001
+        found = Evidence()
+        unknowns.append(f"判定用的数字没整理出来（{type(exc).__name__}）")
+    return Item(id_, step, title, FAIL, summary, details, deps, kind, list(suggestions), unknowns, found, margin)
+
+
+def told(fn: Callable[[], list[str]], what: str) -> list[str]:
+    """What else is open about a failure; not being able to tell must not undo the failure."""
+    try:
+        return fn()
+    except Exception:  # noqa: BLE001
+        return [f"{what}没算出来"]
 
 
 def advice(key: str, text: str, reprint: bool = True, verified: bool = False) -> dict:

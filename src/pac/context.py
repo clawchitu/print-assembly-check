@@ -9,6 +9,7 @@ from functools import cached_property
 import build123d as bd
 
 from . import geom
+from .evidence import Fault, middle
 from .holes import POSITION_TOL, SEARCH_RADIUS, WALL_MISSING_MAX, WALL_SLICE_MAX, HoleMatch, match
 from .package import Dim, Hole, Package, Step
 
@@ -97,32 +98,63 @@ class StepContext:
         return (min(b.z0 for b in on), max(b.z1 for b in on)) if on else None
 
     @cached_property
-    def pin_mismatch(self) -> list[str]:
+    def pin_faults(self) -> list[Fault]:
         """What the modelled pin contradicts in the description."""
         out = []
-        off = []
+        off, odd = [], 0
         for s in self.pin.solids():
-            if not any(b.parallel and b.offset <= POSITION_TOL for b in geom.shafts(s)):
-                c = s.bounding_box().center()
-                off.append(math.hypot(c.X, c.Y))
+            round_ = [b.offset for b in geom.shafts(s) if b.parallel]
+            if not round_:
+                odd += 1
+            elif min(round_) > POSITION_TOL:
+                off.append(min(round_))
+        if odd:
+            out.append(Fault("销的模型里没有和说明的轴线平行的圆柱面：斜着放，或者不是圆的", "not_round", "没有圆柱面和轴线平行的实体", odd,
+                             ("<=", 0, "说明写的是一根圆销，沿这根轴放"), "个"))
         if off:
-            out.append(f"销的模型不在说明写的轴线上（或一个文件里有好几个件，要拆成单件）：最远偏 {max(off):.2f} mm")
+            out.append(Fault(f"销的模型不在说明写的轴线上（或一个文件里有好几个件，要拆成单件）：最远偏 {max(off):.2f} mm",
+                             "pin_axis_offset", "销离说明写的轴线", max(off), "holes.POSITION_TOL"))
         spec = self.pkg.parts[self.moving].spec
         d = self.pkg.spec_dim(self.pkg.standard, spec, "diameter", f"standard_parts.{spec}")
-        if d is not None and self.shank(d) is None:
-            have = "、".join(f"{x:.2f}" for x in sorted({round(b.diameter, 2) for b in self.pin_shafts})) or "没有圆柱面"
-            out.append(f"销的直径：说明写 {d.value:g}，模型是 {have}")
+        if d is not None and self.shank(d) is None and not self.pin_shafts:
+            pass                                    # said above
+        elif d is not None and self.shank(d) is None and off and any(abs(b.diameter - d.value) <= SPEC_TOL for b in self.pin_shafts):
+            pass                                    # it is not the size that is wrong
+        elif d is not None and self.shank(d) is None:
+            have = "、".join(f"{x:.2f}" for x in sorted({round(b.diameter, 2) for b in self.pin_shafts}))
+            out.append(Fault(f"销的直径：说明写 {d.value:g}，模型是 {have}", "pin_diameter_off", "销径和说明差",
+                             min(abs(b.diameter - x) for x in (d.value, d.lo, d.hi) for b in self.pin_shafts), "context.SPEC_TOL"))
         elif d is not None:
             z0, _ = self.shank(d)
             front = [b.diameter for b in self.pin_shafts
                      if b.offset <= POSITION_TOL and b.z0 < z0 and b.diameter > max(d.value, d.hi) + SPEC_TOL]
             if front:
-                out.append(f"销的直径：说明写 {d.value:g}，模型里先进孔的那一头有 {max(front):.2f}")
+                out.append(Fault(f"销的直径：说明写 {d.value:g}，模型里先进孔的那一头有 {max(front):.2f}", "pin_front_off",
+                                 "先进孔的那一头比说明粗", max(front) - max(d.value, d.hi), "context.SPEC_TOL"))
         n = self.pkg.spec_dim(self.pkg.standard, spec, "length", f"standard_parts.{spec}")
         size = self.pin_box.max.Z - self.pin_box.min.Z
         if n is not None and not min(n.lo, n.value) - LENGTH_TOL <= size <= max(n.hi, n.value) + LENGTH_TOL:
-            out.append(f"销的长度：说明写 {n.value:g}，模型是 {size:.2f}")
+            out.append(Fault(f"销的长度：说明写 {n.value:g}，模型是 {size:.2f}", "pin_length_off", "销长和说明差",
+                             max(min(n.lo, n.value) - size, size - max(n.hi, n.value)), "context.LENGTH_TOL"))
         return out
+
+    @cached_property
+    def pin_mismatch(self) -> list[str]:
+        return [f.text for f in self.pin_faults]
+
+    def world(self, z: float, x: float = 0.0, y: float = 0.0) -> bd.Vector:
+        """The point at local height z, on the pin axis unless told otherwise, in the frame of the package."""
+        return self.plane.from_local_coords(bd.Vector(x, y, z))
+
+    def fault_point(self, h: Hole, f: Fault):
+        """Where to show a fault of a hole: at its height, or in the middle of the hole."""
+        m = self.matches[h.id]
+        return middle(h) if f.z is None else self.world(f.z, m.x, m.y)
+
+    def depth(self, h: Hole) -> float:
+        """How deep the pin has come into a declared hole once it is home, as `not_reached` sees it."""
+        lo, hi = sorted(self.hole_local(h)[1])
+        return max(0.0, max((min(b.z1, hi) - max(b.z0, lo) for b in self.pin_shafts if b.offset <= POSITION_TOL), default=0.0))
 
     @cached_property
     def pin_problems(self) -> list[str]:

@@ -33,6 +33,7 @@ def canonical(data) -> bytes:
 def report_id(report: dict) -> str:
     """Neither when, where and by whom it was run nor the pictures count: they do not change what was found."""
     core = {k: v for k, v in report.items() if k not in NOT_THE_RESULT}
+    core["items"] = [{k: v for k, v in i.items() if k != "images"} for i in core["items"]]
     core["package"] = {k: v for k, v in core["package"].items() if k != "folder"}
     return "r-" + hashlib.sha256(canonical(core)).hexdigest()[:16]
 
@@ -108,14 +109,18 @@ def conclusion(items: list[Item], only: list[str] = ()) -> str:
     return text + (f"；还有 {left} 项未查" if left else "") + note
 
 
+def _partly(pkg: Package, step: str, items: list[Item]) -> list[str]:
+    """The actions of a step that were checked, when that was not all of them."""
+    done = list(dict.fromkeys(i.step for i in items if plan_step(i.step) == step))
+    there = [s.id for s in pkg.steps if s.action != "state" and plan_step(s.id) == step]
+    return done if len(done) < len(there) else []
+
+
 def conclusions(pkg: Package, items: list[Item]) -> dict[str, str]:
     """{step of the plan: its conclusion}, for the steps that have items."""
     out = {}
     for n in dict.fromkeys(plan_step(i.step) for i in items):
-        mine = [i for i in items if plan_step(i.step) == n]
-        done = list(dict.fromkeys(i.step for i in mine))
-        there = [s.id for s in pkg.steps if s.action != "state" and plan_step(s.id) == n]
-        out[n] = conclusion(mine, done if len(done) < len(there) else [])
+        out[n] = conclusion([i for i in items if plan_step(i.step) == n], _partly(pkg, n, items))
     return out
 
 
@@ -126,10 +131,11 @@ def headline(pkg: Package, items: list[Item]) -> str:
     for i in items:
         if i.status == FAIL:
             bad.setdefault(plan_step(i.step), [0] * len(CATEGORY_ZH))[list(CATEGORY_ZH).index(i.category)] += 1
+    part = [a for n in dict.fromkeys(plan_step(i.step) for i in items) for a in _partly(pkg, n, items)]
     if not bad:
         if len(left) == len(items):
             return f"什么都没查成，{len(left)} 项未查"
-        return "已查的都通过" + (f"，还有 {len(left)} 项未查" if left else "")
+        return "已查的都通过" + (f"，还有 {len(left)} 项未查" if left else "") + (f"（只查了动作 {'、'.join(part)}）" if part else "")
     says = conclusions(pkg, items)
     worst = sorted(bad, key=lambda n: bad[n], reverse=True)[:5]
     text = "；".join(f"第 {n} 步：{says[n]}" for n in says if n in worst)
@@ -167,6 +173,7 @@ def _references(pkg: Package, step: Step, item: Item) -> list[str]:
         specs.append(pkg.parts[step.part].spec)     # every one of them first asks whether the pin is as described
         out += [f"holes.{h}" for h in step.raw["through"]]
         if item.check == "entry":
+            out.append(f"tools.{step.raw.get('removal_tool')}")         # may be what to feel for the hole with
             out += [f"{t}.{s}" for s in step.aligned_by for t in ("steps", "before")]
             # how the held part is judged also looks at the other pins that rely on the same hold
             out += [f"steps.{s.id}" for s in pkg.steps if s.action == "insert" and set(s.aligned_by) & set(step.aligned_by)]
@@ -176,10 +183,11 @@ def _references(pkg: Package, step: Step, item: Item) -> list[str]:
         for s in pkg.steps:
             if s.action == "insert" and step.id in s.aligned_by:
                 specs.append(pkg.parts[s.part].spec)
+                out.append(f"tools.{s.raw.get('removal_tool')}")
                 out += [f"steps.{s.id}", f"parts.{s.part}"] + [f"holes.{h}" for h in s.raw["through"] if pkg.holes[h].part == step.part]
         out += [f"holes.{h}" for h in step.raw["for_holes"]]
     out += [f"standard_parts.{s}" for s in specs if s in pkg.standard]
-    return list(dict.fromkeys(out))
+    return [r for r in dict.fromkeys(out) if r != "tools.None"]
 
 
 def _subject(step: Step) -> dict:
@@ -189,10 +197,13 @@ def _subject(step: Step) -> dict:
 
 def _entry(pkg: Package, item: Item) -> dict:
     step = next(s for s in pkg.steps if s.id == item.step)
+    ev = item.evidence
     return {"id": item.id, "check": item.check, "step": item.step, "title": item.title, "status": item.status,
             "status_zh": STATUS_ZH[item.status], "category": item.category, "category_zh": CATEGORY_ZH.get(item.category),
             "summary": item.summary, "reason": item.reason,
             "suggestions": item.suggestions, "unknowns": item.unknowns, "subject": _subject(step),
+            "where": {"parts": ev.parts, "holes": ev.holes} if item.status == FAIL else None,
+            "measurements": ev.measurements, "limits": ev.limits, "margin": item.margin, "anchors": ev.anchors, "images": [],
             "depends_on": _references(pkg, step, item), "details": item.details}
 
 

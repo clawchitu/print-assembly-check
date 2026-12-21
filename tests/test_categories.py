@@ -237,3 +237,60 @@ def test_other_pins_on_the_same_hold_are_dependencies(tmp_path):
                          "approach_mm": 10, "through": ["t2", "c"], "aligned_by": "8b", "removal_tool": "rod"}])
     entry = next(i for i in check_assembly(root, images=False)["items"] if i["id"] == "9.entry")
     assert "steps.10" in entry["depends_on"]
+
+
+def test_tool_that_is_only_too_short_needs_no_reprint(tmp_path):
+    r = check(build(tmp_path, PARTS, HOLES, tool_reach=5.0))["removal"]
+    assert r.status == FAIL and [(s["key"], s["kind"]) for s in r.suggestions] == [("longer_tool", "no_reprint"), ("tool_channel", "change_model")]
+
+
+def test_pin_on_the_bottom_of_a_blind_hole_gets_a_channel(tmp_path):
+    cup = {"cup": box(-10, 10, -10, 10, -5, 10) - cyl(1.1, -1, 11)}
+    r = check(build(tmp_path, cup, [hole("a", "cup", 10, -1)], pin=cyl(1.0, -1, 10)))["removal"]
+    assert r.status == FAIL and [s["key"] for s in r.suggestions] == ["tool_channel"]
+
+
+def test_tool_has_to_fit_the_holes_before_too(tmp_path):
+    """Thin enough for the part that is held, too thick for the plate above it."""
+    parts = {"top": plate(7, 10, 2.0), "low": plate(0, 3, 2.4)}
+    root = build(tmp_path, parts, [TIGHT[0], hole("b", "low", 3, 0, 2.4)], **HOLD)
+    f = root / "assembly.json"
+    f.write_text(f.read_text(encoding="utf-8").replace("1.7", "2.1"), encoding="utf-8")
+    assert "比孔细的杆" in check(root, "8b")["locating"].suggestions[0]["text"]
+
+
+def test_what_a_failure_leaves_open_is_said(tmp_path):
+    """Tight at once is found first; the rest of the check must not vanish behind it."""
+    wide = [TIGHT[0], hole("b", "low", 3, 0, 2.0, "tight", range=[1.85, 2.0])]
+    root = build(tmp_path, {**BOTH_TIGHT, "far": box(20, 25, 0, 5, 0, 5)}, wide)
+    (root / "far.step").unlink()
+    r = check(root)["press"]
+    assert r.failure == "double_tight"
+    assert any("b 做到最小就压不进" in u for u in r.unknowns) and any("far.step" in u and "可能不止这些" in u for u in r.unknowns)
+
+
+def test_layers_that_could_not_be_judged_are_said(tmp_path):
+    parts = {"top": plate(7, 10), "mid": plate(4, 6), "low": plate(0, 3)}
+    holes = [HOLES[0], hole("m", "mid", 6, 4), HOLES[1]]
+    root = build(tmp_path, parts, holes, before=[{"id": "7", "action": "place", "part": "mid"}, *HOLD["before"]], insert=HOLD["insert"])
+    r = check(root)["entry"]
+    assert r.failure == "loose_part" and any(u.startswith("m 的位置偏差算不出") for u in r.unknowns)
+
+
+def test_failure_stands_when_its_numbers_cannot_be_put_together(tmp_path, monkeypatch):
+    from pac import context, fits
+    monkeypatch.setattr(fits, "span", lambda *a, **k: 1 / 0)
+    monkeypatch.setattr(context.StepContext, "snug_on_the_way", property(lambda self: 1 / 0))
+    r = check(build(tmp_path, BOTH_TIGHT, TIGHT))["press"]
+    assert r.status == FAIL and r.failure == "double_tight"
+    assert any("没整理出来" in u for u in r.unknowns) and any("没算出来" in u for u in r.unknowns)
+
+
+def test_headline_of_a_part_says_so_without_a_failure(tmp_path):
+    pkg = load(VARIANTS["original"](tmp_path / "p"))
+    assert headline(pkg, run_checks(pkg, "14a")) == "已查的都通过，还有 1 项未查（只查了动作 14a）"
+
+
+def test_tool_is_a_dependency_of_what_it_is_suggested_for(tmp_path):
+    items = {i["id"]: i for i in check_assembly(build(tmp_path, PARTS, HOLES, **HOLD), images=False)["items"]}
+    assert "tools.rod" in items["8b.locating"]["depends_on"] and "tools.rod" in items["9.entry"]["depends_on"]

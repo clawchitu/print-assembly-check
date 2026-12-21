@@ -18,7 +18,8 @@ from dataclasses import dataclass, field
 
 import build123d as bd
 
-from .geom import Bore, bores, cones, open_bore, wall_missing
+from .evidence import Fault
+from .geom import Bore, bore_fill, bores, cones, wall_missing
 
 POSITION_TOL = 0.05   # mm: bore axis must be this close to the declared axis to count as "the" hole
 DIAMETER_TOL = 0.01   # mm: declared vs. modelled diameter
@@ -42,7 +43,11 @@ class HoleMatch:
     is_open: bool | None = None
     entry_chamfer: float = 0.0           # radial size of a conical entry at the top (insertion side), 0 = none
     mouth: float | None = None           # height where the opening ends: z1, or the wide end of the cone above it
-    problems: list[str] = field(default_factory=list)
+    faults: list[Fault] = field(default_factory=list)
+
+    @property
+    def problems(self) -> list[str]:
+        return [f.text for f in self.faults]
 
     @property
     def ok(self) -> bool:
@@ -78,15 +83,16 @@ def match(hole_id: str, part_local: bd.Shape, decl_xy: tuple[float, float], decl
         tilted = [b for b in allb if not b.parallel and b.offset_from(decl_xy) <= SEARCH_RADIUS and
                   _overlap(b.z0, b.z1, z_lo, z_hi) > 0]
         if not off and tilted:
-            m.problems.append("这里的孔是斜的，和说明写的轴线不平行")
+            m.faults.append(Fault("这里的孔是斜的，和说明写的轴线不平行", "tilted", "斜的孔", len(tilted), ("<=", 0, "说明写的孔和销轴平行"), "处"))
             return m
         if not off:
-            m.problems.append(f"在说明写的位置附近 {SEARCH_RADIUS} mm 内没找到孔")
+            m.faults.append(Fault(f"在说明写的位置附近 {SEARCH_RADIUS} mm 内没找到孔", "holes_found", "在说明写的位置和深度找到的孔", 0,
+                                  (">=", 1, f"按说明这里有一个孔；在周围 {SEARCH_RADIUS} mm 内、说明写的那段深度上找"), "个"))
             return m
         best = min(off, key=lambda b: math.hypot(b.x - decl_xy[0], b.y - decl_xy[1]))
         coax = [b for b in off if math.hypot(b.x - best.x, b.y - best.y) <= POSITION_TOL]
         dev = math.hypot(best.x - decl_xy[0], best.y - decl_xy[1])
-        m.problems.append(f"孔偏离说明写的轴线 {dev:.2f} mm")
+        m.faults.append(Fault(f"孔偏离说明写的轴线 {dev:.2f} mm", "axis_offset", "离说明写的轴线", dev, "holes.POSITION_TOL"))
     # group by diameter: keep the group closest to the declared diameter
     coax.sort(key=lambda b: abs(b.diameter - decl_d))
     group = [b for b in coax if abs(b.diameter - coax[0].diameter) <= 1e-6]
@@ -96,43 +102,48 @@ def match(hole_id: str, part_local: bd.Shape, decl_xy: tuple[float, float], decl
     m.x, m.y = x, y
     m.offset = math.hypot(x, y)
     if abs(d - decl_d) > DIAMETER_TOL:
-        m.problems.append(f"孔径：说明写 {decl_d:g}，模型是 {d:.3f}")
-    if m.offset > POSITION_TOL and not m.problems:
-        m.problems.append(f"孔离销轴 {m.offset:.2f} mm")   # drawn where declared, but the step's axis misses it
+        m.faults.append(Fault(f"孔径：说明写 {decl_d:g}，模型是 {d:.3f}", "diameter_off", "孔径和说明差", abs(d - decl_d), "holes.DIAMETER_TOL"))
+    if m.offset > POSITION_TOL and not m.faults:
+        # drawn where declared, but the step's axis misses it
+        m.faults.append(Fault(f"孔离销轴 {m.offset:.2f} mm", "pin_axis_offset", "离销轴", m.offset, "holes.POSITION_TOL"))
     m.entry_chamfer, top = _chamfer(part_local, x, y, d / 2, z1, +1)
     m.mouth = top
     _, bottom = _chamfer(part_local, x, y, d / 2, z0, -1)
     # a declared end may sit on the part's face, i.e. at the far end of a chamfer
     if bottom > z_lo + POSITION_TOL or top < z_hi - POSITION_TOL:
-        m.problems.append(f"孔只到 z {z0:.2f}–{z1:.2f}，说明写 {z_lo:.2f}–{z_hi:.2f}")
+        m.faults.append(Fault(f"孔只到 z {z0:.2f}–{z1:.2f}，说明写 {z_lo:.2f}–{z_hi:.2f}", "too_short", "比说明写的短",
+                              max(bottom - z_lo, z_hi - top), "holes.POSITION_TOL"))
     walls = sorted((b.z0, b.z1) for b in group)
     end = walls[0][1]
     for a, b in walls[1:]:
         if a > end + POSITION_TOL:
-            m.problems.append(f"孔壁在 z {end:.2f}–{a:.2f} 断开了：是两段孔，要分成两条写")
+            m.faults.append(Fault(f"孔壁在 z {end:.2f}–{a:.2f} 断开了：是两段孔，要分成两条写", "split", "孔壁断开的长度", a - end,
+                                  "holes.POSITION_TOL", z=(end + a) / 2))
         end = max(end, b)
     # over the whole declared span: neither a film at an end nor a plug in the chamfer may hide in a tolerance
-    m.is_open = open_bore(part_local, d / 2, z_lo, z_hi, x, y)
+    fill = bore_fill(part_local, d / 2, z_lo, z_hi, x, y)
+    m.is_open = fill == 0.0
     if not m.is_open:
-        m.problems.append("孔里有料（被封住或有薄膜）")
+        m.faults.append(Fault("孔里有料（被封住或有薄膜）", "filled", "孔里的料", fill, "geom.VOLUME_EPS", "mm³"))
     gone = _wall_gap(part_local, d / 2, x, y, (z0, z1), (max(z0, z_lo), min(z1, z_hi)))
     if gone:
-        m.problems.append(f"孔壁不完整，{gone}（开了槽、一边被切掉，或孔口在斜面上）")
+        text, share, limit = gone
+        m.faults.append(Fault(f"孔壁不完整，{text}（开了槽、一边被切掉，或孔口在斜面上）", "wall_missing", "孔壁缺", share * 100, limit, "%"))
     return m
 
 
 def _wall_gap(part_local: bd.Shape, r: float, x: float, y: float, found: tuple[float, float],
-              declared: tuple[float, float]) -> str | None:
-    """Where the wall is too incomplete to count as a hole, or None.
+              declared: tuple[float, float]) -> tuple[str, float, str] | None:
+    """Where the wall is too incomplete to count as a hole (in words, the share, the limit it breaks), or None.
 
     Judged over the declared span, over the whole wall that was found (later checks take the pin's
     grip from it), and over the worst 1 mm anywhere in it."""
     whole, worst = wall_missing(part_local, r, *found, x, y, WALL_SLICE)
     share = max(whole, wall_missing(part_local, r, *declared, x, y)[0]) if whole > 0 else 0.0
     if share > WALL_MISSING_MAX:
-        return f"缺 {share:.0%}"
+        return f"缺 {share:.0%}", share, "holes.WALL_MISSING_MAX"
     if worst > WALL_SLICE_MAX:
-        return f"最差的 {WALL_SLICE:g} mm 缺 {worst:.0%}"
+        return f"最差的 {WALL_SLICE:g} mm 缺 {worst:.0%}", worst, "holes.WALL_SLICE_MAX"
     return None
 
 

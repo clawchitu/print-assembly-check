@@ -1,0 +1,156 @@
+"""What a failure rests on: the numbers that were measured, the limits they were held against and where
+each limit comes from, and the points in the assembly where it happens."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from importlib import import_module
+
+from .package import FIT_DEFAULTS, SOURCE_ZH, Dim, Hole, Package
+
+BASIS_ZH = {"project": "项目自己的规矩", "standard": "标准或规格书", "experience": "经验值，未核实", "guess": "自己推的", "geometry": "按尺寸算的"}
+# Every number the engine itself judges by: (label, unit, basis, why this number). Values stay where they are used.
+ENGINE = {
+    "geom.VOLUME_EPS": ("重叠体积小于这个数当算误差", "mm³", "guess", "自己推的：几何运算的误差量级"),
+    "geom.GAP_BIN": ("孔壁缺口累加的步长", "mm", "guess", "自己推的：只影响算得多细"),
+    "holes.POSITION_TOL": ("孔、销和轴线最多偏", "mm", "guess", "自己推的：只容许模型和说明之间的取整误差"),
+    "holes.DIAMETER_TOL": ("孔径和说明最多差", "mm", "guess", "自己推的：只容许模型和说明之间的取整误差"),
+    "holes.WALL_MISSING_MAX": ("孔壁最多缺", "%", "guess", "自己推的：够放过一个小横孔"),
+    "holes.WALL_SLICE": ("孔壁按这么长一段找最差处", "mm", "guess", "自己推的"),
+    "holes.WALL_SLICE_MAX": ("最差的 1 mm 孔壁最多缺", "%", "guess", "自己推的"),
+    "holes.GUIDE_SLOPE": ("孔口的锥面至少这么陡才算导向（深比宽）", "", "guess", "自己推的"),
+    "holes.SEARCH_RADIUS": ("在说明写的位置周围这么远以内找孔", "mm", "guess", "自己推的"),
+    "context.SWEEP_STEP": ("试插每步走", "mm", "guess", "自己推的：只影响算得多细"),
+    "context.FINE_STEP": ("形状复杂的销试插每步走", "mm", "guess", "自己推的：只影响算得多细"),
+    "context.ENGAGE_MIN": ("插进孔里至少这么深才算进了", "mm", "guess", "自己推的"),
+    "context.BISECT_TOL": ("碰到的位置算到这么准", "mm", "guess", "自己推的：只影响算得多细"),
+    "context.SPEC_TOL": ("销径和说明最多差", "mm", "guess", "自己推的：模型常按名义尺寸画"),
+    "context.LENGTH_TOL": ("销长和说明最多差", "mm", "guess", "自己推的：模型常按名义尺寸画"),
+    "fits.NEAR_PATH": ("会动的件离销走的路这么近就可能滑过来", "mm", "guess", "自己推的"),
+    "fits.MAX_TIGHT": ("同时压的紧配合最多", "处", "experience", "打印件经验：一根销只留一处紧配合。未核实"),
+    "locating.PLAY_LIMIT": ("会跑多远至少找到这么远", "mm", "guess", "自己推的：更远的只写「以上」"),
+    "locating.PLAY_DIRS": ("找会跑多远时试多少个方向", "个", "guess", "自己推的：只影响算得多细"),
+    "locating.MAX_DIPS": ("找会跑多远时追几处局部最小", "个", "guess", "自己推的：只影响算得多细"),
+    "locating.LEAD_GUESS": ("没写销头倒角时估的导入量", "mm", "guess", "自己推的：只会让结果变成未查"),
+    "removal.PUSH_DEPTH": ("销端这么深以内要是实心的才顶得住", "mm", "guess", "自己推的"),
+    "removal.HAND_ROOM": ("工具周围这么近的料算挡手", "mm", "guess", "自己推的"),
+}
+RULE_ZH = {"tight_max_clearance": "直径间隙不超过这个数算紧", "slip_max_clearance": "直径间隙不超过这个数算滑配合",
+           "tight_max_interference": "紧配合最多过盈", "self_tap_max_interference": "自攻最多过盈"}
+DIM_BASIS = {"drawing": "standard", "measured": "project", "model": "geometry", "estimated": "guess"}
+
+
+@dataclass
+class Fault:
+    """One thing about a hole or pin that contradicts the description, with the number that shows it."""
+    text: str
+    key: str
+    label: str
+    value: float
+    limit: str | tuple[str, float, str]     # name in ENGINE; or (op, value, why) of a limit that follows from the description
+    unit: str = "mm"
+    z: float | None = None                  # height in the frame of the insertion, when it is at one place of the hole
+
+
+@dataclass
+class Evidence:
+    parts: list[str] = field(default_factory=list)          # what is in the way
+    holes: list[str] = field(default_factory=list)          # which holes it is about
+    measurements: list[dict] = field(default_factory=list)
+    limits: list[dict] = field(default_factory=list)
+    anchors: list[dict] = field(default_factory=list)       # points in the frame of the package, mm
+
+    def __post_init__(self):
+        for name in ("measurements", "limits"):
+            setattr(self, name, list({x["key"]: x for x in getattr(self, name)}.values()))
+        self.parts, self.holes = list(dict.fromkeys(self.parts)), list(dict.fromkeys(self.holes))
+
+
+def measured(key: str, label: str, value: float, unit: str = "mm", source: str = "geometry", ref: str | None = None,
+             at_least: bool = False) -> dict:
+    out = {"key": key, "label": label, "value": round(value, 5 if unit == "mm³" else 3), "unit": unit, "source": source}
+    return out | ({"ref": ref} if ref else {}) | ({"at_least": True} if at_least else {})
+
+
+def span(key: str, label: str, low: float, high: float, source: str = "computed", ref: str | None = None) -> dict:
+    out = {"key": key, "label": label, "range": [round(low, 3), round(high, 3)], "unit": "mm", "source": source}
+    return out | ({"ref": ref} if ref else {})
+
+
+def dimension(key: str, label: str, dim: Dim, ref: str) -> dict:
+    """A size out of the description."""
+    out = measured(key, label, dim.value, source=dim.source, ref=ref)
+    return out | ({"range": list(dim.range)} if dim.range else {})
+
+
+def _limit(key, label, op, value, unit, source, ref, basis, why, of=None) -> dict:
+    return {"key": key, "label": label, "op": op, "value": round(value, 4), "unit": unit, "source": source, "ref": ref,
+            "basis": basis, "basis_zh": why} | ({"measurement": of} if of else {})
+
+
+def engine_limit(name: str, op: str = "<=", of: str | None = None) -> dict:
+    """`of`: key of the measurement that is held against it."""
+    label, unit, basis, why = ENGINE[name]
+    module, const = name.split(".")
+    value = getattr(import_module(f"pac.{module}"), const)
+    return _limit(const.lower(), label, op, value * 100 if unit == "%" else value, unit, "engine", f"engine:{name}", basis, why, of)
+
+
+def rule_limit(pkg: Package, key: str, op: str = "<=", hole: Hole | None = None, counting: bool = False) -> dict:
+    """A limit of the fits: the package may set it. As limits of the clearance, interferences are negative.
+    `counting`: it decides which holes count as tight, not whether a hole is as described."""
+    value, default = pkg.fit_rules[key], FIT_DEFAULTS[key]
+    sign = -1 if key.endswith("interference") else 1
+    name, label, of = key, RULE_ZH[key], None
+    if hole:
+        name, label, of = f"{key}.{hole.id}", f"{hole.label} {RULE_ZH[key]}", f"clearance.{hole.id}"
+    if key not in (pkg.data.get("fit_rules") or {}):
+        return _limit(name, label, op, sign * value, "mm", "engine", f"fit_rules.{key}", "experience", "经验值，未核实（引擎默认）", of)
+    out = _limit(name, label, op, sign * value, "mm", "package", f"fit_rules.{key}", "project",
+                 "装配说明里写的" + ("（和引擎默认相同）" if value == default else f"（引擎默认 {sign * default:g}）"), of)
+    # a lower end of the clearance lets more through when it is smaller, and fewer holes count as tight
+    looser = value < default if counting or op == ">" else value > default
+    return out | ({"looser_than_default": True} if looser else {})
+
+
+def dim_limit(key: str, label: str, op: str, value: float, dim: Dim, ref: str, of: str | None = None) -> dict:
+    """A limit that is a size out of the description, at the end of its range that counts."""
+    why = SOURCE_ZH[dim.source] + (f"，{dim.range[0]:g}–{dim.range[1]:g}" if dim.range else "")
+    return _limit(key, label, op, value, "mm", "package", ref, DIM_BASIS[dim.source], why, of)
+
+
+def computed_limit(key: str, label: str, op: str, value: float, why: str, ref: str | None = None, unit: str = "mm",
+                   of: str | None = None, guessed: str = "") -> dict:
+    """`guessed`: what among the sizes it was worked out from is only an estimate."""
+    return _limit(key, label, op, value, unit, "computed", ref, "guess" if guessed else "geometry", why + (f"；{guessed}是估的" if guessed else ""), of)
+
+
+def anchor(at, text: str, part: str | None = None, measurement: str | None = None, to=None) -> dict:
+    def xyz(p):
+        return [round(v, 3) + 0.0 for v in (tuple(p) if not hasattr(p, "X") else (p.X, p.Y, p.Z))]
+    out = {"at": xyz(at), "text": text}
+    if to is not None and xyz(to) != out["at"]:
+        out["to"] = xyz(to)
+    return out | ({"part": part} if part else {}) | ({"measurement": measurement} if measurement else {})
+
+
+def middle(h: Hole) -> tuple[float, ...]:
+    return tuple((a + b) / 2 for a, b in zip(h.start, h.end))
+
+
+def of_faults(faults: list[tuple[Fault, Hole | None]], at, part: str | None = None) -> Evidence:
+    """Faults of holes, `at` giving the point of (hole, fault); or, with no hole, of the pin (`part`), shown at `at`."""
+    found, limits, points = [], [], []
+    seen: dict[str, int] = {}
+    for f, h in faults:
+        key = f"{f.key}.{h.id}" if h else f.key
+        seen[key] = seen.get(key, 0) + 1
+        key += f".{seen[key]}" if seen[key] > 1 else ""         # the same thing at two places of a hole
+        label = f"{h.label} {f.label}" if h else f.label
+        found.append(measured(key, label, f.value, f.unit, ref=f"holes.{h.id}" if h else None))
+        if isinstance(f.limit, str):
+            limits.append(engine_limit(f.limit, of=key) | {"key": f"{f.limit.split('.')[1].lower()}.{key}"})
+        else:
+            op, value, why = f.limit
+            limits.append(computed_limit(f"allowed.{key}", label, op, value, why, unit=f.unit, of=key))
+        points.append(anchor(at(h, f) if h else at, f"{label} {found[-1]['value']:g} {f.unit}", h.part if h else part, key))
+    return Evidence([], [h.id for _, h in faults if h], found, limits, points)
