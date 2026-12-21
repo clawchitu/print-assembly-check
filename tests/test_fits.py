@@ -1,4 +1,8 @@
 """Fits, press and entry: uncertain or missing sizes must not come out as "pass"."""
+import json
+
+import build123d as bd
+import pytest
 from synth import box, build, check, cyl, hole, plate
 
 from pac.core import FAIL, PASS, UNCHECKED
@@ -104,3 +108,95 @@ def test_entry_agrees_with_the_hold_step(tmp_path):
     for x, want in ((0.0, PASS), (0.049, UNCHECKED)):
         root = linked(tmp_path / str(x), x)
         assert check(root, "3")["locating"].status == check(root)["entry"].status == want
+
+
+@pytest.mark.parametrize("collar", [2.17, 2.2])
+def test_thicker_part_of_the_pin_sets_the_fit_of_its_hole(tmp_path, collar):
+    parts = {"top": plate(7, 10), "low": plate(0, 3, 2.0)}
+    pin = cyl(1.0, -1, 7) + cyl(collar / 2, 7, 11)
+    r = check(build(tmp_path, parts, [HOLES[0], hole("b", "low", 3, 0, 2.0, "tight")], pin=pin))
+    assert r["fits"].status == FAIL and r["press"].status == FAIL and "2 处" in r["press"].summary
+
+
+def test_entry_uses_the_worst_hole_of_the_range(tmp_path):
+    parts = {"top": plate(7, 10), "low": plate(0, 3, x=0.045)}
+    r = check(build(tmp_path, parts, [HOLES[0], hole("b", "low", 3, 0, range=[2.06, 2.2])]))
+    assert r["entry"].status == FAIL
+
+
+@pytest.mark.parametrize("d, lo, fit", [(1.95, 1.85, "tight"), (1.4, 1.28, "self_tap")])
+def test_hole_that_may_turn_out_too_small_is_not_a_good_press(tmp_path, d, lo, fit):
+    parts = {"top": plate(7, 10), "low": plate(0, 3, d)}
+    r = check(build(tmp_path, parts, [HOLES[0], hole("b", "low", 3, 0, d, fit, range=[lo, d])]))
+    assert r["press"].status == UNCHECKED and r["fits"].status == UNCHECKED
+
+
+@pytest.mark.parametrize("bore", [3.2, 6.0, None])
+def test_loose_part_near_the_path_leaves_entry_open(tmp_path, bore):
+    link = box(1.5, 5, -2, 2, 4, 6) if bore is None else plate(4, 6, bore, 5)
+    root = build(tmp_path, {**GOOD, "link": link}, HOLES, before=[{"id": "2", "action": "place", "part": "link"}])
+    assert check(root)["entry"].status == (PASS if bore == 6.0 else UNCHECKED)
+
+
+def test_two_pins_that_share_a_hold_are_judged_one_by_one(tmp_path):
+    walls = box(-3, 3, -3, 3, 4, 6) - box(-2.15, 2.15, -2.15, 2.15, 3, 7)
+    parts = {**GOOD, "link": box(-2, 2, -2, 2, 4, 6) - cyl(1.1, 3, 7), "walls": walls, "first": cyl(0.8, 20, 32)}
+    holes = [HOLES[0], hole("m", "link", 6, 4), HOLES[1]]
+    first = {"id": "4", "action": "insert", "part": "first", "axis": {"point": [0, 0, 10], "dir": [0, 0, -1]},
+             "through": ["a", "m", "b"], "aligned_by": "3"}
+    root = build(tmp_path, parts, holes, insert={"aligned_by": "3"},
+                 before=[{"id": "2", "action": "place", "part": "link"},
+                         {"id": "3", "action": "hold", "part": "link", "for_holes": ["m"]}, first])
+    data = json.loads((root / "assembly.json").read_text())
+    data["standard_parts"]["first"]["diameter"]["value"] = 1.6
+    (root / "assembly.json").write_text(json.dumps(data))
+    assert check(root, "4")["entry"].status == PASS
+    assert check(root)["entry"].status == FAIL and check(root, "3")["locating"].status == FAIL
+
+
+def test_entry_without_the_pin_model_cannot_rule_out_more_holes(tmp_path):
+    root = build(tmp_path, {**GOOD, "mid": plate(4, 6, 2.0)}, HOLES)
+    (root / "pin.step").write_text((root / "low.step").read_text())
+    assert check(root)["entry"].status == UNCHECKED
+
+
+@pytest.mark.parametrize("pin, d, fit", [(4, 4.4, "slip"), (5, 5.4, "slip"), (3, 2.3, "self_tap"), (3, 2.9, "tight"), (4, 3.9, "tight")])
+def test_sizes_right_at_a_limit(tmp_path, pin, d, fit):
+    r = check(build(tmp_path, {"top": plate(7, 10, d)}, [hole("a", "top", 10, 7, d, fit)], pin=cyl(pin / 2, -1, 11),
+                    diameter={"value": pin, "source": "drawing"}))
+    assert r["fits"].status == r["press"].status == PASS
+
+
+@pytest.mark.parametrize("d, fit, rng", [(2.0, "tight", [1.88, 2.08]), (2.2, "slip", [2.03, 2.45])])
+def test_wide_range_around_the_wanted_fit_is_unchecked(tmp_path, d, fit, rng):
+    r = check(build(tmp_path, {"top": plate(7, 10, d)}, [hole("a", "top", 10, 7, d, fit, range=rng)]))
+    assert r["fits"].status == UNCHECKED
+
+
+def test_two_tight_holes_the_pin_is_never_in_at_once(tmp_path):
+    parts = {"ring": plate(30, 31, 2.0), "low": plate(0, 3, 2.0)}
+    r = check(build(tmp_path, parts, [hole("r", "ring", 31, 30, 2.0, "tight"), hole("b", "low", 3, 0, 2.0, "tight")]))
+    assert r["press"].status == PASS and "不会同时" in r["press"].summary
+
+
+def test_shortest_pin_may_miss_the_last_hole(tmp_path):
+    r = check(build(tmp_path, GOOD, HOLES, pin=cyl(1.0, 2.85, 11), length={"value": 8.15, "source": "drawing", "range": [7.9, 8.15]}))
+    assert r["fits"].status == UNCHECKED and "短" in r["fits"].summary
+
+
+def test_press_is_open_when_the_pin_misses_a_tight_hole(tmp_path):
+    parts = {"top": plate(7, 10, 2.0), "low": plate(0, 3, 2.0)}
+    holes = [hole("a", "top", 10, 7, 2.0, "tight"), hole("b", "low", 3, 0, 2.0, "tight")]
+    assert check(build(tmp_path, parts, holes, pin=cyl(1.0, 5, 11)))["press"].status == UNCHECKED
+
+
+def test_square_clip_around_the_pin_is_not_silent(tmp_path):
+    clip = {"clip": box(-3, 3, -3, 3, 4, 6) - box(-1, 1, -1, 1, 3, 7)}
+    r = check(build(tmp_path, {**GOOD, **clip}, HOLES))
+    assert r["press"].status == UNCHECKED and "clip" in r["press"].summary
+
+
+def test_flat_cone_is_no_guide(tmp_path):
+    low = plate(0, 3) - bd.Pos(0, 0, 2.975) * bd.Cone(1.1, 3.1, 0.05)
+    r = check(build(tmp_path, {"top": plate(7, 10), "low": low}, HOLES))["entry"]
+    assert r.details["layers"][1]["guide_chamfer_mm"] == 0

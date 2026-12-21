@@ -1,7 +1,8 @@
 """Pushing the pin back out."""
+import pytest
 from synth import box, build, check, cyl, hole, plate
 
-from pac.core import FAIL, PASS
+from pac.core import FAIL, PASS, UNCHECKED
 
 GOOD = {"top": plate(7, 10), "low": plate(0, 3)}
 HOLES = [hole("a", "top", 10, 7), hole("b", "low", 3, 0)]
@@ -33,3 +34,58 @@ def test_parts_added_later_are_named(tmp_path):
     lid = {"lid": box(-5, 5, -5, 5, 12, 13)}
     r = check(build(tmp_path, {**GOOD, **lid}, HOLES, after=[{"id": "10", "action": "place", "part": "lid"}]))["removal"]
     assert r.status == PASS and "lid" in r.summary and r.details["installed_later"] == ["lid"]
+
+
+def removal(tmp_path, parts, holes=None, **kw):
+    return check(build(tmp_path, parts, holes or HOLES, **kw))["removal"]
+
+
+@pytest.mark.parametrize("name", ["pocket", "cavity", "ceiling"])
+def test_out_of_the_holes_is_not_out_of_the_assembly(tmp_path, name):
+    lid = box(-10, 10, -10, 10, 11.5, 40)
+    if name == "pocket":        # a blind pocket under the plates, and nothing above can be reached
+        extra = {"base": box(-10, 10, -10, 10, -20, -3) - cyl(1.1, -15, -2), "lid": lid}
+    elif name == "cavity":
+        extra = {"base": box(-10, 10, -10, 10, -20, 0) - box(-5, 5, -5, 5, -14, 1), "lid": lid}
+    else:
+        extra = {"roof": box(-10, 10, -10, 10, 10, 30) - box(-5, 5, -5, 5, 9, 24), "floor": box(-10, 10, -10, 10, -3, -2)}
+    assert removal(tmp_path, {**GOOD, **extra}).status != PASS
+
+
+def test_the_real_bore_counts_not_the_written_ends(tmp_path):
+    long_ = {"low": box(-10, 10, -10, 10, -20, 10) - cyl(1.1, -21, 11)}
+    short = removal(tmp_path / "a", long_, [hole("a", "low", 10, 8)], tool_reach=14.0)
+    full = removal(tmp_path / "b", long_, [hole("a", "low", 10, -20)], tool_reach=14.0)
+    assert short.status == full.status == FAIL
+    assert min(t["tool_length_needed_mm"] for t in short.details["direct"]) == min(
+        t["tool_length_needed_mm"] for t in full.details["direct"]) > 14
+
+
+def test_an_unlisted_ring_on_the_way_out_lengthens_the_stroke(tmp_path):
+    parts = {**GOOD, "ring": plate(14, 30)}
+    up = removal(tmp_path, parts).details["direct"][0]
+    assert up["stroke_mm"] == pytest.approx(31.5)
+
+
+def test_a_screw_is_not_pushed_out(tmp_path):
+    parts = {"top": plate(7, 10), "low": plate(0, 3, 1.6)}
+    r = removal(tmp_path, parts, [HOLES[0], hole("b", "low", 3, 0, 1.6, "self_tap")])
+    assert r.status == UNCHECKED and "拧" in r.summary
+
+
+@pytest.mark.parametrize("d, dim, want", [(1.7, {}, FAIL), (1.8, {"range": [1.68, 1.85]}, UNCHECKED), (1.8, {}, PASS)])
+def test_tool_against_the_hole_and_its_range(tmp_path, d, dim, want):
+    pin, thin = cyl(d / 2, -1, 11), {"top": plate(7, 10, d)}
+    r = removal(tmp_path, thin, [hole("a", "top", 10, 7, d, "tight", **dim)], pin=pin,
+                diameter={"value": d, "source": "drawing"})
+    assert r.status == want
+
+
+def test_a_part_the_pin_runs_through_is_not_taken_off_first(tmp_path):
+    r = removal(tmp_path, {**GOOD, "mid": plate(4, 6, 1.9)})
+    assert r.status == FAIL and "先拆 mid" not in r.summary
+
+
+def test_tool_slides_through_a_hollow_pin(tmp_path):
+    r = removal(tmp_path, GOOD, pin=cyl(1.0, -1, 11) - cyl(0.9, -2, 12))
+    assert r.status == UNCHECKED

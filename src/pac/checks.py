@@ -66,8 +66,8 @@ def check_insert(sess: Session, step: Step) -> list[Item]:
          lambda *a: _holes_item(pkg, ctx, hole_parts, *a)),
         ("path", "整段直插：沿销轴一路压到底", everything, lambda *a: _path_item(pkg, ctx, *a)),
         ("fits", "每层配合（按设计值）", fit_deps, with_layers(_fits_item)),
-        ("press", "压不压得动：一根销几处紧配合", fit_deps, with_layers(_press_item)),
-        ("entry", "找孔：每层入口容许偏多少、实际会偏多少（含导向）", hole_parts + dims, with_layers(_entry_item)),
+        ("press", "压不压得动：一根销几处紧配合", list(dict.fromkeys(fit_deps + everything)), with_layers(_press_item)),
+        ("entry", "找孔：每层入口容许偏多少、实际会偏多少（含导向）", list(dict.fromkeys(hole_parts + dims + everything)), with_layers(_entry_item)),
         ("removal", "反向顶出：刚装完这一步时能不能把销顶出来", everything + tool,
          lambda *a: _removal_item(pkg, ctx, step, *a)),
     ):
