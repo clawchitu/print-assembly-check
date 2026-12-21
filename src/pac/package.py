@@ -32,7 +32,7 @@ STEP_KEYS = {"all": {"id", "action", "title", "note"}, "state": {"installed"}, "
 FIT_DEFAULTS = {"tight_max_clearance": 0.05, "slip_max_clearance": 0.4, "tight_max_interference": 0.1,
                 "self_tap_max_interference": 0.7}
 HEAT_SET = {"heat_set_max_interference": 0.4}       # only in pac.assembly/2
-RULE_DEFAULTS = {"tip_min_gap": 1.0}                # design rules that are not about fits
+RULE_DEFAULTS = {"tip_min_gap": 1.0, "head_recess_extra": 1.5}                # design rules that are not about fits
 APPROACH = 20.0         # mm above the entry a pin starts from, when the description does not say
 SOURCES = {"measured", "drawing", "model", "estimated"}
 SOURCE_ZH = {"measured": "实测", "drawing": "图纸", "model": "模型", "estimated": "估的"}

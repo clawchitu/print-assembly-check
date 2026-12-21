@@ -1,0 +1,97 @@
+"""Room around the head of a screw, and for the tool that turns it."""
+import pytest
+from synth import box, cyl
+from test_screws import PARTS, screwed
+
+from pac.core import FAIL, LOW, PASS, UNCHECKED
+from pac.package import PackageError
+
+HEAD = {"head_diameter": {"value": 3.8, "source": "drawing"}, "head_height": {"value": 1.4, "source": "drawing"}}
+BIT = {"label": "批头", "diameter": {"value": 2.0, "source": "drawing"}, "reach": {"value": 50, "source": "drawing"}, "straight": True}
+
+
+def turned(root, extra=None, head=HEAD, tool=BIT, rules=None, **kw):
+    """The cover has a wall around the head 1.6 away (3.2 in diameter) unless told otherwise."""
+    def change(d):
+        d["standard_parts"]["pin"] |= head
+        if tool:
+            d["tools"]["bit"] = tool
+            d["steps"][1]["tool"] = "bit"
+        if rules:
+            d["rules"] = rules
+    return screwed(root, {**PARTS, **(extra or {})}, change=change, **kw)
+
+
+def well(d, top=13):
+    """A wall around the head."""
+    return box(-10, 10, -10, 10, 10, top) - cyl(d / 2, 9, top + 1)
+
+
+@pytest.mark.parametrize("d, want", [(4.3, FAIL), (5.28, FAIL), (5.3, PASS), (5.5, PASS)])
+def test_room_around_the_head(tmp_path, d, want):
+    i = turned(tmp_path, {"well": well(d)})["head"]
+    assert i.status == want and i.details["room_diameter_mm"] == pytest.approx(d - 3.8, abs=0.011) and i.details["beside"] == "well"
+    if want == FAIL:
+        assert (i.category, i.failure) == (LOW, "head_room_small") and i.evidence.limits[0]["value"] == 1.5
+
+
+def test_wall_on_one_side_counts(tmp_path):
+    assert turned(tmp_path / "a", {"wall": box(2.2, 3, -3, 3, 10, 11)})["head"].status == FAIL
+    assert turned(tmp_path / "b", {"wall": box(2.2, 3, -3, 3, 11.5, 13)})["head"].status == PASS       # above the head: the business of the tool
+    assert turned(tmp_path / "c")["head"].details["at_least"]
+
+
+def test_package_says_how_much_room(tmp_path):
+    assert turned(tmp_path / "a", {"well": well(5.5)}, rules={"head_recess_extra": 2})["head"].status == FAIL
+    assert turned(tmp_path / "b", {"well": well(4.5)}, rules={"head_recess_extra": 0.5})["head"].status == PASS
+
+
+def test_biggest_head_counts(tmp_path):
+    head = HEAD | {"head_diameter": {"value": 3.8, "source": "drawing", "range": [3.6, 3.85]}}
+    assert turned(tmp_path, {"well": well(5.32)}, head=head)["head"].status == FAIL
+
+
+@pytest.mark.parametrize("head", [{}, {"head_diameter": {"value": 3.8, "source": "estimated"}}])
+def test_head_nobody_measured(tmp_path, head):
+    r = turned(tmp_path, {"well": well(4.3)}, head=head)
+    assert r["head"].status == UNCHECKED and r["tool"].status == PASS
+
+
+@pytest.mark.parametrize("model, d, want", [("envelope", 4.3, UNCHECKED), ("envelope", 5.5, PASS), ("schematic", 5.5, UNCHECKED), ("schematic", 7.4, PASS)])
+def test_head_beside_a_part_that_is_not_drawn_as_it_is(tmp_path, model, d, want):
+    assert turned(tmp_path, {"well": well(d)}, models={"well": model})["head"].status == want
+
+
+def test_way_in_for_the_tool(tmp_path):
+    free = turned(tmp_path / "free", {"well": well(4.3)})["tool"]
+    assert free.status == PASS and "50 mm" in free.summary
+    r = turned(tmp_path / "lid", {"lid": box(-3, 3, -3, 3, 30, 31)})["tool"]
+    assert r.status == FAIL and (r.category, r.failure) == ("hard_to_assemble", "tool_blocked") and "lid" in r.summary
+    assert r.details["blocked_by"] == [{"part": "lid", "above_head_mm": pytest.approx(18.6, abs=0.01)}] and r.evidence.measurements[0]["value"] == pytest.approx(18.6, abs=0.01)
+    assert turned(tmp_path / "far", {"lid": box(-3, 3, -3, 3, 62, 63)})["tool"].status == PASS          # beyond its reach
+    assert turned(tmp_path / "beside", {"lid": box(1.1, 3, -3, 3, 30, 31)})["tool"].status == PASS
+
+
+def test_handle_is_thicker(tmp_path):
+    lid = {"lid": box(5, 8, -3, 3, 70, 75)}
+    assert turned(tmp_path / "a", lid)["tool"].status == PASS
+    assert turned(tmp_path / "b", lid, tool=BIT | {"handle_diameter": {"value": 20, "source": "drawing"}})["tool"].status == FAIL
+
+
+@pytest.mark.parametrize("tool, word", [
+    (None, "没写用什么工具"), ({k: v for k, v in BIT.items() if k != "straight"}, "转不转得开"), (BIT | {"straight": False}, "转不转得开"),
+    (BIT | {"reach": {"value": 50, "source": "estimated"}}, "能伸多长"), ({k: v for k, v in BIT.items() if k != "reach"}, "能伸多长")])
+def test_what_is_not_said_of_the_tool(tmp_path, tool, word):
+    i = turned(tmp_path, tool=tool)["tool"]
+    assert i.status == UNCHECKED and word in i.summary
+
+
+def test_tool_that_is_not_there(tmp_path):
+    with pytest.raises(PackageError, match="unknown tool"):
+        screwed(tmp_path, change=lambda d: d["steps"][1].update(tool="bit"))
+
+
+@pytest.mark.parametrize("model, lid, want", [("envelope", (0, 0), FAIL), ("envelope", (0.7, 0), UNCHECKED), ("schematic", (1.5, 0), UNCHECKED), ("envelope", (1.5, 0), PASS)])
+def test_tool_beside_a_part_that_is_not_drawn_as_it_is(tmp_path, model, lid, want):
+    x = lid[0] - (3 if not lid[0] else 0)
+    assert turned(tmp_path, {"lid": box(x, x + 6, -3, 3, 30, 36)}, models={"lid": model})["tool"].status == want

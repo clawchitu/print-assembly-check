@@ -10,6 +10,7 @@ from . import geom
 from .context import StepContext, _undeclared_text
 from .core import FIX_DESCRIPTION, PASS, UNCHECKED, Item, _bad_parts, failed, guarded, unchecked
 from .evidence import Evidence, anchor, computed_limit, engine_limit, measured, of_faults
+from .head import head_item, tool_item
 from .fits import _entry_item, _fits_item, _layers, _press_item, no_depth
 from .locating import Session
 from .package import Hole, Package, Step
@@ -88,9 +89,11 @@ def check_insert(sess: Session, step: Step) -> list[Item]:
     if any(h.fit in ("thread", "self_tap") for h in ctx.through):
         iid, title = f"{sid}.overrun", "螺丝会不会太长：尖前面还有多远"
         items.append(guarded(iid, sid, title, everything + dims, lambda: overrun_item(sess, step, iid, title, everything + dims)))
-        items.append(unchecked(f"{sid}.head", sid, "螺丝头周围放不放得下", "螺丝头周围的空本版没查", [step.part]))
+        head = (f"{sid}.head", "螺丝头周围放不放得下")
+        items.append(guarded(head[0], sid, head[1], everything + dims, lambda: head_item(sess, step, *head, everything + dims)))
     if step.raw.get("tool") or any(h.fit in ("thread", "self_tap") for h in ctx.through):
-        items.append(unchecked(f"{sid}.tool", sid, "工具够不够得着螺丝头", "拧螺丝的工具进不进得去本版没查", [step.part]))
+        turn, turned = (f"{sid}.tool", "工具够不够得着螺丝头"), everything + [f"tools.{step.raw.get('tool')}"]
+        items.append(guarded(turn[0], sid, turn[1], turned, lambda: tool_item(sess, step, *turn, turned)))
     items.append(unchecked(f"{sid}.sight", sid, "视线：压销时看不看得见下面的孔", "视线本轮不做（第二轮做）", []))
     items.append(unchecked(f"{sid}.print_fit", sid, "打印出来以后的松紧",
                            "没有同机同料的试片数据，只报了设计值", fit_deps))
