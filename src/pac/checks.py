@@ -1,0 +1,150 @@
+"""The checks of a place step and of an insert step."""
+from __future__ import annotations
+
+import build123d as bd
+
+from . import geom
+from .context import StepContext, _undeclared_text
+from .core import FAIL, PASS, UNCHECKED, Item, _bad_parts, guarded, unchecked
+from .locating import Session
+from .package import Package, Step
+
+
+def check_place(sess: Session, step: Step) -> list[Item]:
+    pkg = sess.pkg
+    deps = [step.part] + [n for n in pkg.installed_before(step.id) if n != step.part]
+    title = "放到位后和已装件不重叠"
+    iid = f"{step.id}.final_clear"
+    return [guarded(iid, step.id, title, deps, lambda: _final_clear_item(pkg, step, iid, title, deps)),
+            unchecked(f"{step.id}.path", step.id, "放得进去吗：从外面放到位的路线",
+                      "只看了放到位以后重不重叠，没查放进去的路线", deps)]
+
+
+def _final_clear_item(pkg: Package, step: Step, iid: str, title: str, deps: list[str]) -> Item:
+    bad = _bad_parts(pkg, deps)
+    if bad:
+        return unchecked(iid, step.id, title, "；".join(bad), deps)
+    me = pkg.parts[step.part].shape
+    hits = []
+    for n in deps[1:]:
+        vol, box = geom.common_volume(pkg.parts[n].shape, me)
+        if vol > 0:
+            hits.append({"part": n, "volume_mm3": round(vol, 4)})
+    if hits:
+        return Item(iid, step.id, title, FAIL,
+                    "到位后和 " + "、".join(pkg.parts[h["part"]].label for h in hits) + " 重叠",
+                    {"overlaps": hits}, deps)
+    return Item(iid, step.id, title, PASS, f"{pkg.parts[step.part].label} 放到位后不和已装件重叠", {}, deps)
+
+
+def check_insert(sess: Session, step: Step) -> list[Item]:
+    pkg, sid = sess.pkg, step.id
+    ctx = sess.ctx(step)
+    spec = pkg.parts[step.part].spec
+    dims = [f"standard_parts.{spec}.diameter"]
+    hole_parts = list(dict.fromkeys(h.part for h in ctx.through))
+    everything = [step.part] + ctx.installed
+    fit_deps = [step.part] + hole_parts + dims
+    tool = [f"tools.{step.raw.get('removal_tool')}"]
+
+    def todo(iid, title, deps):
+        return unchecked(iid, sid, title, "引擎还没做这一项", deps)
+
+    items = []
+    for key, title, deps, fn in (
+        ("pin", "销的模型和说明对得上", [step.part] + dims, lambda *a: _pin_item(pkg, ctx, step, *a)),
+        ("holes", "孔和说明对得上（逐段）", list(dict.fromkeys(hole_parts + everything)),
+         lambda *a: _holes_item(pkg, ctx, hole_parts, *a)),
+        ("path", "整段直插：沿销轴一路压到底", everything, lambda *a: _path_item(pkg, ctx, *a)),
+        ("fits", "每层配合（按设计值）", fit_deps, todo),
+        ("press", "压不压得动：一根销几处紧配合", fit_deps, todo),
+        ("entry", "找孔：每层入口容许偏多少、实际会偏多少（含导向）", hole_parts + dims, todo),
+        ("removal", "反向顶出：刚装完这一步时能不能把销顶出来", everything + tool, todo),
+    ):
+        iid = f"{sid}.{key}"
+        items.append(guarded(iid, sid, title, deps, lambda: fn(iid, title, deps)))
+    items.append(unchecked(f"{sid}.sight", sid, "视线：压销时看不看得见下面的孔", "视线本轮不做（第二轮做）", []))
+    items.append(unchecked(f"{sid}.print_fit", sid, "打印出来以后的松紧",
+                           "没有同机同料的试片数据，只报了设计值", fit_deps))
+    return items
+
+
+def _pin_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: str, deps: list[str]) -> Item:
+    bad = _bad_parts(pkg, [step.part])
+    if bad:
+        return unchecked(iid, step.id, title, "；".join(bad), deps)
+    if ctx.pin_problems:
+        return Item(iid, step.id, title, FAIL, "；".join(ctx.pin_problems), {"problems": ctx.pin_problems}, deps)
+    spec = pkg.parts[step.part].spec
+    lost = [zh for k, zh in (("diameter", "直径"), ("length", "长度"))
+            if pkg.spec_dim(pkg.standard, spec, k, f"standard_parts.{spec}") is None]
+    if lost:
+        return unchecked(iid, step.id, title, f"说明里没写销的{'、'.join(lost)}（standard_parts）", deps)
+    return Item(iid, step.id, title, PASS, "模型里的销在说明写的轴线上，直径和长度也一致", {}, deps)
+
+
+def _holes_item(pkg: Package, ctx: StepContext, hole_parts: list[str], iid: str, title: str, deps: list[str]) -> Item:
+    sid = ctx.step.id
+    bad = _bad_parts(pkg, hole_parts)
+    if bad:
+        return unchecked(iid, sid, title, "；".join(bad), deps)
+    rows = []
+    for h in ctx.through:
+        m = ctx.matches[h.id]
+        rows.append({"hole": h.id, "label": h.label, "found": m.found, "diameter": m.diameter,
+                     "z": [m.z0, m.z1], "offset_mm": None if m.offset is None else round(m.offset, 3),
+                     "open": m.is_open, "entry_chamfer_mm": round(m.entry_chamfer, 3), "problems": m.problems})
+    probs = [f"{r['label']}（{r['hole']}）{'；'.join(r['problems'])}" for r in rows if r["problems"]]
+    if probs:
+        return Item(iid, sid, title, FAIL, "；".join(probs), {"holes": rows}, deps)
+    others = _bad_parts(pkg, ctx.installed + [ctx.moving])
+    if others:     # the declared bores are fine, but a bore nobody listed could be in the unusable part
+        return Item(iid, sid, title, PASS, f"{len(rows)} 段孔都在销轴上找到了，孔径和位置和说明一致"
+                    f"（有没有漏写的孔没查：{'；'.join(others)}）", {"holes": rows}, deps)
+    if ctx.undeclared:
+        return Item(iid, sid, title, UNCHECKED, f"未查：销还穿过说明里没写的孔：{_undeclared_text(pkg, ctx)}。"
+                    "要在 through 里补上，不然配合和找孔算不全", {"holes": rows, "undeclared": ctx.undeclared}, deps)
+    return Item(iid, sid, title, PASS, f"{len(rows)} 段孔都在销轴上找到了，孔径和位置和说明一致", {"holes": rows}, deps)
+
+
+def _layer_at(ctx: StepContext, z: float) -> str:
+    for h in ctx.through:
+        _, zz = ctx.hole_local(h)
+        lo, hi = min(zz), max(zz)
+        if lo - 0.05 <= z <= hi + 0.05:
+            return f"{h.label}（{h.id}）"
+    return "不在任何一层孔里（途中）"
+
+
+def _path_item(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[str]) -> Item:
+    bad = _bad_parts(pkg, deps)
+    if bad:
+        return unchecked(iid, ctx.step.id, title, "；".join(bad), deps)
+    if ctx.pin_problems:
+        return unchecked(iid, ctx.step.id, title, "销的模型和说明对不上，拿它试插没有意义", deps)
+    tops = [max(ctx.hole_local(h)[1]) for h in ctx.through]
+    pin_bottom = ctx.pin_box.min.Z
+    S = max(tops) + ctx.approach - pin_bottom
+    # move from S (pin well above the entry) down to 0 (final position)
+    res = ctx.sweep(bd.Pos(0, 0, S) * ctx.pin, ctx.installed, -1.0, S)
+    final = ctx.hit(ctx.pin, ctx.installed)
+    details = {"travel_mm": round(S, 3), "approach_mm": ctx.approach, "sample_step_mm": ctx.sweep_step,
+               "final_position_clear": final is None}
+    if res is None:
+        return Item(iid, title=title, step=ctx.step.id, status=PASS,
+                    summary=f"从入口上方 {ctx.approach:g} mm 一路压到底，沿途和到位后都不碰（说明写了紧配合、自攻的孔壁除外）",
+                    details=details, depends_on=deps)
+    t, who, vol, box = res
+    s_left = S - t                       # distance still to go when it first touches
+    tip_z = pin_bottom + s_left          # local: 0 = entry face of the axis point, negative = deeper
+    where = _layer_at(ctx, tip_z)
+    tip_w = ctx.plane.from_local_coords(bd.Vector(0, 0, tip_z))
+    details.update(first_contact={"part": who, "remaining_mm": round(s_left, 3), "tip_depth_mm": round(-tip_z, 3),
+                                  "tip_world": [round(tip_w.X, 3), round(tip_w.Y, 3), round(tip_w.Z, 3)],
+                                  "layer": where, "contact_depth_mm": [round(-box.max.Z, 3), round(-box.min.Z, 3)],
+                                  "volume_mm3": round(vol, 5)})
+    tail = "（到位的地方本身不碰，是半路被挡）" if final is None else "（到位后也重叠）"
+    depth = f"入口下 {-tip_z:.2f} mm" if tip_z <= 0 else f"入口上方 {tip_z:.2f} mm"
+    return Item(iid, ctx.step.id, title, FAIL,
+                f"直插受阻：销尖到{depth}（{where}，坐标 {tip_w.X:.2f}, {tip_w.Y:.2f}, {tip_w.Z:.2f}）时碰到 "
+                f"{pkg.parts[who].label}，离装到位还差 {s_left:.2f} mm{tail}", details, deps)
