@@ -63,6 +63,7 @@ def requirements(pkg: Package) -> dict[str, dict | list | None]:
                     "off_axis": {n: _beside(pkg.holes[n], r["axis"]) for n in r["through"]}}
             fixed.setdefault(s.part, "inserted")
             row |= {k: r[k] for k in ("with", "tool") if k in r}
+        row |= {k: r[k] for k in ("path", "located_by") if k in r}
         for n in s.brings:
             fixed.setdefault(n, f"with {s.part}")
         out[f"steps.{s.id}"] = row | {k: r[k] for k in later.used(r, later.STEP)}

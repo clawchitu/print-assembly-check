@@ -21,6 +21,7 @@ FAILURES = {
     ("holes", "hole_mismatch"): CANNOT,
     ("path", "not_reached"): CANNOT,
     ("path", "blocked"): CANNOT,
+    ("passage", "passage_small"): LOW,
     ("fits", "hole_missing"): CANNOT,
     ("fits", "not_engaged"): CANNOT,
     ("fits", "fit_mismatch"): CANNOT,

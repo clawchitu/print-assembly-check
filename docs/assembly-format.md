@@ -31,7 +31,7 @@
 | `tools.<名>` | 工具：`diameter`（能伸进孔的最大直径）、`reach`（能伸多长）、`straight`（/2，是不是直杆；写 `false` 时用它顶销报未查，没写 `true` 时「拧螺丝转不转得开」报未查）、`handle_diameter`（/2，手柄直径，写了就连手柄一起查） |
 | `holes[]` | 每一段孔一条：`id`（固定编号，改版后不变）、`part`、`label`、`from`/`to`（孔轴两端的坐标，`from` 是装入时先到的那头）、`diameter`、`fit`（设计意图：tight 紧 / slip 滑 / loose 松 / self_tap 自攻螺丝咬进去；/2 还有 thread 金属螺纹、heat_set 热熔铜螺母的孔，见「螺丝」）、`purpose`。**同一个零件、同一根轴上的两段孔要分成两条；两条写到同一段孔上会报不通过。** 螺丝头坐的沉孔不要写进来，配合是按进孔的那一段最粗处算的 |
 | `fit_rules` | 配合分类的界限（直径间隙，mm）：`tight_max_clearance` 默认 0.05、`slip_max_clearance` 默认 0.4；允许的过盈（直径，mm）：`tight_max_interference` 默认 0.1、`self_tap_max_interference` 默认 0.7、`heat_set_max_interference`（/2）默认 0.4，超过就算压不进 |
-| `rules`（/2） | 别的界限（mm）：`head_recess_extra` 螺丝头那里的空，直径比头至少大多少，默认 1.5；`tip_min_gap` 螺丝尖沿轴往前离别的件至少多少，默认 1.0 |
+| `rules`（/2） | 别的界限（mm）：`head_recess_extra` 螺丝头那里的空，直径比头至少大多少，默认 1.5；`tip_min_gap` 螺丝尖沿轴往前离别的件至少多少，默认 1.0；`passage_min` 放进去的路上每边至少空多少，默认 1.0 |
 | `steps[]` | 装配步骤，按顺序，见下。`id` 会用在图片文件名里，只能有字母、数字、`.`、`_`、`-`，最长 64 个；只差大小写算重复 |
 | `notes[]` | 给人看的备注，原样进报告 |
 
@@ -87,6 +87,19 @@
 - 每一摊的底座用 `state` 写，或者 `place` 时写 `secured_by`，不然算会动的件。`join` 不写 `secured_by` 时，并进来的一摊整个算会动，直到有销或螺丝连上它；并过来以前扶好的件要在并完以后重新 `hold`，不然靠它对位的销报未查。
 - 每一摊最后都要并进来，并完以后不能再往那一摊上装。
 
+## 从哪边放进去
+
+`place` 和 `join` 可以写从哪边放（只有 /2 认）：
+
+```json
+{"id": "18a", "action": "join", "sub": "hand", "in": "arm", "located_by": ["forearm"], "path": {"dir": [0, -1, 0], "approach_mm": 40}}
+```
+
+- `path`：`dir` 是往哪个方向放，`approach_mm` 是至少从多远开始查。沿这条直线每 0.5 mm 看一次碰不碰。起点已经在别的件里时，从完全离开的地方查起。不写 `path`，只查到位以后重不重叠，路线报未查。
+- 全按画的姿态查。能转开、能掰开的件，引擎不会转开再试，报不通过时会写明这一点。
+- 路上旁边的空：横着量，每边不到 `passage_min` 报余量小。写进 `located_by` 的件是有意留小、靠它定位的，只写缝有多大，不判。罩在一颗螺丝头或一根销上的窝也只写不判。
+- `envelope` 的件碰不到就是碰不到；碰到了，或者离 `schematic` 的件不到 1 mm，报未查。只有碰进模型里 1 mm 以上才算一定挡住。
+
 ## 不准的模型
 
 买来的件常常没有准确的模型。`model` 写明画的是什么，打印件不能写：
@@ -115,11 +128,10 @@
 
 这些字段 /2 已经认，写了不会被拒绝，但引擎还不会按它判。用到它们的动作整条报未查，写明用了哪一样；顶层的几张表没查也会写进「整套为什么不是通过」。以后哪个版本会查了，就从这里拿掉。
 
-- `rules` 里 `tip_min_gap`、`head_recess_extra` 以外的：`passage_min`、`min_gap`、`gear_min_depth_coef`、`gear_min_contact_ratio`、`axial_float_max`、`hands_max`。
+- `rules` 里 `tip_min_gap`、`head_recess_extra`、`passage_min` 以外的：`min_gap`、`gear_min_depth_coef`、`gear_min_contact_ratio`、`axial_float_max`、`hands_max`。
 - 顶层：`gears` 哪两件是一对齿轮、`stackups` 估的尺寸在范围两头时怎样。
-- 动作：`join` 并进来的路线和到位后碰不碰、`orient` 这一步怎么摆、`connect` 插插头。
-- 步骤：`path` 从哪边放、`located_by` 靠哪些件定位、`hold` 的 `mode`（`carry` 是托着重量），和新动作用的 `gravity`、`plug`、`to`、`port`。
-- 旁边有 `envelope` 或 `schematic` 的件时，`place` 到位后重不重叠。
+- 动作：`orient` 这一步怎么摆、`connect` 插插头。
+- 步骤：`hold` 的 `mode`（`carry` 是托着重量），和新动作用的 `gravity`、`plug`、`to`、`port`。
 - 标准件的插头尺寸，和不是 `insert` 装上的标准件的头、垫片尺寸：没和模型核对。旁边的动作按画的模型判，报告写明是哪些件。
 
 例子见 `fixtures/walle_arm_new/`：一条机器人手臂，92 个件，28 步。

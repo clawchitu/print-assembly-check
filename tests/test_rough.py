@@ -6,7 +6,7 @@ import pytest
 from synth import box, build, check, cyl, hole, plate
 
 from pac.core import FAIL, PASS, UNCHECKED
-from pac.engine import check_assembly
+from pac.engine import check_assembly, run_checks
 from pac.package import PackageError, load
 
 PARTS = {"top": plate(7, 10), "low": plate(0, 3)}
@@ -208,10 +208,15 @@ def test_lead_in_of_the_pin_counts_next_to_a_sketch(tmp_path):
     assert check(root, None)["locating"].status == UNCHECKED
 
 
-def test_put_down_next_to_such_a_part_is_unchecked(tmp_path):
+def test_put_down_next_to_such_a_part(tmp_path):
     root = rough(tmp_path, {"block": box(-8, 8, -8, 8, 40, 44)}, {"block": "envelope"}, before=HOLD, insert={"aligned_by": "8b"})
     pkg = load(root)
-    assert pkg.later == {"8": ["model"]}
+    assert pkg.later == {} and {i.id: i.status for i in run_checks(pkg)}["8.final_clear"] == PASS
+
+
+def test_part_that_is_not_drawn_as_it_is_and_is_held(tmp_path):
+    root = rough(tmp_path, {}, {"low": "envelope"}, before=HOLD, insert={"aligned_by": "8b"})
+    assert "model" in load(root).later["8b"]
 
 
 def test_model_is_a_word_we_know_and_not_for_printed_parts(tmp_path):

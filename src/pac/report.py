@@ -134,7 +134,8 @@ def _cannot(pkg: Package, items: list[Item], short: bool) -> str:
                 return "被挡住，装不上"
             step = next(s for s in pkg.steps if s.id == i.step)
             by = [_name(pkg, n) for n in i.evidence.parts]
-            return f"{_name(pkg, step.part)}被{'、'.join([n.strip() for n in by[:-1]] + by[-1:])}挡住，装不上"
+            what = _name(pkg, step.part) if step.part else f"{step.raw['sub']} 这一摊"
+            return f"{what}被{'、'.join([n.strip() for n in by[:-1]] + by[-1:])}挡住，装不上"
     return "装不上"
 
 

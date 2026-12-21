@@ -1,4 +1,4 @@
-"""The checks of a place step and of an insert step."""
+"""The checks of an insert step."""
 from __future__ import annotations
 
 import math
@@ -19,39 +19,6 @@ from .removal import _removal_item
 from .sizes import compare, unseen_text
 from .washers import washer_faults, washers_open
 from .rough import add_evidence, doubt, holes_in, surely
-
-
-def check_place(sess: Session, step: Step) -> list[Item]:
-    pkg = sess.pkg
-    deps = [step.part] + [n for n in pkg.installed_before(step.id) if n != step.part]
-    title = "放到位后和已装件不重叠"
-    iid = f"{step.id}.final_clear"
-    return [guarded(iid, step.id, title, deps, lambda: _final_clear_item(pkg, step, iid, title, deps)),
-            unchecked(f"{step.id}.path", step.id, "放得进去吗：从外面放到位的路线",
-                      "只看了放到位以后重不重叠，没查放进去的路线", deps)]
-
-
-def _final_clear_item(pkg: Package, step: Step, iid: str, title: str, deps: list[str]) -> Item:
-    bad = _bad_parts(pkg, deps)
-    if bad:
-        return unchecked(iid, step.id, title, "；".join(bad), deps)
-    me = pkg.parts[step.part].shape
-    hits, most = [], []
-    for n in deps[1:]:
-        pieces = geom.common_pieces(pkg.parts[n].shape, me)
-        if pieces:
-            hits.append({"part": n, "volume_mm3": round(sum(abs(s.volume) for s in pieces), 4)})
-            most.append(max(pieces, key=lambda s: abs(s.volume)))
-    if hits:
-        return failed(iid, step.id, title, "overlap",
-                      "到位后和 " + "、".join(pkg.parts[h["part"]].label for h in hits) + " 重叠",
-                      {"overlaps": hits}, deps, evidence=lambda: Evidence(
-                          [h["part"] for h in hits], [],
-                          [measured(f"overlap.{h['part']}", f"和 {pkg.parts[h['part']].label} 重叠", h["volume_mm3"], "mm³") for h in hits],
-                          [engine_limit("geom.VOLUME_EPS", of=f"overlap.{h['part']}") | {"key": f"volume_eps.{h['part']}"} for h in hits],
-                          [anchor(geom.inside_point(s), f"和 {pkg.parts[h['part']].label} 重叠 {_volume(h['volume_mm3'])} mm³", h["part"], f"overlap.{h['part']}")
-                           for h, s in zip(hits, most)]))
-    return Item(iid, step.id, title, PASS, f"{pkg.parts[step.part].label} 放到位后不和已装件重叠", {}, deps)
 
 
 def check_insert(sess: Session, step: Step) -> list[Item]:
@@ -171,10 +138,6 @@ def _holes_item(pkg: Package, ctx: StepContext, hole_parts: list[str], iid: str,
         return Item(iid, sid, title, UNCHECKED, f"未查：销还穿过说明里没写的孔：{_undeclared_text(pkg, ctx)}。"
                     "要在 through 里补上，不然配合和找孔算不全", {"holes": rows, "undeclared": ctx.undeclared}, deps)
     return Item(iid, sid, title, PASS, f"{len(rows)} 段孔都在销轴上找到了，孔径和位置和说明一致", {"holes": rows}, deps)
-
-
-def _volume(v: float) -> str:
-    return f"{v:.2f}" if v >= 0.01 else f"{v:.2g}"
 
 
 def _hole_at(ctx: StepContext, z: float, part: str) -> Hole | None:
