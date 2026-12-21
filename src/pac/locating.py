@@ -7,7 +7,7 @@ import build123d as bd
 
 from . import geom
 from .context import StepContext
-from .core import FAIL, PASS, Item, _bad_parts, guarded, unchecked
+from .core import FAIL, PASS, UNCHECKED, Item, _bad_parts, guarded, unchecked
 from .holes import HoleMatch
 from .package import Dim, Hole, Package, Step
 
@@ -118,8 +118,8 @@ def lateral_play(pkg: Package, step: Step, part: str, axis_plane: bd.Plane, limi
             "not_a_stop": sorted(set(moving) - {part}), "rotation": "未查"}
 
 
-def _insert_for_hold(pkg: Package, hold: Step) -> Step | None:
-    return next((s for s in pkg.steps if s.action == "insert" and hold.id in s.aligned_by), None)
+def _inserts_for_hold(pkg: Package, hold: Step) -> list[Step]:
+    return [s for s in pkg.steps if s.action == "insert" and hold.id in s.aligned_by]
 
 
 def _pin_diameter(pkg: Package, ins: Step) -> Dim | None:
@@ -154,7 +154,7 @@ class Session:
 
     def __init__(self, pkg: Package):
         self.pkg = pkg
-        self._play: dict[tuple[str, bool], dict] = {}
+        self._play: dict[tuple[str, str, bool], dict] = {}
         self._ctx: dict[str, StepContext] = {}
         self._held: dict[str, dict[str, str]] = {}
 
@@ -194,17 +194,14 @@ class Session:
             self._held[step_id] = {n: "wobbly" if n in tied else "loose" for n in seen if n not in fixed}
         return {n for n, h in self._held[step_id].items() if h in how}
 
-    def play(self, hold: Step, wobbly_stops: bool = False) -> dict | None:
-        """With `wobbly_stops`, parts held by a pin or screw count as a stop too, as if they stood
-        exactly where they are drawn."""
+    def play(self, hold: Step, ins: Step, wobbly_stops: bool = False) -> dict | None:
+        """How far the held part can wander, sideways to the pin of `ins`. With `wobbly_stops`, parts
+        held by a pin or screw count as a stop too, as if they stood exactly where they are drawn."""
         pkg = self.pkg
         deps = [hold.part] + [n for n in pkg.installed_before(hold.id) if n != hold.part]
         if _bad_parts(pkg, deps):
             return None
-        ins = _insert_for_hold(pkg, hold)
-        if ins is None:
-            return None
-        key = (hold.id, wobbly_stops)
+        key = (hold.id, ins.id, wobbly_stops)
         if key not in self._play:
             # search past what the holes allow, or "not stopped yet" could pass for "stays inside"
             ctx, pin = self.ctx(ins), _pin_diameter(pkg, ins)
@@ -216,34 +213,39 @@ class Session:
         return self._play[key]
 
 
-def check_hold(sess: Session, step: Step) -> list[Item]:
+def check_hold(sess: Session, step: Step, ins: Step | None = None) -> list[Item]:
+    """The locating item of a hold step: for the pin of `ins`, or the worst over every pin that relies on it."""
     iid, title = f"{step.id}.locating", "定位：不扶的时候孔会跑多远"
     deps = [step.part] + [n for n in sess.pkg.installed_before(step.id) if n != step.part]
-    return [guarded(iid, step.id, title, deps, lambda: _locating_item(sess, step, iid, title, deps))]
+    pins = [ins] if ins else _inserts_for_hold(sess.pkg, step)
+    if not pins:
+        return [unchecked(iid, step.id, title, "没有哪一步的销靠这一步对位（insert.aligned_by）", deps)]
+    items = [guarded(iid, step.id, title, deps, lambda p=p: _locating_item(sess, step, p, iid, title, deps)) for p in pins]
+    k = min(range(len(items)), key=lambda i: (FAIL, UNCHECKED, PASS).index(items[i].status))
+    if len(pins) > 1:
+        items[k].summary = f"几根销都靠这一步，最差的是 {sess.pkg.parts[pins[k].part].label}：{items[k].summary}"
+    return [items[k]]
 
 
-def _locating_item(sess: Session, step: Step, iid: str, title: str, deps: list[str]) -> Item:
+def _locating_item(sess: Session, step: Step, ins: Step, iid: str, title: str, deps: list[str]) -> Item:
     pkg = sess.pkg
     bad = _bad_parts(pkg, deps)
     if bad:
         return unchecked(iid, step.id, title, "；".join(bad), deps)
-    ins = _insert_for_hold(pkg, step)
-    if ins is None:
-        return unchecked(iid, step.id, title, "没有哪一步的销靠这一步对位（insert.aligned_by）", deps)
     pin = _pin_diameter(pkg, ins)
     deps = deps + [f"standard_parts.{pkg.parts[ins.part].spec}.diameter"]
     if pin is None:
         return unchecked(iid, step.id, title, "缺销的直径（standard_parts），算不出孔能容许偏多少", deps)
-    play = sess.play(step)
+    play = sess.play(step, ins)
     if play is None or "error" in play:
         return unchecked(iid, step.id, title, (play or {}).get("error", "算不出"), deps)
     ctx = sess.ctx(ins)
     # every hole of this part on this pin has to line up, listed in for_holes or not
     listed = [pkg.holes[h] for h in step.raw["for_holes"]]
-    other_pin = [h.id for h in listed if h not in ctx.through]
-    if other_pin:
-        return unchecked(iid, step.id, title, f"{'、'.join(other_pin)} 不在第 {ins.id} 步的 through 里：一个 hold 只算一根销，"
-                         "另一根销要另写一个 hold", deps)
+    known = {h for s in _inserts_for_hold(pkg, step) for h in s.raw["through"]}
+    stray = [h.id for h in listed if h.id not in known]
+    if stray:
+        return unchecked(iid, step.id, title, f"{'、'.join(stray)} 没有哪根靠这一步对位的销穿过", deps)
     holes = [h for h in ctx.through if h.part == step.part]
     why = _untrusted(pin, holes)
     if why:
@@ -277,12 +279,12 @@ def _locating_item(sess: Session, step: Step, iid: str, title: str, deps: list[s
                     "放上去孔就基本对正（只算平移，转动没查）", details, deps)
     wobbly = sess.not_fixed(step.id, ("wobbly",))
     if wobbly:
-        second = sess.play(step, wobbly_stops=True)
+        second = sess.play(step, ins, wobbly_stops=True)
         if second is None or "error" in second:
             return unchecked(iid, step.id, title, "它要靠销或螺丝带着的件挡住，能晃多少算不出：" + (second or {}).get("error", "有件不能用"), deps)
         if not second["unbounded"] and margins(second)["margin_mm"] >= 0:
             return unchecked(iid, step.id, title, "要靠 " + "、".join(pkg.parts[n].label for n in ([n for n in second["stopped_by"] if n in wobbly] or sorted(wobbly))) +
-                             " 挡住，可它只是被销或螺丝带着，说明里没写固定，会不会一起动没算；确实装牢的，在它的 place 里写 secured_by", deps)
+                             " 挡住，可它只是被销或螺丝带着，说明里没写固定，会不会一起动没算；确实装牢的，在它的 place 里写 secured_by；是销或螺丝本身的，列进后面一步 state", deps)
         margins(play)
     lead = pkg.spec_dim(pkg.standard, pkg.parts[ins.part].spec, "tip_chamfer", f"standard_parts.{pkg.parts[ins.part].spec}")
     if not play["unbounded"] and worst["margin_mm"] + (lead.lo if lead else LEAD_GUESS) >= 0:

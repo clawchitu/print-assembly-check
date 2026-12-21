@@ -26,7 +26,7 @@
 | `parts.<名>` | `file`、`sha256`（必须有，对不上就算版本不对）、`kind`（printed / bought / standard）、`label`（中文名）、`spec`（标准件规格名） |
 | `standard_parts.<规格>` | 标准件尺寸：销要有 `diameter`、`length`（总长；螺丝连头一起算）。引擎会拿它核对 STEP。可以有 `tip_chamfer` |
 | `tools.<名>` | 工具：`diameter`（能伸进孔的最大直径）、`reach`（能伸多长） |
-| `holes[]` | 每一段孔一条：`id`（固定编号，改版后不变）、`part`、`label`、`from`/`to`（孔轴两端的坐标，`from` 是装入时先到的那头）、`diameter`、`fit`（设计意图：tight 紧 / slip 滑 / loose 松 / self_tap 自攻螺丝咬进去）、`purpose`。**同一个零件、同一根轴上的两段孔要分成两条。** |
+| `holes[]` | 每一段孔一条：`id`（固定编号，改版后不变）、`part`、`label`、`from`/`to`（孔轴两端的坐标，`from` 是装入时先到的那头）、`diameter`、`fit`（设计意图：tight 紧 / slip 滑 / loose 松 / self_tap 自攻螺丝咬进去）、`purpose`。**同一个零件、同一根轴上的两段孔要分成两条。** 螺丝头坐的沉孔不要写进来，配合是按进孔的那一段最粗处算的 |
 | `fit_rules` | 配合分类的界限（直径间隙，mm）：`tight_max_clearance` 默认 0.05、`slip_max_clearance` 默认 0.4；允许的过盈（直径，mm）：`tight_max_interference` 默认 0.1、`self_tap_max_interference` 默认 0.7，超过就算压不进 |
 | `steps[]` | 装配步骤，按顺序，见下 |
 | `notes[]` | 给人看的备注，原样进报告 |
@@ -35,9 +35,9 @@
 
 | action | 意思 | 字段 |
 |---|---|---|
-| `state` | 某一步结束时已经装好的件 | `installed: [零件名]` |
-| `place` | 把一个件放到位 | `part`，可以有 `secured_by`（写了靠什么固定，比如「卡扣」；不写就算会动的件，拿它当挡块时定位报未查，哪怕已经有销或螺丝穿过它；确实装牢的要写） |
-| `hold` | 扶住一个件、保持孔对位（一个 hold 只管一根销，两根销写两个） | `part`、`for_holes: [孔 id]`（这个件在同一根销上的别的孔也会一起查） |
+| `state` | 某一步结束时已经装好的件。列进来就算固定，能当挡块；会动的件不要列 | `installed: [零件名]` |
+| `place` | 把一个件放到位 | `part`，可以有 `secured_by`（写了靠什么固定，比如「卡扣」；不写就算会动的件，不当挡块：没有销或螺丝把它连到固定件上的，当它不存在；连着的，要靠它挡住时定位报未查。确实装牢的要写） |
+| `hold` | 扶住一个件、保持孔对位（几根销都靠它时，每根各算一遍，取最差的） | `part`、`for_holes: [孔 id]`（这个件在同一根销上的别的孔也会一起查） |
 | `insert` | 沿一根轴把销（或螺丝）压进去 | `part`、`axis: {point, dir}`（`dir` 是压入方向）、`through: [孔 id，按先后]`、`approach_mm`（从入口上方多远开始查，必须大于 0，默认 20）、`aligned_by`（靠哪一个 hold 步骤对位，可以写几个）、`removal_tool`（顶出用的工具名） |
 
 一个大步骤拆成几个动作时用同一个前缀：`14a`、`14b`、`14c`。检查时 `step="14"` 查这三个，`step="14c"` 只查一个。

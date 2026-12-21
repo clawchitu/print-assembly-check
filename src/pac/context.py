@@ -3,6 +3,7 @@ pin moves towards -Z while it is pressed in."""
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 from functools import cached_property
 
 import build123d as bd
@@ -22,6 +23,15 @@ LENGTH_TOL = 0.05       # mm: modelled pin length vs. standard_parts
 def _max_interference(declared: str, rules: dict) -> float:
     """Diametral interference a described fit may have; 0 = none."""
     return {"tight": rules["tight_max_interference"], "self_tap": rules["self_tap_max_interference"]}.get(declared, 0.0)
+
+
+@dataclass(frozen=True)
+class Segment:
+    """One cylinder of the pin on its axis, where it is once the pin is home."""
+    z0: float
+    z1: float
+    lo: float                # diameter, over the described tolerance
+    hi: float
 
 
 class StepContext:
@@ -187,6 +197,62 @@ class StepContext:
                 out.append({"part": n, "diameter": round(b.diameter, 3), "z": [round(b.z0, 3), round(b.z1, 3)],
                             "offset_mm": round(b.offset, 3)})
         return out
+
+    @cached_property
+    def segments(self) -> list[Segment]:
+        """Every on-axis cylinder of the pin, from the tip up. The described tolerance goes for the shank
+        and for whatever is turned thicker or thinner along with it."""
+        on = [b for b in self.pin_shafts if b.offset <= POSITION_TOL]
+        spec = self.pkg.parts[self.moving].spec
+        d = self.pkg.spec_dim(self.pkg.standard, spec, "diameter", f"standard_parts.{spec}")
+        same = self.shank_faces(d) if d is not None else []
+        if not same:
+            return sorted((Segment(b.z0, b.z1, b.diameter, b.diameter) for b in on), key=lambda s: s.z0)
+        base = max(same, key=lambda b: b.z1 - b.z0).diameter
+        out = []
+        for b in on:
+            more = b.diameter - base if abs(b.diameter - base) > SPEC_TOL else 0.0
+            out.append(Segment(b.z0, b.z1, min(d.lo, d.value) + more, max(d.hi, d.value) + more))
+        return sorted(out, key=lambda s: s.z0)
+
+    def known_bores(self, name: str) -> list[tuple[float, float, float]]:
+        """(z0, z1, diameter) of the round bores of a part around the pin axis, declared or not."""
+        if name not in self._known:
+            spans = [(b.z0, b.z1, b.diameter) for b in geom.bores(self.local(name)) if b.parallel and b.offset <= SEARCH_RADIUS]
+            spans += [(m.z0, m.z1, m.diameter) for h, m in self.matches.items() if m.found and self.pkg.holes[h].part == name]
+            self._known[name] = spans
+        return self._known[name]
+
+    @cached_property
+    def _known(self) -> dict[str, list[tuple[float, float, float]]]:
+        return {}
+
+    def snug(self, direction: int, end: float, names: list[str]) -> list[str]:
+        """Parts that touch the pin's skin other than in a round bore while the pin travels between home
+        and `end` (the height it reaches above, direction +1, or below, -1): a square opening, a slot, a
+        clip. Nothing else notices them, because a snug fit does not overlap. Every cylinder of the pin is
+        looked at with its own radius over the heights it passes."""
+        out = []
+        for n in names:
+            if any(self._touches(n, s, *((s.z0, end) if direction > 0 else (end, s.z1))) for s in self.segments):
+                out.append(n)
+        return out
+
+    def _touches(self, name: str, s: Segment, z0: float, z1: float) -> bool:
+        r = (s.hi + self.pkg.fit_rules["tight_max_clearance"]) / 2
+        gaps, at = [], z0
+        for lo, hi, d in sorted(self.known_bores(name)):
+            if d / 2 <= s.hi / 2 + 0.5:             # in a wider one the pin's skin touches nothing anyway
+                gaps.append((at, lo - 0.1))         # a chamfer starts at the bore's own radius
+                at = max(at, hi + 0.1)
+        gaps.append((at, z1))
+        return any(min(b, z1) - a > 0.01 and
+                   geom.common_volume(self.local(name), geom.cylinder_z(r, a, min(b, z1)))[0] > 1e-4 for a, b in gaps)
+
+    @cached_property
+    def snug_on_the_way(self) -> list[str]:
+        top = max(z for h in self.through for z in self.hole_local(h)[1]) + self.approach + self.pin_box.size.Z
+        return self.snug(+1, top, [n for n in self.installed if self.pkg.parts[n].usable])
 
     @cached_property
     def _relieved(self) -> dict[str, bd.Shape]:
