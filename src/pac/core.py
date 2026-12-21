@@ -115,10 +115,16 @@ def advice(key: str, text: str, reprint: bool = True, verified: bool = False) ->
 FIX_DESCRIPTION = advice("fix_description", "核对说明和模型，看哪个是对的，把错的改过来")
 
 
+class Unproved(ValueError):
+    """It could not be shown that a way is clear. A caller that expects a contact or None must not mistake it for None."""
+
+
 def guarded(id_: str, step: str, title: str, deps: list[str], fn) -> Item:
     """Run one check; a geometry-kernel error makes that check unchecked instead of losing the report."""
     try:
         return fn()
+    except Unproved as exc:
+        return unchecked(id_, step, title, str(exc), deps)
     except Exception as exc:  # noqa: BLE001
         return unchecked(id_, step, title, f"几何运算出错（{type(exc).__name__}：{exc}）", deps)
 

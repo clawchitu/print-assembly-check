@@ -185,11 +185,15 @@ def test_thin_posts_side_by_side(tmp_path, d, asked):
     assert "缝 0.10" in put(tmp_path / "by", *posts, located_by=["p"])["passage"].summary
 
 
-@pytest.mark.parametrize("there", [box(AT - 20, AT + 20, -20, 20, -2, 40) - box(AT - 15, AT + 15, -15, 15, -1, 39), box(AT - 20, AT + 20, -20, 20, 40, 43)])
-def test_start_that_is_shut_in(tmp_path, there):
-    """The way is free from where it starts, but nothing gets there along it."""
+def test_start_that_is_shut_in(tmp_path):
+    there = box(AT - 20, AT + 20, -20, 20, -2, 40) - box(AT - 15, AT + 15, -15, 15, -1, 39)
     i = put(tmp_path, {"box": there}, block())["path"]
-    assert i.status == UNCHECKED and "从外面怎么到起点没查" in i.reason
+    assert i.status == UNCHECKED and "没找到能直着进来的路" in i.reason
+
+
+def test_start_below_an_open_roof(tmp_path):
+    i = put(tmp_path, {"roof": box(AT - 20, AT + 20, -20, 20, 40, 43)}, block())["path"]
+    assert i.status == PASS and "从侧面进" in i.summary and i.details["approach_mm"] == 20
 
 
 @pytest.mark.parametrize("names", ["ab", "ba"])

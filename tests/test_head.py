@@ -69,16 +69,36 @@ def test_way_in_for_the_tool(tmp_path):
     r = turned(tmp_path / "lid", {"lid": box(-3, 3, -3, 3, 30, 31)})["tool"]
     assert r.status == FAIL and (r.category, r.failure) == ("hard_to_assemble", "tool_blocked") and "lid" in r.summary
     assert r.details["blocked_by"] == [{"part": "lid", "above_head_mm": pytest.approx(18.6, abs=0.01)}] and r.evidence.measurements[0]["value"] == pytest.approx(18.6, abs=0.01)
-    assert turned(tmp_path / "far", {"lid": box(-3, 3, -3, 3, 62, 63)})["tool"].status == UNCHECKED     # beyond its reach, and nobody said how thick the handle is
+    assert turned(tmp_path / "far", {"lid": box(-3, 3, -3, 3, 62, 63)})["tool"].status == FAIL          # the rod has to get past it first
     assert turned(tmp_path / "far_thin", {"lid": box(1.6, 3, -3, 3, 62, 63)}, tool=BIT | {"handle_diameter": {"value": 3, "source": "drawing"}})["tool"].status == PASS
     assert turned(tmp_path / "beside", {"lid": box(1.1, 3, -3, 3, 30, 31)})["tool"].status == PASS
+
+
+@pytest.mark.parametrize("z, want", [(62, FAIL), (121.3, FAIL), (121.5, UNCHECKED), (312, UNCHECKED)])
+@pytest.mark.parametrize("handle", [{}, {"handle_diameter": {"value": 20, "source": "drawing"}}])
+def test_beam_far_above_leaves_room_for_the_whole_tool(tmp_path, z, want, handle):
+    """The head ends at 11.4, the blade is 50 long and the handle taken to be 60: from 121.4 on it all fits below the beam."""
+    i = turned(tmp_path, {"beam": box(-3, 3, -3, 3, z, z + 1)}, tool=BIT | handle)["tool"]
+    assert i.status == want and ("从侧面拿进来" in i.summary) == (want == UNCHECKED)
+
+
+@pytest.mark.parametrize("window, want", [(False, FAIL), (True, UNCHECKED)])
+def test_beam_far_above_with_walls_all_round(tmp_path, window, want):
+    walls = cyl(12, 10, 132) - cyl(10, 9, 130) - (box(5, 15, -4, 4, 5, 125) if window else cyl(0.1, 0, 1))
+    i = turned(tmp_path, {"tube": walls})["tool"]
+    assert i.status == want
+
+
+def test_near_thing_counts_even_with_a_beam_far_above(tmp_path):
+    i = turned(tmp_path, {"beam": box(-3, 3, -3, 3, 312, 313), "lid": box(-3, 3, -3, 3, 30, 31)})["tool"]
+    assert i.status == FAIL and [b["part"] for b in i.details["blocked_by"]] == ["lid", "beam"]
 
 
 def test_handle_is_thicker(tmp_path):
     lid = {"lid": box(5, 8, -3, 3, 70, 75)}
     assert turned(tmp_path / "a", lid)["tool"].status == UNCHECKED
     assert turned(tmp_path / "c", {"lid": box(11, 14, -3, 3, 70, 75)})["tool"].status == PASS
-    assert turned(tmp_path / "d", {"lid": box(5, 8, -3, 3, 130, 135)})["tool"].status == PASS          # past the end of the handle
+    assert turned(tmp_path / "d", {"lid": box(5, 8, -3, 3, 130, 135)})["tool"].status == UNCHECKED     # the handle has to get past it, and its diameter is unknown
     assert turned(tmp_path / "b", lid, tool=BIT | {"handle_diameter": {"value": 20, "source": "drawing"}})["tool"].status == FAIL
 
 

@@ -6,7 +6,7 @@ from typing import Any
 
 import build123d as bd
 
-from . import geom
+from . import geom, motion
 from .context import StepContext, _undeclared_text
 from .core import FIX_DESCRIPTION, PASS, UNCHECKED, Item, _bad_parts, failed, guarded, unchecked
 from .evidence import Evidence, anchor, computed_limit, engine_limit, measured, of_faults
@@ -39,12 +39,18 @@ def check_insert(sess: Session, step: Step) -> list[Item]:
             return fn(sess, step, iid, title, deps, *layers["v"])
         return run
 
+    def path(iid, title, deps):
+        try:
+            return _path_item(pkg, ctx, iid, title, deps)
+        except motion.Unproved as exc:
+            return unchecked(iid, sid, title, f"沿销轴从起点平移，{exc}", deps)
+
     items = []
     for key, title, deps, fn in (
         ("pin", "销的模型和说明对得上", [step.part, *step.raw.get("with", [])] + dims, lambda *a: _pin_item(pkg, ctx, step, *a)),
         ("holes", "孔和说明对得上（逐段）", list(dict.fromkeys(hole_parts + everything)),
          lambda *a: _holes_item(pkg, ctx, hole_parts, *a)),
-        ("path", "整段直插：沿销轴一路压到底", everything, lambda *a: _path_item(pkg, ctx, *a)),
+        ("path", "整段直插：沿销轴一路压到底", everything, path),
         ("fits", "每层配合（按设计值）", list(dict.fromkeys(fit_deps + everything)), with_layers(_fits_item)),
         ("press", "压不压得动：一根销几处紧配合", list(dict.fromkeys(fit_deps + everything)), with_layers(_press_item)),
         ("entry", "找孔：每层入口容许偏多少、实际会偏多少（含导向）", list(dict.fromkeys(hole_parts + dims + everything)), with_layers(_entry_item)),
@@ -156,6 +162,13 @@ def _layer_at(ctx: StepContext, z: float, part: str) -> str:
     return f"{h.label}（{h.id}）" if h else "不在任何一层孔里（途中）"
 
 
+def _clear(ctx: StepContext, part: str, S: float) -> bool:
+    try:
+        return ctx.sweep(bd.Pos(0, 0, S) * ctx.pin, [part], -1.0, S) is None
+    except motion.Unproved:         # stays unsure: another part may still be found to be in the way for certain
+        return False
+
+
 def _path_item(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[str]) -> Item:
     bad = _bad_parts(pkg, deps)
     if bad:
@@ -169,13 +182,14 @@ def _path_item(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[
     # from the mouth in the model: one that is declared too low must not hide what is in the way above it
     tops = [max(max(ctx.hole_local(h)[1]), m.mouth if (m := ctx.matches.get(h.id)) and m.found else -math.inf) for h in ctx.through]
     pin_bottom = ctx.pin_box.min.Z
-    S = max(tops) + ctx.approach - pin_bottom
+    under = ctx.step.raw.get("with", [])
+    S = motion.outside([geom.body(ctx.pin), *(geom.body(ctx.local(n)) for n in under)],
+                       (geom.body(ctx.local(n)) for n in ctx.installed), max(tops) + ctx.approach - pin_bottom)
     # move from S (pin well above the entry) down to 0 (final position)
     rough = ctx.rough(ctx.installed, ctx.swept(0.0, S), "销走的路", ctx.pin_solid(-1), relieved=True)
     for r in rough:         # a rod is more than the pin where that is hollow or not round; the real part is no more than its hull
-        if r["verdict"] == "unsure" and r["model"] == "envelope" and not ctx.sweep(bd.Pos(0, 0, S) * ctx.pin, [r["part"]], -1.0, S):
+        if r["verdict"] == "unsure" and r["model"] == "envelope" and _clear(ctx, r["part"], S):
             r["verdict"] = "clear"
-    under = ctx.step.raw.get("with", [])
     for n in under:
         b = ctx.local(n).bounding_box()
         rough += ctx.rough(ctx.installed, [(geom.reach_from_axis(ctx.local(n)), b.min.Z, b.max.Z + S)], f"{pkg.parts[n].label}走的路", False, relieved=True)
@@ -183,7 +197,7 @@ def _path_item(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[
     firm = [n for n in ctx.installed if pkg.parts[n].model == "exact" or n in sure]
     res = ctx.sweep(bd.Pos(0, 0, S) * ctx.pin, firm, -1.0, S)
     final = ctx.hit(ctx.pin, firm)
-    details = {"travel_mm": round(S, 3), "approach_mm": ctx.approach, "sample_step_mm": ctx.sweep_step,
+    details = {"resolution_mm": motion.RESOLUTION, "travel_mm": round(S, 3), "approach_mm": ctx.approach, "sample_step_mm": ctx.sweep_step,
                "final_position_clear": final is None, "passed_through": [h.id for h in ctx.passed]} | ({"rough_models": rough} if rough else {})
     passed = ("；装好以后销不在 " + "、".join(f"{h.label}（{h.id}）" for h in ctx.passed) + " 里，只是路过") if ctx.passed else ""
     for n in under if res is None else []:
@@ -198,8 +212,9 @@ def _path_item(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[
     if res is None and any(r["verdict"] == "unsure" for r in rough):
         return Item(iid, ctx.step.id, title, UNCHECKED, "未查：" + "；".join(doubt(pkg, r) for r in rough if r["verdict"] == "unsure") + "。别的件都不碰", details, deps)
     if res is None:
+        details["clearance_lower_mm"] = 0.0
         return Item(iid, title=title, step=ctx.step.id, status=PASS,
-                    summary=f"按模型尺寸，从入口上方 {ctx.approach:g} mm 一路压到底，沿途和到位后都不碰（说明写了紧配合、自攻的孔壁除外）{passed}",
+                    summary=f"按模型尺寸，从入口上方 {S + pin_bottom - max(tops):g} mm 一路压到底（说明写 {ctx.approach:g} mm），沿途和到位后都不碰（说明写了紧配合、自攻的孔壁除外）{passed}",
                     details=details, depends_on=deps)
     t, who, vol, box = res
     s_left = S - t                       # distance still to go when it first touches

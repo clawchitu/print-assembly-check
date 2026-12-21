@@ -1,6 +1,6 @@
 """Putting a part, or a whole sub-assembly, where it goes: whether it is clear of the others there, and on the way.
 
-The way is what the description says: straight along `path.dir`, from `approach_mm` away. In the frame used here it runs
+The way is what the description says: straight along `path.dir`, with the last `approach_mm` specified. In the frame used here it runs
 towards local -Z. Everything is as it is drawn: a part that could be turned out of the way is not.
 """
 from __future__ import annotations
@@ -12,19 +12,16 @@ from typing import Iterator
 import build123d as bd
 import numpy as np
 
-from . import geom
-from .core import PASS, UNCHECKED, Item, _bad_parts, advice, failed, guarded, unchecked
+from . import geom, motion
+from .core import FAIL, PASS, UNCHECKED, Item, _bad_parts, advice, failed, guarded, unchecked
 from .evidence import Evidence, anchor, computed_limit, design_limit, engine_limit, measured
 from .package import Package, Step
 from .rough import KIND_ZH, MODEL_SLACK
 
-ROUTE_STEP = 0.5        # mm between the positions looked at on the way, besides those where edges come level
-LEVEL = 0.01            # mm: heights at which edges come level are told apart to this
-OUT_STEP = 2.0          # mm between the positions looked at beyond the start
+ROUTE_STEP = 0.5        # mm between extra witnesses inside a rough model
 CONTACT_TOL = 0.01      # mm: first contact is located to this resolution
-SIDE_STEP = 1.0         # mm between the positions on the way at which the room to the sides is measured
 SIDE_DIRS = 24          # directions tried around the way
-SIDE_FINE = 0.25        # mm: something as thin as this is not jumped over when looking to the side
+SIDE_FINE = 0.25        # mm: stop halving a lateral trial displacement below this
 SIDE_TOL = 0.005        # mm: room to the side is found to this resolution
 LOCATED_REACH = 2.0     # mm: looked this far for what a part is said to be located by
 
@@ -39,6 +36,9 @@ class Route:
         self.way = step.raw.get("path")
         self.length = float(self.way["approach_mm"]) if self.way else 0.0
         self.plane = geom.axis_plane((0, 0, 0), self.way["dir"]) if self.way else bd.Plane.XY
+        self.doubts = []
+        self.side = None
+        self.access = None
         self.what = pkg.parts[step.part].label if step.part else f"{step.raw['sub']} 这一摊"
 
     @cached_property
@@ -50,22 +50,29 @@ class Route:
         return {n: geom.body(s) for n, s in self.shapes.items()}
 
     @cached_property
+    def parts(self):
+        return {n: motion.Part(s, self.bodies[n]) for n, s in self.shapes.items()}
+
+    @cached_property
+    def outside(self):
+        return motion.outside([self.bodies[m] for m in self.moving], (self.bodies[f] for f in self.fixed), self.length)
+
+    @cached_property
     def _features(self) -> dict[str, np.ndarray]:
         return {}
 
     def level(self, m: str, f: str, reach: float) -> list[float]:
-        """Where on the way an edge of the one comes level with an edge of the other next to it, and between those places.
-        Whatever meets, or passes at the side, over a stretch shorter than the steps does so at one of these."""
+        """Witnesses only. Include the centres of curved features as well as the rims."""
         for n in (m, f):
             if n not in self._features:
                 self._features[n] = geom.features(self.shapes[n])
         a, b = self._features[m], self._features[f]
         near = np.all([(a[:, None, i] <= b[None, :, i + 3] + reach) & (b[None, :, i] <= a[:, None, i + 3] + reach) for i in (0, 1)], axis=0)
         i, j = np.nonzero(near)
-        at = np.unique(np.round(np.concatenate([b[j, q] - a[i, p] for p in (2, 5) for q in (2, 5)]) / LEVEL) * LEVEL)
-        at = at[(at > 0) & (at < self.length)]
-        between = (at[1:] + at[:-1]) / 2
-        return [float(t) for t in (*at, *between[np.diff(at) < ROUTE_STEP])]
+        at = np.unique(np.concatenate([b[j, q] - a[i, p] for p in (2, 5) for q in (2, 5)] +
+                                      [(b[j, 2] + b[j, 5] - a[i, 2] - a[i, 5]) / 2]))
+        at = np.unique(np.r_[0., at[(at > 0) & (at < self.length)], self.length])
+        return [float(t) for t in (*at, *((at[1:] + at[:-1]) / 2))]
 
     def rough(self, *names: str) -> list[str]:
         return [n for n in names if self.pkg.parts[n].model != "exact"]
@@ -115,55 +122,71 @@ class Route:
     def contacts(self) -> tuple[tuple | None, tuple | None]:
         """On the way: (the first contact as it is drawn, the first that is certain), each (still to go, moving, standing,
         what they have in common)."""
-        if any(self.certain(m, f, self.pieces(m, f, self.length), self.length) for m, f in self.pairs(self.length)):
-            low = min(self.bodies[m].box[0][2] for m in self.moving)        # it starts inside: from further out, clear of everything
-            self.length = max(self.bodies[f].box[1][2] for f in self.fixed) - low + 1.0
+        asked = self.length
+        inside = any(self.pieces(m, f, asked) for m, f in self.pairs(asked))
+        if inside:
+            self.length = self.outside
         drawn = sure = None
         for m in self.moving:
             for f in self.fixed:
-                d, c = self._meets(m, f, drawn[0] if drawn else -1.0, sure[0] if sure else -1.0)
-                drawn, sure = d or drawn, c or sure
+                result = motion.travel(self.parts[m], self.parts[f], f, self.length, 0.0)
+                if result.status == UNCHECKED:
+                    self.doubts.append(f"{self.label(m)} 和 {self.label(f)}：{result.reason}")
+                if result.status != FAIL:
+                    continue
+                hit = result.at, m, f, result.pieces
+                if drawn is None or hit[0] > drawn[0]:
+                    drawn = hit
+                if not self.certain(m, f, hit[3], hit[0]):
+                    # A shallow hit in a rough model is inconclusive. Only a deeper witness can settle it.
+                    for k in range(1, math.ceil(hit[0] / ROUTE_STEP) + 1):
+                        t = max(0., hit[0] - k * ROUTE_STEP)
+                        if self.certain(m, f, self.pieces(m, f, t), t):
+                            hit = self._first(m, f, t, t + ROUTE_STEP, True)
+                            break
+                    else:
+                        continue
+                if sure is None or hit[0] > sure[0]:
+                    sure = hit
+        if not drawn and self.outside > asked:
+            for m in self.moving:
+                for f in self.fixed:
+                    result = motion.travel(self.parts[m], self.parts[f], f, self.outside, asked)
+                    if result.status != PASS:
+                        self.access = m, result
+                        break
+                if self.access:
+                    break
+            if self.access:
+                self.side = self._side_entry()
+            else:
+                self.length = self.outside
         return drawn, sure
 
-    def _meets(self, m: str, f: str, drawn_at: float, sure_at: float) -> tuple[tuple | None, tuple | None]:
-        """The first contact of two parts as they are drawn, and the first that is certain; None when it is not before those known."""
-        me, it = self.bodies[m], self.bodies[f]
-        if not all(me.box[0][i] <= it.box[1][i] and it.box[0][i] <= me.box[1][i] for i in (0, 1)):
-            return None, None
-        top = min(self.length, it.box[1][2] - me.box[0][2])
-        n = max(1, math.ceil(self.length / ROUTE_STEP))
-        times = {self.length, *(max(0.0, self.length - k * ROUTE_STEP) for k in range(n + 1)), *self.level(m, f, 0.0), *(t for t in (drawn_at, sure_at) if t >= 0)}
-        drawn, looked, before = None, False, self.length
-        for t in sorted(times, reverse=True):
-            if t < sure_at:
-                break
-            if t <= top + 1e-6 and (both := self.pieces(m, f, t)):
-                if not looked and t >= drawn_at:
-                    first = self._first(m, f, t, before, False)
-                    drawn = first if first[0] > drawn_at + CONTACT_TOL else None
-                looked = True
-                if self.certain(m, f, both, t):
-                    hit = self._first(m, f, t, before, True)
-                    return drawn, hit if hit[0] > sure_at + CONTACT_TOL else None
-            before = t
-        return drawn, None
+    def _side_entry(self):
+        """The whole lot must get to the specified start along the same line."""
+        for k in range(SIDE_DIRS):
+            angle = 2 * math.pi * k / SIDE_DIRS
+            plane = geom.axis_plane((0, 0, 0), (math.cos(angle), math.sin(angle), 0))
+            parts = {n: motion.Part(geom.to_local(plane, bd.Pos(0, 0, self.length if n in self.moving else 0) * s))
+                     for n, s in self.shapes.items()}
+            length = motion.outside([parts[m].body for m in self.moving], (parts[f].body for f in self.fixed))
+            if length and all(motion.travel(parts[m], parts[f], f, length, 0.0,
+                                            MODEL_SLACK if self.schematic(m, f) else 0.).status == PASS
+                              for m in self.moving for f in self.fixed):
+                return angle, parts, length
+        return None
 
-    @cached_property
-    def beyond(self) -> tuple[float, str, str] | None:
-        """Further out than the way starts, on the same line: (how far out, moving, standing) of the first that is there."""
-        best = None
-        for m in self.moving:
-            for f in self.fixed:
-                me, it = self.bodies[m], self.bodies[f]
-                if self.rough(m, f) or not all(me.box[0][i] <= it.box[1][i] and it.box[0][i] <= me.box[1][i] for i in (0, 1)):
-                    continue
-                t, end = self.length + OUT_STEP, it.box[1][2] - me.box[0][2]
-                while t < min(end, best[0] if best else end):
-                    if self.pieces(m, f, t):
-                        best = (t, m, f)
-                        break
-                    t += OUT_STEP
-        return best
+    def schematic(self, m, f):
+        return "schematic" in (self.pkg.parts[m].model, self.pkg.parts[f].model)
+
+    def room_proof(self, m, f, reach):
+        if self.side:
+            _, parts, length = self.side
+            result = motion.travel(parts[m], parts[f], f, length, 0.0, reach)
+            if result.status != PASS:
+                return result
+        return motion.travel(self.parts[m], self.parts[f], f, self.length, 0.0, reach)
 
     def _first(self, m: str, f: str, hi: float, lo: float, sure: bool) -> tuple:
         """`hi`: they meet with this much to go; `lo`: they did not yet, or it is where the way starts."""
@@ -184,7 +207,12 @@ class Route:
         """(least room to the side, where, at which angle) between two parts at some places on the way; None: more than
         `reach`. They must not meet at any of them."""
         best, (lo, hi), (a, b), known = None, self.bodies[m].box, self.bodies[f].box, []
+        checked = None
         for t in heights:
+            if best and best != checked:
+                checked = best
+                if best[0] <= SIDE_TOL or self.room_proof(m, f, best[0] - SIDE_TOL).status == PASS:
+                    break
             far = best[0] if best else reach
             if not (lo[2] + t < b[2] and a[2] < hi[2] + t and all(lo[i] - far < b[i] and a[i] < hi[i] + far for i in (0, 1))):
                 continue
@@ -195,7 +223,7 @@ class Route:
             if d >= far:                    # there is at least as much room to the side as there is at all
                 continue
             way = q - p
-            if d > SIDE_TOL and abs(way.Z) < SIDE_TOL and self._side(m, f, t, d + 2 * SIDE_TOL, math.atan2(way.Y, way.X)):
+            if d > SIDE_TOL and abs(way.Z) <= motion.EPS and self._side(m, f, t, min(far, d + 2 * SIDE_TOL), math.atan2(way.Y, way.X)):
                 best = (d, t, math.atan2(way.Y, way.X))
                 continue
             for k in range(SIDE_DIRS):      # nearest above or below: look around
@@ -208,18 +236,15 @@ class Route:
                 while c - near > SIDE_TOL:
                     mid = (near + c) / 2
                     near, c = (near, mid) if self._side(m, f, t, mid, angle) else (mid, c)
-                best = (near, t, angle)
+                best = (c, t, angle)
         return best
-
-    def heights(self, m: str, f: str, reach: float) -> list[float]:
-        return sorted({*(min(self.length, k * SIDE_STEP) for k in range(math.ceil(self.length / SIDE_STEP) + 1)), *self.level(m, f, reach)})
 
     def sketches(self) -> list[tuple[str, str, list]]:
         """Pairs that do not meet on the way as they are drawn, but one is a sketch, and a bigger one might be in the way:
         too close at its side, or anywhere once home. To end up against what it is located by is what is meant."""
         by = self.step.raw.get("located_by", [])
-        return [(m, f, []) for m in self.moving for f in self.fixed if "schematic" in (self.pkg.parts[m].model, self.pkg.parts[f].model)
-                and (f not in by and self.close(m, f) or self.room(m, f, MODEL_SLACK, self.heights(m, f, MODEL_SLACK)))]
+        return [(m, f, []) for m in self.moving for f in self.fixed if self.schematic(m, f)
+                and (f not in by and self.close(m, f) or self.room_proof(m, f, MODEL_SLACK).status != PASS)]
 
     def rides_on(self, m: str, f: str, t: float, reach: float) -> bool:
         """A pocket around the head of a screw, or a bore around a pin: that one part stops it on two opposite sides."""
@@ -273,7 +298,7 @@ def volume(v: float) -> str:
 def _path_item(r: Route, iid: str, title: str, deps: list[str]) -> Item:
     pkg, sid, asked = r.pkg, r.step.id, float(r.way["approach_mm"])
     first, sure = r.contacts
-    details = {"travel_mm": round(r.length, 3), "approach_mm": asked, "sample_step_mm": ROUTE_STEP}
+    details = {"resolution_mm": motion.RESOLUTION, "travel_mm": round(r.length, 3), "approach_mm": asked, "outside_mm": round(r.outside, 3)}
 
     def row(hit):
         t, m, f, both = hit
@@ -290,15 +315,24 @@ def _path_item(r: Route, iid: str, title: str, deps: list[str]) -> Item:
                       lambda: Evidence([f], [], [measured("remaining", "离到位还差", t), measured("overlap", f"碰到 {pkg.parts[f].label} 时重叠", row(sure)["volume_mm3"], "mm³")],
                                        [computed_limit("remaining_allowed", "离到位还差", "<=", 0, "按说明要一路放到位", of="remaining"), engine_limit("geom.VOLUME_EPS", of="overlap")],
                                        [anchor(r.world(geom.inside_point(max(both, key=lambda s: abs(s.volume)))), f"{pkg.parts[m].label} 在这里碰到 {pkg.parts[f].label}", f, "remaining")]))
+    if r.doubts:
+        return Item(iid, sid, title, UNCHECKED, "未查：" + "；".join(r.doubts), details, deps)
+    if r.access and not r.side:
+        m, result = r.access
+        details["beyond"] = {"out_mm": result.at, "part": result.part, "of": m}
+        why = result.reason or f"{r.label(m)} 被 {r.label(result.part)} 挡住"
+        return Item(iid, sid, title, UNCHECKED, f"未查：{why}，没找到能直着进来的路，试了 {SIDE_DIRS} 个侧向，从外面怎么到起点没查清", details, deps)
     vague = r.sketches()
     if first or vague:
         why = f"离到位还差 {first[0]:.2f} mm 时 {r.label(first[1])} 碰到 {r.label(first[2])}，模型不准，要对实物" if first else _doubts(r, vague)
         return Item(iid, sid, title, UNCHECKED, f"未查：{why}。别的件都不碰", details, deps)
-    if r.beyond:
-        out, m, f = r.beyond
-        details["beyond"] = {"out_mm": round(out, 1), "part": f, "of": m}
-        return Item(iid, sid, title, UNCHECKED, f"未查：从 {asked:g} mm 外放到位，沿途都不碰，可再往外 {out - r.length:.0f} mm 左右 {r.label(m)} 就碰到 {r.label(f)}，从外面怎么到起点没查", details, deps)
-    return Item(iid, sid, title, PASS, f"按画的姿态，从 {asked:g} mm 外直着放到位，沿途都不碰", details, deps)
+    details["clearance_lower_mm"] = 0.0
+    if r.side:
+        angle, _, length = r.side
+        details["side_dir"] = list(r.world(bd.Vector(math.cos(angle), math.sin(angle), 0)) - r.world(bd.Vector(0, 0, 0)))
+        details["side_travel_mm"] = round(length, 3)
+        return Item(iid, sid, title, PASS, f"从侧面进，再从 {asked:g} mm 外直着放到位，沿途都不碰", details, deps)
+    return Item(iid, sid, title, PASS, f"按画的姿态，从 {r.length:g} mm 外直着放到位，沿途都不碰（说明写 {asked:g} mm）", details, deps)
 
 
 def _passage_item(r: Route, iid: str, title: str, deps: list[str]) -> Item:
@@ -306,14 +340,21 @@ def _passage_item(r: Route, iid: str, title: str, deps: list[str]) -> Item:
     if r.contacts[1] or r.at_home[0]:
         return unchecked(iid, sid, title, "放不进去，量旁边的空没有意义", deps)
     by = r.step.raw.get("located_by", [])
-    located, rows = [], []
+    if r.access and not r.side:
+        return unchecked(iid, sid, title, "到起点的路没查清，不能确认整段侧隙", deps)
+    located, rows, open_ = [], [], []
     for f in r.fixed:
         for m in r.moving:
             if f in by:
                 continue
-            meets = r.rough(m, f) and (any(x and x[1:3] == (m, f) for x in r.contacts) or any((m, f) == (n, g) and both for n, g, both in r.at_home[1]) or r._meets(m, f, -1.0, -1.0)[0])
-            got = None if meets else r.room(m, f, limit, r.heights(m, f, limit))
-            if meets or got and got[0] < limit - 2 * SIDE_TOL:
+            bound = r.room_proof(m, f, limit)
+            if bound.status == PASS:
+                continue
+            meets = r.rough(m, f) and motion.travel(r.parts[m], r.parts[f], f, r.length, 0.).status == FAIL
+            got = None if meets else r.room(m, f, limit, r.level(m, f, limit))
+            if not meets and (not got or got[0] >= limit - motion.EPS):
+                open_.append(f"{r.label(m)} 和 {r.label(f)}：{bound.reason}")
+            else:
                 row = {"part": f, "of": m, "gap_mm": round(got[0], 3) if got else 0.0, "remaining_mm": round(got[1], 3) if got else None, "direction": got[2] if got else None}
                 rows.append(row | {"kind": "rough" if r.rough(m, f) else "around_a_fastener" if r.rides_on(m, f, got[1], limit) else "gap"})
     for f in by:
@@ -322,7 +363,7 @@ def _passage_item(r: Route, iid: str, title: str, deps: list[str]) -> Item:
         located.append({"part": f, "gap_mm": round(min(got)[0], 3) if got else None, "stops_along_the_way": stop, "model": pkg.parts[f].model})
     rows.sort(key=lambda x: x["gap_mm"])
     tight, vague, around = ([x for x in rows if x["kind"] == k] for k in ("gap", "rough", "around_a_fastener"))
-    details = {"gap_mm": tight[0]["gap_mm"] if tight else limit, "at_least": not tight, "asked_mm": limit, "sample_step_mm": SIDE_STEP,
+    details = {"gap_mm": tight[0]["gap_mm"] if tight else limit, "at_least": not tight, "asked_mm": limit,
                "beside": [{k: v for k, v in x.items() if k != "direction"} for x in rows], "located_by": located}
     said = [f"{r.label(x['part'])} 是定位的件，" + (f"缝 {x['gap_mm']:.2f}，不判大小" if x["gap_mm"] is not None else "顶在放入的方向上" if x["stops_along_the_way"] else "可是没挡着它，这条声明没起作用") for x in located]
     said += [f"罩在 {pkg.parts[x['part']].label} 上，周围 {x['gap_mm']:.2f}，没有适用的界限，不判" for x in around]
@@ -341,6 +382,9 @@ def _passage_item(r: Route, iid: str, title: str, deps: list[str]) -> Item:
                       [advice("wider_opening", f"把这里每边放到 {limit:g} mm 以上", reprint=True),
                        advice("say_located", f"这里要是有意留小、靠它定位的，在说明里写进 located_by（{f}）", reprint=False)], evidence=proof,
                       margin={"value": gap, "limit": limit, "short_by": round(limit - gap, 3), "unit": "mm"})
+    if open_:
+        details.update(gap_mm=None, at_least=False)
+        return Item(iid, sid, title, UNCHECKED, "未查：" + "；".join(open_) + tail, details, deps)
     if vague:
         return Item(iid, sid, title, UNCHECKED, "未查：" + "；".join(f"{r.label(x['of'])} 经过 {r.label(x['part'])} 时按模型一边空 {x['gap_mm']:.2f} mm" for x in vague) + f"，要对实物{tail}", details, deps)
     return Item(iid, sid, title, PASS, f"路上每边都空 {limit:g} mm 以上{tail}", details, deps)

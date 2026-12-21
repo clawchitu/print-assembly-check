@@ -264,8 +264,9 @@ def inside_point(solid: bd.Solid) -> bd.Vector:
     return c if solid.is_inside(c) else min((v.center() for v in solid.vertices()), key=lambda p: (p - c).length)
 
 
-def common_pieces(a: bd.Shape | Body, b: bd.Shape | Body) -> list[bd.Solid]:
-    """The solids a and b have in common.
+def common_pieces(a: bd.Shape | Body, b: bd.Shape | Body, *, keep_small: bool = False) -> list[bd.Solid]:
+    """The solids a and b have in common. A motion proof needs even a trace of overlap:
+    the maximum on the interval can be larger than the volume at a single position.
 
     Adapted from assembly_fit.boolean_solids / measure_pair.
     Modified: returns the common solids only (no closest points), skips the
@@ -289,7 +290,7 @@ def common_pieces(a: bd.Shape | Body, b: bd.Shape | Body) -> list[bd.Solid]:
             if not common.is_valid:
                 raise ValueError("invalid boolean result during collision test")
             pieces = common.solids()
-            if sum(abs(s.volume) for s in pieces) > VOLUME_EPS:
+            if sum(abs(s.volume) for s in pieces) > (0 if keep_small else VOLUME_EPS):
                 out += pieces
     return out
 

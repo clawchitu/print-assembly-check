@@ -1,6 +1,4 @@
-"""Straight ways in, set by somebody who did not write the engine: each problem with good cases that have to stay good.
-
-What the engine does not find yet is marked; the mark goes when it does."""
+"""Straight ways in, set by somebody who did not write the engine: each problem with good cases that have to stay good."""
 import json
 
 import build123d as bd
@@ -12,8 +10,6 @@ from pac.engine import check_assembly
 from pac.geom import common_volume, digest
 from pac.package import load
 from pac.requirements import accept
-
-NOT_YET = pytest.mark.xfail(strict=True, reason="the way in is only looked at in steps, and not from outside")
 
 
 def put(root, fixed, moving, travel=10, direction=(0, 0, -1)):
@@ -51,7 +47,6 @@ def test_start_outside(tmp_path):
     assert put(tmp_path / "from_outside", lid_with(4), SHEET, 12) == (FAIL, FAIL)
 
 
-@NOT_YET
 def test_start_that_is_already_inside(tmp_path):
     """A 6 by 6 sheet under a window of 4 by 4: from the start that is written it goes, but it cannot get there."""
     assert overlap(lid_with(4), SHEET, 11) > 0
@@ -63,14 +58,14 @@ def rail(radius, x, z):
     return bd.Pos(x, 0, z) * bd.Rot(90, 0, 0) * bd.Rot(0, 0, 90) * bd.Cylinder(radius, 8)
 
 
-@pytest.mark.parametrize("x, z, want", [(2.4, 2.25, (PASS, PASS)), (1.18, 2.5, (FAIL, FAIL)), pytest.param(1.18, 2.25, (FAIL, FAIL), marks=NOT_YET), pytest.param(2.18, 2.25, (PASS, FAIL), marks=NOT_YET)])
+@pytest.mark.parametrize("x, z, want", [(2.4, 2.25, (PASS, PASS)), (1.18, 2.5, (FAIL, FAIL)), (1.18, 2.25, (FAIL, FAIL)), (1.2, 2.25, (PASS, FAIL)), (2.18, 2.25, (PASS, FAIL))])
 def test_two_rods_that_pass_each_other(tmp_path, x, z, want):
     """Radii 0.8 and 0.4: at 1.18 they are 0.02 into each other for a moment, at 2.18 there is 0.98 between them."""
     assert (overlap(rail(0.8, x, z), rail(0.4, 0, 0), z) > 0) == (x < 1.2)
     assert put(tmp_path / "p", rail(0.8, x, z), rail(0.4, 0, 0)) == want
 
 
-@pytest.mark.parametrize("mouth, path, tool", [(20, PASS, PASS), pytest.param(8, PASS, FAIL, marks=NOT_YET), pytest.param(3.4, FAIL, FAIL, marks=NOT_YET)])
+@pytest.mark.parametrize("mouth, path, tool", [(20, PASS, PASS), (8, PASS, FAIL), (3.4, FAIL, FAIL)])
 def test_screw_and_driver_have_to_get_into_a_deep_tube(tmp_path, mouth, path, tool):
     """Head 3.8, blade 2, handle 16; the tube is 20 wide and open only at its far end."""
     parts = {"cover": plate(7, 10, 2.6), "base": plate(0, 3, 1.6), "guide": cyl(12, 10, 127) - cyl(10, 9, 125) - cyl(mouth / 2, 124, 128)}
@@ -99,7 +94,7 @@ def test_from_the_side_into_a_pocket(tmp_path):
 CLOSED = box(-6, 6, -6, 6, -1, 20) - box(-5, 5, -5, 5, 0, 19)
 
 
-@pytest.mark.parametrize("fixed, want", [(CLOSED, UNCHECKED), pytest.param(CLOSED - box(4, 7, -4, 4, 9, 15), PASS, marks=NOT_YET)], ids=["closed", "window"])
+@pytest.mark.parametrize("fixed, want", [(CLOSED, UNCHECKED), (CLOSED - box(4, 7, -4, 4, 9, 15), PASS)], ids=["closed", "window"])
 def test_start_in_a_pocket_with_a_window_at_its_side(tmp_path, fixed, want):
     path, whole = put(tmp_path / "p", fixed, box(-3, 3, -3, 3, 0, 4))
     assert path == want and (want == PASS or whole != PASS)
