@@ -221,6 +221,15 @@ def test_chamfer_at_the_mouth_is_not_another_hole(root):
     assert load(root).parts["low"].usable and base(root)[0]["status"] == "locked" and req.requirements(load(root))["holes.b"]["beyond"] == [0.0, 0.0]
 
 
+def test_plug_in_the_chamfer_is_seen_when_the_hole_is_said_without_it(tmp_path):
+    low = plate(0, 3) - bd.Pos(0, 0, .25) * bd.Cone(1.6, 1.1, .5)
+    root = build(tmp_path, {"top": plate(7, 10), "low": low}, [HOLES[0], hole("b", "low", 3, .5)], pin=cyl(1, .6, 12))
+    said = req.requirements(load(root))
+    assert said["holes.b"]["ends"] == ["open", "goes_on"]
+    remodel(root, "low", low + cyl(.5, -2, .5) + box(-3, 3, -3, 3, -3, -2))
+    assert req.differences(said, req.requirements(load(root))) and req.requirements(load(root))["holes.b"]["ends"] == ["open", "closed"]
+
+
 def test_plug_under_a_hole_is_seen_next_to_another_bore(tmp_path):
     parts = {"top": plate(7, 10), "low": OFF}
     root = agreed(build(tmp_path, parts, HOLES))
