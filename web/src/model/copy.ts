@@ -39,12 +39,11 @@ export function copyText(m: Model, issue: Issue, link?: string): string {
 
   const asked = askedOf(m, issue.raw.depends_on ?? []);
   const { state, changes } = m.agreed;
-  section('不许改的要求', asked.length || changes.length ? [
+  section('不许改的要求', [
     `${agreedText(m)}。`,
-    state === 'locked' ? '打印件的形状可以改，下面这些不要改：' : '打印件的形状可以改，不要靠改下面这些让检查通过；要改，先问人：',
-    ...asked,
-    ...(changes.length ? ['和确认过的不同：', ...changes.map((c) => `- ${changeText(m, c)}`)] : []),
-  ] : []);
+    ...(asked.length ? [state === 'locked' ? '打印件的形状可以改。下面这些有人确认过，不要改；非改不可，先停下来问我：' : '打印件的形状可以改。下面这些不要为了让检查通过去改；觉得该改，先停下来问我：', ...asked] : []),
+    ...(changes.length ? ['下面几处已经和确认过的不一样，以确认时的为准，没重新确认前不要接着往这个方向改：', ...changes.map((c) => `- ${changeText(m, c)}`)] : []),
+  ]);
 
   section('引擎给的办法', [
     ...d.remedies.map((r) => `- ${r.kind === 'no_reprint' ? '不用重打' : '改模型'}（${r.verified ? '已验证' : '建议，未验证'}）：${r.text}`),

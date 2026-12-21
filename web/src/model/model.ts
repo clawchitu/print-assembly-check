@@ -123,9 +123,16 @@ function isDropped(report: Bundle['report'], r: PlanRow): boolean {
   return Array.isArray(plan) ? !plan.includes(r.id) : !r.actions?.length;
 }
 
+/** 引擎记的是世界标准时间，换成看的人那里的日期 */
+function localDay(iso: string): string {
+  const d = new Date(iso);
+  const two = (n: number) => String(n).padStart(2, '0');
+  return Number.isNaN(d.getTime()) ? iso.slice(0, 10) : `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+}
+
 function agreedOf({ baseline: b, fingerprints }: Bundle['report']): Agreed {
   const state = b?.status === 'locked' || b?.status === 'changed' || b?.status === 'invalid' ? b.status : 'none';
-  return { state, by: b?.accepted_by ?? '', at: (b?.accepted_at ?? '').slice(0, 10), changes: b?.changes ?? [], key: fingerprints?.baseline ?? '' };
+  return { state, by: b?.accepted_by ?? '', at: localDay(b?.accepted_at ?? ''), changes: b?.changes ?? [], key: fingerprints?.baseline ?? '' };
 }
 
 /** 计划里每一步叫第几步。编号本来就是从小到大的数，照用（引擎的句子里写的也是它）；不是就按先后数 */

@@ -43,6 +43,14 @@
   overflow: auto;
   font-weight: 400;
 }
+.verdict-base {
+  display: flex;
+  gap: 6px;
+}
+.verdict-base svg {
+  flex: none;
+  margin-top: 0.15em;
+}
 .verdict-problem {
   flex-basis: 100%;
   margin-top: 6px;

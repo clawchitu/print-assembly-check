@@ -61,6 +61,12 @@ export function OtherSteps({ model, step, size = 20 }: { model: Model; step: num
   );
 }
 
+/** 要求确认过没有。没锁定的和没查的一样要紧，带同一个记号，不写成灰字 */
+export function Agreed({ model, size = 20 }: { model: Model; size?: number }) {
+  const locked = model.agreed.state === 'locked';
+  return <p className={locked ? 'verdict-base muted' : 'verdict-base'}>{!locked && <StatusMark mark="unchecked" size={size} />}<span>{agreedText(model)}</span></p>;
+}
+
 export function Coverage({ model, step, size = 20 }: { model: Model; step: number; size?: number }) {
   const rest = uncheckedSteps(model);
   // 正看着的这一步也没查时，「其余」就不对了
@@ -69,7 +75,7 @@ export function Coverage({ model, step, size = 20 }: { model: Model; step: numbe
   return (
     <>
       {said && <p className="verdict-rest"><StatusMark mark="unchecked" size={size} />{said}</p>}
-      <p className="verdict-base muted">{agreedText(model)}</p>
+      <Agreed model={model} size={size} />
     </>
   );
 }

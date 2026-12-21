@@ -19,10 +19,11 @@ describe('复制给我的 AI', () => {
   it('没有的段落整段不出，不写未知充数', () => {
     const m = sample('原样');
     expect(text(m, '14c.pin')).not.toContain('引擎给的办法');
+    // 没写要求的旧报告：只说没人确认过，不列空单子
     const old = sampleBundle('原样');
     delete old.report.requirements;
     delete old.report.baseline;
-    expect(text(buildModel(old), '14c.press')).not.toContain('不许改');
+    expect(text(buildModel(old), '14c.press')).toMatch(/【不许改的要求】\n装配要求.*不算通过。\n\n/);
     expect(text(m, '14c.sight')).not.toContain('【数值】');
   });
 

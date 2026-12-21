@@ -19,15 +19,16 @@ const edit = (name: string, fn: (b: any) => void) => {
 
 describe('页面上看得出要求确认没确认', () => {
   it.each([
-    ['original', '零件尺寸和要求还没确认', true],
-    ['agreed', '要求已锁定：「测试」在 ', false],
-    ['agreed_then_fix_slip_boss', '要求变过：和确认过的有 1 处不同', true],
-    ['agreed_record_broken', '要求的确认记录坏了或被改过', true],
+    ['original', '装配要求（怎么配合、怎么固定、分几步）还没人确认', true],
+    ['agreed', '装配要求已锁定：「测试」', false],
+    ['agreed_then_fix_slip_boss', ' 确认的有 1 处不一样，要重新确认', true],
+    ['agreed_record_broken', '装配要求的确认记录坏了或被改过，要重新确认', true],
   ])('%s', (name, says, warns) => {
     const { container } = render(<Verdict model={design(name)} step={14} />);
     const line = container.querySelector('.verdict-base')!.textContent!;
     expect(line).toContain(says);
     expect(line.includes(NOT_PASS)).toBe(warns);
+    expect(!!container.querySelector('.verdict-base [data-mark="unchecked"]')).toBe(warns);
   });
   it('锁定了也不说通过，没查的照样写', () => {
     const { container } = render(<Verdict model={design('agreed')} step={14} />);
@@ -36,7 +37,7 @@ describe('页面上看得出要求确认没确认', () => {
   });
   it('变过的，列得出哪里变了', () => {
     const { container } = render(<Verdict model={design('agreed_then_fix_slip_boss')} step={14} />);
-    expect([...container.querySelectorAll('.verdict-changes li')].map((x) => x.textContent)).toEqual(['「护板」孔：配合从紧配合改成滑配合']);
+    expect([...container.querySelectorAll('.verdict-changes li')].map((x) => x.textContent)).toEqual(['「护板」孔：配合原来是紧配合，现在是滑配合']);
   });
 });
 
@@ -47,12 +48,12 @@ describe('变了哪里，写成人话', () => {
     changeText(m, { ref, kind, before: kind === 'added' ? null : entries[ref], after: kind === 'removed' ? null : { ...entries[ref], ...patch } } as Change);
   it.each([
     ['holes.palm.A_l.guard', { bore: 2, reaches: [2] }, '「护板」孔：指的是哪一段孔改了'],
-    ['holes.palm.A_l.guard', { part: 'link_a_l' }, '「护板」孔：所在零件从「手掌 v3」改成「左内连杆」'],
-    ['steps.14c', { through: ['palm.A_l.guard'] }, '要穿过的孔从「护板」、「左内连杆」、「顶板」改成「护板」'],
+    ['holes.palm.A_l.guard', { part: 'link_a_l' }, '「护板」孔：所在零件原来是「手掌 v3」，现在是「左内连杆」'],
+    ['steps.14c', { through: ['palm.A_l.guard'] }, '要穿过的孔原来是「护板」、「左内连杆」、「顶板」，现在是「护板」'],
     ['steps.14c', { direction: [1, 0, 0] }, '插入的方向改了'],
-    ['before.14c', { link_a_l: 'fixed' }, '「左内连杆」从没固定改成固定'],
-    ['limits', { slip_max_clearance: 0.6 }, '配合松紧的界限：滑配合的间隙最多从0.4 mm改成0.6 mm'],
-    ['tools.hex_1p5', { reach: { value: 60, source: 'measured', range: null } }, '能伸多长从40（30～50），估的改成60，实测'],
+    ['before.14c', { link_a_l: 'fixed' }, '「左内连杆」原来是没固定，现在是固定'],
+    ['limits', { slip_max_clearance: 0.6 }, '配合松紧的界限：滑配合的间隙最多原来是0.4 mm，现在是0.6 mm'],
+    ['tools.hex_1p5', { reach: { value: 60, source: 'measured', range: null } }, '能伸多长原来是40 mm（30～50，估的），现在是60 mm（实测）'],
   ])('%s %o', (ref, patch, want) => expect(text(ref, patch)).toContain(want));
 
   it('每一处要求，改、加、删都说得出来，不露内部编号', () => {
@@ -68,7 +69,48 @@ describe('变了哪里，写成人话', () => {
     expect(changeText(m, c)).toBe('「手掌 v3」上的一个孔：确认过，现在的说明里没有了');
   });
   it('步骤少了，说几步变几步', () => {
-    expect(changeText(m, { ref: 'plan', kind: 'modified', before: ['1', '2'], after: ['1'] })).toBe('步骤总表：原来 2 步，现在 1 步');
+    expect(changeText(m, { ref: 'plan', kind: 'modified', before: ['1', '2'], after: ['1'] })).toBe('步骤总表：确认时有 2 步，现在有 1 步');
+  });
+});
+
+describe('变了哪里，不说错也不多说', () => {
+  const m = design('agreed');
+  const entries = m.bundle.report.requirements!.entries!;
+  const guard = entries['holes.palm.A_l.guard'];
+  const blank = { bore: null, reaches: null, ends: null, beyond: null, at: null };
+  const text = (ref: string, before: unknown, after: unknown) => changeText(m, { ref, kind: 'modified', before, after });
+  it('步骤总表整张没了、后来才写', () => {
+    expect(text('plan', entries.plan, null)).toBe('步骤总表：确认时有 28 步，现在的说明里没有总表了');
+    expect(text('plan', null, entries.plan)).toBe('步骤总表：确认时没写，现在写了 28 步');
+  });
+  it('确认时零件读不了：不说成孔改了', () => {
+    expect(text('holes.palm.A_l.guard', { ...guard, ...blank }, guard)).toBe('「护板」孔：确认的时候这个零件读不了，指的是哪一段孔没人看过，要重新确认');
+  });
+  it('认不出是哪个圆孔：说一句，别的改动照说', () => {
+    const lost = { ...guard, fit: 'slip', bore: 0, reaches: [], ends: null, beyond: null, at: [[0, 0, 0], [0, 0, 1]] };
+    expect(text('holes.palm.A_l.guard', guard, lost)).toBe('「护板」孔：现在写的位置认不出是哪个圆孔；配合原来是紧配合，现在是滑配合');
+  });
+  it('现在零件读不了，但别的也改了：只说别的', () => {
+    expect(text('holes.palm.A_l.guard', guard, { ...guard, ...blank, fit: 'slip' })).toBe('「护板」孔：配合原来是紧配合，现在是滑配合');
+  });
+  it('少穿一个孔，不连带说孔对不上；真偏了才说', () => {
+    const s = entries['steps.14c'];
+    const { 'palm.A_l.deck': _, ...off } = s.off_axis;
+    expect(text('steps.14c', s, { ...s, through: s.through.slice(0, 2), off_axis: off })).not.toContain('对不对得上');
+    expect(text('steps.14c', s, { ...s, off_axis: { ...s.off_axis, 'palm.A_l.deck': 3 } })).toContain('孔和销对不对得上改了');
+  });
+  it('拿掉的动作，用它装的零件叫它', () => {
+    const c = edit('agreed', (b) => {
+      b.report.baseline.status = 'changed';
+      b.report.baseline.changes = [
+        { ref: 'steps.99', kind: 'removed', before: { action: 'place', part: 'link_a_l' }, after: null },
+        { ref: 'before.99', kind: 'removed', before: { palm: 'fixed' }, after: null },
+      ];
+    });
+    expect(c.agreed.changes.map((x) => changeText(c, x))).toEqual([
+      '装「左内连杆」的一个动作：确认过，现在的说明里没有了',
+      '做装「左内连杆」的那个动作之前，哪些件固定着：确认过，现在的说明里没有了',
+    ]);
   });
 });
 
@@ -91,20 +133,37 @@ describe('确认过的步骤从说明里拿掉了', () => {
 describe('复制给 AI：带上不许改的要求', () => {
   it('没确认过：说清还没确认，也叫它别靠改要求过关', () => {
     const t = copy(design('original'));
-    expect(t).toContain('【不许改的要求】\n零件尺寸和要求还没确认，结果只供参考，不算通过。\n');
-    expect(t).toContain('不要靠改下面这些让检查通过');
-    expect(t).toContain('「护板」孔：所在零件 「手掌 v3」，配合 紧配合');
+    expect(t).toContain('【不许改的要求】\n装配要求（怎么配合、怎么固定、分几步）还没人确认，结果只供参考，不算通过。\n');
+    expect(t).toContain('下面这些不要为了让检查通过去改');
+    expect(t).toContain('「护板」孔，所在零件：「手掌 v3」，配合：紧配合');
     expect(t).toMatch(/买来的件和标准件，形状和尺寸不能改：.*「夹爪舵机 SC09」/);
   });
   it('锁定了：说清谁确认的', () => {
     const t = copy(design('agreed'));
-    expect(t).toContain('要求已锁定：「测试」');
-    expect(t).toContain('下面这些不要改：');
-    expect(t).not.toContain('和确认过的不同');
+    expect(t).toContain('装配要求已锁定：「测试」');
+    expect(t).toContain('下面这些有人确认过，不要改');
+    expect(t).not.toContain('和确认过的不一样');
   });
   it('变过：哪里变了也带上，就算这一条没用到', () => {
     const t = copy(design('agreed_then_fix_slip_boss'), '14b.locating');
-    expect(t).toContain('和确认过的不同：\n- 「护板」孔：配合从紧配合改成滑配合');
+    expect(t).toContain('不要接着往这个方向改：\n- 「护板」孔：配合原来是紧配合，现在是滑配合');
+  });
+  it('变过的，列确认时的那个，不把改后的当成不许改的', () => {
+    const t = copy(design('agreed_then_fix_slip_boss'), '14c.fits');
+    expect(t).toMatch(/「护板」孔，.*配合：紧配合.*（现在的说明和这不一样）/);
+    expect(t).not.toContain('配合：滑配合，用途：左 A 销上端');
+  });
+  it('后来加的没人确认过，不列进不许改', () => {
+    const m = edit('agreed', (b) => {
+      b.report.baseline.status = 'changed';
+      b.report.baseline.changes = [{ ref: 'limits', kind: 'added', before: null, after: {} }];
+    });
+    expect(copy(m, '14c.fits').match(/【不许改的要求】[\s\S]*?下面几处/)![0]).not.toContain('配合松紧的界限');
+  });
+  it('工具没写名字，不说成说明里没有', () => {
+    const t = copy(edit('agreed', (b) => { delete b.assembly.tools.hex_1p5.label; }), '14c.entry');
+    expect(t).toContain('拆卸工具：一种没写名字的工具');
+    expect(t).not.toMatch(/说明里没有的|hex_/);
   });
   it('只列这一条用到的，打印件不算不能改', () => {
     const t = copy(design('original'), '14c.sight');
@@ -127,7 +186,7 @@ describe('对比页也看得出', () => {
     const [l, r] = [...show(design('agreed'), design('agreed_then_fix_slip_boss')).querySelectorAll('.pane-card')].map((x) => x.textContent);
     expect(l).toContain('要求已锁定');
     expect(l).not.toContain(NOT_PASS);
-    expect(r).toContain('要求变过：和确认过的有 1 处不同，' + NOT_PASS);
+    expect(r).toContain('确认的有 1 处不一样，要重新确认，' + NOT_PASS);
   });
   it('都锁定、但不是同一份，要说', () => {
     const other = edit('agreed', (b) => { b.report.fingerprints.baseline = 'x'; });

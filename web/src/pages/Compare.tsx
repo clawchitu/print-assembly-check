@@ -10,7 +10,7 @@ import { IssueBody } from '../ui/IssueCard';
 import { type Stop, Sheet } from '../ui/Sheet';
 import { StatusMark } from '../ui/StatusMark';
 import { Switch } from '../ui/Switch';
-import { Tallies } from '../ui/Verdict';
+import { Agreed, Tallies } from '../ui/Verdict';
 import { Icon } from '../ui/icons';
 import { Notice } from './Notice';
 import { Stage3D } from './Stage3D';
@@ -189,7 +189,7 @@ function Both({ left, right, issueId, issueFooter }: { left: Model; right: Model
       {name && <p><b>{versionName(model(s), s)}</b>　<span className="small muted">{model(s).versionNote}</span></p>}
       <p className="mini-line">{headline(model(s), step)}</p>
       <Tallies list={tally(model(s), step)} size={18} />
-      {apart && <p className="small muted">{agreedText(model(s))}</p>}
+      {apart && <div className="small"><Agreed model={model(s)} size={16} /></div>}
     </>
   );
 
