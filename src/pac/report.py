@@ -16,7 +16,7 @@ from pathlib import Path
 
 from . import __version__
 from .core import CATEGORY_ZH, DECIDES_ASSEMBLY, FAIL, NOT_YET, HARD, LOW, PASS, STATUS_ZH, STUCK, UNCHECKED, CANNOT, Item
-from .later import TOP, used
+from .later import TOP, as_drawn, not_compared, used
 from .package import Package, Step, nth
 from .requirements import compare, dropped_steps, fingerprint, read, requirements
 from .text import canonical, deeper, no_twins, one_line, tidy
@@ -176,10 +176,10 @@ def _partly(pkg: Package, step: str, items: list[Item]) -> list[str]:
 def _only_said(pkg: Package) -> set[str]:
     """The parts that are only said to be in place, so nobody checked how they got there. One part has to be
     the first, and nothing can be in its way."""
-    states = [s for s in pkg.steps if s.action == "state"]
-    if states and states[0] is pkg.steps[0] and len(states[0].raw["installed"]) == 1:
-        states = states[1:]
-    return {n for s in states for n in s.raw["installed"]}
+    first = {}                  # of every sub-assembly
+    for s in pkg.steps:
+        first.setdefault(s.where, s)
+    return {n for s in pkg.steps if s.action == "state" and not (s is first[s.where] and len(s.raw["installed"]) == 1) for n in s.raw["installed"]}
 
 
 def plan_rows(pkg: Package, items: list[Item], only: str | None = None) -> list[dict]:
@@ -241,13 +241,14 @@ def verdict(pkg: Package, items: list[Item], cover: dict, base: dict | None = No
     c, kinds = found["counts"], [f"{CATEGORY_ZH[k]} {n}" for k, n in found["counts_by_category"].items() if n]
     parts = [n for n in dict.fromkeys(pkg.plan_step(i.step) for i in items)
              if _partly(pkg, n, items)]
-    given = _only_said(pkg)
+    given, open_ = _only_said(pkg), not_compared(pkg)
     not_yet, unused = [i for i in items if i.check == "not_yet"], used(pkg.data, TOP)
     why = [text for bad, text in (
         (c[FAIL], f"有 {c[FAIL]} 条不通过"), (c[UNCHECKED], f"有 {c[UNCHECKED]} 条未查"), (not items, "什么都没查"),
         (cover["total_steps"] is None, "总步数未知"), (cover["unchecked_steps"], f"其余 {cover['unchecked_steps']} 步未查"),
         (parts, f"第 {'、'.join(parts)} 步只查了一部分"),
         (not_yet, f"有 {len(not_yet)} 个动作用到了本版还不会查的写法"), (unused, f"说明里的 {'、'.join(unused)} 本版没有查"),
+        (open_, f"有 {len(open_)} 个标准件的尺寸没和模型核对"),
         (given, f"有 {len(given)} 个件只写了装完的状态，怎么装上的没查"), (not_agreed, not_agreed)) if bad]
     whole = FAIL if c[FAIL] else UNCHECKED if why else PASS
     line = [cover["text"], f"不通过 {c[FAIL]}" + (f"（{'、'.join(kinds)}）" if kinds else ""), f"未查 {c[UNCHECKED]}{_of_which(items)}", f"通过 {c[PASS]}", end]
@@ -295,7 +296,8 @@ def run_info(via: str = "python", client: str | None = None, by: str | None = No
 
 def _references(pkg: Package, step: Step, item: Item) -> list[str]:
     """What an item depends on, as references into the description: `parts.<name>`, `standard_parts.<spec>`,
-    `tools.<name>`, `steps.<id>`, `holes.<id>`, `limits`, and `before.<id>`: which parts are in place
+    `tools.<name>`, `steps.<id>`, `holes.<id>`, `limits`, `stackups` (a part that is there is where a guess puts it), and
+    `before.<id>`: which parts are in place
     when that step starts and whether each is fixed, tied to a fixed one by a pin, or
     neither, as the order of the steps makes it. Rather one too many than one too few: a problem that
     goes away while something here changed is not taken for solved."""
@@ -326,7 +328,7 @@ def _references(pkg: Package, step: Step, item: Item) -> list[str]:
                 out.append(f"tools.{s.raw.get('removal_tool')}")
                 out += [f"steps.{s.id}", f"parts.{s.part}"] + [f"holes.{h}" for h in s.raw["through"] if pkg.holes[h].part == step.part]
         out += [f"holes.{h}" for h in step.raw["for_holes"]]
-    out += [f"standard_parts.{s}" for s in specs if s in pkg.standard]
+    out += [f"standard_parts.{s}" for s in specs if s in pkg.standard] + (["stackups"] if as_drawn(pkg, step) else [])
     return [r for r in dict.fromkeys(out) if r != "tools.None"]
 
 
@@ -359,6 +361,7 @@ def build_report(pkg: Package, items: list[Item], step: str | None, run: dict | 
                   **_count([]), "conclusion": "未查", "reason": "基准里有，这次的说明里没有"} for n in dropped_steps(read(pkg.root)["requirements"], pkg)]
     cover = coverage(pkg, rows, items)
     says = verdict(pkg, items, cover, base)
+    drawn = {s.id: as_drawn(pkg, s) for s in pkg.steps if s.action != "state" and s.id not in pkg.later and any(i.step == s.id for i in items)}
     report = {
         "schema": SCHEMA,
         "versions": {"engine": __version__, "rules": RULES, "assembly_schema": pkg.data["schema"]},
@@ -375,7 +378,8 @@ def build_report(pkg: Package, items: list[Item], step: str | None, run: dict | 
         "baseline": base,
         "coverage": cover,
         "plan": {"known": pkg.plan is not None, "steps": rows},
-        "actions": {s.id: {"title": s.title, "action": s.action, "part": s.part, "repeat_of": s.id.partition("#")[0] if "#" in s.id else None}
+        "actions": {s.id: {"title": s.title, "action": s.action, "part": s.part, "repeat_of": s.id.partition("#")[0] if "#" in s.id else None,
+                             "as_drawn": drawn.get(s.id, []), "not_compared": not_compared(pkg, s) if s.id in drawn else {}}
                     for s in pkg.steps},
         "headline": headline(pkg, items, says["whole"], cover["unchecked_steps"]),
         "verdict": says,
@@ -406,6 +410,18 @@ def summary_zh(report: dict, passed: bool = True) -> str:
     bad_inputs = [f"- {_md(n)}：{_md(v['problem'])}" for n, v in report["inputs"].items() if v["problem"]]
     if bad_inputs:
         lines += ["输入有问题（受影响的项标了未查）：", *bad_inputs, ""]
+    guessed: dict[str, tuple[dict, list[str]]] = {}
+    for n, a in report["actions"].items():
+        for g in a.get("as_drawn", []):          # a report from before does not have it
+            guessed.setdefault(g["id"], (g, []))[1].append(_base(n))
+    if guessed:
+        lines += ["有的件画在估的位置上，下面这些步骤只按画的位置查，别的位置没查：",
+                  *[f"- {_md(g['label'])}：画的是 {g['value']:g}" + (f"，可能是 {g['range'][0]:g}–{g['range'][1]:g}" if g["range"] else "，没写可能的范围") +
+                    f"（第 {'、'.join(dict.fromkeys(steps))} 步）" for g, steps in guessed.values()], ""]
+    beside = Counter(n for a in report["actions"].values() for n in a.get("not_compared", {}))
+    if beside:
+        lines += [f"旁边有 {len(beside)} 个标准件（{'、'.join(_md(x) for x in list(dict.fromkeys(report['inputs'][n]['label'] for n in beside))[:5])}{' 等' if len({report['inputs'][n]['label'] for n in beside}) > 5 else ''}），"
+                  "说明里写的尺寸还没和模型核对。下面的动作按画的模型判。", ""]
     shown = [i for i in report["items"] if passed or i["status"] != PASS]
     named = Counter(p["label"] for p in report["inputs"].values())
     shared = {n for n, p in report["inputs"].items() if named[p["label"]] > 1}

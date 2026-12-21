@@ -13,6 +13,7 @@ import math
 import shutil
 import tempfile
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path, PureWindowsPath
 from typing import Any
 
@@ -25,7 +26,7 @@ from .text import reason
 SCHEMAS = ("pac.assembly/1", "pac.assembly/2")        # /2 = /1 and more fields, all of them optional
 FITS = {"tight", "slip", "loose", "self_tap"}
 STEP_KEYS = {"all": {"id", "action", "title", "note"}, "state": {"installed"}, "place": {"part", "secured_by"},
-             "hold": {"part", "for_holes"},
+             "hold": {"part", "for_holes"}, "join": {"sub", "secured_by"},
              "insert": {"part", "axis", "approach_mm", "through", "aligned_by", "removal_tool"}}
 FIT_DEFAULTS = {"tight_max_clearance": 0.05, "slip_max_clearance": 0.4, "tight_max_interference": 0.1,
                 "self_tap_max_interference": 0.7}
@@ -112,6 +113,7 @@ class Part:
     kind: str
     label: str
     spec: str | None = None
+    model: str = "exact"         # how far it is to be trusted: exact, envelope or schematic
     shape: bd.Shape | None = None
     sha256_found: str | None = None   # of the file as it is; None when it is missing or cannot be read
     problem: str | None = None   # why the part cannot be used (missing / wrong version / unreadable)
@@ -149,6 +151,11 @@ class Step:
         return f"section_{self.id.replace('#', '-')}.png"
 
     @property
+    def where(self) -> str:
+        """The sub-assembly it works on."""
+        return self.raw.get("in", "main")
+
+    @property
     def brings(self) -> list[str]:
         """The parts this step puts in place."""
         return self.installed if self.action == "state" else [self.part, *(self.raw.get("with") or [])] if self.action in ("place", "insert") else []
@@ -172,6 +179,7 @@ class Package:
     tools: dict[str, dict]
     fit_rules: dict[str, float]
     notes: list[str]
+    stackups: list[dict]
     sha256: str = ""                # of assembly.json
     later: dict[str, list[str]] = field(default_factory=dict)       # {action: what it uses that is not checked by yet}
     plan: list[dict] | None = None  # every step of the whole assembly; None = the description does not say
@@ -185,19 +193,29 @@ class Package:
         m = re.fullmatch(r"(.*[0-9])[A-Za-z]+", action)
         return m.group(1) if m else action
 
-    def installed_before(self, step_id: str) -> list[str]:
-        """Parts in place when `step_id` starts."""
-        out: list[str] = []
+    @cached_property
+    def _in_place(self) -> list[dict[str, list[str]]]:
+        """Before every step and after the last: what each sub-assembly on the bench holds. The first that a
+        join brings into another is gone after it."""
+        now: dict[str, list[str]] = {}
+        out = [now]
         for s in self.steps:
-            if s.id == step_id:
-                return out
-            out = list(dict.fromkeys(out + s.brings))
-        raise KeyError(step_id)
+            now = dict(now)
+            new = now.pop(s.raw.get("sub"), []) if s.action == "join" else s.brings
+            now[s.where] = list(dict.fromkeys(now.get(s.where, []) + new))
+            out.append(now)
+        return out
+
+    def installed_before(self, step_id: str) -> list[str]:
+        """Parts in place where `step_id` works when it starts: what lies elsewhere on the bench is not in its way."""
+        i = next((i for i, s in enumerate(self.steps) if s.id == step_id), None)
+        if i is None:
+            raise KeyError(step_id)
+        return self._in_place[i].get(self.steps[i].where, [])
 
     def installed_at_end(self) -> list[str]:
         """Parts in place after the last step."""
-        last = self.steps[-1]
-        return list(dict.fromkeys(self.installed_before(last.id) + last.brings))
+        return [n for names in self._in_place[-1].values() for n in names]
 
     def spec_dim(self, table: dict[str, dict], key: str | None, field_: str, where: str) -> Dim | None:
         """A dimension from the standard-part or tool table, or None when it is missing."""
@@ -231,9 +249,10 @@ def _dim_tables(raw: Any, where: str, new: bool) -> dict[str, dict]:
     for name, row in raw.items():
         _known_keys(row, TABLE_KEYS[where] | (later.TABLE[where] if new else set()), f"{where}.{name}")
         for k, v in row.items():
-            if k == "straight" and not isinstance(v, bool):
-                raise PackageError(f"{where}.{name}.straight: must be true or false")
-            if k not in ("label", "note", "straight"):
+            if k == "straight":
+                if not isinstance(v, bool):
+                    raise PackageError(f"{where}.{name}.straight: must be true or false")
+            elif k not in ("label", "note"):
                 parse_dim(v, f"{where}.{name}.{k}")
     return raw
 
@@ -248,6 +267,33 @@ def _fit_rules(raw: dict) -> dict[str, float]:
     if rules["tight_max_clearance"] > rules["slip_max_clearance"]:
         raise PackageError("fit_rules: tight_max_clearance must not exceed slip_max_clearance")
     return rules
+
+
+def _stackups(raw: Any, parts: dict[str, Part]) -> list[dict]:
+    """Sizes that are a guess and decide where a part is: which part moves with them, which way, from what."""
+    if not isinstance(raw, list) or not all(isinstance(s, dict) for s in raw):
+        raise PackageError("stackups: expected a list of {id, dim, dir, moves, relative_to}")
+    out: list[dict] = []
+    for i, s in enumerate(raw):
+        where = f"stackups[{i}]"
+        if not {"id", "dim", "dir", "moves", "relative_to"} <= s.keys():
+            raise PackageError(f"{where}: needs id, dim, dir, moves, relative_to")
+        _known_keys(s, {"id", "label", "dim", "dir", "moves", "relative_to", "note"}, where)
+        _check_id(s["id"], where)
+        if s["id"] in {o["id"] for o in out}:
+            raise PackageError(f"{where}: duplicate id {s['id']!r}")
+        moves = s["moves"] if isinstance(s["moves"], list) else [s["moves"]]
+        for n in (*moves, s["relative_to"]):
+            if not isinstance(n, str) or n not in parts:
+                raise PackageError(f"{where}: unknown part {n!r}")
+        if not moves or s["relative_to"] in moves:
+            raise PackageError(f"{where}: moves must name a part, and not the one it is measured from")
+        way = _vec3(s["dir"], f"{where}.dir")
+        if math.hypot(*way) < 1e-9:
+            raise PackageError(f"{where}.dir: must not be zero")
+        out.append({"id": s["id"], "label": str(s.get("label", s["id"])), "dim": parse_dim(s["dim"], f"{where}.dim"), "dir": way,
+                    "moves": moves, "relative_to": s["relative_to"]})
+    return out
 
 
 def _check_id(raw: Any, where: str) -> None:
@@ -385,11 +431,19 @@ def _plan(raw: Any, steps: list[Step]) -> list[dict]:
 
 def _check_sequence(pkg: Package) -> None:
     """Steps that contradict each other would drop a part from the checks without a word."""
-    done: list[str] = []
+    everywhere: list[str] = []
+    gone: set[str] = set()
     for i, s in enumerate(pkg.steps):
         where = _wrote(pkg.data["steps"], s.raw, i, "steps")
-        new = s.brings
-        again = [n for n in new if n in done and s.action != "state"]
+        new, done, subs = s.brings, pkg.installed_before(s.id), pkg._in_place[i]
+        if s.action == "join":
+            if s.raw.get("sub") not in subs:
+                raise PackageError(f"{where}: sub {s.raw.get('sub')!r} is nothing that was put together before (there is: {', '.join(subs) or 'nothing'})")
+            if s.raw["sub"] == s.where or s.where not in subs:
+                raise PackageError(f"{where}: joins {s.raw['sub']!r} to {s.where!r}, which has no parts of its own")
+        elif s.where not in subs and s.where in gone:
+            raise PackageError(f"{where}: {s.where!r} was joined to another one before")
+        again = [n for n in new if n in everywhere and (s.action != "state" or n not in done)]
         if again:
             raise PackageError(f"{where}: {again[0]!r} is already installed")
         if s.action == "hold":
@@ -407,8 +461,11 @@ def _check_sequence(pkg: Package) -> None:
                     raise PackageError(f"{where}: aligned_by {ref!r} is not an earlier hold step")
                 if not set(hold.raw["for_holes"]) & set(s.raw["through"]):
                     raise PackageError(f"{where}: hold step {ref!r} aligns none of the holes in through")
-        done += [n for n in new if n not in done]
-    unused = [n for n in pkg.parts if n not in done]
+        everywhere += new
+        gone |= {s.raw["sub"]} if s.action == "join" else set()
+    if len(pkg._in_place[-1]) > 1:
+        raise PackageError(f"steps: {' and '.join(sorted(pkg._in_place[-1]))} are never joined, so nobody would check that they fit together")
+    unused = [n for n in pkg.parts if n not in everywhere]
     if unused:
         raise PackageError(f"parts.{unused[0]}: no step installs it, so nothing would be checked against it")
 
@@ -498,7 +555,7 @@ def _parse(root: Path, data: dict) -> Package:
     for name, p in (data.get("parts") or {}).items():
         if not isinstance(p, dict) or "file" not in p:
             raise PackageError(f"parts.{name}: needs a file")
-        _known_keys(p, {"file", "sha256", "kind", "label", "spec"} | (later.PART if new else set()), f"parts.{name}")
+        _known_keys(p, {"file", "sha256", "kind", "label", "spec"} | ({"model"} if new else set()), f"parts.{name}")
         win = PureWindowsPath(p["file"])        # knows both kinds of slash
         if Path(p["file"]).is_absolute() or win.anchor or ".." in win.parts:    # it goes into the report as written
             raise PackageError(f"parts.{name}: file must be written relative to the package folder, without '..'")
@@ -506,7 +563,9 @@ def _parse(root: Path, data: dict) -> Package:
             raise PackageError(f"parts.{name}: file must be inside the package folder")
         if any((root / p["file"]).resolve() == (root / q.file).resolve() for q in parts.values()):
             raise PackageError(f"parts.{name}: another part has the same file")
-        part = Part(name, p["file"], p.get("sha256"), p.get("kind", "printed"), str(p.get("label", name)), p.get("spec"))
+        part = Part(name, p["file"], p.get("sha256"), p.get("kind", "printed"), str(p.get("label", name)), p.get("spec"), p.get("model", "exact"))
+        if part.model not in ("exact", "envelope", "schematic") or part.model != "exact" and part.kind == "printed":
+            raise PackageError(f"parts.{name}: model must be exact, envelope or schematic, and a printed part is what its file says")
         part.problem = _load_shape(part, root / part.file)
         parts[name] = part
 
@@ -522,6 +581,8 @@ def _parse(root: Path, data: dict) -> Package:
             raise PackageError(f"{where}: duplicate id {h['id']!r}")
         if not isinstance(h.get("modelled", True), bool):
             raise PackageError(f"{where}: modelled must be true or false")
+        if not h.get("modelled", True) and parts[h["part"]].model == "exact":
+            raise PackageError(f"{where}: {h['part']} is drawn as it is, so its holes are in the model; say model envelope or schematic")
         fits = FITS | (later.FITS if new else set())
         if h["fit"] not in fits:
             raise PackageError(f"{where}: fit must be one of {sorted(fits)}")
@@ -534,7 +595,11 @@ def _parse(root: Path, data: dict) -> Package:
         where = _wrote(data["steps"], s, i, "steps")
         if not isinstance(s, dict) or "id" not in s or s.get("action") not in {"state", "place", "hold", "insert"} | (later.ACTIONS if new else set()):
             raise PackageError(f"{where}: needs id and action state|place|hold|insert")
-        _known_keys(s, STEP_KEYS["all"] | STEP_KEYS.get(s["action"], set()) | (later.STEP if new else set()), where)
+        _known_keys(s, STEP_KEYS["all"] | STEP_KEYS.get(s["action"], set()) | ({"in"} | later.STEP if new else set()), where)
+        for k in ("in", "sub"):
+            if k in s:
+                _check_id(s[k], f"{where}.{k}")
+                s[k] = str(s[k])
         for n in [*s.get("installed", []), *s.get("with", []), *([s["part"]] if s.get("part") else [])]:
             if n not in parts:
                 raise PackageError(f"{where}: unknown part {n!r}")
@@ -568,7 +633,7 @@ def _parse(root: Path, data: dict) -> Package:
     pkg = Package(root, str(data.get("name", "未命名")), data, parts, holes, steps,
                   _dim_tables(data.get("standard_parts") or {}, "standard_parts", new),
                   _dim_tables(data.get("tools") or {}, "tools", new),
-                  _fit_rules(data.get("fit_rules") or {}), list(data.get("notes") or []))
+                  _fit_rules(data.get("fit_rules") or {}), list(data.get("notes") or []), _stackups(data.get("stackups", []), parts))
     for p in parts.values():
         if p.spec is not None and p.spec not in pkg.standard:
             raise PackageError(f"parts.{p.name}: unknown spec {p.spec!r}")

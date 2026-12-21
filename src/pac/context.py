@@ -12,6 +12,7 @@ from . import geom
 from .evidence import Fault, middle
 from .holes import POSITION_TOL, SEARCH_RADIUS, WALL_MISSING_MAX, WALL_SLICE_MAX, HoleMatch, match
 from .package import APPROACH, Dim, Hole, Package, Step
+from .rough import MODEL_SLACK, look, rough_parts
 
 SWEEP_STEP = 0.5        # mm between sampled positions; thinner moving parts are sampled more finely
 FINE_STEP = 0.1         # mm, for a moving part that is not a stack of cylinders: nothing thicker than this is missed
@@ -48,11 +49,13 @@ class StepContext:
         self.approach = float(step.raw.get("approach_mm", APPROACH))
 
     def local(self, name: str) -> bd.Shape:
+        if name not in self._local:         # a copy each: only of the parts that are asked for
+            self._local[name] = geom.to_local(self.plane, self.pkg.parts[name].shape)
         return self._local[name]
 
     @cached_property
     def _local(self) -> dict[str, bd.Shape]:
-        return {n: geom.to_local(self.plane, p.shape) for n, p in self.pkg.parts.items() if p.usable}
+        return {}
 
     def hole_local(self, h: Hole) -> tuple[tuple[float, float], tuple[float, float]]:
         a = self.plane.to_local_coords(bd.Vector(*h.start))
@@ -232,14 +235,15 @@ class StepContext:
             if not self.pkg.parts[n].usable:
                 continue
             known = [m for h, m in self.matches.items() if self.pkg.holes[h].part == n and m.found]
+            near = r_pin + 0.5 + (MODEL_SLACK if self.pkg.parts[n].model == "schematic" else 0.0)
             for b in geom.bores(self.local(n)):
-                if (not b.parallel or b.offset > SEARCH_RADIUS or b.diameter / 2 > r_pin + 0.5 or
+                if (not b.parallel or b.offset > SEARCH_RADIUS or b.diameter / 2 > near or
                         b.z1 - max(b.z0, self.pin_box.min.Z) <= 0.1):
                     continue
                 if any(min(b.z1, m.z1) - max(b.z0, m.z0) > 0 for m in known):
                     continue
                 out.append({"part": n, "diameter": round(b.diameter, 3), "z": [round(b.z0, 3), round(b.z1, 3)],
-                            "offset_mm": round(b.offset, 3)})
+                            "offset_mm": round(b.offset, 3)} | ({"maybe": True} if b.diameter / 2 > r_pin + 0.5 else {}))
         return out
 
     @cached_property
@@ -282,8 +286,14 @@ class StepContext:
                 out.append(n)
         return out
 
+    def snug_text(self, name: str) -> str:
+        p = self.pkg.parts[name]
+        return f"{p.label} 是示意模型，离销走的路不到 {MODEL_SLACK:g} mm，实物会不会贴着销说不准" if p.model == "schematic" else f"{p.label} 有贴着销的地方，不是说明里的圆孔"
+
     def _touches(self, name: str, s: Segment, z0: float, z1: float) -> bool:
         r = (s.hi + self.pkg.fit_rules["tight_max_clearance"]) / 2
+        if self.pkg.parts[name].model == "schematic":       # may be there, may be not
+            return geom.common_volume(self.local(name), geom.cylinder_z(r + MODEL_SLACK, z0, z1))[0] > 1e-4
         gaps, at = [], z0
         for lo, hi, d in sorted(self.known_bores(name)):
             if d / 2 <= s.hi / 2 + 0.5:             # in a wider one the pin's skin touches nothing anyway
@@ -320,6 +330,50 @@ class StepContext:
             self._relieved[name] = shape
         return self._relieved[name]
 
+    # --- parts that are not drawn as they are ----------------------------------------------------
+    @cached_property
+    def pin_radius(self) -> float:
+        return max([geom.reach_from_axis(self.pin), *(s.hi / 2 for s in self.segments)])
+
+    def rough(self, names: list[str], rods: list[tuple[float, float, float]], use: str, solid: bool = True) -> list[dict]:
+        """What the parts among `names` that are not drawn as they are say about a path (see rough.py), given as rods
+        (radius, from, to): it can be wider in one place than in another. `solid`: what goes there is, in the middle."""
+        rows = [look(self.pkg, n, self.local(n), rods, use, solid) for n in rough_parts(self.pkg, names)]
+        for r in rows:          # there is a hole where the model has none: it may let it through
+            if r["verdict"] == "blocks" and (said := self._undrawn_on(r["part"], rods)):
+                r.update(verdict="unsure", undrawn=said)
+        return rows
+
+    def _undrawn_on(self, name: str, rods: list[tuple[float, float, float]]) -> str | None:
+        """A hole nobody drew that one of the rods may go through: along it, over it, and not too narrow. Of a pin that
+        is not a stack of cylinders the rod is as wide as its widest corner; what goes through may be the thinnest part."""
+        if rods[0][0] == self.pin_radius and not geom.plain_stack(self.pin, self.pin_shafts):
+            rods = [(r, z0, z1, min((s.lo for s in self.segments), default=0.0)) for r, z0, z1 in rods]
+        else:
+            rods = [(r, z0, z1, 2 * r) for r, z0, z1 in rods]
+        for h in self.pkg.holes.values():
+            if h.part == name and not h.modelled:
+                a, b = (self.plane.to_local_coords(bd.Vector(*p)) for p in (h.start, h.end))
+                d = b - a
+                if abs(d.Z) > 0.99 * d.length and any(min(z1, max(a.Z, b.Z)) > max(z0, min(a.Z, b.Z)) and max(h.diameter.hi, h.diameter.value) > d_min - 0.5 and
+                                                      min(math.hypot(p.X, p.Y) for p in (a, b)) < r + h.diameter.value / 2 for r, z0, z1, d_min in rods):
+                    return h.label
+        return None
+
+    def swept(self, low: float, high: float) -> list[tuple[float, float, float]]:
+        """The rods the pin sweeps when it goes `low` further down and `high` further up than where it ends up."""
+        z0, z1 = self.pin_box.min.Z, self.pin_box.max.Z
+        if not self.segments or not geom.plain_stack(self.pin, self.pin_shafts):
+            return [(self.pin_radius, z0 - low, z1 + high)]
+        last = max(self.segments, key=lambda s: s.z1)
+        return [(s.hi / 2, (z0 if s is self.segments[0] else s.z0) - low, (z1 if s is last else s.z1) + high) for s in self.segments]
+
+    @cached_property
+    def pin_solid(self) -> bool:
+        """Is there material on the axis all along: a tube goes over a post."""
+        core = geom.cylinder_z(0.02, self.pin_box.min.Z, self.pin_box.max.Z)
+        return geom.common_volume(self.pin, core)[0] > 0.99 * core.volume
+
     @cached_property
     def sweep_step(self) -> float:
         """Never longer than half the thinnest solid or collar of the moving part, and short when a
@@ -330,14 +384,20 @@ class StepContext:
         thin += [b.z1 - b.z0 for b in self.pin_shafts if b.z1 - b.z0 > 0.05]
         return max(0.05, min([SWEEP_STEP] + [t / 2 for t in thin]))
 
-    def hit(self, shape: bd.Shape, names: list[str]) -> tuple[str, float, bd.BoundBox] | None:
+    def _obstacle_body(self, name: str) -> geom.Body:
+        if name not in self._bodies:
+            self._bodies[name] = geom.body(self.obstacle(name))
+        return self._bodies[name]
+
+    @cached_property
+    def _bodies(self) -> dict[str, geom.Body]:
+        return {}
+
+    def hit(self, shape: bd.Shape | geom.Body, names: list[str]) -> tuple[str, float, bd.BoundBox] | None:
         """First obstacle (by name order) that intersects `shape`."""
-        sb = shape.bounding_box()
+        me = geom.body(shape)
         for n in names:
-            o = self.obstacle(n)
-            if not geom.boxes_overlap(sb, o.bounding_box()):
-                continue
-            vol, box = geom.common_volume(o, shape)
+            vol, box = geom.common_volume(self._obstacle_body(n), me)
             if vol > 0:
                 return n, vol, box
         return None
@@ -348,8 +408,10 @@ class StepContext:
         if length <= 0:
             raise ValueError(f"nothing to sweep: travel {length:.3f} mm")
 
+        me = geom.body(shape)
+
         def at(t):
-            return bd.Pos(0, 0, direction * t) * shape
+            return me.shifted(0, 0, direction * t)
         n = max(1, math.ceil(length / self.sweep_step))
         prev = start
         for i in range(n + 1):

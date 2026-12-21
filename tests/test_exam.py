@@ -4,19 +4,22 @@ What is expected (exam/walle_arm.expected.json) was measured on the CAD model by
 A problem the engine cannot see yet is an expected failure; the change that teaches it takes it out of NOT_YET.
 """
 import json
+import pickle
+import subprocess
+import sys
+import time
 from functools import lru_cache
 from pathlib import Path
 
 import pytest
 
-from pac.core import UNCHECKED
-from pac.engine import run_checks
+from pac.core import FAIL, PASS, UNCHECKED
+from pac.engine import run_checks, select_steps
 from pac.package import load
-from pac.report import build_report
 
 HERE = Path(__file__).resolve().parent
 EXAM = json.loads((HERE / "exam" / "walle_arm.expected.json").read_text(encoding="utf-8"))
-NOT_YET = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10}
+NOT_YET = {3, 4, 5, 6, 7, 8, 9, 10}
 
 
 @lru_cache
@@ -24,9 +27,36 @@ def arm(version):
     return load(HERE.parent / "fixtures" / f"walle_arm_{version}")
 
 
-@lru_cache
-def checked(version, step):
-    return {i.id: i for i in run_checks(arm(version), step)}
+@pytest.fixture(scope="session")
+def checked(tmp_path_factory, worker_id):
+    """The items of one step. The tests that run side by side ask for the same ones: each action is checked once in a
+    run of the tests, by whoever comes to it first, and handed on in a file."""
+    shared = tmp_path_factory.getbasetemp() if worker_id == "master" else tmp_path_factory.getbasetemp().parent
+    known = {}
+
+    def check(version, action, done):
+        part = shared / f"exam-{version}-{action}.{worker_id}"
+        part.write_bytes(pickle.dumps(run_checks(arm(version), action)))
+        part.replace(done)
+
+    def items(version, step):
+        if (version, step) not in known:
+            files = {s.id: shared / f"exam-{version}-{s.id}.pickle" for s in select_steps(arm(version), step)}
+            for action, done in files.items():
+                try:
+                    done.with_suffix(".taken").mkdir()
+                except FileExistsError:
+                    continue
+                check(version, action, done)
+            until = time.monotonic() + 300
+            for action, done in files.items():
+                while not done.exists() and time.monotonic() < until:
+                    time.sleep(0.05)
+                if not done.exists():               # whoever took it broke off: look for ourselves
+                    check(version, action, done)
+            known[version, step] = {i.id: i for done in files.values() for i in pickle.loads(done.read_bytes())}
+        return known[version, step]
+    return items
 
 
 def at(details, path):
@@ -38,7 +68,7 @@ def at(details, path):
 @pytest.mark.parametrize("version", ["old", "new"])
 @pytest.mark.parametrize("problem", [pytest.param(p, id=str(p["n"]), marks=[pytest.mark.xfail(strict=True, raises=(KeyError, AssertionError))] if p["n"] in NOT_YET else [])
                                      for p in EXAM["problems"]])
-def test_problem(problem, version):
+def test_problem(checked, problem, version):
     steps = problem["step"][version]
     items = {k: v for s in (steps if isinstance(steps, list) else [steps]) for k, v in checked(version, s).items()}
     for want in problem[version]:
@@ -93,7 +123,7 @@ def test_every_question_is_about_an_action_that_is_there(version):
 
 
 @pytest.mark.parametrize("version", ["old", "new"])
-def test_what_is_not_found_yet_is_unchecked_and_not_judged_wrong(version):
+def test_what_is_not_found_yet_is_unchecked_and_not_judged_wrong(checked, version):
     """Until a question is answered, its items are missing or unchecked, never the opposite of the answer."""
     for p in EXAM["problems"]:
         steps = p["step"][version]
@@ -102,12 +132,24 @@ def test_what_is_not_found_yet_is_unchecked_and_not_judged_wrong(version):
             assert {items[n].status for n in want["items"] if n in items} <= {want["status"], UNCHECKED}, p["n"]
 
 
+CHECKED = {"14b", "14c", "15b", "15c", "15e", "15f", *(f"16{k}" for k in "bcdeghij"), "19c", "19d"}         # the change that checks more says which
+
+
 @pytest.mark.parametrize("version", ["old", "new"])
-def test_whole_arm_can_be_read_and_nothing_passes_unseen(version):
+def test_what_is_not_looked_at_yet_is_known(version):
     pkg = arm(version)
     assert all(p.usable for p in pkg.parts.values()) and len(pkg.plan) == 28
-    assert set(pkg.later) == {s.id for s in pkg.steps if s.action != "state"}          # the first change that checks one says which are left
-    items = run_checks(pkg, None)
-    assert {i.status for i in items} == {UNCHECKED}
-    r = build_report(pkg, items, None)
-    assert r["verdict"]["whole"] == UNCHECKED and "gears" in " ".join(r["verdict"]["why_not_pass"])
+    assert set(pkg.later) == {s.id for s in pkg.steps if s.action != "state"} - CHECKED
+
+
+def test_whole_arm_in_one_go(tmp_path):
+    """From the command line, in a process of its own: 92 parts in bounded time and memory, and no pass for the whole."""
+    code = ("import json, resource, sys, time; from pac.cli import main; t = time.process_time(); rc = main(sys.argv[1:]); m = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss; "
+            "print(json.dumps({'rc': rc, 'cpu_s': time.process_time() - t, 'mb': m / (1e6 if sys.platform == 'darwin' else 1e3)}))")
+    out = subprocess.run([sys.executable, "-c", code, "check", str(HERE.parent / "fixtures" / "walle_arm_new"), "--no-images", "--out", str(tmp_path)],
+                         capture_output=True, text=True, check=True).stdout
+    spent = json.loads(out.splitlines()[-1])
+    assert spent["rc"] == 1 and spent["cpu_s"] < 180 and spent["mb"] < 1000, spent
+    r = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
+    assert r["verdict"]["whole"] == FAIL and "gears" in " ".join(r["verdict"]["why_not_pass"])
+    assert {i["step"] for i in r["items"] if i["status"] == PASS} <= CHECKED

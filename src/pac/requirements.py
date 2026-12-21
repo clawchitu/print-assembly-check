@@ -43,13 +43,15 @@ def requirements(pkg: Package) -> dict[str, dict | list | None]:
     sess, fixed = Session(pkg), {}
     for s in pkg.steps:
         r = s.raw
-        row: dict = {"action": s.action, "part": s.part}
+        row: dict = {"action": s.action, "part": s.part} | ({"in": s.where} if s.where != "main" else {})
         if s.action == "state":
             row["installed"] = sorted(s.installed)
             fixed |= dict.fromkeys(s.installed, "state")
         elif s.action == "place":
             row["secured_by"] = r.get("secured_by")
             fixed.setdefault(s.part, "secured" if r.get("secured_by") else "placed")
+        elif s.action == "join":
+            row |= {"sub": r["sub"], "secured_by": r.get("secured_by")}
         elif s.action == "hold":
             row["for_holes"] = list(r["for_holes"])
         elif s.action == "insert":
@@ -68,7 +70,7 @@ def requirements(pkg: Package) -> dict[str, dict | list | None]:
             out[f"before.{s.id}"] = {n: "wobbly" if n in wobbly else "loose" if n in loose else "fixed" for n in pkg.installed_before(s.id)}
     for n, p in pkg.parts.items():
         out[f"parts.{n}"] = {"file": p.file, "kind": p.kind, "spec": p.spec, "fixed": fixed.get(n)} | (
-            {} if p.kind == "printed" else {"sha256": p.sha256}) | {k: pkg.data["parts"][n][k] for k in later.used(pkg.data["parts"][n], later.PART)}
+            {} if p.kind == "printed" else {"sha256": p.sha256}) | ({} if p.model == "exact" else {"model": p.model})
     for h in pkg.holes.values():
         d = {"source": h.diameter.source, "range": list(h.diameter.range) if h.diameter.range else None}
         out[f"holes.{h.id}"] = {"part": h.part, "fit": h.fit, "purpose": h.purpose,

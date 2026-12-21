@@ -14,6 +14,7 @@ from .fits import _entry_item, _fits_item, _layers, _press_item, no_depth
 from .locating import Session
 from .package import Hole, Package, Step
 from .removal import _removal_item
+from .rough import add_evidence, doubt, holes_in, surely
 
 
 def check_place(sess: Session, step: Step) -> list[Item]:
@@ -119,6 +120,9 @@ def _holes_item(pkg: Package, ctx: StepContext, hole_parts: list[str], iid: str,
         rows.append({"hole": h.id, "label": h.label, "found": m.found, "diameter": None if m.diameter is None else round(m.diameter, 3),
                      "z": [None if z is None else round(z, 3) for z in (m.z0, m.z1)], "offset_mm": None if m.offset is None else round(m.offset, 3),
                      "open": m.is_open, "entry_chamfer_mm": round(m.entry_chamfer, 3), "problems": m.problems})
+    vague = holes_in(pkg, ctx.through)
+    if vague:
+        return Item(iid, sid, title, UNCHECKED, f"未查：{vague}", {"holes": rows}, deps)
     probs = [f"{r['label']}（{r['hole']}）{'；'.join(r['problems'])}" for r in rows if r["problems"]]
     if probs:
         return failed(iid, sid, title, "hole_mismatch", "；".join(probs), {"holes": rows}, deps, [FIX_DESCRIPTION],
@@ -172,11 +176,18 @@ def _path_item(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[
     pin_bottom = ctx.pin_box.min.Z
     S = max(tops) + ctx.approach - pin_bottom
     # move from S (pin well above the entry) down to 0 (final position)
-    res = ctx.sweep(bd.Pos(0, 0, S) * ctx.pin, ctx.installed, -1.0, S)
-    final = ctx.hit(ctx.pin, ctx.installed)
+    rough = ctx.rough(ctx.installed, ctx.swept(0.0, S), "销走的路", ctx.pin_solid)
+    for r in rough:         # a rod is more than the pin where that is hollow or not round; the real part is no more than its hull
+        if r["verdict"] == "unsure" and r["model"] == "envelope" and not ctx.sweep(bd.Pos(0, 0, S) * ctx.pin, [r["part"]], -1.0, S):
+            r["verdict"] = "clear"
+    firm = [n for n in ctx.installed if not any(r["part"] == n and r["verdict"] != "blocks" for r in rough)]
+    res = ctx.sweep(bd.Pos(0, 0, S) * ctx.pin, firm, -1.0, S)
+    final = ctx.hit(ctx.pin, firm)
     details = {"travel_mm": round(S, 3), "approach_mm": ctx.approach, "sample_step_mm": ctx.sweep_step,
-               "final_position_clear": final is None, "passed_through": [h.id for h in ctx.passed]}
+               "final_position_clear": final is None, "passed_through": [h.id for h in ctx.passed]} | ({"rough_models": rough} if rough else {})
     passed = ("；装好以后销不在 " + "、".join(f"{h.label}（{h.id}）" for h in ctx.passed) + " 里，只是路过") if ctx.passed else ""
+    if res is None and any(r["verdict"] == "unsure" for r in rough):
+        return Item(iid, ctx.step.id, title, UNCHECKED, "未查：" + "；".join(doubt(pkg, r) for r in rough if r["verdict"] == "unsure") + "。别的件都不碰", details, deps)
     if res is None:
         return Item(iid, title=title, step=ctx.step.id, status=PASS,
                     summary=f"按模型尺寸，从入口上方 {ctx.approach:g} mm 一路压到底，沿途和到位后都不碰（说明写了紧配合、自攻的孔壁除外）{passed}",
@@ -196,11 +207,13 @@ def _path_item(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[
     tail = "（到位的地方本身不碰，是半路被挡）" if final is None else "（到位后也重叠）"
     depth = f"入口下 {deep:.2f} mm" if deep >= 0 else f"入口上方 {-deep:.2f} mm"
     at = "" if touch == where else f"（碰在{touch}）" if _hole_at(ctx, (box.min.Z + box.max.Z) / 2, who) else "（不是碰在孔里）"
-    return failed(iid, ctx.step.id, title, "blocked",
+    out = failed(iid, ctx.step.id, title, "blocked",
                   f"直插受阻：销尖到{depth}（{where}，坐标 {tip_w.X:.2f}, {tip_w.Y:.2f}, {tip_w.Z:.2f}）时碰到 "
-                  f"{pkg.parts[who].label}{at}，离装到位还差 {s_left:.2f} mm{tail}", details, deps, evidence=lambda: Evidence(
+                  f"{pkg.parts[who].label}{at}，离装到位还差 {s_left:.2f} mm{tail}{surely(pkg, rough, [who])}", details, deps, evidence=lambda: Evidence(
                       [who], [h.id for h in [_hole_at(ctx, (box.min.Z + box.max.Z) / 2, who)] if h and h.part == who],
                       [measured("remaining", "离装到位还差", s_left), measured("overlap", f"碰到 {pkg.parts[who].label} 时重叠", vol, "mm³")],
                       [computed_limit("remaining_allowed", "离装到位还差", "<=", 0, "按说明要一路装到位", of="remaining"),
                        engine_limit("geom.VOLUME_EPS", of="overlap")],
                       [anchor(ctx.contact(who, s_left), f"在这里碰到 {pkg.parts[who].label}，离装到位还差 {s_left:.2f} mm", who, "remaining")]))
+    add_evidence(out.evidence, pkg, rough, [who])
+    return out

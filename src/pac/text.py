@@ -18,6 +18,11 @@ def reason(exc: Exception, *folders: Path) -> str:
     return text.strip() or type(exc).__name__
 
 
+def mm(x: float) -> str:
+    """Two decimals, and never "-0.00"."""
+    return f"{round(x, 2) + 0.0:.2f}"
+
+
 def one_line(text) -> str:
     """Text from a package on one line and without control characters, so that it can neither pass for a
     line of the report nor change what a terminal shows."""

@@ -46,6 +46,7 @@ def run_checks(pkg: Package, step: str | None = None) -> list[Item]:
             items += check_hold(sess, s)
         elif s.action == "insert":
             items += check_insert(sess, s)
+        sess.done(s)
     return items
 
 
