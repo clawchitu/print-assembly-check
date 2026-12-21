@@ -40,6 +40,12 @@ def base(root):
     return r["baseline"], r
 
 
+def remodel(root, name, shape):
+    """Another model for a part, and its fingerprint in the description: without that nobody would read it."""
+    bd.export_step(shape, str(root / f"{name}.step"))
+    return edit(root, lambda d: d["parts"][name].update(sha256=hashlib.sha256((root / f"{name}.step").read_bytes()).hexdigest()))
+
+
 @pytest.fixture
 def root(tmp_path):
     return agreed(build(tmp_path / "p", PARTS, HOLES, **HOLD))
@@ -183,7 +189,7 @@ def test_hole_on_another_axis_is_not_what_was_agreed_on(tmp_path, low, then, now
 
 def test_holes_and_pin_may_move_together(root):
     for n in ("top", "low", "pin"):
-        bd.export_step(bd.Pos(5, 0, 0) * bd.import_step(str(root / f"{n}.step")), str(root / f"{n}.step"))
+        remodel(root, n, bd.Pos(5, 0, 0) * bd.import_step(str(root / f"{n}.step")))
 
     def move(d):
         step(d, "9")["axis"]["point"][0] += 5
@@ -207,6 +213,20 @@ def test_hole_of_two_pins_is_beside_the_one_that_moved(root):
 def test_example_holes_are_all_made_out():
     asked = req.requirements(load("fixtures/walle_step14"))
     assert [(v["bore"], v["at"]) for k, v in asked.items() if k.startswith("holes.")] == [(1, None), (1, None), (2, None)]
+
+
+def test_chamfer_at_the_mouth_is_not_another_hole(root):
+    low = plate(0, 3) - bd.Pos(0, 0, 2.75) * bd.Cone(1.1, 1.6, 0.5) - bd.Pos(0, 0, 0.25) * bd.Cone(1.6, 1.1, 0.5)
+    remodel(root, "low", low)
+    assert load(root).parts["low"].usable and base(root)[0]["status"] == "locked" and req.requirements(load(root))["holes.b"]["beyond"] == [0.0, 0.0]
+
+
+def test_plug_under_a_hole_is_seen_next_to_another_bore(tmp_path):
+    parts = {"top": plate(7, 10), "low": OFF}
+    root = agreed(build(tmp_path, parts, HOLES))
+    remodel(root, "low", OFF + box(-2, 2, -2, 2, -1, 0))
+    b, _ = base(root)
+    assert [(c["ref"], c["before"]["ends"], c["after"]["ends"]) for c in b["changes"]] == [("holes.b", ["open", "open"], ["open", "closed"])]
 
 
 def test_place_without_a_bore_is_agreed_on_as_it_is_written(root):
@@ -247,7 +267,7 @@ def test_numbers_with_many_digits_are_still_the_same_afterwards(root):
 
 
 def test_another_model_is_not_another_requirement(root):
-    bd.export_step(plate(0, 3, 2.3), str(root / "low.step"))
+    remodel(root, "low", plate(0, 3, 2.3))
     assert base(root)[0]["status"] == "locked"
 
 

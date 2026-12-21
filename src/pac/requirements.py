@@ -20,7 +20,7 @@ import build123d as bd
 
 from . import __version__
 from . import geom
-from .holes import POSITION_TOL
+from .holes import POSITION_TOL, _chamfer
 from .locating import Session
 from .package import APPROACH, Hole, Package, parse_dim
 from .text import canonical, deeper, no_twins, one_line, tidy
@@ -88,8 +88,9 @@ def _beside(h: Hole, axis: dict) -> float:
 def _bore(pkg: Package, h: Hole) -> dict:
     """Which bore of its part a declared hole is, counted from where the pin comes in, all the bores it reaches
     into, what is at its two ends (`open`, `closed`, or `goes_on` when only a piece of the bore was declared), and
-    how far the bore goes on there (less than 0: the description goes on beyond the bore). Bore 0: none can be made out where the description says, so the place itself is
-    what is agreed on (`at`). None: the part cannot be read."""
+    how far the bore goes on there (less than 0: the description goes on beyond the bore and its chamfer). Bore 0:
+    none can be made out where the description says, so the place itself is what is agreed on (`at`), as it is where
+    another bore is so near that a pin between them could be in either. None: the part cannot be read."""
     part = pkg.parts[h.part]
     a, b = bd.Vector(*h.start), bd.Vector(*h.end)
     if not part.usable:
@@ -101,8 +102,7 @@ def _bore(pkg: Package, h: Hole) -> dict:
     shape = bd.Plane(origin=a, z_dir=way).to_local_coords(part.shape)         # comes in at z 0, runs down
     size, off = (a - b).dot(way), bd.Plane(origin=a, z_dir=way).to_local_coords(b)
     there = [(math.hypot(x.x - off.X / 2, x.y - off.Y / 2), x) for x in geom.bores(shape) if x.parallel]       # half way down, as the checks do
-    if any(POSITION_TOL < d <= 6 * POSITION_TOL for d, _ in there):         # so near that a pin between them could be in either
-        return nothing
+    at = nothing["at"] if any(POSITION_TOL < d <= 6 * POSITION_TOL for d, _ in there) else None
     walls = sorted(((x.z1, x.z0, round(x.diameter, 3)) for d, x in there if d <= POSITION_TOL), reverse=True)
     segments: list[list[float]] = []
     for z1, z0, d in walls:                 # the wall of one bore can be in several faces
@@ -121,7 +121,10 @@ def _bore(pkg: Package, h: Hole) -> dict:
         probe = geom.cylinder_z(0.4 * d, *sorted((z + side * POSITION_TOL, z + side * 3 * POSITION_TOL)))
         return "goes_on" if past else "closed" if geom.common_volume(shape, probe)[0] > 0 else "open"
     more = [top, -size - bottom]
-    return {"bore": -n, "reaches": sorted(-m[2] for m in mine), "at": None, "ends": [end(0.0, 1, more[0] > POSITION_TOL), end(-size, -1, more[1] > POSITION_TOL)],
+    for k, (z, side) in enumerate(((top, 1), (bottom, -1))):
+        if more[k] < 0:         # the opening ends where its chamfer does
+            more[k] = min(0.0, more[k] + side * (_chamfer(shape, off.X / 2, off.Y / 2, d / 2, z, side)[1] - z))
+    return {"bore": -n, "reaches": sorted(-m[2] for m in mine), "at": at, "ends": [end(0.0, 1, more[0] > POSITION_TOL), end(-size, -1, more[1] > POSITION_TOL)],
             "beyond": [round(m, 2) if abs(m) > POSITION_TOL else 0.0 for m in more]}
 
 
