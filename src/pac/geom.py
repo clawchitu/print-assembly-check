@@ -16,6 +16,9 @@ import build123d as bd
 from OCP.BRepAdaptor import BRepAdaptor_Surface
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
 from OCP.GeomAbs import GeomAbs_Cone, GeomAbs_Cylinder, GeomAbs_Plane
+from OCP.gp import gp_Trsf, gp_Vec
+from OCP.TopLoc import TopLoc_Location
+from OCP.TopoDS import TopoDS_Shape
 
 # Intersections smaller than this are treated as numerical noise, not contact.
 VOLUME_EPS = 1e-4  # mm^3
@@ -42,7 +45,7 @@ def load_step(path: Path) -> bd.Shape:
     return shape
 
 
-def common_volume(a: bd.Shape, b: bd.Shape) -> tuple[float, bd.BoundBox | None]:
+def common_volume(a: bd.Shape | Body, b: bd.Shape | Body) -> tuple[float, bd.BoundBox | None]:
     """Volume of the common solid of a and b, and its bounding box."""
     vol, box = 0.0, None
     for s in common_pieces(a, b):
@@ -58,7 +61,7 @@ def inside_point(solid: bd.Solid) -> bd.Vector:
     return c if solid.is_inside(c) else min((v.center() for v in solid.vertices()), key=lambda p: (p - c).length)
 
 
-def common_pieces(a: bd.Shape, b: bd.Shape) -> list[bd.Solid]:
+def common_pieces(a: bd.Shape | Body, b: bd.Shape | Body) -> list[bd.Solid]:
     """The solids a and b have in common.
 
     Adapted from assembly_fit.boolean_solids / measure_pair.
@@ -68,16 +71,15 @@ def common_pieces(a: bd.Shape, b: bd.Shape) -> list[bd.Solid]:
     the whole compound "succeed" with an empty result. Overlapping solids are counted
     twice, so the volume is an upper bound; only zero / non-zero decides a check.
     """
-    if not _boxes_overlap(a.bounding_box(), b.bounding_box()):
+    a, b = body(a), body(b)
+    if not a.near(b):
         return []
     out: list[bd.Solid] = []
-    sb = [(s, s.bounding_box()) for s in b.solids()]
-    for x in a.solids():
-        xb = x.bounding_box()
-        for y, yb in sb:
-            if not _boxes_overlap(xb, yb):
+    for x, xb in a.solids:
+        for y, yb in b.solids:
+            if not _overlap(xb, yb):
                 continue
-            op = BRepAlgoAPI_Common(x.wrapped, y.wrapped)
+            op = BRepAlgoAPI_Common(x, y)
             if not op.IsDone() or op.Shape().IsNull():
                 raise ValueError("incomplete boolean during collision test")
             common = bd.Compound.cast(op.Shape())
@@ -89,13 +91,48 @@ def common_pieces(a: bd.Shape, b: bd.Shape) -> list[bd.Solid]:
     return out
 
 
+Corners = tuple[tuple[float, float, float], tuple[float, float, float]]        # the lowest and the highest one of a box
+
+
+def _overlap(a: Corners, b: Corners, pad: float = 1e-6) -> bool:
+    return all(a[0][i] <= b[1][i] + pad and b[0][i] <= a[1][i] + pad for i in range(3))
+
+
+@dataclass(frozen=True)
+class Body:
+    """The solids of a shape with their boxes. To find a box takes longer than most of what is done with it, so one that
+    is asked about again and again, or moved along a path, keeps it."""
+    solids: list[tuple[TopoDS_Shape, Corners]]
+    box: Corners
+
+    def shifted(self, x: float, y: float, z: float) -> Body:
+        move = gp_Trsf()
+        move.SetTranslation(gp_Vec(x, y, z))
+        where = TopLoc_Location(move)
+
+        def by(box: Corners) -> Corners:
+            return tuple((c[0] + x, c[1] + y, c[2] + z) for c in box)
+        return Body([(s.Moved(where), by(b)) for s, b in self.solids], by(self.box))
+
+    def near(self, other: Body) -> bool:
+        return _overlap(self.box, other.box)
+
+
+def body(shape: bd.Shape | Body) -> Body:
+    if isinstance(shape, Body):
+        return shape
+
+    def corners(s: bd.Shape) -> Corners:
+        b = s.bounding_box()
+        return tuple(b.min), tuple(b.max)
+    solids = [(s.wrapped, corners(s)) for s in shape.solids()]
+    lo, hi = zip(*(b for _, b in solids)) if solids else (((math.inf,) * 3,), ((-math.inf,) * 3,))
+    return Body(solids, (tuple(map(min, zip(*lo))), tuple(map(max, zip(*hi)))))
+
+
 def _boxes_overlap(a: bd.BoundBox, b: bd.BoundBox, pad: float = 1e-6) -> bool:
     amin, amax, bmin, bmax = tuple(a.min), tuple(a.max), tuple(b.min), tuple(b.max)
     return all(amin[i] <= bmax[i] + pad and bmin[i] <= amax[i] + pad for i in range(3))
-
-
-def boxes_overlap(a: bd.BoundBox, b: bd.BoundBox) -> bool:
-    return _boxes_overlap(a, b)
 
 
 def axis_plane(point, direction) -> bd.Plane:

@@ -330,14 +330,20 @@ class StepContext:
         thin += [b.z1 - b.z0 for b in self.pin_shafts if b.z1 - b.z0 > 0.05]
         return max(0.05, min([SWEEP_STEP] + [t / 2 for t in thin]))
 
-    def hit(self, shape: bd.Shape, names: list[str]) -> tuple[str, float, bd.BoundBox] | None:
+    def _obstacle_body(self, name: str) -> geom.Body:
+        if name not in self._bodies:
+            self._bodies[name] = geom.body(self.obstacle(name))
+        return self._bodies[name]
+
+    @cached_property
+    def _bodies(self) -> dict[str, geom.Body]:
+        return {}
+
+    def hit(self, shape: bd.Shape | geom.Body, names: list[str]) -> tuple[str, float, bd.BoundBox] | None:
         """First obstacle (by name order) that intersects `shape`."""
-        sb = shape.bounding_box()
+        me = geom.body(shape)
         for n in names:
-            o = self.obstacle(n)
-            if not geom.boxes_overlap(sb, o.bounding_box()):
-                continue
-            vol, box = geom.common_volume(o, shape)
+            vol, box = geom.common_volume(self._obstacle_body(n), me)
             if vol > 0:
                 return n, vol, box
         return None
@@ -348,8 +354,10 @@ class StepContext:
         if length <= 0:
             raise ValueError(f"nothing to sweep: travel {length:.3f} mm")
 
+        me = geom.body(shape)
+
         def at(t):
-            return bd.Pos(0, 0, direction * t) * shape
+            return me.shifted(0, 0, direction * t)
         n = max(1, math.ceil(length / self.sweep_step))
         prev = start
         for i in range(n + 1):

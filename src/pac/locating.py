@@ -29,13 +29,12 @@ def lateral_play(pkg: Package, step: Step, part: str, axis_plane: bd.Plane, limi
     names = [n for n in pkg.installed_before(step.id) if n != part and n not in moving]
     shape = axis_plane.to_local_coords(pkg.parts[part].shape)
     others = {n: axis_plane.to_local_coords(pkg.parts[n].shape) for n in names}
-    boxes = {n: o.bounding_box() for n, o in others.items()}
+    me, stops_at = geom.body(shape), {n: geom.body(o) for n, o in others.items()}
 
     def blocked(r, a):
-        moved = bd.Pos(r * math.cos(a), r * math.sin(a), 0) * shape
-        mb = moved.bounding_box()
-        for n, o in others.items():
-            vol = geom.common_volume(o, moved)[0] if geom.boxes_overlap(mb, boxes[n]) else 0.0
+        moved = me.shifted(r * math.cos(a), r * math.sin(a), 0)
+        for n, o in stops_at.items():
+            vol = geom.common_volume(o, moved)[0]
             if vol > 0:
                 return n, vol
         return None
@@ -52,9 +51,8 @@ def lateral_play(pkg: Package, step: Step, part: str, axis_plane: bd.Plane, limi
     dirs = [a + turn for a in sorted(walls) for turn in (0, math.pi)] + [2 * math.pi * k / PLAY_DIRS for k in range(PLAY_DIRS)]
 
     def overlap(r, a):
-        moved = bd.Pos(r * math.cos(a), r * math.sin(a), 0) * shape
-        mb = moved.bounding_box()
-        return sum(geom.common_volume(o, moved)[0] for n, o in others.items() if geom.boxes_overlap(mb, boxes[n]))
+        moved = me.shifted(r * math.cos(a), r * math.sin(a), 0)
+        return sum(geom.common_volume(o, moved)[0] for o in stops_at.values())
 
     def squeeze(r, a, around):
         """Last try at a ring that looks blocked: turn from `a`, a direction with less overlap than its
