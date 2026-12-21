@@ -61,4 +61,4 @@ uv run pytest -q                                          # 对照题、反例�
 ## 许可
 
 代码 Apache-2.0（`LICENSE`）。部分几何代码改编自 OpenAI community-plugins 的 physical-engineering（Apache-2.0），见 `THIRD_PARTY_NOTICES.md`。
-`fixtures/walle_step14/` 的模型来自 小布同学（xiaobu-robot），CC BY-NC-SA 4.0。
+`fixtures/` 里的模型来自小布同学（xiaobu-robot），CC BY-NC-SA 4.0，**不能商用**。
