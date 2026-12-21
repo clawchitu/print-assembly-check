@@ -5,9 +5,11 @@ import build123d as bd
 import pytest
 from synth import box, build, cyl, hole, plate
 
+from pac.compare import compare
 from pac.core import CANNOT, FAIL, LOW, PASS, UNCHECKED
-from pac.engine import run_checks
+from pac.engine import check_assembly, run_checks
 from pac.package import PackageError, load
+from pac.report import read_report
 
 BASE = {"top": plate(7, 10), "low": plate(0, 3)}
 HOLES = [hole("a", "top", 10, 7), hole("b", "low", 3, 0)]
@@ -220,3 +222,15 @@ def test_pin_that_comes_with_the_lot_into_a_bore(tmp_path):
 def test_located_by_without_a_way_is_said(tmp_path):
     r = put(tmp_path, {"fr": frame(0.3)}, block(), lambda d: d["steps"][-1].pop("path"), located_by=["fr"])
     assert "用不上" in r["path"].reason
+
+
+def test_asking_for_less_room_solves_nothing(tmp_path):
+    """Too close at 1.5, fine at 1.0: only what is asked has changed."""
+    def go(limit):
+        put(tmp_path / str(limit), {"frame": frame(1.2)}, block(), lambda d: d.update(rules={"passage_min": limit}))
+        check_assembly(tmp_path / str(limit), images=False, store=False)
+        return json.loads(json.dumps(read_report(tmp_path / str(limit) / "report")))
+    c = compare(go(1.5), go(1.0))
+    assert not [r for r in c["resolved"]]
+    r = next(r for r in c["requirement_changed"] if r["id"] == "20.passage")
+    assert r["requirements"] == ["limits"]

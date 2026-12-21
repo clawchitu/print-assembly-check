@@ -329,6 +329,8 @@ def _references(pkg: Package, step: Step, item: Item) -> list[str]:
                 out.append(f"tools.{s.raw.get('removal_tool')}")
                 out += [f"steps.{s.id}", f"parts.{s.part}"] + [f"holes.{h}" for h in s.raw["through"] if pkg.holes[h].part == step.part]
         out += [f"holes.{h}" for h in step.raw["for_holes"]]
+    elif item.check == "passage":
+        out.append("limits")
     out += [f"standard_parts.{s}" for s in specs if s in pkg.standard] + (["stackups"] if as_drawn(pkg, step) else [])
     return [r for r in dict.fromkeys(out) if r != "tools.None"]
 
