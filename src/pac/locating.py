@@ -8,6 +8,7 @@ import build123d as bd
 from . import geom
 from .context import StepContext
 from .core import FAIL, PASS, UNCHECKED, Item, _bad_parts, advice, failed, guarded, unchecked
+from .evidence import Evidence, anchor, computed_limit, dimension, measured
 from .holes import HoleMatch
 from .package import Dim, Hole, Package, Step
 
@@ -132,6 +133,13 @@ def _allowed_offset(hole_d: float, pin: Dim, chamfer: float) -> float:
     return (hole_d - pin.hi) / 2 + chamfer
 
 
+def offset_limit(h: Hole, hole_d: float, pin: Dim, chamfer: float, of: str) -> dict:
+    """What the hole allows, as a limit, with how it was worked out."""
+    return computed_limit(f"allowed_offset.{h.id}", f"{h.label} 入口容许偏", "<=", round(_allowed_offset(hole_d, pin, chamfer), 3),
+                          f"（孔最小 {hole_d:.3g} − 销最大 {pin.hi:.4g}）÷ 2 + 入口倒角 {chamfer:.2g}", f"holes.{h.id}",
+                          of=of, guessed="、".join(n for n, d in (("销径", pin), ("孔径", h.diameter)) if d.source == "estimated"))
+
+
 def _hole_range(h: Hole, m: HoleMatch) -> tuple[float, float]:
     """Smallest and largest bore: the modelled one, widened by the range the description gives."""
     if h.diameter.range is None:
@@ -148,8 +156,10 @@ def hold_advice(pkg: Package, ins: Step, parts: list[str]) -> list[dict]:
     """What helps when `parts` can wander before the pin of `ins` is in."""
     key = ins.raw.get("removal_tool") or ""
     thick = pkg.spec_dim(pkg.tools, key, "diameter", f"tools.{key}")
-    holes = [pkg.holes[h].diameter for h in ins.raw["through"] if pkg.holes[h].part in parts]
-    # a tool that does not go into the hole cannot feel for it
+    way = [pkg.holes[h] for h in ins.raw["through"]]
+    last = max((i for i, h in enumerate(way) if h.part in parts), default=len(way) - 1)
+    holes = [h.diameter for h in way[:last + 1]]
+    # a tool that does not go into the hole, or into one before it, cannot feel for it
     tool = pkg.tools[key].get("label", key) if thick and all(thick.hi < min(d.lo, d.value) for d in holes) else None
     who = "、".join(pkg.parts[n].label for n in dict.fromkeys(parts))
     return [advice("hold_and_probe", f"扶稳，先用 {tool} 探孔再换销" if tool else "扶稳，先用比孔细的杆探孔再换销", reprint=False),
@@ -299,4 +309,16 @@ def _locating_item(sess: Session, step: Step, ins: Step, iid: str, title: str, d
                          "差的这一点要靠销头的倒角导进去，倒角没核实过", deps)
     return failed(iid, step.id, title, "no_locator",
                   f"{label} 不扶的时候能横着跑 {free_s} mm，孔只容许偏 {worst['allowed_mm']:.2f} mm："
-                  "没有有效定位，要靠手扶对孔", details, deps, hold_advice(pkg, ins, [step.part]), ["只算了平移，转动没查"])
+                  "没有有效定位，要靠手扶对孔", details, deps, hold_advice(pkg, ins, [step.part]), ["只算了平移，转动没查"], lambda: _loose_evidence(pkg, ctx, pin, step.part, play, worst))
+
+
+def _loose_evidence(pkg: Package, ctx: StepContext, pin: Dim, part: str, play: dict, worst: dict) -> Evidence:
+    h, m = pkg.holes[worst["hole"]], ctx.matches[worst["hole"]]
+    free, more = play["max_free_mm"], " 以上" if play["unbounded"] else ""
+    found = [measured("free_play", f"{pkg.parts[part].label} 不扶时能横着跑", free, at_least=play["unbounded"])]
+    if m.offset >= 0.001:
+        found.append(measured(f"hole_offset.{h.id}", f"{h.label} 的孔本来就离销轴", m.offset, ref=f"holes.{h.id}"))
+    spec = pkg.parts[ctx.step.part].spec
+    found.append(dimension("pin_diameter", "销径", pin, f"standard_parts.{spec}.diameter"))
+    return Evidence([], [h.id], found, [offset_limit(h, _hole_range(h, m)[0], pin, m.entry_chamfer, "free_play")],
+                    [anchor(h.start, f"{h.label} 的孔：不扶能偏 {free:.2f} mm{more}，只容许 {worst['allowed_mm']:.2f} mm", part, "free_play")])

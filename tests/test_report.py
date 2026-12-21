@@ -36,7 +36,8 @@ def test_failed_drawing_is_reported_and_leaves_no_old_picture(tmp_path, monkeypa
     monkeypatch.setattr(sections, "_draw", lambda *a: 1 / 0)
     r = check_assembly(root)
     assert r["images"] == [] and "没画出来" in r["summary_zh"] and not (root / "report" / "section_9.png").exists()
-    assert r["items"] == first["items"]
+    assert r["report_id"] == first["report_id"]
+    assert r["items"][0]["images"] == [] and first["items"][0]["images"] == ["section_9.png"]
 
 
 @pytest.mark.parametrize("name", ["low", "pin"])

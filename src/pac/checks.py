@@ -8,9 +8,10 @@ import build123d as bd
 from . import geom
 from .context import StepContext, _undeclared_text
 from .core import FIX_DESCRIPTION, PASS, UNCHECKED, Item, _bad_parts, failed, guarded, unchecked
-from .fits import _entry_item, _fits_item, _layers, _press_item
+from .evidence import Evidence, anchor, computed_limit, engine_limit, measured, of_faults
+from .fits import _entry_item, _fits_item, _layers, _press_item, no_depth
 from .locating import Session
-from .package import Package, Step
+from .package import Hole, Package, Step
 from .removal import _removal_item
 
 
@@ -29,15 +30,21 @@ def _final_clear_item(pkg: Package, step: Step, iid: str, title: str, deps: list
     if bad:
         return unchecked(iid, step.id, title, "；".join(bad), deps)
     me = pkg.parts[step.part].shape
-    hits = []
+    hits, most = [], []
     for n in deps[1:]:
-        vol, box = geom.common_volume(pkg.parts[n].shape, me)
-        if vol > 0:
-            hits.append({"part": n, "volume_mm3": round(vol, 4)})
+        pieces = geom.common_pieces(pkg.parts[n].shape, me)
+        if pieces:
+            hits.append({"part": n, "volume_mm3": round(sum(abs(s.volume) for s in pieces), 4)})
+            most.append(max(pieces, key=lambda s: abs(s.volume)))
     if hits:
         return failed(iid, step.id, title, "overlap",
                       "到位后和 " + "、".join(pkg.parts[h["part"]].label for h in hits) + " 重叠",
-                      {"overlaps": hits}, deps)
+                      {"overlaps": hits}, deps, evidence=lambda: Evidence(
+                          [h["part"] for h in hits], [],
+                          [measured(f"overlap.{h['part']}", f"和 {pkg.parts[h['part']].label} 重叠", h["volume_mm3"], "mm³") for h in hits],
+                          [engine_limit("geom.VOLUME_EPS", of=f"overlap.{h['part']}") | {"key": f"volume_eps.{h['part']}"} for h in hits],
+                          [anchor(geom.inside_point(s), f"和 {pkg.parts[h['part']].label} 重叠 {_volume(h['volume_mm3'])} mm³", h["part"], f"overlap.{h['part']}")
+                           for h, s in zip(hits, most)]))
     return Item(iid, step.id, title, PASS, f"{pkg.parts[step.part].label} 放到位后不和已装件重叠", {}, deps)
 
 
@@ -86,7 +93,8 @@ def _pin_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: str, 
     if ctx.pin_problems and not ctx.pin_mismatch:
         return unchecked(iid, step.id, title, "；".join(ctx.pin_problems), deps)
     if ctx.pin_problems:
-        return failed(iid, step.id, title, "pin_mismatch", "；".join(ctx.pin_problems), {"problems": ctx.pin_problems}, deps, [FIX_DESCRIPTION])
+        return failed(iid, step.id, title, "pin_mismatch", "；".join(ctx.pin_problems), {"problems": ctx.pin_problems}, deps, [FIX_DESCRIPTION],
+                      evidence=lambda: of_faults([(f, None) for f in ctx.pin_faults], pkg.parts[step.part].shape.bounding_box().center(), step.part))
     spec = pkg.parts[step.part].spec
     guess = [zh for k, zh in (("diameter", "直径"), ("length", "长度"))
              if (d := pkg.spec_dim(pkg.standard, spec, k, f"standard_parts.{spec}")) and not d.trusted]
@@ -112,7 +120,8 @@ def _holes_item(pkg: Package, ctx: StepContext, hole_parts: list[str], iid: str,
                      "open": m.is_open, "entry_chamfer_mm": round(m.entry_chamfer, 3), "problems": m.problems})
     probs = [f"{r['label']}（{r['hole']}）{'；'.join(r['problems'])}" for r in rows if r["problems"]]
     if probs:
-        return failed(iid, sid, title, "hole_mismatch", "；".join(probs), {"holes": rows}, deps, [FIX_DESCRIPTION])
+        return failed(iid, sid, title, "hole_mismatch", "；".join(probs), {"holes": rows}, deps, [FIX_DESCRIPTION],
+                      evidence=lambda: of_faults([(f, h) for h in ctx.through for f in ctx.matches[h.id].faults], ctx.fault_point))
     others = _bad_parts(pkg, ctx.installed + [ctx.moving])
     unseen = _bad_parts(pkg, ctx.installed)
     if unseen:     # a bore nobody listed could be in the unusable part
@@ -127,15 +136,24 @@ def _holes_item(pkg: Package, ctx: StepContext, hole_parts: list[str], iid: str,
     return Item(iid, sid, title, PASS, f"{len(rows)} 段孔都在销轴上找到了，孔径和位置和说明一致", {"holes": rows}, deps)
 
 
-def _layer_at(ctx: StepContext, z: float, part: str) -> str:
+def _volume(v: float) -> str:
+    return f"{v:.2f}" if v >= 0.01 else f"{v:.2g}"
+
+
+def _hole_at(ctx: StepContext, z: float, part: str) -> Hole | None:
     """The declared hole at height `z`. Where two layers touch, the one of `part` (what was hit) comes first."""
     near = []
     for h in ctx.through:
         lo, hi = sorted(ctx.hole_local(h)[1])
         off = max(lo - z, z - hi, 0.0)
         if off <= 0.05:
-            near.append((h.part != part, off, f"{h.label}（{h.id}）"))
-    return min(near)[2] if near else "不在任何一层孔里（途中）"
+            near.append((h.part != part, off, h.id, h))
+    return min(near, key=lambda x: x[:3])[3] if near else None
+
+
+def _layer_at(ctx: StepContext, z: float, part: str) -> str:
+    h = _hole_at(ctx, z, part)
+    return f"{h.label}（{h.id}）" if h else "不在任何一层孔里（途中）"
 
 
 def _path_item(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[str]) -> Item:
@@ -147,7 +165,7 @@ def _path_item(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[
     if ctx.not_reached:
         return failed(iid, ctx.step.id, title, "not_reached", "按模型里装好的位置，销没有进到 " +
                       "、".join(f"{h.label}（{h.id}）" for h in ctx.not_reached) + "：销的位置或孔的位置写错了，或者销太短",
-                      {"not_reached": [h.id for h in ctx.not_reached]}, deps)
+                      {"not_reached": [h.id for h in ctx.not_reached]}, deps, evidence=lambda: no_depth(ctx, ctx.not_reached))
     tops = [max(ctx.hole_local(h)[1]) for h in ctx.through]
     pin_bottom = ctx.pin_box.min.Z
     S = max(tops) + ctx.approach - pin_bottom
@@ -175,7 +193,12 @@ def _path_item(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[
                                   "volume_mm3": round(vol, 5)})
     tail = "（到位的地方本身不碰，是半路被挡）" if final is None else "（到位后也重叠）"
     depth = f"入口下 {deep:.2f} mm" if deep >= 0 else f"入口上方 {-deep:.2f} mm"
-    at = "" if touch == where else f"（碰在{touch}）"
+    at = "" if touch == where else f"（碰在{touch}）" if _hole_at(ctx, (box.min.Z + box.max.Z) / 2, who) else "（不是碰在孔里）"
     return failed(iid, ctx.step.id, title, "blocked",
                   f"直插受阻：销尖到{depth}（{where}，坐标 {tip_w.X:.2f}, {tip_w.Y:.2f}, {tip_w.Z:.2f}）时碰到 "
-                  f"{pkg.parts[who].label}{at}，离装到位还差 {s_left:.2f} mm{tail}", details, deps)
+                  f"{pkg.parts[who].label}{at}，离装到位还差 {s_left:.2f} mm{tail}", details, deps, evidence=lambda: Evidence(
+                      [who], [h.id for h in [_hole_at(ctx, (box.min.Z + box.max.Z) / 2, who)] if h and h.part == who],
+                      [measured("remaining", "离装到位还差", s_left), measured("overlap", f"碰到 {pkg.parts[who].label} 时重叠", vol, "mm³")],
+                      [computed_limit("remaining_allowed", "离装到位还差", "<=", 0, "按说明要一路装到位", of="remaining"),
+                       engine_limit("geom.VOLUME_EPS", of="overlap")],
+                      [anchor(ctx.contact(who, s_left), f"在这里碰到 {pkg.parts[who].label}，离装到位还差 {s_left:.2f} mm", who, "remaining")]))

@@ -43,18 +43,34 @@ def load_step(path: Path) -> bd.Shape:
 
 
 def common_volume(a: bd.Shape, b: bd.Shape) -> tuple[float, bd.BoundBox | None]:
-    """Volume of the common solid of a and b, and its bounding box.
+    """Volume of the common solid of a and b, and its bounding box."""
+    vol, box = 0.0, None
+    for s in common_pieces(a, b):
+        vol += abs(s.volume)
+        sb = s.bounding_box()
+        box = sb if box is None else box.add(sb)
+    return vol, box
+
+
+def inside_point(solid: bd.Solid) -> bd.Vector:
+    """A point of the solid: the middle of its box, or the corner next to it when the middle is not in it."""
+    c = solid.bounding_box().center()
+    return c if solid.is_inside(c) else min((v.center() for v in solid.vertices()), key=lambda p: (p - c).length)
+
+
+def common_pieces(a: bd.Shape, b: bd.Shape) -> list[bd.Solid]:
+    """The solids a and b have in common.
 
     Adapted from assembly_fit.boolean_solids / measure_pair.
-    Modified: returns the total volume and bounds only (no closest points), skips the
+    Modified: returns the common solids only (no closest points), skips the
     boolean when bounding boxes are disjoint, and intersects solid by solid: a part
     whose own solids overlap each other (common in vendor models) makes a boolean on
     the whole compound "succeed" with an empty result. Overlapping solids are counted
     twice, so the volume is an upper bound; only zero / non-zero decides a check.
     """
     if not _boxes_overlap(a.bounding_box(), b.bounding_box()):
-        return 0.0, None
-    vol, box = 0.0, None
+        return []
+    out: list[bd.Solid] = []
     sb = [(s, s.bounding_box()) for s in b.solids()]
     for x in a.solids():
         xb = x.bounding_box()
@@ -67,12 +83,10 @@ def common_volume(a: bd.Shape, b: bd.Shape) -> tuple[float, bd.BoundBox | None]:
             common = bd.Compound.cast(op.Shape())
             if not common.is_valid:
                 raise ValueError("invalid boolean result during collision test")
-            v = sum(abs(s.volume) for s in common.solids())
-            if v > VOLUME_EPS:
-                vol += v
-                cb = common.bounding_box()
-                box = cb if box is None else box.add(cb)
-    return vol, box
+            pieces = common.solids()
+            if sum(abs(s.volume) for s in pieces) > VOLUME_EPS:
+                out += pieces
+    return out
 
 
 def _boxes_overlap(a: bd.BoundBox, b: bd.BoundBox, pad: float = 1e-6) -> bool:
@@ -292,16 +306,19 @@ def cut_solids(part: bd.Shape, ring: bd.Shape) -> bd.Compound:
     return bd.Compound(out)
 
 
-def open_bore(part: bd.Shape, radius: float, z0: float, z1: float, x: float = 0.0, y: float = 0.0) -> bool:
-    """True when a cylinder slightly smaller than the bore holds no material of the part.
+def bore_fill(part: bd.Shape, radius: float, z0: float, z1: float, x: float = 0.0, y: float = 0.0) -> tuple[float, float | None]:
+    """How much material of the part is in a cylinder slightly smaller than the bore (0 = it is open), and
+    at what height the largest piece of it is.
 
     Idea from verify_geometry._through_hole_match (probe the whole span so a thin
     membrane cannot hide inside dimensional tolerance).
-    Modified: one probe per axial segment, fixed 0.005 mm inset.
+    Modified: one probe per axial segment, fixed 0.005 mm inset, returns the volume.
     """
     probe = bd.Pos(x, y, (z0 + z1) / 2) * bd.Cylinder(max(radius - 0.005, 1e-3), max(z1 - z0 - 0.01, 1e-3))
-    vol, _ = common_volume(part, probe)
-    return vol == 0.0
+    pieces = common_pieces(part, probe)
+    if not pieces:
+        return 0.0, None
+    return sum(abs(s.volume) for s in pieces), inside_point(max(pieces, key=lambda s: abs(s.volume))).Z
 
 
 def wall_missing(part: bd.Shape, radius: float, z0: float, z1: float, x: float = 0.0, y: float = 0.0,

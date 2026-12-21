@@ -30,10 +30,30 @@
 | `category`、`category_zh` | 不通过属于哪一类，见下；其他状态是 `null` |
 | `suggestions[]` | 办法。`kind`：`no_reprint` 不用重打、`change_model` 改模型；`key` 是固定的名字；`text` 一句话；`verified` 只有引擎真算过才是 `true`。空的就是没有办法可给 |
 | `unknowns[]` | 这条不通过还有什么不知道 |
+| `where` | 不通过时：`parts` 挡路的件，`holes` 出问题的孔；其他状态是 `null` |
+| `measurements[]` | 不通过时：量到、算出的数，见下 |
+| `limits[]` | 不通过时：判的时候用的界限和它的来历，见下 |
+| `margin` | `low_margin` 才有：`value` 现在多少、`limit` 至少要多少、`short_by` 差多少、`unit`；靠估的尺寸时 `estimated_dim` 是哪一个、`measure` 量哪一处 |
+| `anchors[]` | 不通过时：出问题的点，见下 |
+| `images` | 这一条的剖面图，文件名。不算进报告号 |
 | `reason` | 为什么未查；其他状态是 `null` |
 | `subject` | 查的是谁：`part` 和它要穿过、对准的 `holes` |
 | `depends_on` | 用到了说明里的哪些内容：`parts.`、`holes.`、`steps.`、`standard_parts.`、`tools.` 开头的引用，`limits` 是配合界限，`before.<步骤>` 是这一步开始时装着哪些件，每件是固定、被销或螺丝带着，还是没固定（和步骤的先后有关） |
-| `details` | 各项检查自己的明细 |
+| `details` | 各项检查自己的明细。找孔（`entry`）的 `layers[]` 有 `kind`：`hand` 手送的第一层、`moving` 会动的件、`fixed` 固定的件；`at_least` 是真时，偏多少没有找到上限。顶出（`removal`）的 `direct[]` 有 `from`：`far_end` 从另一头顶、`entry` 从入口那头顶 |
+
+### 量到的数、界限和点
+
+`measurements[]`：`key` 固定的名字，`label` 中文，`value`（或 `range`，从小到大），`unit`，`source`，可能有 `ref`（说明里的哪一处）和 `at_least`（只找到这么远，实际可能更大）。
+`source`：`geometry` 从 STEP 量的，`computed` 由别的数算的，`measured`、`drawing`、`model`、`estimated` 是装配说明里写的来源。
+
+`limits[]`：`key`、`label`、`op`、`value`、`unit`、`ref`，加上：
+
+- `source`：`package` 装配说明里写的，`engine` 引擎自己定的，`computed` 由尺寸算的。
+- `basis`、`basis_zh`：凭什么是这个数。`project` 项目自己的规矩，`standard` 标准或规格书，`experience` 经验值（未核实），`guess` 自己推的，`geometry` 按尺寸算的。引擎自己定的判定用数列在 `src/pac/evidence.py` 的 `ENGINE`。
+- `measurement`：拿哪个数和它比，写那个数的 `key`。没有这一项的，是判的时候用到、但不直接和某个数比的。
+- `looser_than_default`：装配说明里写的比引擎默认的松时是 `true`。
+
+`anchors[]`：`at` 是 `[x, y, z]`，毫米，和 STEP 同一个坐标系；`text` 一句话；可能有 `to`（和 `at` 连成一段尺寸）、`part`（和哪个件有关）、`measurement`（对应哪个数的 `key`）。
 
 ## 不通过的四类
 
@@ -42,7 +62,7 @@
 | `category` | 中文 | 意思 |
 |---|---|---|
 | `cannot_assemble` | 装不上 | 按模型的尺寸就会碰、插不进、到不了位，或者说明和模型对不上 |
-| `hard_to_assemble` | 难装 | 装得上，但要靠手找、几处一起压或多一只手 |
+| `hard_to_assemble` | 难装 | 这一条不会让它装不上，但要靠手找、几处一起压或多一只手 |
 | `cannot_remove` | 拆不出 | 装上以后顶不出来，或要先拆别的件 |
 | `low_margin` | 余量小 | 按模型的尺寸不碰，只是低于界限（现在还没有检查会报这一类） |
 

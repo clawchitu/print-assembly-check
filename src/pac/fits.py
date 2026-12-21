@@ -5,12 +5,14 @@ import math
 
 from . import geom
 from .context import ENGAGE_MIN, SPEC_TOL, Segment, StepContext, _undeclared_text
-from .core import FAIL, FIX_DESCRIPTION, PASS, UNCHECKED, Item, _bad_parts, advice, failed, unchecked
+from .core import FAIL, FIX_DESCRIPTION, PASS, UNCHECKED, Item, _bad_parts, advice, failed, told, unchecked
+from .evidence import Evidence, anchor, computed_limit, dimension, engine_limit, measured, middle, of_faults, rule_limit, span
 from .holes import POSITION_TOL
-from .locating import Session, _allowed_offset, _hole_range, _pin_diameter, _untrusted, check_hold, hold_advice
+from .locating import Session, _allowed_offset, _hole_range, _pin_diameter, _untrusted, check_hold, hold_advice, offset_limit
 from .package import Dim, Step
 
 NEAR_PATH = 2.0         # mm, estimated: a part that can move and is this close to the pin's path may slide into it
+MAX_TIGHT = 1           # places a pin may be pressed through at once
 RANK = {"clash": 0, "self_tap": 1, "tight": 2, "slip": 3, "loose": 4}     # from tightest to loosest
 
 
@@ -154,16 +156,20 @@ def _fits_item(sess, step, iid, title, deps, layers, why, pin) -> Item:
     text = "；".join(_layer_text(L) for L in layers)
     details = {"layers": layers, "pin_diameter": pin.describe()}
     if any(L["fit"] is None for L in layers):
-        return failed(iid, sid, title, "hole_missing", "有孔没找到：" + text, details, deps)
+        return failed(iid, sid, title, "hole_missing", "有孔没找到：" + text, details, deps, evidence=lambda: _missing(sess.ctx(step), layers))
     out = [L["label"] for L in layers if L["reached"] is False]
     if out:
-        return failed(iid, sid, title, "not_engaged", f"销到位后没插进 {'、'.join(out)}。" + text, details, deps)
+        return failed(iid, sid, title, "not_engaged", f"销到位后没插进 {'、'.join(out)}。" + text, details, deps,
+                      evidence=lambda: no_depth(
+                          sess.ctx(step), [sess.pkg.holes[L["hole"]] for L in layers if L["reached"] is False],
+                          {L["hole"]: _shortest(sess, step, sess.ctx(step).matches[L["hole"]], False) for L in layers}))
     # wrong only if no size in the range gives the fit that was asked for
     wrong = [L for L in layers if not RANK[L["fit"]] <= RANK[L["declared_fit"]] <= RANK[L["fit_at_loosest"]]]
     if wrong:
         return failed(iid, sid, title, "fit_mismatch",
                       "说明和模型的配合对不上：" + "、".join(f"{L['label']} 说明写 {FIT_ZH[L['declared_fit']]}，模型是 {FIT_ZH[L['fit']]}"
-                                                  for L in wrong) + "。" + text, details, deps, [FIX_DESCRIPTION])
+                                                  for L in wrong) + "。" + text, details, deps, [FIX_DESCRIPTION],
+                      evidence=lambda: _clearances(sess, step, wrong, pin, [x for L in wrong for x in _bounds(sess.pkg, L)]))
     odd = [L["label"] for L in layers if not L["measured"]]
     if odd:
         return Item(iid, sid, title, UNCHECKED, f"未查：销上有比圆柱还粗的锥面或凸起要过 {'、'.join(odd)}，按圆柱算不准。" + text, details, deps)
@@ -209,28 +215,38 @@ def _press_item(sess, step, iid, title, deps, layers, why, pin) -> Item:
     details = {"tight_layers": [L["hole"] for L in tight], "maybe_tight_layers": [L["hole"] for L in maybe],
                "tight_length_mm": round(sum(map(_press_mm, tight)), 3),
                "press_force": "未查：没有试片压入数据，不猜力气"}
-    clash = [L["label"] for L in tight if L["fit"] == "clash" and L["fit_at_loosest"] == "clash"]
+    clash = [L for L in tight if L["fit"] == "clash" and L["fit_at_loosest"] == "clash"]
     if clash:
-        return failed(iid, sid, title, "clash", f"{'、'.join(clash)} 过盈太大，压不进", details, deps)
+        return failed(iid, sid, title, "clash", f"{'、'.join(L['label'] for L in clash)} 过盈太大，压不进", details, deps, evidence=lambda: _clearances(
+                          sess, step, clash, pin, [rule_limit(
+                              sess.pkg, f"{'self_tap' if L['declared_fit'] == 'self_tap' else 'tight'}_max_interference", ">=",
+                              sess.pkg.holes[L["hole"]]) for L in clash]))
+    may_clash = [L["label"] for L in maybe if L["fit"] == "clash"]
+
+    def more() -> list[str]:
+        others = _bad_parts(sess.pkg, ctx.installed) or [f"{sess.pkg.parts[n].label} 有贴着销的地方，不是说明里的圆孔" for n in ctx.snug_on_the_way]
+        others = others or ([f"销还穿过说明里没写的孔（{_undeclared_text(sess.pkg, ctx)}）"] if ctx.undeclared else [])
+        return ["；".join(others) + "，紧配合可能不止这些"] if others else []
+
     at_once = _most_at_once(tight, "surely_tight_parts")
-    if len(at_once) >= 2:
+    if len(at_once) > MAX_TIGHT:
         total = sum(map(_press_mm, at_once))
         return failed(iid, sid, title, "double_tight",
                       f"{len(at_once)} 处紧配合（" + "、".join(f"{L['label']} {_press_mm(L):.2f}" for L in at_once) +
                       f" mm，共 {total:.2f} mm），要同时压过去", details, deps,
                       _one_tight(sess, maybe),
-                      ["压入力未查（没有试片数据）"])
-    may_clash = [L["label"] for L in maybe if L["fit"] == "clash"]
+                      ["压入力未查（没有试片数据）",
+                       *([f"{'、'.join(may_clash)} 做到最小就压不进，要复测孔径"] if may_clash else []),
+                       *told(more, "有没有别的紧配合")],
+                      lambda: _clearances(sess, step, at_once, pin, [engine_limit("fits.MAX_TIGHT", of="tight_count"),
+                                                              rule_limit(sess.pkg, "tight_max_clearance", counting=True)],
+                                  [measured("tight_count", "同时要压的紧配合", len(at_once), "处", "computed")]))
     if may_clash:
         return Item(iid, sid, title, UNCHECKED, f"未查：{'、'.join(may_clash)} 做到最小就压不进，要复测孔径", details, deps)
-    others = _bad_parts(sess.pkg, ctx.installed)
-    if not others:
-        others = [f"{sess.pkg.parts[n].label} 有贴着销的地方，不是说明里的圆孔" for n in ctx.snug_on_the_way]
-    if others or ctx.undeclared:
-        reason = "；".join(others) or f"销还穿过说明里没写的孔（{_undeclared_text(sess.pkg, ctx)}）"
-        return Item(iid, sid, title, UNCHECKED, f"未查：{reason}，紧配合可能不止这些", details, deps)
+    if rest := more():
+        return Item(iid, sid, title, UNCHECKED, f"未查：{rest[0]}", details, deps)
     n = _pin_length(sess, step)
-    if len(_most_at_once(maybe, "tight_parts", max(0.0, max(n.hi, n.value) - ctx.pin_box.size.Z) if n else 0.0)) >= 2:
+    if len(_most_at_once(maybe, "tight_parts", max(0.0, max(n.hi, n.value) - ctx.pin_box.size.Z) if n else 0.0)) > MAX_TIGHT:
         return Item(iid, sid, title, UNCHECKED, "未查：按尺寸范围，可能有 2 处以上紧配合同时压，要复测", details, deps)
     text = "没有紧配合" if not maybe else "只有 1 处紧配合" if len(maybe) == 1 else f"{len(maybe)} 处紧配合，但不会同时压"
     return Item(iid, sid, title, PASS, f"{text}；压入力未查（无试片数据）", details, deps)
@@ -250,6 +266,52 @@ def _one_tight(sess: Session, tight: list[dict]) -> list[dict]:
     return [advice("ream_one", f"把 {which}用钻头或铰刀过一遍，扩成滑配合（直径间隙 {rules['tight_max_clearance']:g}–"
                    f"{rules['slip_max_clearance']:g} mm），只留一处紧", reprint=False),
             advice("one_tight", f"只留一处紧配合，{which}改成滑配合")]
+
+
+def _missing(ctx: StepContext, layers: list[dict]) -> Evidence:
+    gone = [ctx.pkg.holes[L["hole"]] for L in layers if L["fit"] is None]
+    return of_faults([(f, h) for h in gone for f in ctx.matches[h.id].faults], ctx.fault_point)
+
+
+def no_depth(ctx: StepContext, holes: list, wall: dict[str, float] | None = None) -> Evidence:
+    """Holes the pin does not come to: how deep it is in each; in its straight wall, when that is what was judged."""
+    deep = {h.id: min(ctx.depth(h), max(0.0, (wall or {}).get(h.id, math.inf))) for h in holes}
+    return Evidence([], [h.id for h in holes],
+                    [measured(f"depth.{h.id}", f"{h.label} 插进去", deep[h.id], ref=f"holes.{h.id}") for h in holes],
+                    [engine_limit("context.ENGAGE_MIN", ">=", of=f"depth.{h.id}") | {"key": f"engage_min.{h.id}"} for h in holes],
+                    [anchor(middle(h), f"{h.label}：销没有进到这里", h.part, f"depth.{h.id}") for h in holes])
+
+
+def _bounds(pkg, L: dict) -> list[dict]:
+    """The clearances the described fit of a layer stands for, as limits."""
+    fit, h = L["declared_fit"], pkg.holes[L["hole"]]
+    low = {"tight": "tight_max_interference", "self_tap": "self_tap_max_interference", "slip": "tight_max_clearance", "loose": "slip_max_clearance"}
+    high = {"tight": "tight_max_clearance", "slip": "slip_max_clearance"}
+    out = [rule_limit(pkg, low[fit], ">=" if fit in ("tight", "self_tap") else ">", h)]
+    if fit == "self_tap":
+        out.append(computed_limit(f"self_tap_bites.{h.id}", f"{h.label} 自攻要咬得住，间隙要小于", "<", 0, "螺丝要比孔粗才咬得住", f"holes.{h.id}",
+                                  of=f"clearance.{h.id}"))
+    return out + ([rule_limit(pkg, high[fit], "<=", h)] if fit in high else [])
+
+
+def _clearances(sess: Session, step: Step, layers: list[dict], pin: Dim, limits: list[dict], first: list[dict] = ()) -> Evidence:
+    """What the fits of these layers come from."""
+    pkg = sess.pkg
+    found, points = list(first), []
+    for L in layers:
+        h = pkg.holes[L["hole"]]
+        if L["length_mm"] is not None:
+            found.append(measured(f"tight_length.{h.id}" if first else f"length.{h.id}", f"{h.label} {'压入' if first else '插入'}长度",
+                                  _press_mm(L) if first else L["length_mm"], ref=f"holes.{h.id}"))
+        if L["thicker_mm"]:
+            found.append(measured(f"pin_here.{h.id}", f"销在 {h.label} 里的那段直径", pin.value + L["thicker_mm"]))
+        found.append(span(f"clearance.{h.id}", f"{h.label} 直径间隙", *L["clearance_mm"], ref=f"holes.{h.id}"))
+        points.append(anchor(middle(h), f"{h.label}：紧，压入 {_press_mm(L):.2f} mm" if first else
+                             f"{h.label}：{FIT_ZH[L['fit']]}，直径间隙 {L['clearance_mm'][0]:+.3f}～{L['clearance_mm'][1]:+.3f} mm",
+                             h.part, found[-2 if first else -1]["key"]))
+    spec = pkg.parts[step.part].spec
+    found.append(dimension("pin_diameter", "销径", pin, f"standard_parts.{spec}.diameter"))
+    return Evidence([], [L["hole"] for L in layers], found, limits, points)
 
 
 def _press_mm(L: dict) -> float:
@@ -300,6 +362,29 @@ def _sway(pin: list[Segment], tip: float, layers: list[dict], i: int, drift) -> 
     return out
 
 
+def _entry_evidence(ctx: StepContext, pin: Dim, layers: list[dict], rows: list[dict]) -> Evidence:
+    """How far every layer may be off; `holes` are only those that may be missed."""
+    ev = _missing(ctx, layers)
+    for L, r in zip(layers, rows):
+        h, m = ctx.pkg.holes[L["hole"]], ctx.matches[L["hole"]]
+        note = "，没有导向" if r.get("guide") else ""
+        off, key = r.get("expected_offset_mm"), f"offset.{h.id}"
+        if off is not None and r["status"] != UNCHECKED:        # otherwise something beside it is not known
+            ev.measurements.append(measured(key, f"{h.label} 入口会偏", off, ref=f"holes.{h.id}", at_least=bool(r.get("at_least"))))
+            own = offset_limit(h, _hole_range(h, m)[0], pin, m.entry_chamfer, key)
+            ev.limits.append(own if r["allowed_mm"] == L["allowed_offset_mm"] else
+                             engine_limit("holes.POSITION_TOL", of=key) | {"key": f"position_tol.{h.id}"})
+        if r["status"] == FAIL and m.found:
+            ev.holes.append(h.id)
+            ev.anchors.append(anchor(h.start, f"{h.label} 入口：看不见{note}", h.part, key))
+        elif r.get("guide"):
+            ev.anchors.append(anchor(h.start, f"{h.label} 入口：看不见{note}", h.part))
+    if any(m["key"].startswith("offset.") for m in ev.measurements):
+        ev.measurements.append(dimension("pin_diameter", "销径", pin, f"standard_parts.{ctx.pkg.parts[ctx.step.part].spec}.diameter"))
+    ev.__post_init__()
+    return ev
+
+
 def _entry_item(sess: Session, step: Step, iid, title, deps, layers, why, pin) -> Item:
     """Entry tolerance of every layer, and whether what positions that layer keeps it within it."""
     sid = step.id
@@ -326,13 +411,15 @@ def _entry_item(sess: Session, step: Step, iid, title, deps, layers, why, pin) -
         return math.inf if not play or "error" in play or play["unbounded"] else play["max_free_mm"]
 
     for i, L in enumerate(layers):
+        # what brings this hole to the pin: the hand that starts it, a part that can move, or a fixed one
+        kind = "hand" if i == 0 else "moving" if L["part"] in loose else "fixed"
         if L["fit"] is None:
-            rows.append({"hole": L["hole"], "status": FAIL, "why": "没找到孔"})
+            rows.append({"hole": L["hole"], "kind": kind, "status": FAIL, "why": "没找到孔"})
             fails.append(f"{L['label']} 没找到孔")
             kinds.append("hole_missing")
             continue
         allowed = L["allowed_offset_mm"]
-        row = {"hole": L["hole"], "allowed_mm": allowed, "guide_chamfer_mm": L["entry_chamfer_mm"]}
+        row = {"hole": L["hole"], "kind": kind, "allowed_mm": allowed, "guide_chamfer_mm": L["entry_chamfer_mm"]}
         if not L["open"]:
             row.update(source="孔里有料，找孔没有意义", expected_offset_mm=None, status=UNCHECKED)
             unknown.append(L["label"])
@@ -371,6 +458,7 @@ def _entry_item(sess: Session, step: Step, iid, title, deps, layers, why, pin) -
                     state = PASS                                    # ... unless another hole of the part is what fails
                 row.update(source=f"活动件 {pkg.parts[L['part']].label}，靠第 {hold.id} 步定位", expected_offset_mm=off,
                            status=state)
+                row["at_least"] = play["unbounded"]
                 if state == UNCHECKED:
                     unknown.append(L["label"])
                 elif state == FAIL:
@@ -389,6 +477,17 @@ def _entry_item(sess: Session, step: Step, iid, title, deps, layers, why, pin) -
     no_guide = [L["label"] for L, r in zip(layers, rows) if r.get("guide")]
     tail = ("；看不见的孔口没有导向：" + "、".join(no_guide)) if no_guide else ""
     details = {"layers": rows, "pin_tip_chamfer": "模型里的销倒角是示意，不算导向"}
+
+    def more() -> list[str]:
+        others = _bad_parts(pkg, [step.part] + ctx.installed) or ctx.pin_problems
+        if not others:
+            others = [f"{pkg.parts[n].label} 是会动的件，离销走的路不到 {NEAR_PATH:g} mm，会不会滑过来没查" for n in _near_path(sess, ctx, sid)]
+            others += [f"{pkg.parts[n].label} 有贴着销的地方，不是说明里的圆孔" for n in ctx.snug_on_the_way]
+        others = others or ([f"销还穿过说明里没写的孔（{_undeclared_text(pkg, ctx)}）"] if ctx.undeclared else [])
+        return ["；".join(others) + "，要找的孔可能不止这些"] if others else []
+
+    open_ = ([f"{'、'.join(unknown)} 的位置偏差算不出"] if unknown else []) + (
+        [f"销在上面的孔里还能晃（或没有孔扶着），不一定对得准 {'、'.join(swaying)}，要靠手找"] if swaying else [])
     if fails:
         kind = min(kinds, key=("hole_missing", "fixed_offset", "loose_part").index)     # the worst of them
         ways = []
@@ -397,16 +496,8 @@ def _entry_item(sess: Session, step: Step, iid, title, deps, layers, why, pin) -
             if no_guide:
                 ways.append(advice("add_lead_in", f"给 {'、'.join(no_guide)} 的孔口加倒角或喇叭口"))
         return failed(iid, sid, title, kind, "找孔风险：" + "；".join(fails) + tail, details, deps, ways,
-                      ["只算了平移，销在孔里歪没查"])
-    if unknown:
-        return Item(iid, sid, title, UNCHECKED, "未查：" + "、".join(unknown) + " 的位置偏差算不出" + tail, details, deps)
-    if swaying:
-        return Item(iid, sid, title, UNCHECKED, "未查：销在上面的孔里还能晃（或没有孔扶着），不一定对得准 " + "、".join(swaying) + "，要靠手找" + tail, details, deps)
-    others = _bad_parts(pkg, [step.part] + ctx.installed) or ctx.pin_problems
-    if not others:
-        others = [f"{pkg.parts[n].label} 是会动的件，离销走的路不到 {NEAR_PATH:g} mm，会不会滑过来没查" for n in _near_path(sess, ctx, sid)]
-        others += [f"{pkg.parts[n].label} 有贴着销的地方，不是说明里的圆孔" for n in ctx.snug_on_the_way]
-    if others or ctx.undeclared:
-        reason = "；".join(others) or f"销还穿过说明里没写的孔（{_undeclared_text(pkg, ctx)}）"
-        return Item(iid, sid, title, UNCHECKED, f"未查：{reason}，要找的孔可能不止这些" + tail, details, deps)
+                      ["只算了平移，销在孔里歪没查", *open_, *told(more, "有没有别的孔要找")],
+                      lambda: _entry_evidence(ctx, pin, layers, rows))
+    if rest := open_ or more():
+        return Item(iid, sid, title, UNCHECKED, f"未查：{rest[0]}" + tail, details, deps)
     return Item(iid, sid, title, PASS, "每层的实际偏差都在入口容许量以内（只算平移，销在孔里歪没查）" + tail, details, deps)

@@ -26,6 +26,8 @@ FITS = {"tight", "slip", "loose", "self_tap"}
 STEP_KEYS = {"all": {"id", "action", "title", "note"}, "state": {"installed"}, "place": {"part", "secured_by"},
              "hold": {"part", "for_holes"},
              "insert": {"part", "axis", "approach_mm", "through", "aligned_by", "removal_tool"}}
+FIT_DEFAULTS = {"tight_max_clearance": 0.05, "slip_max_clearance": 0.4, "tight_max_interference": 0.1,
+                "self_tap_max_interference": 0.7}
 SOURCES = {"measured", "drawing", "model", "estimated"}
 SOURCE_ZH = {"measured": "实测", "drawing": "图纸", "model": "模型", "estimated": "估的"}
 
@@ -209,8 +211,7 @@ def _dim_tables(raw: Any, where: str) -> dict[str, dict]:
 
 
 def _fit_rules(raw: dict) -> dict[str, float]:
-    rules = {"tight_max_clearance": 0.05, "slip_max_clearance": 0.4, "tight_max_interference": 0.1,
-             "self_tap_max_interference": 0.7}
+    rules = dict(FIT_DEFAULTS)
     _known_keys(raw, set(rules), "fit_rules")
     for k, v in raw.items():
         if not _is_number(v) or v < 0:
