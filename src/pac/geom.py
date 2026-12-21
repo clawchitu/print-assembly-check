@@ -1,16 +1,25 @@
 """Low-level geometry helpers on top of build123d / OpenCascade.
 
 Parts of this file are adapted from OpenAI community-plugins
-`plugins/physical-engineering/scripts/` (`engineering.py`; Apache-2.0, commit 7df7a41). See THIRD_PARTY_NOTICES.md. Changes are marked
-"Modified:" next to each adapted function.
+`plugins/physical-engineering/scripts/` (`engineering.py`, `assembly_fit.py`,
+`verify_geometry.py`; Apache-2.0, commit 7df7a41). See THIRD_PARTY_NOTICES.md.
+Changes are marked "Modified:" next to each adapted function.
 """
 from __future__ import annotations
 
 import hashlib
 import math
+from dataclasses import dataclass
 from pathlib import Path
 
 import build123d as bd
+from OCP.BRepAdaptor import BRepAdaptor_Surface
+from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
+from OCP.GeomAbs import GeomAbs_Cone, GeomAbs_Cylinder
+
+# Intersections smaller than this are treated as numerical noise, not contact.
+VOLUME_EPS = 1e-4  # mm^3
+GAP_BIN = 0.1       # mm: resolution at which gaps in a hole wall are added up
 
 
 def digest(path: Path) -> str:
@@ -31,3 +40,268 @@ def load_step(path: Path) -> bd.Shape:
         # a surface has no volume, so every collision test would silently see through it
         raise ValueError(f"{Path(path).name}: has surfaces that do not belong to a solid")
     return shape
+
+
+def common_volume(a: bd.Shape, b: bd.Shape) -> tuple[float, bd.BoundBox | None]:
+    """Volume of the common solid of a and b, and its bounding box.
+
+    Adapted from assembly_fit.boolean_solids / measure_pair.
+    Modified: returns the total volume and bounds only (no closest points), skips the
+    boolean when bounding boxes are disjoint, and intersects solid by solid: a part
+    whose own solids overlap each other (common in vendor models) makes a boolean on
+    the whole compound "succeed" with an empty result. Overlapping solids are counted
+    twice, so the volume is an upper bound; only zero / non-zero decides a check.
+    """
+    if not _boxes_overlap(a.bounding_box(), b.bounding_box()):
+        return 0.0, None
+    vol, box = 0.0, None
+    sb = [(s, s.bounding_box()) for s in b.solids()]
+    for x in a.solids():
+        xb = x.bounding_box()
+        for y, yb in sb:
+            if not _boxes_overlap(xb, yb):
+                continue
+            op = BRepAlgoAPI_Common(x.wrapped, y.wrapped)
+            if not op.IsDone() or op.Shape().IsNull():
+                raise ValueError("incomplete boolean during collision test")
+            common = bd.Compound.cast(op.Shape())
+            if not common.is_valid:
+                raise ValueError("invalid boolean result during collision test")
+            v = sum(abs(s.volume) for s in common.solids())
+            if v > VOLUME_EPS:
+                vol += v
+                cb = common.bounding_box()
+                box = cb if box is None else box.add(cb)
+    return vol, box
+
+
+def _boxes_overlap(a: bd.BoundBox, b: bd.BoundBox, pad: float = 1e-6) -> bool:
+    amin, amax, bmin, bmax = tuple(a.min), tuple(a.max), tuple(b.min), tuple(b.max)
+    return all(amin[i] <= bmax[i] + pad and bmin[i] <= amax[i] + pad for i in range(3))
+
+
+def boxes_overlap(a: bd.BoundBox, b: bd.BoundBox) -> bool:
+    return _boxes_overlap(a, b)
+
+
+def axis_plane(point, direction) -> bd.Plane:
+    """Local frame for an insertion: origin on the axis, local +Z opposite to the insertion direction
+    (so the part moves towards -Z while being inserted)."""
+    d = bd.Vector(*direction).normalized()
+    return bd.Plane(origin=bd.Vector(*point), z_dir=-d)
+
+
+def to_local(plane: bd.Plane, shape: bd.Shape) -> bd.Shape:
+    return plane.to_local_coords(shape)
+
+
+@dataclass
+class Bore:
+    """A full-circle cylindrical wall (of a hole, or of a shaft) in the local axis frame."""
+    x: float
+    y: float
+    diameter: float
+    z0: float
+    z1: float
+    parallel: bool
+
+    @property
+    def offset(self) -> float:
+        return self.offset_from((0.0, 0.0))
+
+    def offset_from(self, xy: tuple[float, float]) -> float:
+        return math.hypot(self.x - xy[0], self.y - xy[1])
+
+
+def _cylinders(part: bd.Shape, inward: bool) -> list[Bore]:
+    """Full-circle cylindrical walls of a part (already in the local axis frame).
+
+    Adapted from verify_geometry._cylinders.
+    Modified: works in a caller-provided frame, keeps only the fields we need, records
+    whether the axis is parallel to local Z instead of returning raw axes, can look for
+    shafts as well as holes, and joins a wall that is split into several arcs (many CAD
+    systems export a hole as two half cylinders).
+    """
+    full, arcs = [], []
+    for face in part.faces():
+        surface = BRepAdaptor_Surface(face.wrapped, True)
+        if surface.GetType() != GeomAbs_Cylinder:
+            continue
+        cyl = surface.Cylinder()
+        ax = cyl.Axis()
+        p, d = ax.Location(), ax.Direction()
+        dv = bd.Vector(d.X(), d.Y(), d.Z())
+        probe = face.position_at(0.5, 0.5)
+        radial = probe - bd.Vector(p.X(), p.Y(), p.Z())
+        radial = radial - dv * radial.dot(dv)
+        if radial.length < 1e-9:
+            continue
+        facing = face.normal_at(0.5, 0.5).dot(radial.normalized())
+        if (facing > -0.999999) if inward else (facing < 0.999999):
+            continue
+        span = surface.LastUParameter() - surface.FirstUParameter()
+        parallel = abs(abs(dv.Z) - 1) < 1e-6
+        bb = face.bounding_box()
+        # where the axis is at the middle of the face (the axis' own origin can be anywhere along it)
+        t = ((bb.min.Z + bb.max.Z) / 2 - p.Z()) / dv.Z if abs(dv.Z) > 1e-3 else 0.0
+        b = Bore(p.X() + t * dv.X, p.Y() + t * dv.Y, 2 * cyl.Radius(), bb.min.Z, bb.max.Z, parallel)
+        if abs(span - 2 * math.pi) <= 1e-5:
+            full.append(b)
+        elif parallel:
+            arcs.append((b, math.atan2(radial.Y, radial.X), span))     # middle of the arc and its width
+    return full + _join_arcs(arcs)
+
+
+def _all_round(arcs: list[tuple[float, float]]) -> bool:
+    """Whether arcs (middle, width) cover the full circle together. Overlapping arcs count once."""
+    spans = []
+    for a, w in arcs:
+        lo = (a - w / 2) % (2 * math.pi)
+        spans += [(lo, lo + w), (lo - 2 * math.pi, lo - 2 * math.pi + w)]
+    reach = 0.0
+    for lo, hi in sorted(spans):
+        if lo > reach + 1e-4:
+            break
+        reach = max(reach, hi)
+    return reach >= 2 * math.pi - 1e-4
+
+
+def _join_arcs(arcs: list[tuple[Bore, float, float]]) -> list[Bore]:
+    """Arcs on one cylinder that together go all the way round, over the heights where they do."""
+    groups: list[list[tuple[Bore, float, float]]] = []
+    for b, mid_angle, span in arcs:
+        for g in groups:
+            o = g[0][0]
+            if math.hypot(b.x - o.x, b.y - o.y) < 1e-4 and abs(b.diameter - o.diameter) < 1e-4:
+                g.append((b, mid_angle, span))
+                break
+        else:
+            groups.append([(b, mid_angle, span)])
+    out = []
+    for g in groups:
+        zs = sorted({round(z, 6) for b, _, _ in g for z in (b.z0, b.z1)})
+        run = None
+        for z0, z1 in zip(zs, zs[1:]):
+            mid = (z0 + z1) / 2
+            closed = _all_round([(a, w) for b, a, w in g if b.z0 < mid < b.z1])
+            if closed:
+                run = (run[0], z1) if run else (z0, z1)
+            if run and (not closed or z1 == zs[-1]):
+                o = g[0][0]
+                out.append(Bore(o.x, o.y, o.diameter, run[0], run[1], True))
+                run = None
+    return out
+
+
+def bores(part: bd.Shape) -> list[Bore]:
+    """Hole walls."""
+    return _cylinders(part, inward=True)
+
+
+def shafts(part: bd.Shape) -> list[Bore]:
+    """Outer cylindrical walls (pin and screw shanks, heads, washers)."""
+    return _cylinders(part, inward=False)
+
+
+@dataclass
+class Cone:
+    x: float
+    y: float
+    r_min: float
+    r_max: float
+    z0: float
+    z1: float
+
+
+def cones(part: bd.Shape) -> list[Cone]:
+    """Conical faces with an axis parallel to local Z (chamfers / countersinks at hole entries)."""
+    out = []
+    for face in part.faces():
+        surface = BRepAdaptor_Surface(face.wrapped, True)
+        if surface.GetType() != GeomAbs_Cone:
+            continue
+        ax = surface.Cone().Axis()
+        d = ax.Direction()
+        if abs(abs(d.Z()) - 1) > 1e-6:
+            continue
+        p = ax.Location()
+        bb = face.bounding_box()
+        rs = [math.hypot(v.X - p.X(), v.Y - p.Y()) for v in face.vertices()] or [0.0]
+        # sample the face boundary for radius range (vertices alone can be on one seam)
+        for e in face.edges():
+            for t in (0.0, 0.25, 0.5, 0.75, 1.0):
+                q = e.position_at(t)
+                rs.append(math.hypot(q.X - p.X(), q.Y - p.Y()))
+        out.append(Cone(p.X(), p.Y(), min(rs), max(rs), bb.min.Z, bb.max.Z))
+    return out
+
+
+def open_bore(part: bd.Shape, radius: float, z0: float, z1: float, x: float = 0.0, y: float = 0.0) -> bool:
+    """True when a cylinder slightly smaller than the bore holds no material of the part.
+
+    Idea from verify_geometry._through_hole_match (probe the whole span so a thin
+    membrane cannot hide inside dimensional tolerance).
+    Modified: one probe per axial segment, fixed 0.005 mm inset.
+    """
+    probe = bd.Pos(x, y, (z0 + z1) / 2) * bd.Cylinder(max(radius - 0.005, 1e-3), max(z1 - z0 - 0.01, 1e-3))
+    vol, _ = common_volume(part, probe)
+    return vol == 0.0
+
+
+def wall_missing(part: bd.Shape, radius: float, z0: float, z1: float, x: float = 0.0, y: float = 0.0,
+                 window: float = 1.0) -> tuple[float, float]:
+    """How much of a bore's wall has no material behind it (slots, cut-away sides, cross holes):
+    the share (0..1) over the whole length, and the share over the worst `window` mm.
+
+    A cylindrical face can span the full circle at one height and be cut away at the others, so the
+    faces alone do not say whether there is a wall. This takes a thin ring just outside the bore and
+    measures what is left of it once the part is cut out. It replaces the wall-area comparison in
+    verify_geometry._hole_match.
+
+    The worst window is an upper bound: what is missing is added up in GAP_BIN steps and the window
+    takes one step more than it needs, so no position of the window can be worse than the answer.
+    """
+    ring = cylinder_z(radius + 0.025, z0, z1, x, y) - cylinder_z(radius + 0.005, z0 - 1, z1 + 1, x, y)
+    full = ring.volume
+    left = ring
+    for s in part.solids():
+        left = _cut_checked(left, s, full)
+        if left is None:
+            return 0.0, 0.0
+    share = left.volume / full
+    bins = max(1, math.ceil((z1 - z0) / GAP_BIN))
+    gone = [0.0] * bins
+    for g in left.solids():
+        b = g.bounding_box()
+        first, last = max(0, int((b.min.Z - z0) / GAP_BIN - 1e-6)), min(bins - 1, int((b.max.Z - z0) / GAP_BIN + 1e-6))
+        if first == last:
+            gone[first] += g.volume
+            continue
+        for k in range(first, last + 1):
+            slab = bd.Pos(x, y, z0 + (k + 0.5) * GAP_BIN) * bd.Box(2 * radius + 1, 2 * radius + 1, GAP_BIN)
+            gone[k] += sum(c.volume for c in _solids(g & slab))
+    if abs(sum(gone) - left.volume) > 0.01 * full:
+        raise ValueError("inconsistent boolean results while measuring a hole wall")
+    n = math.ceil(window / GAP_BIN) + 1
+    worst = max(sum(gone[k:k + n]) for k in range(bins))
+    return share, min(1.0, worst / (full * min(1.0, window / (z1 - z0))))
+
+
+def _solids(shape) -> list[bd.Solid]:
+    return [] if shape is None else list(shape.solids())
+
+
+def _cut_checked(ring: bd.Shape, tool: bd.Solid, full: float) -> bd.Shape | None:
+    """ring - tool, or None when nothing is left. The cut is checked against the separately computed
+    intersection: a failed boolean that comes back empty or wrong must not read as "wall complete"."""
+    if not _boxes_overlap(ring.bounding_box(), tool.bounding_box()):
+        return ring
+    left = _solids(ring - tool)
+    rest, common = sum(s.volume for s in left), sum(s.volume for s in _solids(ring & tool))
+    if abs(ring.volume - rest - common) > 0.005 * full:
+        raise ValueError("inconsistent boolean results while measuring a hole wall")
+    return bd.Compound(left) if left else None
+
+
+def cylinder_z(r: float, z0: float, z1: float, x: float = 0.0, y: float = 0.0) -> bd.Solid:
+    return bd.Pos(x, y, (z0 + z1) / 2) * bd.Cylinder(r, z1 - z0)

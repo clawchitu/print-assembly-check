@@ -1,0 +1,149 @@
+"""Match declared holes to real bores, segment by segment along the pin axis.
+
+physical-engineering's verify_geometry._hole_match looks holes up by their XY
+position and requires exactly one bore per position. A pin that passes two
+coaxial bores of the same part (the guard and the deck of the palm) breaks that:
+both bores sit at the same XY. Here every declared hole carries its own axial
+span, and a bore matches only if it is coaxial with the declared hole *and*
+overlaps that span, so two segments of one part on one axis are matched
+independently.
+
+Adapted from OpenAI community-plugins, plugins/physical-engineering/scripts/verify_geometry.py
+(Apache-2.0, commit 7df7a41). Modified: see `match` and THIRD_PARTY_NOTICES.md.
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+
+import build123d as bd
+
+from .geom import Bore, bores, cones, open_bore, wall_missing
+
+POSITION_TOL = 0.05   # mm: bore axis must be this close to the declared axis to count as "the" hole
+DIAMETER_TOL = 0.01   # mm: declared vs. modelled diameter
+WALL_MISSING_MAX = 0.05   # estimated: share of the wall that may be open, enough for a small cross hole
+WALL_SLICE = 1.0          # mm, estimated: the wall is also judged over its worst 1 mm ...
+WALL_SLICE_MAX = 0.35     # ... so that a long good bore cannot average away a short stretch with half a wall
+SEARCH_RADIUS = 1.5   # mm: look this far off-axis for a misplaced bore before saying "no hole"
+
+
+@dataclass
+class HoleMatch:
+    hole_id: str
+    found: bool
+    diameter: float | None = None
+    z0: float | None = None
+    z1: float | None = None
+    x: float = 0.0                       # bore axis in the local frame
+    y: float = 0.0
+    offset: float | None = None          # distance of the bore axis from the pin axis (local origin)
+    is_open: bool | None = None
+    entry_chamfer: float = 0.0           # radial size of a conical entry at the top (insertion side), 0 = none
+    problems: list[str] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        return self.found and not self.problems
+
+
+def _merge(segs: list[Bore]) -> tuple[float, float, float, float, float]:
+    """Merge coaxial faces of one bore (a hole wall can be split into several faces)."""
+    z0 = min(s.z0 for s in segs)
+    z1 = max(s.z1 for s in segs)
+    d = max(s.diameter for s in segs)
+    x = sum(s.x for s in segs) / len(segs)
+    y = sum(s.y for s in segs) / len(segs)
+    return x, y, d, z0, z1
+
+
+def match(hole_id: str, part_local: bd.Shape, decl_xy: tuple[float, float], decl_z: tuple[float, float],
+          decl_d: float, part_bores: list[Bore] | None = None) -> HoleMatch:
+    """Find the bore for one declared hole. Everything is in the insertion's local frame (axis = Z).
+
+    Modified from verify_geometry._hole_match: matches by axis and axial span instead of a unique XY
+    position, reports what is wrong with a bore instead of only "no match", and checks the wall by
+    probing the material behind it (`wall_missing`) instead of comparing face areas.
+    """
+    z_lo, z_hi = min(decl_z), max(decl_z)
+    length = z_hi - z_lo
+    allb = part_bores if part_bores is not None else bores(part_local)
+    near = [b for b in allb if b.parallel and _overlap(b.z0, b.z1, z_lo, z_hi) >= min(0.1, 0.3 * length)]
+    coax = [b for b in near if math.hypot(b.x - decl_xy[0], b.y - decl_xy[1]) <= POSITION_TOL]
+    m = HoleMatch(hole_id, False)
+    if not coax:
+        off = [b for b in near if math.hypot(b.x - decl_xy[0], b.y - decl_xy[1]) <= SEARCH_RADIUS]
+        tilted = [b for b in allb if not b.parallel and b.offset_from(decl_xy) <= SEARCH_RADIUS and
+                  _overlap(b.z0, b.z1, z_lo, z_hi) > 0]
+        if not off and tilted:
+            m.problems.append("这里的孔是斜的，和说明写的轴线不平行")
+            return m
+        if not off:
+            m.problems.append(f"在说明写的位置附近 {SEARCH_RADIUS} mm 内没找到孔")
+            return m
+        best = min(off, key=lambda b: math.hypot(b.x - decl_xy[0], b.y - decl_xy[1]))
+        coax = [b for b in off if math.hypot(b.x - best.x, b.y - best.y) <= POSITION_TOL]
+        dev = math.hypot(best.x - decl_xy[0], best.y - decl_xy[1])
+        m.problems.append(f"孔偏离说明写的轴线 {dev:.2f} mm")
+    # group by diameter: keep the group closest to the declared diameter
+    coax.sort(key=lambda b: abs(b.diameter - decl_d))
+    group = [b for b in coax if abs(b.diameter - coax[0].diameter) <= 1e-6]
+    x, y, d, z0, z1 = _merge(group)
+    m.found = True
+    m.diameter, m.z0, m.z1 = d, z0, z1
+    m.x, m.y = x, y
+    m.offset = math.hypot(x, y)
+    if abs(d - decl_d) > DIAMETER_TOL:
+        m.problems.append(f"孔径：说明写 {decl_d:g}，模型是 {d:.3f}")
+    if m.offset > POSITION_TOL and not m.problems:
+        m.problems.append(f"孔离销轴 {m.offset:.2f} mm")   # drawn where declared, but the step's axis misses it
+    m.entry_chamfer, top = _chamfer(part_local, x, y, d / 2, z1, +1)
+    _, bottom = _chamfer(part_local, x, y, d / 2, z0, -1)
+    # a declared end may sit on the part's face, i.e. at the far end of a chamfer
+    if bottom > z_lo + POSITION_TOL or top < z_hi - POSITION_TOL:
+        m.problems.append(f"孔只到 z {z0:.2f}–{z1:.2f}，说明写 {z_lo:.2f}–{z_hi:.2f}")
+    walls = sorted((b.z0, b.z1) for b in group)
+    end = walls[0][1]
+    for a, b in walls[1:]:
+        if a > end + POSITION_TOL:
+            m.problems.append(f"孔壁在 z {end:.2f}–{a:.2f} 断开了：是两段孔，要分成两条写")
+        end = max(end, b)
+    # over the whole declared span: neither a film at an end nor a plug in the chamfer may hide in a tolerance
+    m.is_open = open_bore(part_local, d / 2, z_lo, z_hi, x, y)
+    if not m.is_open:
+        m.problems.append("孔里有料（被封住或有薄膜）")
+    gone = _wall_gap(part_local, d / 2, x, y, (z0, z1), (max(z0, z_lo), min(z1, z_hi)))
+    if gone:
+        m.problems.append(f"孔壁不完整，{gone}（开了槽、一边被切掉，或孔口在斜面上）")
+    return m
+
+
+def _wall_gap(part_local: bd.Shape, r: float, x: float, y: float, found: tuple[float, float],
+              declared: tuple[float, float]) -> str | None:
+    """Where the wall is too incomplete to count as a hole, or None.
+
+    Judged over the declared span, over the whole wall that was found (later checks take the pin's
+    grip from it), and over the worst 1 mm anywhere in it."""
+    whole, worst = wall_missing(part_local, r, *found, x, y, WALL_SLICE)
+    share = max(whole, wall_missing(part_local, r, *declared, x, y)[0]) if whole > 0 else 0.0
+    if share > WALL_MISSING_MAX:
+        return f"缺 {share:.0%}"
+    if worst > WALL_SLICE_MAX:
+        return f"最差的 {WALL_SLICE:g} mm 缺 {worst:.0%}"
+    return None
+
+
+def _chamfer(part_local: bd.Shape, x: float, y: float, r: float, z_end: float, side: int) -> tuple[float, float]:
+    """Radial size of the cone that widens the bore at one end (side +1 = entry, -1 = exit), and the
+    height where the opening ends (`z_end` itself when there is no cone)."""
+    best, end = 0.0, z_end
+    for c in cones(part_local):
+        near, far = (c.z0, c.z1) if side > 0 else (c.z1, c.z0)
+        if math.hypot(c.x - x, c.y - y) <= POSITION_TOL and abs(near - z_end) <= 0.05 and c.r_min <= r + 0.02:
+            if c.r_max - r > best:
+                best, end = c.r_max - r, far
+    return best, end
+
+
+def _overlap(a0: float, a1: float, b0: float, b1: float) -> float:
+    return max(0.0, min(a1, b1) - max(a0, b0))
