@@ -3,10 +3,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { copyText } from '../src/model/copy';
-import { buildModel } from '../src/model/model';
+import { buildModel, forHumans } from '../src/model/model';
 import { writeOut } from '../src/model/repeat';
 import { buildScene, labelsOf } from '../src/model/scene';
 import type { Bundle, RawAssembly } from '../src/model/types';
+import { changeText } from '../src/model/requirements';
 import { headline } from '../src/model/verdict';
 import { parseRoute, reportPath } from '../src/route';
 
@@ -70,5 +71,34 @@ describe('页面上', () => {
     const url = new URL(reportPath('r-0123456789abcdef', '24c#3.path'), 'https://x.test');
     expect(url.hash).toBe('#24c%233.path');
     expect(parseRoute(url.pathname, url.hash)).toMatchObject({ issue: '24c#3.path' });
+  });
+  it('标签一模一样的几个：不管成不成组，都说第几个，不露零件名', () => {
+    const say = (labels: Record<string, string>, text: string) => {
+      const b = load('four');
+      const old = b.assembly.parts['p#1'];
+      b.assembly.parts = { top: b.assembly.parts.top, low: b.assembly.parts.low, ...Object.fromEntries(Object.entries(labels).map(([k, label]) => [k, { ...old, label }])) };
+      return forHumans(b, text);
+    };
+    expect(say({ screw_a: 'M3 螺丝', screw_b: 'M3 螺丝' }, 'M3 螺丝 screw_b 被上板挡住')).toBe('M3 螺丝（第 2 个）被上板挡住');
+    expect(say({ nut: '螺丝', 'M3#7': '螺丝' }, '螺丝 M3#7 被上板挡住')).toBe('螺丝（第 2 个）被上板挡住');
+    expect(say({ 'p#1': 'Φ2  销', 'p#2': 'Φ2  销' }, 'Φ2 销 p#1 被上板挡住')).toBe('Φ2 销（第 1 个）被上板挡住'.replace('Φ2 ', 'Φ2  '));
+    const ten = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`p#${i + 1}`, 'Pin']));
+    expect(say(ten, 'Pin p#1 被 Pin p#10 挡住')).toBe('Pin（第 1 个）被 Pin（第 10 个）挡住');
+  });
+  it('没有动作作上下文的几处，也说得清是哪一颗', () => {
+    const b: any = load('four');
+    b.report.inputs['p#3'].problem = '缺文件';
+    const m = buildModel(b);
+    expect(m.problems.map((p) => p.text)).toEqual(['Φ2 销（第 3 个）：缺文件']);
+    expect(changeText(m, { ref: 'holes.a#3', kind: 'changed', before: { fit: 'slip' }, after: { fit: 'tight' } })).toMatch(/^「上板（第 3 个）」孔：/);
+    expect(changeText(m, { ref: 'parts.p#3', kind: 'removed', before: {}, after: null })).toMatch(/^「Φ2 销（第 3 个）」：/);
+  });
+  it('人写的步骤名不改；孔的标签写成空的，用说明里的写法', () => {
+    const b: any = load('four');
+    b.report.plan.steps[1].name = '压销（1/2）';
+    b.assembly.holes[1].label = '';
+    const m = buildModel(b);
+    expect(m.steps[1].name).toBe('压销（1/2）');
+    expect(m.bundle.assembly.holes![6].label).toBe('b');
   });
 });

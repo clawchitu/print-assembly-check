@@ -1,7 +1,7 @@
 // 要求：说明里引擎没法从模型核实、要人确认一次的内容（见 docs/report-format.md「要求和基准」）。
 // 这里只把报告写的换成人话，不自己判断变没变。
 import { fitName } from './detail';
-import { type Model, partLabel } from './model';
+import { type Model, partLabel, whichOne } from './model';
 import type { Change } from './types';
 import { SIZE_KEY, STEP_KEY, same, showSize } from './words';
 
@@ -38,7 +38,11 @@ function say(m: Model, ref: string, value: any, old?: Model): Said {
     const file = (m.agreed.changes.find((c) => c.ref === `parts.${p}`)?.before as { file?: string } | null | undefined)?.file;
     return a.parts[p] ? quote(partLabel(m.bundle, p)) : was?.parts[p] ? quote(partLabel(old!.bundle, p)) : file ? `零件文件${quote(file)}` : '一个说明里没有的零件';
   };
-  const hole = (h: string) => quote([...(a.holes ?? []), ...(was?.holes ?? [])].find((x) => String(x.id) === h)?.label ?? '说明里没有的孔');
+  const hole = (h: string) => {
+    const from = [a, was].map((x) => Object.fromEntries((x?.holes ?? []).map((y) => [String(y.id), y]))).find((x) => Object.hasOwn(x, h));
+    // 成组的孔标签都一样；不成组的重名本来就要靠所在零件分，不编号
+    return from ? quote(from[h].label + (/#\d+$/.test(h) ? whichOne(from, h) : '')) : quote('说明里没有的孔');
+  };
   const steps = [...a.steps, ...(was?.steps ?? [])];
   const step = steps.find((s) => s.id === id);
   // 表里有、只是没写名字的，和表里没有的，是两回事

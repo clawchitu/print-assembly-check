@@ -166,7 +166,17 @@ export function partLabel(b: Bundle, part: string): string {
   // 括号里的备注去掉后和别的零件重名，就留着：分得清谁是谁全靠它
   const short = shortLabel(label);
   const twin = Object.entries(b.assembly.parts).some(([k, p]) => k !== part && shortLabel(p.label) === short);
-  return twin ? label : short || label;
+  return (twin ? label : short || label) + whichOne(b.assembly.parts, part);
+}
+
+const squeeze = (s: string) => s.trim().split(/\s+/).join(' ');
+/** 标签和别的一模一样时，是其中第几个：成组的照编号 `#3`，不成组的按说明里的先后。不重名就是空的 */
+export function whichOne(all: Record<string, { label: string }>, id: string): string {
+  const same = Object.keys(all).filter((k) => squeeze(all[k].label) === squeeze(all[id].label));
+  if (same.length < 2) return '';
+  const base = id.replace(/#\d+$/, '');
+  const grouped = same.every((k) => k.startsWith(`${base}#`) && /^\d+$/.test(k.slice(base.length + 1)));
+  return `（第 ${grouped ? id.slice(base.length + 1) : same.indexOf(id) + 1} 个）`;
 }
 
 /** 引擎在名字前后加空格，两边都是汉字时去掉；挨着字母数字的留着 */
@@ -204,9 +214,9 @@ function nameParts(b: Bundle, text: string): string {
     const missing = new RegExp(`${AT_START}${id}(?:、${id})*(?= (?:在模型里没找到|没有哪根靠这一步对位的销穿过))`, 'g');
     text = text.replace(missing, (ids) => ids.replace(new RegExp(`(?<=^|、)${id}(?=、|$)`, 'g'), (one) => label.get(one)!));
   }
-  // 成组的几颗同一个标签时，引擎在标签后面加零件名「螺丝 screw#3」：换成第几个
-  const nth = new Map(Object.entries(parts).flatMap(([k, p]) => (/#\d+$/.test(k) ? [[`${p.label} ${k}`, `${p.label}（第 ${k.split('#').pop()} 个）`]] : [])));
-  if (nth.size) text = text.replace(new RegExp(`${oneOf([...nth.keys()])}(?!\\d) ?`, 'g'), (t) => nth.get(t.trim())!);
+  // 几个零件标签一模一样时，引擎在标签后面加零件名「螺丝 screw#3」：换成第几个
+  const alike = new Map(Object.keys(parts).flatMap((k) => (whichOne(parts, k) ? [[`${squeeze(parts[k].label)} ${k}`, partLabel(b, k)]] : [])));
+  if (alike.size) text = text.replace(new RegExp(`${oneOf([...alike.keys()])}(?![\\w.#-]) ?`, 'g'), (t) => alike.get(t.trim())!);
   const trouble = new RegExp(`${AT_START}${oneOf(Object.keys(parts))}(?=：(?:缺文件|读不了|文件版本和说明不符|说明里没记文件指纹))`, 'g');
   return text.replace(trouble, (id) => partLabel(b, id));
 }
@@ -248,8 +258,8 @@ function complete(given: RawAssembly): RawAssembly {
 }
 
 /** 没写完整计划时，引擎拿第一个动作的名称当步骤名：说明里没写名称的是动作号，成组的后面还带着「（1/4）」 */
-function nameOf(r: PlanRow): string {
-  const first = r.actions?.[0] ?? '';
+function nameOf(r: PlanRow, known?: boolean): string {
+  const first = known ? '' : (r.actions?.[0] ?? '');
   const name = first.endsWith('#1') ? r.name.replace(/（1\/\d+）$/, '') : r.name;
   return [r.id, first.split('#')[0], ...(r.actions ?? [])].includes(name) ? '' : name;
 }
@@ -313,7 +323,7 @@ export function buildModel(given: Bundle): Model {
   const plan = (report.plan?.steps ?? []).map((r) => ({
     n: numbers.get(r.id)!,
     // 说明里没写名称时，引擎拿动作号顶上
-    name: isDropped(report, r) ? '确认过的步骤，说明里没有了' : nameOf(r) || '没写名称',
+    name: isDropped(report, r) ? '确认过的步骤，说明里没有了' : nameOf(r, report.plan?.known) || '没写名称',
     desc: r.desc ?? '',
     // 有结果、但条条都没查的，结论里已经说了没查什么
     conclusion: quoted(bundle, r.conclusion, names) + (r.reason && !withItems.has(numbers.get(r.id)!) ? `：${forHumans(bundle, r.reason.replace(/^这次只查了第 .+ 步，没选这一步$/, '这次没选这一步').replace('基准里有，这次的说明里没有', '确认过的要求里有这一步，这次的说明里没有'), names)}` : ''),

@@ -11,9 +11,9 @@ export function writeOut(a: RawAssembly): RawAssembly {
     group(repeat)?.map((by, i) => ({
       ...h,
       id: `${h.id}#${i + 1}`,
-      label: h.label ?? h.id,
+      label: h.label || h.id,
       // 每颗自己的件上的孔（比如每颗一个螺母），说明里写的是不带 # 的名字
-      part: h.part in a.parts ? h.part : `${h.part}#${i + 1}`,
+      part: Object.hasOwn(a.parts, h.part) ? h.part : `${h.part}#${i + 1}`,
       from: moved(h.from, by),
       to: moved(h.to, by),
     })) ?? [h]);
