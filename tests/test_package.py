@@ -97,11 +97,24 @@ def test_unreadable_file_makes_only_that_part_unusable(tmp_path, monkeypatch):
     lambda d: d["parts"]["palm"].update(file=3),
     lambda d: d["parts"]["palm"].update(file="../palm.step"),
     lambda d: d["parts"]["palm"].update(file="/etc/hosts"),
+    lambda d: d["parts"]["palm"].update(file="a\0b"),
+    lambda d: d["holes"][0].update(diameter=10**400),
+    lambda d: d["standard_parts"]["pin_d2x12"].update(diametr=2.0),
+    lambda d: d["parts"]["pin_al"].update(spec="pin_d2x21"),
+    lambda d: d["steps"][3].update(removal_tool="hex_15"),
 ])
 def test_broken_description_is_rejected(tmp_path, breaker):
     root = copy(tmp_path)
     edit(root, breaker)
     with pytest.raises(PackageError):
+        load(root)
+
+
+def test_key_defined_twice_is_rejected(tmp_path):
+    root = copy(tmp_path)
+    p = root / "assembly.json"
+    p.write_text(p.read_text(encoding="utf-8").replace('"horn_gr_screw": {', '"servo_gr": {', 1), encoding="utf-8")
+    with pytest.raises(PackageError, match="twice"):
         load(root)
 
 

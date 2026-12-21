@@ -194,9 +194,23 @@ def _vec3(raw: Any, where: str) -> tuple[float, float, float]:
     return (float(raw[0]), float(raw[1]), float(raw[2]))
 
 
+TABLE_KEYS = {"standard_parts": {"label", "note", "diameter", "length", "tip_chamfer"},
+              "tools": {"label", "note", "diameter", "reach"}}
+
+
+def _unique_keys(pairs: list[tuple[str, Any]]) -> dict:
+    """JSON lets a key appear twice and keeps the last one, which would drop a part without a word."""
+    out = dict(pairs)
+    if len(out) != len(pairs):
+        seen: set[str] = set()
+        raise PackageError(f"assembly.json: {next(k for k, _ in pairs if k in seen or seen.add(k))!r} is defined twice")
+    return out
+
+
 def _dim_tables(raw: Any, where: str) -> dict[str, dict]:
     """standard_parts / tools: every field except label and note is a dimension."""
     for name, row in raw.items():
+        _known_keys(row, TABLE_KEYS[where], f"{where}.{name}")
         for k, v in row.items():
             if k not in ("label", "note"):
                 parse_dim(v, f"{where}.{name}.{k}")
@@ -248,11 +262,11 @@ def _check_sequence(pkg: Package) -> None:
 
 def _load_shape(part: Part, f: Path) -> str | None:
     """Read the part's STEP into `part.shape`; returns why it cannot be used, if it cannot."""
-    if not f.is_file():
-        return f"缺文件 {part.file}"
-    if not part.sha256:
-        return "说明里没记文件指纹（sha256），不知道是哪一版"
     try:
+        if not f.is_file():
+            return f"缺文件 {part.file}"
+        if not part.sha256:
+            return "说明里没记文件指纹（sha256），不知道是哪一版"
         if digest(f) != part.sha256:
             return f"文件版本和说明不符（{part.file} 的 sha256 对不上）"
         part.shape = load_step(f)
@@ -290,13 +304,18 @@ def load(root: Path | str) -> Package:
     root = Path(root)
     path = root / "assembly.json"
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_keys)
+    except PackageError:
+        raise
     except (OSError, ValueError) as exc:     # ValueError: bad JSON or not UTF-8
         raise PackageError(f"cannot read {path}: {exc}") from exc
     try:
         return _parse(root, data)
-    except (AttributeError, KeyError, TypeError, IndexError) as exc:   # a list where an object belongs, null, ...
-        raise PackageError(f"assembly.json has a field of the wrong type: {exc}") from exc
+    except PackageError:
+        raise
+    except (AttributeError, KeyError, TypeError, IndexError, ValueError, OverflowError, OSError) as exc:
+        # a list where an object belongs, null, a number or path no machine can hold ...
+        raise PackageError(f"assembly.json has a value that cannot be used: {exc}") from exc
 
 
 def _parse(root: Path, data: dict) -> Package:
@@ -372,5 +391,12 @@ def _parse(root: Path, data: dict) -> Package:
                   _dim_tables(data.get("standard_parts") or {}, "standard_parts"),
                   _dim_tables(data.get("tools") or {}, "tools"),
                   _fit_rules(data.get("fit_rules") or {}), list(data.get("notes") or []))
+    for p in parts.values():
+        if p.spec is not None and p.spec not in pkg.standard:
+            raise PackageError(f"parts.{p.name}: unknown spec {p.spec!r}")
+    for s in steps:
+        tool = s.raw.get("removal_tool")
+        if tool is not None and tool not in pkg.tools:
+            raise PackageError(f"step {s.id}: unknown removal_tool {tool!r}")
     _check_sequence(pkg)
     return pkg
