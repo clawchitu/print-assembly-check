@@ -24,7 +24,7 @@ export function ActionNote({ model, step, action }: { model: Model; step: number
         {own.map((i) => (
           <p key={i.id}><b>{i.heading}：</b>{i.summary}</p>
         ))}
-        {(bad || un) && <p className="small muted">第 {step} 步整体{bad ? `仍是不通过：${bad}` : `还没查全：${un}`}。</p>}
+        {(bad || un) && <p className="small muted">第 {step} 步整体{[bad && `仍是不通过：${bad}`, un && `还没查全：${un}`].filter(Boolean).join('；')}。</p>}
       </div>
     </div>
   );

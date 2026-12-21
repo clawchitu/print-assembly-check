@@ -157,3 +157,21 @@ it('说明里的尺寸只写一个数、孔没起名字：不出 undefined，也
   expect(c.textContent).toContain('没写名字的孔');
   expect(c.textContent).not.toMatch(/undefined|link_a_l/);
 });
+
+describe('第 1 轮', () => {
+  it('看第 15 步时，不拿第 14 步的结论', () => {
+    const b: any = structuredClone(sampleBundle('原样'));
+    const to15 = (x: any) => ({ ...structuredClone(x), id: x.id.replace('14', '15'), ...(x.step && { step: x.step.replace('14', '15') }) });
+    b.report.items.push(...b.report.items.map(to15).map((i: any) => ({ ...i, status: 'unchecked' })));
+    b.assembly.steps.push(...b.assembly.steps.filter((s: any) => s.action !== 'state').map(to15));
+    b.report.headline = '第 14 步：难装；其他步骤还有 12 项未查';
+    const c = show(b);
+    fireEvent.click(c.querySelector('[data-step="15"]')!);
+    expect(c.querySelector('.verdict-line')!.textContent).not.toContain('第 14 步');
+  });
+  it('动作通过时，这一步没查的也要说', () => {
+    const c = show(structuredClone(sampleBundle('试改 A')));
+    fireEvent.click([...c.querySelectorAll('[role="tab"]')].find((t) => t.textContent!.includes('动作 2'))!);
+    expect(c.querySelector('.action-note')!.textContent).toMatch(/仍是不通过.+还没查全.+未查/);
+  });
+});

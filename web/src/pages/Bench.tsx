@@ -36,7 +36,11 @@ export function Bench({ model, issueId, samples, issueFooter }: BenchProps) {
   const [steps, setSteps] = useState(false);
   const [canPlay, setCanPlay] = useState(false);
   // 链接里的问题号找不到：记下顶替它的是哪条，换到别的就不再提
-  const [missed] = useState(() => (issueId && !model.issues.some((i) => i.id === issueId) ? (p.issue?.id ?? '') : null));
+  const [missed, setMissed] = useState(() => (issueId && !model.issues.some((i) => i.id === issueId) ? (p.issue?.id ?? '') : null));
+  const now = p.issue?.id ?? '';
+  useEffect(() => {
+    if (missed !== null && missed !== now) setMissed(null);
+  }, [missed, now]);
   const held = useOnce('held-step');
 
   // 地址跟着展开的问题走，复制出去别人打开就是这一条
@@ -99,7 +103,9 @@ export function Bench({ model, issueId, samples, issueFooter }: BenchProps) {
   const images = model.bundle.report.images ?? [];
   const pictureOf = (id?: string) => images.find((x) => x === `section_${id}.png`);
   const acts = model.actions.filter((a) => a.step === p.step);
-  const picture = pictureOf(acts.find((a) => a.n === p.action)?.raw.id) ?? acts.map((a) => pictureOf(a.raw.id)).find(Boolean);
+  const act = acts.find((a) => a.n === p.action)?.raw;
+  // 放零件、扶着这类动作没有自己的图，看同一步的；压销的动作缺图就是缺，不拿另一根销的顶
+  const picture = pictureOf(act?.id) ?? (act?.action === 'insert' ? undefined : acts.map((a) => pictureOf(a.raw.id)).find(Boolean));
 
   const stage = ready && (
     <Stage3D
@@ -130,7 +136,7 @@ export function Bench({ model, issueId, samples, issueFooter }: BenchProps) {
   );
   const all = steps && <AllSteps model={model} step={p.step} onStep={p.goStep} onClose={() => setSteps(false)} />;
   const note = <ActionNote model={model} step={p.step} action={p.action} />;
-  const lost = missed !== null && missed === (p.issue?.id ?? '') && <p className="pad small" role="status">链接里的那条问题，这份报告里没有。先给你看最要紧的一条。</p>;
+  const lost = missed !== null && missed === now && <p className="pad small" role="status">链接里的那条问题，这份报告里没有。先给你看最要紧的一条。</p>;
   const list = <IssueList model={model} step={p.step} openId={p.issue?.id ?? null} onOpen={p.open} footer={issueFooter} />;
   const tabs = <ActionTabs actions={model.actions.filter((a) => a.step === p.step)} value={p.action} onPick={p.pickAction} />;
   const stepHead = (
@@ -170,7 +176,7 @@ export function Bench({ model, issueId, samples, issueFooter }: BenchProps) {
                 <button className="btn" disabled={p.atEnd} onClick={() => p.move(1)}>下一步<Icon name="next" /></button>
                 <Switch on={explode} onChange={setExplode}>拆开看</Switch>
               </div>
-              {explode && <p className="pad small muted">拆开的距离只是为了看清。</p>}
+              {explode && <p className="pad small muted">拆开的距离只是为了看清，不是装入路线。</p>}
               {note}
               {list}
             </>
@@ -214,7 +220,7 @@ export function Bench({ model, issueId, samples, issueFooter }: BenchProps) {
           <button className="btn" disabled={p.atEnd} onClick={() => p.move(1)}>下一步<Icon name="next" /></button>
           <span className="small muted">第 {p.step} 步{checked && `　动作 ${p.action}`}</span>
           <div className="bar-right">
-            {explode && <span className="small muted">拆开的距离只是为了看清</span>}
+            {explode && <span className="small muted">拆开的距离只是为了看清，不是装入路线</span>}
             {section && checked && (
               <label className="cut small muted">
                 切面位置
