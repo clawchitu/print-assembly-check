@@ -3,10 +3,10 @@ import json
 
 import build123d as bd
 import pytest
-from synth import build, cyl, hole, plate
+from synth import box, build, check, cyl, hole, plate
 
 from pac import requirements as req
-from pac.core import UNCHECKED
+from pac.core import FAIL, PASS, UNCHECKED
 from pac.engine import check_assembly, run_checks
 from pac.later import ACTIONS, FITS, HOLE, STEP, TABLE, TOP
 from pac.locating import Session
@@ -195,3 +195,31 @@ def test_guessed_place_that_is_written_wrong(tmp_path, change, why):
 def test_guessed_places_are_a_list(tmp_path, value):
     with pytest.raises(PackageError, match="expected a list"):
         load(described(tmp_path, lambda d: d.update(stackups=value)))
+
+
+def _lying(root, head, tip, said=True, off=0.0):
+    """The screw that is there lies across, its head towards the way of the pin and drawn `head` high."""
+    scr = (cyl(1.2, -12, -9) + cyl(1.5, -9, 0) if tip else cyl(1.5, -12, 0)) + cyl(2.75, 0, head)
+    turn = bd.Pos(5, 0, 14) * bd.Rot(0, -90, 0)
+    base = box(5, 18, -5, 5, 9, 19) - turn * cyl(1.7, -20, 5)
+    own = hole("s", "base", 0, 0, 3.4) | {"from": [5, off, 14], "to": [18, off, 14]}
+    build(root, {"top": plate(7, 10, half=4), "low": plate(0, 3), "base": base, "scr": turn * scr}, [*HOLES, own], through=["a", "b"],
+          before=[{"id": "3", "action": "insert", "part": "scr", "axis": {"point": [2, off, 14], "dir": [1, 0, 0]}, "through": ["s"]}])
+    f = root / "assembly.json"
+    d = json.loads(f.read_text(encoding="utf-8")) | {"schema": "pac.assembly/2"}
+    d["standard_parts"]["scr"] |= {"diameter": MM | {"value": 3}, "length": MM | {"value": 12 + head}}
+    if said:
+        d["standard_parts"]["scr"] |= {"head_diameter": MM | {"value": 5.5}, "head_height": MM | {"value": 5}}
+    f.write_text(json.dumps(d), encoding="utf-8")
+    return root
+
+
+@pytest.mark.parametrize("tip", [False, True])
+def test_head_drawn_too_low(tmp_path, tip):
+    """A shank with a thinner end is not all head."""
+    assert check(_lying(tmp_path / "real", 5, tip, said=False))["path"].status == FAIL
+    assert PASS not in {i.status for i in check(_lying(tmp_path / "low", 1, tip)).values()}
+
+
+def test_axis_beside_the_screw_shows_nothing(tmp_path):
+    assert load(_lying(tmp_path, 5, False, off=1.3)).later["9"] == ["head_diameter", "head_height"]

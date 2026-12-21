@@ -247,3 +247,17 @@ def test_hole_in_a_sketch_that_nobody_listed(tmp_path):
     ring = {"ring": plate(12, 14, 3.6)}
     exact, r = both(tmp_path, ring, "schematic", "ring")
     assert exact["holes"].status == PASS and r["holes"].status == UNCHECKED and "没写的孔" in r["holes"].summary
+
+
+@pytest.mark.parametrize("d, want", [(2.4, UNCHECKED), (1.0, FAIL)])
+def test_undrawn_hole_for_the_shank_of_a_pin_with_a_square_head(tmp_path, d, want):
+    """The head stays above: only the shank has to go through."""
+    square = cyl(1.0, -1, 11) + box(-2, 2, -2, 2, 11, 12)
+    truth = check(rough(tmp_path / "real", {"block": plate(3.2, 6.8, 2.4)}, {}, pin=square))["path"]
+    root = rough(tmp_path / "m", {"block": box(-10, 10, -10, 10, 3.2, 6.8)}, {"block": "envelope"}, pin=square)
+    f = root / "assembly.json"
+    data = json.loads(f.read_text(encoding="utf-8"))
+    data["holes"].append(hole("c", "block", 6.8, 3.2, d) | {"modelled": False})
+    f.write_text(json.dumps(data), encoding="utf-8")
+    r = check(root)["path"]
+    assert truth.status == PASS and r.status == want, r.summary

@@ -243,7 +243,7 @@ class StepContext:
                 if any(min(b.z1, m.z1) - max(b.z0, m.z0) > 0 for m in known):
                     continue
                 out.append({"part": n, "diameter": round(b.diameter, 3), "z": [round(b.z0, 3), round(b.z1, 3)],
-                            "offset_mm": round(b.offset, 3)})
+                            "offset_mm": round(b.offset, 3)} | ({"maybe": True} if b.diameter / 2 > r_pin + 0.5 else {}))
         return out
 
     @cached_property
@@ -345,13 +345,18 @@ class StepContext:
         return rows
 
     def _undrawn_on(self, name: str, rods: list[tuple[float, float, float]]) -> str | None:
-        """A hole nobody drew that one of the rods may go through: along it, over it, and not too narrow."""
+        """A hole nobody drew that one of the rods may go through: along it, over it, and not too narrow. Of a pin that
+        is not a stack of cylinders the rod is as wide as its widest corner; what goes through may be the thinnest part."""
+        if rods[0][0] == self.pin_radius and not geom.plain_stack(self.pin, self.pin_shafts):
+            rods = [(r, z0, z1, min((s.lo for s in self.segments), default=0.0)) for r, z0, z1 in rods]
+        else:
+            rods = [(r, z0, z1, 2 * r) for r, z0, z1 in rods]
         for h in self.pkg.holes.values():
             if h.part == name and not h.modelled:
                 a, b = (self.plane.to_local_coords(bd.Vector(*p)) for p in (h.start, h.end))
                 d = b - a
-                if abs(d.Z) > 0.99 * d.length and any(min(z1, max(a.Z, b.Z)) > max(z0, min(a.Z, b.Z)) and max(h.diameter.hi, h.diameter.value) > 2 * r - 0.5 and
-                                                      min(math.hypot(p.X, p.Y) for p in (a, b)) < r + h.diameter.value / 2 for r, z0, z1 in rods):
+                if abs(d.Z) > 0.99 * d.length and any(min(z1, max(a.Z, b.Z)) > max(z0, min(a.Z, b.Z)) and max(h.diameter.hi, h.diameter.value) > d_min - 0.5 and
+                                                      min(math.hypot(p.X, p.Y) for p in (a, b)) < r + h.diameter.value / 2 for r, z0, z1, d_min in rods):
                     return h.label
         return None
 

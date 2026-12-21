@@ -46,10 +46,12 @@ def _not_drawn(pkg, name: str) -> list[str]:
     if not keys or not p.usable or way is None:
         return keys if p.usable else []
     shape = geom.to_local(geom.axis_plane(way["point"], way["dir"]), p.shape)
-    wide, on = 2 * geom.reach_from_axis(shape), [b for b in geom.shafts(shape) if b.parallel and b.offset <= DRAWN_TOL]
-    head = [b for b in on if b.diameter > min(q.diameter for q in on) + 0.5]
-    box = shape.bounding_box()              # it goes in with its head up
-    shown = {"head_diameter": wide, "outer_diameter": wide, "thickness": box.size.Z, "head_height": box.max.Z - min(b.z0 for b in head) if head else 0.0}
+    on = [b for b in geom.shafts(shape) if b.parallel and b.offset <= DRAWN_TOL]
+    if not on:
+        return keys
+    widest, box = max(b.diameter for b in on), shape.bounding_box()
+    head = max((b for b in on if b.diameter > widest - DRAWN_TOL), key=lambda b: b.z1)       # it goes in with its head up
+    shown = {"head_diameter": widest, "outer_diameter": widest, "thickness": box.size.Z, "head_height": box.max.Z - head.z0}
     return [k for k in keys if k not in shown or max((d := pkg.spec_dim(pkg.standard, p.spec, k, k)).value, d.hi) > shown[k] + DRAWN_TOL]
 
 
