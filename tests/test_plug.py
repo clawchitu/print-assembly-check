@@ -103,3 +103,37 @@ def test_into_a_part_that_is_not_there_yet(tmp_path):
         d["steps"].append({"id": "21", "action": "place", "part": "rib"})
     with pytest.raises(PackageError, match="not there yet"):
         plug(tmp_path, {"rib": wall(58)}, change=before)
+
+
+@pytest.mark.parametrize("x, want", [(49.95, PASS), (50.0, PASS)])
+def test_port_written_a_hair_inside(tmp_path, x, want):
+    assert plug(tmp_path, {"rib": wall(90)}, port={"point": [x, 0, 0]}).status == want
+
+
+def test_port_that_looks_into_the_board(tmp_path):
+    i = plug(tmp_path, {"rib": wall(90)}, port={"dir": [1, 0, 0]})
+    assert i.status == UNCHECKED and "写反了" in i.reason
+
+
+def test_what_is_in_the_way_for_sure_is_named(tmp_path):
+    """The port may be 1 mm off: the first part may not be in the way then, the second is."""
+    i = plug(tmp_path, {"graze": wall(55, y=2.5), "back": wall(70)}, model="schematic")
+    assert i.status == FAIL and i.evidence.parts == ["back"] and i.details["room_mm"] == pytest.approx(20, abs=0.01)
+
+
+def test_behind_the_plug_there_is_only_a_cable(tmp_path):
+    """23 mm out: past the shortest plug, where a thin cable still gets by."""
+    assert plug(tmp_path / "a", {"rib": wall(73, y=2.5)}).status == UNCHECKED
+    assert plug(tmp_path / "b", {"rib": wall(73, y=-20)}).status == FAIL
+
+
+def test_cable_that_cannot_get_out(tmp_path):
+    tube = box(50, 86, -12, 12, -12, 12) - box(49, 84.2, -8, 8, -8, 8)
+    i = plug(tmp_path, {"tube": tube})
+    assert i.status == UNCHECKED and "出不去" in i.reason
+    assert plug(tmp_path / "b", {"tube": tube - box(70, 90, 0, 20, -8, 8)}).status == PASS
+
+
+def test_corner_of_the_plug_counts(tmp_path):
+    """12 by 6: its corner is 6.7 from the axis."""
+    assert plug(tmp_path, {"rib": wall(55, y=6.4)}).status == UNCHECKED

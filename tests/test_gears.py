@@ -9,6 +9,7 @@ from synth import box, build, cyl, hole, plate
 from pac.core import FAIL, LOW, PASS, UNCHECKED
 from pac.engine import check_assembly, run_checks
 from pac.gears import contact_ratio
+from pac.geom import digest
 from pac.package import PackageError, load
 
 BASE = {"top": plate(7, 10), "low": plate(0, 3)}
@@ -105,7 +106,7 @@ def test_wheel_nobody_said_turns_on_a_pin(tmp_path):
     def change(d):
         d["gears"][0]["b"] = {"part": "two", "teeth": 12, "axis": {"point": [X + 12, 0, 0], "dir": [0, 0, 1]}}
     i = pair(tmp_path, change=change, step="9")["gear.g.float"]
-    assert i.status == UNCHECKED and "套在销上" in i.reason
+    assert i.status == UNCHECKED and "写成 axis_hole" in i.reason
 
 
 def test_report(tmp_path):
@@ -133,3 +134,85 @@ def test_gears_are_a_list(tmp_path, value):
 def test_ids_that_would_be_mixed_up(tmp_path):
     with pytest.raises(PackageError, match="is kept for"):
         pair(tmp_path, change=lambda d: d["steps"][-1].update(id="gear.g"))
+
+
+def test_plain_discs_and_wrong_teeth(tmp_path):
+    """The right size is not enough: the teeth are counted, at a height where both wheels have them."""
+    def model(part):
+        def change(d):
+            bd.export_step(part, str(tmp_path / d["parts"]["one"]["file"]))
+            d["parts"]["one"]["sha256"] = digest(tmp_path / d["parts"]["one"]["file"])
+        return change
+    disc = cyl(7, 4, 8, X, 0) - cyl(1.25, 0, 9, X, 0)
+    nine = cyl(4.6, 4, 8, X, 0) - cyl(1.25, 0, 9, X, 0)
+    for k in range(9):
+        nine += bd.Pos(X, 0, 0) * bd.Rot(0, 0, 40 * k) * box(4, 6.98, -0.5, 0.5, 4, 8)
+    low = cyl(4.6, 4, 8, X, 0) + wheel(X, 7, 0, 4, 1.25, 0) - cyl(1.25, -1, 9, X, 0)
+    for part, why in ((disc, "量不出齿"), (nine, "对不上"), (low, "量不出齿")):
+        i = pair(tmp_path, change=model(part))["gear.g.mesh"]
+        assert i.status == UNCHECKED and why in i.reason, i.summary
+
+
+def test_wheel_wider_than_the_other(tmp_path):
+    """Its corners are above and below the other one; its teeth are there all the same."""
+    def change(d):
+        f = tmp_path / d["parts"]["one"]["file"]
+        bd.export_step(wheel(X, 7, 3.8, 8.2, 1.25, 0), str(f))
+        d["parts"]["one"]["sha256"] = digest(f)
+    assert pair(tmp_path, apart=11.9, change=change)["gear.g.mesh"].status == PASS
+
+
+def test_few_teeth_leave_the_involute(tmp_path):
+    """10 and 10 teeth: contact ends where the line of action meets the base circles, whatever the height of the tips."""
+    base, apart = 5 * math.cos(math.radians(20)), 9.94
+    want = math.sqrt(apart ** 2 - (2 * base) ** 2) / (math.pi * math.cos(math.radians(20)))
+    assert want == pytest.approx(1.098, abs=0.001)
+    assert contact_ratio(1, 20, (10, 10), (6, 6), apart) == pytest.approx(want, abs=0.001)
+
+
+@pytest.mark.parametrize("seat, axis, status", [("tight", False, PASS), ("slip", False, FAIL), ("tight", True, UNCHECKED)])
+def test_all_that_lets_the_axes_wander(tmp_path, seat, axis, status):
+    def change(d):
+        next(h for h in d["holes"] if h["id"] == "seat").update(fit=seat, diameter=2.2 if seat == "slip" else 2.0)
+        if axis:
+            d["gears"][0]["b"] = {"part": "two", "teeth": 12, "axis": {"point": [X + 11.95, 0, 0], "dir": [0, 0, 1]}}
+    assert pair(tmp_path, apart=11.95, change=change)["gear.g.mesh"].status == status
+
+
+def test_axes_too_close(tmp_path):
+    i = pair(tmp_path, apart=10.5)["gear.g.mesh"]
+    assert i.status == UNCHECKED and "靠得太近" in i.reason
+
+
+def _lid_later(d, **more):
+    d["steps"][0]["installed"].remove("lid")
+    d["steps"].append({"id": "30", "action": "place", "part": "lid"})
+    if more:
+        d["steps"].append({"id": "31", "action": "state", "installed": ["floor", "lid"]})
+
+
+def test_stop_that_comes_after_the_wheel(tmp_path):
+    """It counts, but nobody said that it stays where it is."""
+    i = pair(tmp_path, change=_lid_later)["gear.g.float"]
+    assert i.status == UNCHECKED and i.details["float_mm"] == pytest.approx(0.6, abs=0.01) and "没写怎么和它的轴固定" in i.reason
+    assert pair(tmp_path / "x", change=lambda d: _lid_later(d, said=True))["gear.g.float"].status == PASS
+
+
+def test_sketch_just_behind_the_stop(tmp_path):
+    """It may be nearer than the stop that is drawn as it is."""
+    def change(d):
+        f = tmp_path / "sketch.step"
+        bd.export_step(box(X + 14, X + 17, -2, 2, 9.4, 11), str(f))
+        d["parts"]["sk"] = {"file": "sketch.step", "sha256": digest(f), "kind": "bought", "model": "schematic"}
+        d["steps"][0]["installed"].append("sk")
+    i = pair(tmp_path, above=1.25, below=0.2, change=change)["gear.g.float"]
+    assert i.status == UNCHECKED and i.details["float_mm"] == pytest.approx(1.45, abs=0.01)
+
+
+def test_teeth_behind_the_wheel_do_not_matter(tmp_path):
+    """An arm on the far side is no tooth."""
+    def change(d):
+        f = tmp_path / d["parts"]["one"]["file"]
+        bd.export_step(wheel(X, 7, 4, 8, 1.25, 0) + box(X - 15, X - 5, -2, 2, 4, 8), str(f))
+        d["parts"]["one"]["sha256"] = digest(f)
+    assert pair(tmp_path, apart=11.9, change=change)["gear.g.mesh"].status == PASS

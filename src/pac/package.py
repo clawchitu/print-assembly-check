@@ -236,10 +236,6 @@ class Package:
         real = [k for k, s in enumerate(self.steps) if s.action != "state"]
         return self.steps[next((k for k in real if k >= i), real[-1] if real else i)]
 
-    def installed_after(self, step: Step, part: str) -> list[str]:
-        """What stands in one sub-assembly with `part` when `step` is done."""
-        return next((names for names in self._in_place[self.steps.index(step) + 1].values() if part in names), [])
-
     def spec_dim(self, table: dict[str, dict], key: str | None, field_: str, where: str) -> Dim | None:
         """A dimension from the standard-part or tool table, or None when it is missing."""
         if not key or key not in table or field_ not in table[key]:

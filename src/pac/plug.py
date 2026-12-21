@@ -1,7 +1,8 @@
 """Plugging in a cable (`connect`): whether the plug and the bend of its cable have room in front of the port.
 
 How the plug is turned around its axis is not in the description. What is blocked is blocked for any turn: the round bar
-that fits inside the plug does not go. What is clear is clear for any turn: the round bar around the plug goes.
+that fits inside the plug does not go. What is clear is clear for any turn: the round bar around the plug goes. Behind the
+plug there is only the cable, which is thinner and has to get out to some side.
 """
 from __future__ import annotations
 
@@ -17,6 +18,8 @@ from .rough import KIND_ZH, MODEL_SLACK
 
 SIZES = {"width": "宽", "height": "厚", "body_length": "长", "bend_room": "线弯要的长度"}
 PORT_TOL = 0.1          # mm: the port must be this close to the part it is said to be on
+CABLE = 1.0             # mm, estimated: half of the thinnest cable
+WAY_OUT = 30.0          # mm, estimated: a cable that runs free for so long is out
 START = 0.01            # mm in front of the port: what only touches it there is not in the way
 
 
@@ -36,6 +39,19 @@ def _room(shapes: dict[str, bd.Shape], r: float, reach: float) -> tuple[float, s
             if low < best[0]:
                 best = (0.0 if low <= START + 1e-6 else low, n, min((v.center() for v in piece.vertices()), key=lambda p: p.Z, default=geom.inside_point(piece)))
     return best
+
+
+def _blocks(shapes: dict[str, bd.Shape], r: float, body: float, reach: float) -> tuple[float, str | None, bd.Vector | None]:
+    """The first that is in the way of a bar of the plug, or of the cable behind it."""
+    first = _room(shapes, r, body)
+    return first if first[1] or reach <= body else _room(shapes, min(r, CABLE), reach)
+
+
+def _gets_out(shapes: dict[str, bd.Shape], lo: float, hi: float) -> bool:
+    """Whether a cable can leave straight on, or to a side somewhere where it bends."""
+    ways = [bd.Pos(0, 0, hi) * geom.cylinder_z(CABLE, 0, WAY_OUT)]
+    ways += [bd.Pos(0, 0, (lo + hi) / 2) * bd.Rot(0, 0, 30 * k) * bd.Rot(0, 90, 0) * geom.cylinder_z(CABLE, 0, WAY_OUT) for k in range(12)]
+    return any(not any(geom.common_pieces(s, w) for s in shapes.values()) for w in ways)
 
 
 def _plug_item(pkg: Package, step: Step, iid: str, title: str, deps: list[str]) -> Item:
@@ -62,12 +78,17 @@ def _plug_item(pkg: Package, step: Step, iid: str, title: str, deps: list[str]) 
     outer = math.hypot(dims["width"].hi, dims["height"].hi) / 2
     reach = hi + off + 1.0
     exact = {n: s for n, s in shapes.items() if pkg.parts[n].model == "exact"}
-    room, by, at = _room(exact, inner, reach)
+    if not rough:       # the port may be written a hair inside the face it is in
+        own = [p.bounding_box() for p in geom.common_pieces(shapes[to], geom.cylinder_z(min(inner, CABLE), 0, reach))]
+        if any(b.min.Z <= PORT_TOL < b.max.Z for b in own):
+            return unchecked(iid, sid, title, f"口前面就是 {pkg.parts[to].label} 自己，口的位置或 dir（插进去的方向）写反了", deps)
+        exact[to] = shapes[to] = geom.cut_below(shapes[to], PORT_TOL)
+    short = dims["body_length"].lo
+    room, by, at = _blocks(exact, max(inner - off, CABLE), short, reach)
     label = pkg.standard[spec].get("label", spec)
     details = {"room_mm": round(room, 3), "at_least": by is None, "needed_mm": [round(lo, 3), round(hi, 3)], "blocked_by": by, "plug": spec, "to": to,
                "port_source": port["source"], "port_may_be_off_mm": off}
-    sure = _room(exact, inner - off, reach)[0] if off and inner > off else room if not off else reach
-    if sure + off < lo - 0.01:
+    if by and inner > off and room + off < lo - 0.01:
         spare = f"（口的位置按{SOURCE_ZH[port['source']]}，再差 {off:g} mm 也不够）" if off else ""
 
         def proof() -> Evidence:
@@ -85,6 +106,8 @@ def _plug_item(pkg: Package, step: Step, iid: str, title: str, deps: list[str]) 
         got = _room({n: s}, outer + more, hi + off)
         if got[1]:
             close[n] = got[0]
+    if not close and not _gets_out(shapes, dims["body_length"].hi, hi):
+        return Item(iid, sid, title, UNCHECKED, f"未查：插头放得下，可周围 {WAY_OUT:g} mm 以内线朝哪边都出不去，要看实物", details, deps)
     if not close:
         return Item(iid, sid, title, PASS, f"口前面直着空 {hi:.2f} mm 以上，最长的插头连线弯也放得下", details, deps)
     n = min(close, key=close.get)

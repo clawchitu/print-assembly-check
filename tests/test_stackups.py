@@ -109,3 +109,52 @@ def test_part_that_goes_with_what_it_is_next_to(tmp_path):
     """It is near nothing of the other side, so it does not matter that nobody said what holds it."""
     i = stack(tmp_path, more={"cap": box(X + 10, X + 14, -4, 4, 10, 12)})
     assert i.status == PASS and i.details["tied_to_neither"] == []
+
+
+def test_into_what_it_is_measured_from(tmp_path):
+    """The horn is 1 mm over the motor; how near is what the size says, but not through it."""
+    i = stack(tmp_path, (3.5, 5.1))
+    assert i.status == FAIL and closer(i)["horn", "motor", "low"] is None
+
+
+def test_between_the_two_ends(tmp_path):
+    """Sideways past a thin rib: clear at both ends, not in between."""
+    def sideways(d):
+        d["steps"][0]["installed"].append("rib")
+        d["steps"] = [s for s in d["steps"] if s["id"] != "30"]
+        d["stackups"][0] |= {"dir": [1, 0, 0], "dim": {"value": 5, "source": "estimated", "range": [4.9, 40]}}
+    i = stack(tmp_path, more={"rib": box(X + 25, X + 26, -4, 4, 8, 9)}, change=sideways)
+    assert i.status == FAIL and closer(i)["arm", "rib", "high"] is None and i.details["closer"][0]["size_mm"] < 40
+
+
+def test_two_untied_parts_that_could_meet(tmp_path):
+    """One stands on the arm, one hangs from the lid."""
+    i = stack(tmp_path, (4.9, 6.9), lid=17, more={"cap": box(X + 10, X + 14, -4, 4, 10, 14), "hanger": box(X + 10, X + 14, -4, 4, 15, 17)})
+    assert i.status == UNCHECKED and i.details["tied_to_neither"] == ["cap", "hanger"]
+
+
+def test_pairs_that_overlap_as_drawn(tmp_path):
+    def there(d):
+        d["steps"][0]["installed"].append("bit")
+        d["steps"] = [s for s in d["steps"] if s["id"] != "30"]
+    i = stack(tmp_path, more={"bit": box(X + 10, X + 14, -4, 4, 9.5, 12)}, change=there)
+    assert i.status == UNCHECKED and i.details["overlap_as_drawn"] == [["arm", "bit"]]
+
+
+def test_plug_is_not_counted_in(tmp_path):
+    def plugged(d):
+        d["standard_parts"]["usb"] = {}
+        d["steps"].append({"id": "40", "action": "connect", "plug": "usb", "to": "lid", "port": {"point": [X, 0, 14], "dir": [0, 0, 1], "source": "drawing"}})
+    i = stack(tmp_path, change=plugged)
+    assert i.status == UNCHECKED and "第 40 步插的插头" in i.reason
+
+
+def test_screw_that_holds_both_does_not_take_the_arm_along(tmp_path):
+    """The screw in the middle of a horn goes on into the motor: it neither moves nor ties the two together."""
+    def middle(d):
+        d["holes"].append({"id": "m", "part": "motor", "label": "m", "from": [X, 0, 4], "to": [X, 0, 1], "diameter": 1.6, "fit": "self_tap"})
+        d["holes"].append({"id": "h", "part": "horn", "label": "h", "from": [X, 0, 8], "to": [X, 0, 5], "diameter": 2.2, "fit": "slip"})
+        d["steps"] = [s for s in d["steps"] if s["id"] not in ("21", "22")]
+        d["steps"] += [{"id": "22", "action": "insert", "part": "scr", "axis": {"point": [X, 0, 10], "dir": [0, 0, -1]}, "through": ["h", "m"]}, {"id": "23", "action": "place", "part": "arm"}]
+    i = stack(tmp_path, change=middle)
+    assert i.details["holds_both"] == ["scr"] and i.details["moves_along"] == ["horn"]

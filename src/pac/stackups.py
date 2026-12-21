@@ -1,9 +1,11 @@
-"""A size that is a guess and decides where parts are: what happens at both ends of its range.
+"""A size that is a guess and decides where parts are: what happens from one end of its range to the other.
 
 What sits on it moves along: everything that screws and tight pins tie to the part it moves. Everything tied to the part
 it is measured from stays. What is tied to neither goes with one of them, and nobody said with which.
 """
 from __future__ import annotations
+
+import math
 
 import build123d as bd
 
@@ -15,6 +17,7 @@ from .package import Package, Step
 GRIPS = ("thread", "self_tap", "heat_set", "tight")      # a hole of these holds the pin or screw along its axis
 CLAMPS = ("thread", "self_tap")                          # and one of these pulls its head onto all it goes through
 PRESS = 0.02            # mm: a screw pushed this much further runs into what its head sits on
+STEP = 0.2              # mm between the sizes that are tried, where parts are close
 CLOSER = 0.01           # mm: less than this is no change
 
 
@@ -36,6 +39,29 @@ def pressed(pkg: Package, step: Step, bodies: dict[str, geom.Body]) -> set[str]:
     return out
 
 
+def _grown(start: set[str], ties: list[set[str]]) -> set[str]:
+    out, before = set(start), None
+    while out != before:
+        before = set(out)
+        for t in ties:
+            if t & out:
+                out |= t
+    return out
+
+
+def _tie(pkg: Package, step: Step, bodies: dict[str, geom.Body]) -> tuple[set[str], list[tuple[str, str]]]:
+    """(what an insert ties together, what only turns or slides on it)."""
+    fits = [(pkg.holes[h].part, pkg.holes[h].fit) for h in step.raw["through"]]
+    clamps = any(f in CLAMPS for _, f in fits)
+    held = {n for n, f in fits if clamps or f in GRIPS} | (pressed(pkg, step, bodies) if clamps else set())
+    return held | set(step.brings), [(step.part, n) for n, _ in fits if n not in held]
+
+
+def fastened(pkg: Package, start: set[str], bodies: dict[str, geom.Body]) -> set[str]:
+    """Everything that is tied to these parts by screws and tight pins, or was there with them from the start."""
+    return _grown(start, [set(s.installed) for s in pkg.steps if s.action == "state"] + [_tie(pkg, s, bodies)[0] for s in pkg.steps if s.action == "insert"])
+
+
 def sides(pkg: Package, stack: dict, bodies: dict[str, geom.Body]) -> tuple[set[str], set[str], set[str]] | None:
     """(what moves, what stays, the pins and screws that hold the two together). None: they are tied another way round too."""
     moves, base = set(stack["moves"]), stack["relative_to"]
@@ -43,25 +69,13 @@ def sides(pkg: Package, stack: dict, bodies: dict[str, geom.Body]) -> tuple[set[
     for s in pkg.steps:
         if s.action != "insert":
             continue
-        fits = [(pkg.holes[h].part, pkg.holes[h].fit) for h in s.raw["through"]]
-        clamps = any(f in CLAMPS for _, f in fits)
-        held = {n for n, f in fits if clamps or f in GRIPS}
-        held |= pressed(pkg, s, bodies) if clamps else set()
+        held, on_it = _tie(pkg, s, bodies)
         if base in held and held & moves:
             across |= set(s.brings)
             continue
-        ties.append({*s.brings, *held})
-        rides += [(s.part, n) for n, _ in fits if n not in held]
-
-    def grown(start: set[str]) -> set[str]:
-        out, before = set(start), None
-        while out != before:
-            before = set(out)
-            for t in ties:
-                if t & out:
-                    out |= t
-        return out
-    along, stay = grown(moves), grown({base})
+        ties.append(held)
+        rides += on_it
+    along, stay = _grown(moves, ties), _grown({base}, ties)
     if along & stay:
         return None
     for pin, n in rides:            # what only turns on a pin stays where the pin is
@@ -81,6 +95,37 @@ def _gap(p: geom.Corners, q: geom.Corners) -> float:
     return max(max(p[0][i] - q[1][i], q[0][i] - p[1][i]) for i in range(3))
 
 
+def _untied(pkg: Package, along: set[str], stay: set[str], across: set[str], bodies: dict[str, geom.Body], near: float) -> set[str]:
+    """What is tied to neither side and next to both, itself or through others like it: one of the two it could meet."""
+    left, out = {n for n in pkg.parts if n not in along | stay | across}, set()
+    while left:
+        lot, edge = set(), {left.pop()}
+        while edge:
+            n = edge.pop()
+            lot.add(n)
+            new = {o for o in left if _gap(bodies[n].box, bodies[o].box) <= near}
+            left -= new
+            edge |= new
+        if all(any(_gap(bodies[n].box, bodies[m].box) <= near for n in lot for m in side) for side in (along, stay)):
+            out |= lot
+    return out
+
+
+def _worst(pkg: Package, m: str, f: str, bodies: dict[str, geom.Body], way: bd.Vector, end: float, enough: float) -> tuple[float, float, list[bd.Solid]]:
+    """Between the size as drawn and one end of its range: (least gap, how far moved there, what they have in common)."""
+    best, t = (math.inf, 0.0, []), abs(end)
+    side = math.copysign(1.0, end)
+    while t > 0:            # from the end inwards; nothing comes nearer than it moves
+        by = way * (side * t)
+        if pieces := geom.common_pieces(bodies[f], bodies[m].shifted(*by)):
+            return 0.0, side * t, pieces
+        gap = pkg.parts[m].shape.moved(bd.Location(by)).distance_to(pkg.parts[f].shape)
+        if gap < best[0] - 1e-6:
+            best = (gap, side * t, [])
+        t -= max(STEP, gap - enough)
+    return best
+
+
 def _stackup_item(pkg: Package, stack: dict, step: Step, iid: str, title: str, deps: list[str]) -> Item:
     dim, limit, label = stack["dim"], pkg.rules["min_gap"], stack["label"]
     if dim.range is None:
@@ -95,26 +140,27 @@ def _stackup_item(pkg: Package, stack: dict, step: Step, iid: str, title: str, d
     way = bd.Vector(*stack["dir"]).normalized()
     ends = {"low": dim.lo - dim.value, "high": dim.hi - dim.value}
     far = max(abs(d) for d in ends.values())
-    # what is near only one of the two sides goes with that one; near both, it could meet the other
-    loose = {n for n in pkg.parts if n not in along | stay | across and all(any(_gap(bodies[n].box, bodies[m].box) <= limit + far for m in side) for side in (along, stay))}
+    loose, already = _untied(pkg, along, stay, across, bodies, limit + far), []
     rows = []
     for m in sorted(along):
         for f in sorted(stay):
-            if m in stack["moves"] and f == stack["relative_to"] or _gap(bodies[m].box, bodies[f].box) > limit + far or geom.common_pieces(bodies[f], bodies[m]):
-                continue        # how these two stand to each other is what the size says; or they overlap as they are drawn, which is said where they are put together
+            if _gap(bodies[m].box, bodies[f].box) > limit + far:
+                continue
+            own = m in stack["moves"] and f == stack["relative_to"]          # how near these two are is what the size says
+            if geom.common_pieces(bodies[f], bodies[m]):
+                already += [] if own else [(m, f)]
+                continue
             now = pkg.parts[m].shape.distance_to(pkg.parts[f].shape)
             for end, d in ends.items():
-                by = way * d
-                pieces = geom.common_pieces(bodies[f], bodies[m].shifted(*by))
-                gap = 0.0 if pieces else pkg.parts[m].shape.moved(bd.Location(by)).distance_to(pkg.parts[f].shape)
-                if pieces or gap < min(now, limit) - CLOSER:
-                    rows.append({"part": m, "beside": f, "end": end, "size_mm": round(dim.value + d, 3), "gap_mm": None if pieces else round(gap, 3), "gap_as_drawn_mm": round(now, 3),
+                gap, moved, pieces = _worst(pkg, m, f, bodies, way, d, limit) if d else (now, 0.0, [])
+                if pieces or gap < min(now, limit) - CLOSER and not own:
+                    rows.append({"part": m, "beside": f, "end": end, "size_mm": round(dim.value + moved, 3), "gap_mm": None if pieces else round(gap, 3), "gap_as_drawn_mm": round(now, 3),
                                  "overlap_mm3": round(sum(abs(p.volume) for p in pieces), 4), "exact": pkg.parts[m].model == pkg.parts[f].model == "exact", "_at": pieces})
     rows.sort(key=lambda r: (r["gap_mm"] is not None, r["gap_mm"] or 0.0, -r["overlap_mm3"]))
     sure, vague = [r for r in rows if r["exact"]], [r for r in rows if not r["exact"]]
     hits, tight = [r for r in sure if r["gap_mm"] is None], [r for r in sure if r["gap_mm"] is not None]
     details = {"size_mm": dim.value, "range_mm": list(dim.range), "worst_gap_mm": tight[0]["gap_mm"] if tight else None, "asked_mm": limit, "moves_along": sorted(along),
-               "holds_both": sorted(across), "tied_to_neither": sorted(loose), "closer": [{k: v for k, v in r.items() if k != "_at"} for r in rows]}
+               "holds_both": sorted(across), "tied_to_neither": sorted(loose), "overlap_as_drawn": [list(p) for p in already], "closer": [{k: v for k, v in r.items() if k != "_at"} for r in rows]}
 
     def told(r: dict) -> str:
         pair = f"{pkg.parts[r['part']].label} 和 {pkg.parts[r['beside']].label}"
@@ -143,7 +189,9 @@ def _stackup_item(pkg: Package, stack: dict, step: Step, iid: str, title: str, d
                       [advice("measure_it", f"先把 {label} 量准，再按量到的改", reprint=False), advice("more_room", "把靠得近的地方让开，两头都留够", reprint=True)],
                       [f"实际会不会碰，要看 {label} 到底是多少"] + ([rest] if rest else []), proof,
                       {"value": value, "limit": limit, "short_by": round(limit - value, 3), "unit": "mm", "estimated_dim": label, "measure": label})
-    if vague or loose:
+    plugs = [s.id for s in pkg.steps if s.action == "connect"]
+    if vague or loose or already or plugs:
         why = [f"{told(r)}，模型不准，要对实物" for r in vague[:3]] + ([f"等 {len(vague)} 处"] if len(vague) > 3 else []) + ([rest] if rest else [])
+        why += [f"{pkg.parts[m].label} 和 {pkg.parts[f].label} 按画的已经重叠，没法比" for m, f in already[:3]] + ([f"第 {'、'.join(plugs)} 步插的插头和线占的地方没算"] if plugs else [])
         return Item(iid, step.id, title, UNCHECKED, f"未查：{'；'.join(why)}", details, deps)
-    return Item(iid, step.id, title, PASS, f"{label} 走到 {dim.lo:g} 和 {dim.hi:g} 都不碰，也没有比画的更近、又不到 {limit:g} mm 的地方", details, deps)
+    return Item(iid, step.id, title, PASS, f"{label} 从 {dim.lo:g} 到 {dim.hi:g} 都不碰，也没有比画的更近、又不到 {limit:g} mm 的地方", details, deps)
