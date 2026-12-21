@@ -20,13 +20,13 @@ it('压不进：归「装不上」，不说「能装上」', () => {
     at('14c.fits').status = 'fail';
     at('14c.fits').details.layers[2].fit = 'clash';
   });
-  expect(headline(m, 14)).toBe('装不上');
+  expect(headline(m, 14)).toBe('装不上；另有 2 项没查');
   expect(get('14c.press').category).toBe('cannot_assemble');
 });
 
 it.each(['14c.press', '14c.fits', '14c.path', '14c.holes', '14a.final_clear'])('%s 没查：不说「能装上」', (id) => {
   const { m } = setup((at) => { at(id).status = 'unchecked'; });
-  expect(headline(m, 14)).toMatch(/能不能装上还没查全$/);
+  expect(headline(m, 14)).toMatch(/^难装，装上后拆不出；.+等 3 项没查$/);
 });
 
 it('算不出偏差的盲孔不写「看得见」，照登原因', () => {

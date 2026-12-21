@@ -1,0 +1,154 @@
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  white-space: nowrap;
+}
+.switch-track {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--track);
+  transition: background 0.15s;
+}
+.switch-track::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 8px;
+  background: var(--on-solid);
+  transition: transform 0.15s;
+}
+.switch[aria-checked='true'] .switch-track {
+  background: var(--accent);
+}
+.switch[aria-checked='true'] .switch-track::after {
+  transform: translateX(14px);
+}
+.tabs {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r);
+  background: var(--bg);
+}
+.tabs button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: 1;
+  height: 36px;
+  border: 1px solid transparent;
+  border-radius: var(--r);
+  font-size: var(--fs-small);
+}
+.tabs [aria-selected='true'] {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--accent);
+  font-weight: 600;
+}
+.menu {
+  position: relative;
+}
+.menu-list {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 260px;
+  max-width: calc(100vw - 32px);
+  padding: 6px;
+}
+.menu-list button {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  padding: 6px 12px 6px 8px;
+  border-radius: var(--r);
+}
+.menu-list button:hover,
+.menu-list button:focus-visible {
+  background: var(--bg);
+}
+.menu-check {
+  width: 16px;
+  color: var(--accent);
+}
+.menu-note {
+  display: block;
+}
+.all-steps-tools {
+  padding: 8px 20px 0;
+}
+.all-steps {
+  padding: 4px 8px 12px;
+}
+.all-steps button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--r);
+}
+.all-steps button.on {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.all-steps-n {
+  width: 1.6em;
+  text-align: right;
+}
+.all-steps-name {
+  flex: 1;
+}
+.all-steps-note {
+  padding: 0 20px 16px;
+}
+.bad-text {
+  color: var(--bad);
+  font-weight: 600;
+}
+.cut {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.cut input {
+  appearance: none;
+  width: 96px;
+  height: 24px;
+  margin: 0;
+  background: linear-gradient(var(--track), var(--track)) center / 100% 4px no-repeat;
+  cursor: pointer;
+}
+.cut input::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 8px;
+  background: var(--accent);
+}
+.cut input::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent);
+}
+@media (max-width: 760px) {
+  .switch,
+  .tabs button {
+    min-height: 44px;
+  }
+}

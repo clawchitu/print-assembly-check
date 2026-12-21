@@ -55,7 +55,7 @@ export function IssueBody({ model, issue, brief, footer }: { model: Model; issue
   return (
     <div className="issue-body">
       {issue.sub && !brief && <p className="small muted">{issue.sub}</p>}
-      <Body parts={d.body} />
+      {brief ? <p>{d.short}</p> : <Body parts={d.body} />}
       {(brief ? quick : d.remedies).map((r, i) => (
         <div className="remedy" key={i}>
           <span className={r.kind === 'no_reprint' ? 'tag solid' : 'tag'}>{REMEDY_LABEL[r.kind]}</span>
@@ -71,7 +71,7 @@ export function IssueBody({ model, issue, brief, footer }: { model: Model; issue
             引擎没给{REMEDY_LABEL[k]}的办法
           </p>
         ))}
-      {d.unknown && (
+      {d.unknown && (!brief || quick.length > 0) && (
         <p className="unknown small">
           <StatusMark mark="unchecked" />
           <span>

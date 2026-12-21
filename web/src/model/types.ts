@@ -38,8 +38,11 @@ export interface PlanStep {
 
 export interface RawAssembly {
   parts: Record<string, { label: string; kind: string; spec?: string; sha256?: string }>;
-  standard_parts?: Record<string, { length?: Quantity; diameter?: Quantity }>;
-  holes?: { id: string; part: string; label: string; from: Vec3; to: Vec3; fit?: string; diameter?: Quantity; purpose?: string }[];
+  standard_parts?: Record<string, { label?: string; length?: Quantity; diameter?: Quantity }>;
+  tools?: Record<string, { label?: string; diameter?: Quantity; reach?: Quantity }>;
+  fit_rules?: Record<string, number>;
+  /** name 是引擎在句子里用的叫法：没写 label 就是编号 */
+  holes?: { id: string; part: string; label: string; name?: string; from: Vec3; to: Vec3; fit?: string; diameter?: Quantity; purpose?: string }[];
   steps: RawStep[];
 }
 

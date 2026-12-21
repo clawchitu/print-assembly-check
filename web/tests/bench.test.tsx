@@ -1,0 +1,177 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { buildModel } from '../src/model/model';
+import { headline } from '../src/model/verdict';
+import { Bench } from '../src/pages/Bench';
+import { settle } from '../src/ui/Sheet';
+import { StepRail } from '../src/ui/StepRail';
+import { designBundle, sampleBundle } from './fixtures';
+
+// 3D 换成一个记得住参数的空壳：这里测的是选哪步、哪条、播到哪
+const seen = vi.hoisted(() => ({ props: null as any, broken: false }));
+vi.mock('../src/pages/Stage', async () => {
+  const { useEffect } = await import('react');
+  return {
+    default: (p: any) => {
+      if (seen.broken) throw new TypeError('Failed to fetch dynamically imported module');
+      seen.props = p;
+      useEffect(() => p.onState?.(true), []);
+      return null;
+    },
+  };
+});
+beforeEach(() => {
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ width: 1440, height: 900, top: 0, bottom: 900, left: 0, right: 1440 } as DOMRect);
+  seen.broken = false;
+  history.replaceState(null, '', '/');
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+const show = (b: any, id: string | null = null) => render(<Bench model={buildModel(b)} issueId={id} samples={[]} />).container;
+const only = (name: string, step: string) => {
+  const b: any = structuredClone(sampleBundle(name));
+  b.report.items = b.report.items.filter((i: any) => i.step === step);
+  return b;
+};
+
+describe('只查了一个动作', () => {
+  it('整步不能标成通过，哪几个动作没查要写出来', () => {
+    const c = show(only('试改 A', '14b'));
+    expect(c.querySelector('[data-step="14"]')!.getAttribute('aria-label')).toMatch(/未查$/);
+    expect(c.querySelector('.rail-sum')!.textContent).not.toContain('通过');
+    expect(c.querySelector('.verdict')!.textContent).toContain('还不能下结论：动作 1、3 没查');
+    expect(c.querySelector('.action-note')!.textContent).toContain('还没查全：动作 1、3 没查');
+  });
+  it('报告自带的总结论盖不住这一步没查的动作', () => {
+    const b = only('试改 A', '14b');
+    b.report.headline = '已查的都通过';
+    expect(headline(buildModel(b), 14)).toContain('动作 1、3 没查');
+  });
+  it('有不通过时也写', () => expect(headline(buildModel(only('原样', '14b')), 14)).toBe('难装；动作 1、3 没查'));
+});
+
+describe('3D 出不来', () => {
+  const two = () => {
+    const b: any = structuredClone(designBundle('original'));
+    const to15 = (x: any) => ({ ...structuredClone(x), id: x.id.replace('14', '15'), ...(x.step && { step: x.step.replace('14', '15') }) });
+    b.report.items.push(...b.report.items.map(to15));
+    b.assembly.steps.push(...b.assembly.steps.filter((s: any) => s.action !== 'state').map(to15));
+    b.report.images = ['section_14c.png', 'section_15c.png'];
+    return b;
+  };
+  it('那块脚本下载失败，结论和问题还在，图是正在看的那一步的', async () => {
+    seen.broken = true;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const c = show(two(), '15c.removal');
+    await waitFor(() => expect(c.querySelector('figure img')).toBeTruthy());
+    expect(c.querySelector('figure img')!.getAttribute('src')).toContain('section_15c.png');
+    expect(c.textContent).toContain('难装');
+    expect(screen.getByRole('button', { name: '播放这一步' }).hasAttribute('disabled')).toBe(true);
+  });
+  it('这一步没有图就不给，不拿别的步骤的顶', async () => {
+    seen.broken = true;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const b = two();
+    b.report.images = ['section_14c.png'];
+    const c = show(b, '15c.removal');
+    await waitFor(() => expect(c.querySelector('figure')).toBeTruthy());
+    expect(c.querySelector('figure img')).toBeNull();
+  });
+});
+
+it('播放：从动作 1 一路接到最后，播完停住；人动了 3D 就暂停', async () => {
+  show(sampleBundle('原样'));
+  const btn = await screen.findByRole('button', { name: '播放这一步' });
+  await waitFor(() => expect(btn.hasAttribute('disabled')).toBe(false));
+  fireEvent.click(btn);
+  expect(screen.getByText(/第 14 步\s+动作 1/)).toBeTruthy();
+  act(() => seen.props.onPlayed());
+  expect(seen.props.playback).toBe('play');
+  act(() => seen.props.onTouch());
+  expect(seen.props.playback).toBe('pause');
+  fireEvent.click(screen.getByRole('button', { name: '接着播' }));
+  act(() => seen.props.onPlayed());
+  act(() => seen.props.onPlayed());
+  expect(seen.props.playback).toBeNull();
+  expect(screen.getByText(/第 14 步\s+动作 3/)).toBeTruthy();
+});
+
+it('点一条问题：地址跟着变，动作跟着换', () => {
+  const c = show(sampleBundle('原样'));
+  fireEvent.click(c.querySelector('[data-issue="14c.removal"] button')!);
+  expect(location.hash).toBe('#14c.removal');
+  expect(screen.getByRole('tab', { name: /动作 3/ }).getAttribute('aria-selected')).toBe('true');
+});
+
+it('链接里的问题号找不到：说出来，换到别的就不再提', () => {
+  const c = show(sampleBundle('原样'), '14c.gone');
+  expect(c.textContent).toContain('这份报告里没有');
+  fireEvent.click(c.querySelector('[data-issue="14c.removal"] button')!);
+  expect(c.textContent).not.toContain('这份报告里没有');
+});
+
+it('总步数没写时，清单不说「全部」', () => {
+  const b: any = structuredClone(sampleBundle('原样'));
+  b.report.package.name = '别的';
+  show(b);
+  fireEvent.click(screen.getByRole('button', { name: '全部步骤' }));
+  expect(screen.getByText('报告里的 1 步')).toBeTruthy();
+  expect(screen.getByText(/这里没有的步骤都没查/)).toBeTruthy();
+});
+
+it('长按步骤格只看名字：抬手消失，不跳步', () => {
+  vi.useFakeTimers();
+  const go = vi.fn();
+  const { container } = render(<StepRail model={buildModel(sampleBundle('原样'))} step={14} onStep={go} compact />);
+  const cell = container.querySelector('[data-step="13"]')!;
+  document.elementFromPoint = () => cell;
+  fireEvent.pointerDown(cell, { pointerType: 'touch', clientX: 50, clientY: 50 });
+  act(() => void vi.advanceTimersByTime(500));
+  expect(document.querySelector('.rail-tip')!.textContent).toContain('装右内连杆');
+  fireEvent.lostPointerCapture(container.querySelector('.rail-strip')!);
+  fireEvent.click(cell);
+  expect(document.querySelector('.rail-tip')).toBeNull();
+  expect(go).not.toHaveBeenCalled();
+});
+
+it('抽屉松手落到最近一档，甩得快就多走一档', () => {
+  const stops = { low: 100, half: 340, full: 780 };
+  expect(settle(400, 0, stops)).toBe('half');
+  expect(settle(400, 3, stops)).toBe('full');
+  expect(settle(300, -2, stops)).toBe('low');
+});
+
+it('说明里的尺寸只写一个数、孔没起名字：不出 undefined，也不露内部编号', () => {
+  const b: any = structuredClone(sampleBundle('原样'));
+  b.assembly.holes[0].diameter = 2;
+  delete b.assembly.holes[1].label;
+  for (const i of b.report.items) i.summary = i.summary.replaceAll('左内连杆 Ø', 'link_a_l.A Ø');
+  for (const l of b.report.items.find((i: any) => i.id === '14c.fits').details.layers) if (l.hole === 'link_a_l.A') l.label = 'link_a_l.A';
+  const m = buildModel(b);
+  expect(m.bundle.assembly.holes![0].diameter).toEqual({ value: 2, source: 'model' });
+  const c = show(b, '14c.press');
+  fireEvent.click(screen.getByRole('button', { name: /证据/ }));
+  expect(c.textContent).toContain('没写名字的孔');
+  expect(c.textContent).not.toMatch(/undefined|link_a_l/);
+});
+
+describe('第 1 轮', () => {
+  it('看第 15 步时，不拿第 14 步的结论', () => {
+    const b: any = structuredClone(sampleBundle('原样'));
+    const to15 = (x: any) => ({ ...structuredClone(x), id: x.id.replace('14', '15'), ...(x.step && { step: x.step.replace('14', '15') }) });
+    b.report.items.push(...b.report.items.map(to15).map((i: any) => ({ ...i, status: 'unchecked' })));
+    b.assembly.steps.push(...b.assembly.steps.filter((s: any) => s.action !== 'state').map(to15));
+    b.report.headline = '第 14 步：难装；其他步骤还有 12 项未查';
+    const c = show(b);
+    fireEvent.click(c.querySelector('[data-step="15"]')!);
+    expect(c.querySelector('.verdict-line')!.textContent).not.toContain('第 14 步');
+  });
+  it('动作通过时，这一步没查的也要说', () => {
+    const c = show(structuredClone(sampleBundle('试改 A')));
+    fireEvent.click([...c.querySelectorAll('[role="tab"]')].find((t) => t.textContent!.includes('动作 2'))!);
+    expect(c.querySelector('.action-note')!.textContent).toMatch(/仍是不通过.+还没查全.+未查/);
+  });
+});
