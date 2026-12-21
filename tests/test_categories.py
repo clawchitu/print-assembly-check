@@ -242,11 +242,11 @@ def test_headline_of_many_steps_keeps_the_worst(tmp_path):
     pkg.plan = [{"id": str(n), "name": "", "desc": ""} for n in range(1, 9)]
     many = [failed(f"{n}.press", str(n), "", "clash" if n == 7 else "double_tight", "", {}, []) for n in range(1, 8)]
     many.append(failed("6.removal", "6", "", "blocked", "", {}, []))        # hard and stuck is worse than hard
-    text = headline(pkg, many + [Item("8.sight", "8", "", UNCHECKED, "")])
+    text = headline(pkg, many + [Item("8.sight", "8", "", UNCHECKED, "")], not_done=0)
     assert "第 7 步：装不上" in text and "第 6 步" in text and "第 3 步" in text and "第 4 步" not in text
     assert text.endswith("另有 2 步有不通过；其他步骤还有 1 项没查（其中视线 1）")
     six = [failed(f"{n}.press", str(n), "", "double_tight", "", {}, []) for n in range(1, 7)]
-    assert headline(pkg, [*six, *(Item(f"{n}.sight", str(n), "", UNCHECKED, "") for n in range(1, 7))]).endswith("另有 1 步有不通过；其他步骤还有 1 项没查（其中视线 1）")
+    assert headline(pkg, [*six, *(Item(f"{n}.sight", str(n), "", UNCHECKED, "") for n in range(1, 7))]).endswith("另有 1 步有不通过；其他步骤还有 1 项没查（其中视线 1）；其余 2 步未查")       # as the first line counts them
     assert headline(pkg, [Item("8.sight", "8", "", UNCHECKED, "")]) == "已查的都通过；视线没查"
     assert headline(pkg, [Item("8.path", "8", "", PASS, "")]) == "这一步检查全部通过"
 

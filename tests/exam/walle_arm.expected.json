@@ -123,7 +123,7 @@
   {
    "n": 3,
    "what": "肩 M3×30 太长，顶到肩舵机",
-   "how": "螺丝尖沿螺丝轴往前，到第一个件的距离（不是最短距离）",
+   "how": "螺丝尖沿螺丝轴往前，到第一个件的距离（不是最短距离），每颗单独量",
    "step": {
     "old": "26",
     "new": "24"
@@ -131,14 +131,21 @@
    "old": [
     {
      "items": [
-      "26d#1.overrun",
-      "26d#2.overrun",
-      "26d#3.overrun",
       "26d#4.overrun"
      ],
      "status": "fail",
      "number": "room_mm",
      "min": 0.0
+    },
+    {
+     "items": [
+      "26d#1.overrun",
+      "26d#2.overrun",
+      "26d#3.overrun"
+     ],
+     "status": "pass",
+     "number": "room_mm",
+     "min": 1.5
     }
    ],
    "new": [
@@ -158,7 +165,7 @@
   {
    "n": 4,
    "what": "肘 M3×20 离肘舵机太近",
-   "how": "螺丝尖沿螺丝轴往前，到第一个件的距离（不是最短距离）",
+   "how": "螺丝尖沿螺丝轴往前，到第一个件的距离（不是最短距离），每颗单独量",
    "step": {
     "old": "7",
     "new": "7"
@@ -166,14 +173,21 @@
    "old": [
     {
      "items": [
-      "7b#1.overrun",
-      "7b#2.overrun",
-      "7b#3.overrun",
-      "7b#4.overrun"
+      "7b#2.overrun"
      ],
      "status": "fail",
      "number": "room_mm",
      "min": 0.5
+    },
+    {
+     "items": [
+      "7b#1.overrun",
+      "7b#3.overrun",
+      "7b#4.overrun"
+     ],
+     "status": "pass",
+     "number": "room_mm",
+     "min": 2.0
     }
    ],
    "new": [
