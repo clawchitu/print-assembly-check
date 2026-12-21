@@ -7,7 +7,7 @@ import { changeText } from '../src/model/requirements';
 import type { Bundle, Change } from '../src/model/types';
 import { Compare } from '../src/pages/Compare';
 import { Verdict } from '../src/ui/Verdict';
-import { design, designBundle } from './fixtures';
+import { design, designBundle, stubCompare } from './fixtures';
 
 const NOT_PASS = '结果只供参考，不算通过';
 const copy = (m: Model, id = '14c.press') => copyText(m, m.issues.find((i) => i.id === id)!);
@@ -244,7 +244,7 @@ describe('对比页也看得出', () => {
     cleanup();
     vi.restoreAllMocks();
   });
-  const show = (l: Model, r: Model) => render(<Compare left={l} right={r} issueId={null} />).container;
+  const show = (l: Model, r: Model) => render(<Compare compare={stubCompare(l, r)} left={l} right={r} issueId={null} />).container;
   it('一版锁定、一版变过，各说各的', () => {
     const [l, r] = [...show(design('agreed'), design('agreed_then_fix_slip_boss')).querySelectorAll('.pane-card')].map((x) => x.textContent);
     expect(l).toContain('要求已锁定');

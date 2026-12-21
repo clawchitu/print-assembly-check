@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { comparePairs, type Group } from '../src/model/compare';
 import { detailOf } from '../src/model/detail';
 import { buildModel, markOf, uncheckedSteps } from '../src/model/model';
 import { buildScene, labelsOf } from '../src/model/scene';
@@ -194,21 +193,5 @@ describe('3D 里摆什么', () => {
     const b = structuredClone(designBundle('original'));
     delete b.meshes.pin_al;
     expect(at(buildModel(b), 3).missing).toEqual(['左 A 销 Φ2×12']);
-  });
-});
-
-describe('对比', () => {
-  const count = (pairs: ReturnType<typeof comparePairs>) => {
-    const n: Record<Group, number> = { changed: 0, appeared: 0, remains: 0, solved: 0, unchecked: 0, always_pass: 0 };
-    for (const p of pairs) n[p.group]++;
-    return Object.values(n);
-  };
-  it('同一版引擎的 9 份里，原样对试改 B', () => {
-    expect(count(comparePairs(design('original'), design('fix_slip_boss_clip'), 14))).toEqual([0, 1, 1, 1, 5, 4]);
-  });
-  it('公开样例（新一版引擎）：两条从不通过变成未查，不算解决', () => {
-    const pairs = comparePairs(sample('原样'), sample('试改 B'), 14);
-    expect(count(pairs)).toEqual([0, 1, 1, 1, 5, 4]);
-    expect(pairs.filter((p) => p.left?.status === 'fail' && p.right?.status === 'unchecked').every((p) => p.group === 'unchecked')).toBe(true);
   });
 });

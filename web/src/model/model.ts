@@ -129,7 +129,7 @@ function agreedOf({ baseline: b, fingerprints }: Bundle['report']): Agreed {
 }
 
 /** 计划里每一步叫第几步。编号本来就是从小到大的数，照用（引擎的句子里写的也是它）；不是就按先后数 */
-function numberRows(report: Bundle['report']): Map<string, number> {
+export function stepNumbers(report: Bundle['report']): Map<string, number> {
   const rows = report.plan?.steps ?? [];
   // 确认过、现在说明里没有了的步骤，引擎排在最后：别的步骤怎么编号不看它们
   const kept = rows.filter((r) => !isDropped(report, r));
@@ -247,7 +247,7 @@ export function buildModel(given: Bundle): Model {
   const { report, assembly } = bundle;
   const seen = new Map<number, number>();
   const places = new Map<string, Place>();
-  const numbers = numberRows(report);
+  const numbers = stepNumbers(report);
   const names: Names = { steps: numbers, actions: places };
   const rowOf = new Map<string, string>(report.plan?.steps?.flatMap((r) => (r.actions ?? []).map((a): [string, string] => [a, r.id])));
   const stepOf = (action: string, planStep = rowOf.get(action)) => numbers.get(planStep ?? '') ?? leading(action);

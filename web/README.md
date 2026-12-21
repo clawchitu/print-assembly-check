@@ -32,6 +32,17 @@ npm run add-report -- <文件夹> --name 试改C --note 说明  # 同时列进�
 
 在入口页打开时，`r-` 可以不写，也可以只写前 8 位以上；短的只在样例和最近打开过的里找，正好对上一份才打开。没列进样例的报告，网站不会列出来，要写完整编号。
 
+## 对比两份报告
+
+对比由引擎来做，页面照着显示，不自己比。两份报告都放进来以后：
+
+```bash
+pac compare <旧编号> <新编号> --json > compare.json   # 有要人看的，退出码是 1，不是出错
+npm run add-compare -- compare.json
+```
+
+旧的写前面；两个方向要分别放。没放过的，对比页会说还没对比过，并写出这两行。报告重出以后编号会变，对比要跟着重出。
+
 ## 部署
 
 纯静态，放到任何静态托管都行，不要后端、数据库和环境变量。
@@ -68,6 +79,8 @@ location / { add_header Cache-Control "no-cache"; try_files $uri /index.html; }
 | `src/three/` | 3D：读模型、剖面封口、描边、镜头。没人动时不画 |
 | `src/pages/` | 页面和取数据 |
 | `public/reports/`、`public/meshes/` | 公开样例 |
+| `public/reports/compare/` | 引擎对比公开样例的结果，两个方向都有 |
+| `tests/compare/` | 引擎对比 `tests/reports/` 的结果 |
 | `tests/reports/` | 13 份真报告：第 14 步原样、8 种改法、没写完整计划的旧写法，和要求确认过之后的三种情况（没变、变过、记录坏了） |
 
 样例和 `tests/reports/` 由 `tools/export_samples.py` 用真引擎跑出来，样例再用 `add-report` 放进来。改过的零件每次导出文件里带时间，重跑一遍编号会变。

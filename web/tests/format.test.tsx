@@ -1,24 +1,14 @@
 // 引擎格式里容易读错的地方：编号的写法、什么算查过、两版对不对得齐。
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { comparePairs, incomparable, requirementNotice, requirementChanges } from '../src/model/compare';
 import { buildModel, uncheckedSteps } from '../src/model/model';
 import { headline } from '../src/model/verdict';
 import { Compare } from '../src/pages/Compare';
-import { conclude, design, designBundle, sampleBundle } from './fixtures';
+import { conclude, sampleBundle, stubCompare } from './fixtures';
 
 vi.mock('../src/pages/Stage', () => ({ default: () => null }));
 afterEach(cleanup);
 const edit = (fn: (b: any) => void = () => {}) => { const b: any = structuredClone(sampleBundle('原样')); fn(b); return buildModel(b); };
-
-it('前一步的销多穿一个孔，后面变通过也不算解决', () => {
-  const pin = (through: string[]) => (b: any) => b.assembly.steps.splice(1, 0, { id: '13a', action: 'insert', part: 'pin_al', title: '前一根销', through });
-  const l = edit(pin(['palm.A_l.guard']));
-  const r = edit((b) => { pin(['palm.A_l.guard', 'link_a_l.A'])(b); b.report.items.find((i: any) => i.id === '14c.entry').status = 'pass'; });
-  const pairs = comparePairs(l, r, 14);
-  expect(pairs.find((p) => p.id === '14c.entry')!.group).toBe('changed');
-  expect(requirementNotice(requirementChanges(l, r), pairs)).not.toContain('没有影响');
-});
 
 it('一步里条条都未查，和引擎一样不算查过，结果还看得到', () => {
   const m = edit((b) => {
@@ -61,19 +51,13 @@ describe('对比', () => {
       b.report.plan.steps = [b.report.plan.steps[13]];
       for (const i of b.report.items) i.status = 'pass';
     });
-    const { container } = render(<Compare left={one()} right={one()} issueId={null} />);
+    const { container } = render(<Compare compare={stubCompare(one(), one())} left={one()} right={one()} issueId={null} />);
     expect(container.querySelector('.compare-cover')!.textContent).toBe('装配要求（怎么配合、怎么固定、分几步）还没人确认，结果只供参考，不算通过');
   });
   it('两份报告写的是同一个版本名，就按左右叫', () => {
     const by = () => edit((b) => { delete b.version; });
-    const { container } = render(<Compare left={by()} right={by()} issueId={null} />);
+    const { container } = render(<Compare compare={stubCompare(by(), by())} left={by()} right={by()} issueId={null} />);
     expect(container.textContent).toContain('左边那版');
     expect(container.textContent).toContain('右边那版');
-  });
-  it('说明的写法版本、步骤编号对不上，不能比，原因各说各的', () => {
-    expect(incomparable(design('legacy_v1'), design('original'))).toContain('装配说明的写法版本不一样');
-    const more = structuredClone(designBundle('original'));
-    more.report.plan!.steps.splice(3, 0, { id: '3b', name: '新加的一步' });
-    expect(incomparable(design('original'), buildModel(more))).toContain('两版的步骤不一样');
   });
 });

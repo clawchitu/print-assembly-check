@@ -1,20 +1,64 @@
-// 两份报告按检查项对齐，和两版要求的差别。
-import { detailOf, fitName, playText } from './detail';
-import { type Issue, type Model, issuesOf, partLabel as labelIn, spaced, unseenActions } from './model';
-import type { Bundle, RawAssembly } from './types';
-import { SIZE_KEY, STEP_KEY, same, showSize } from './words';
+// 两版对比。归到哪一组、要求变没变、要不要停下来，都照引擎 `pac compare --json` 写的（见 docs/report-format.md「对比两份报告」），
+// 页面不自己比；这里只换成人话，并核对结果和两份报告对得上。
+import { detailOf, playText } from './detail';
+import { CATEGORY_LABEL, type Issue, type Model, spaced, stepNumbers, unseenActions } from './model';
+import { changeText } from './requirements';
+import type { Change } from './types';
+import { same } from './words';
 
 export type Group = 'changed' | 'appeared' | 'remains' | 'solved' | 'unchecked' | 'always_pass';
 export interface Pair {
   id: string;
+  /** 新版里的第几步；新版没有的按旧版 */
+  step: number;
   group: Group;
   left: Issue | null;
   right: Issue | null;
   /** 拿来显示标题的那一边 */
   show: Issue;
+  /** 用到的要求也改了 */
   affected: boolean;
-  /** 要求变了、原来没查时的附注 */
+  /** 附注：是不是这次改坏的、要求变没变 */
   note: string;
+}
+
+interface RawPair {
+  id: string;
+  marks?: string[];
+  /** 用到的要求里变了的几条 */
+  requirements?: string[];
+}
+export interface RawCompare {
+  base: string;
+  head: string;
+  comparable: boolean;
+  new?: RawPair[];
+  still?: RawPair[];
+  resolved?: RawPair[];
+  requirement_changed?: RawPair[];
+  unchecked?: RawPair[];
+  always_pass?: (RawPair | string)[];
+  coverage_change?: { dropped_steps?: string[]; dropped_items?: string[] } | null;
+  requirement_changes?: Change[];
+  baseline_changed?: boolean;
+  same_version?: boolean;
+  engine_differs?: boolean;
+  stop?: boolean;
+}
+
+/** 要停下来让人看的一件事 */
+export interface Reason {
+  text: string;
+  /** 说的是哪几条，点了跳过去 */
+  ids: string[];
+  /** 要求变了哪里 */
+  changes?: string[];
+}
+export interface Comparison {
+  pairs: Pair[];
+  stop: Reason[];
+  /** 不用停、但要说一声的 */
+  notes: string[];
 }
 
 export const GROUPS: Group[] = ['changed', 'appeared', 'remains', 'solved', 'unchecked', 'always_pass'];
@@ -26,178 +70,102 @@ export const GROUP_LABEL: Record<Group, string> = {
   unchecked: '未查',
   always_pass: '一直通过',
 };
+const FROM_ENGINE = [['new', 'appeared'], ['still', 'remains'], ['resolved', 'solved'], ['requirement_changed', 'changed'], ['unchecked', 'unchecked'], ['always_pass', 'always_pass']] as const;
 
-export function comparePairs(left: Model, right: Model, step: number): Pair[] {
-  const L = new Map(issuesOf(left, step).map((i) => [i.id, i]));
-  const R = new Map(issuesOf(right, step).map((i) => [i.id, i]));
-  const ids = [...new Set([...R.keys(), ...L.keys()])];
-  const changes = requirementChanges(left, right);
-  return ids.map((id) => {
-    const l = L.get(id) ?? null;
-    const r = R.get(id) ?? null;
-    const show = (r ?? l)!;
-    const group = groupOf(l, r);
-    const mine = changes.filter((c) => affects(c, r) || affects(c, l));
-    const before = group === 'appeared' && l?.status !== 'pass' ? (l ? '原来那版没查这一项，不能说是这次改坏的，但一样要处理。' : '原来那版没有这一项，不能说是这次改坏的，但一样要处理。') : '';
-    if (!mine.length) return { id, group, left: l, right: r, show, note: before, affected: false };
-    const what = mine.map((c) => c.short).join('；');
-    // 要求也改了的，不算解决（和引擎的对比同一条规矩）：是零件修好了还是要求放松了，从两份报告分不出来
-    if (group === 'solved') {
-      const why = sameFiles(left, right) ? '零件没改，这条是要求改了才过的' : '零件和要求都改了，用新要求把原来那版也查一遍，才知道算不算修好';
-      return { id, group: 'changed', left: l, right: r, show, note: `不算解决：${why}（${what}）。`, affected: true };
-    }
-    const note = group === 'appeared' && sameFiles(left, right) ? `要求改了以后才有：${what}。` : `这一处的要求也改了：${what}。`;
-    return { id, group, left: l, right: r, show, note: before + note, affected: true };
-  });
-}
-
-function groupOf(l: Issue | null, r: Issue | null): Group {
-  // 新版里没有这一项、没查：不能算解决
-  if (!r || r.status === 'unchecked') return 'unchecked';
-  // 以前没查、现在不通过也放这组：一样要处理，不能埋在「未查」里
-  if (r.status === 'fail') return l?.status === 'fail' ? 'remains' : 'appeared';
-  if (!l || l.status === 'unchecked') return 'unchecked';
-  return l.status === 'fail' ? 'solved' : 'always_pass';
-}
-
-/** 不能放在一起比的原因；能比返回空串 */
+/** 不能比的原因。引擎只写了一句话，这里按同样的两条说成人话 */
 export function incomparable(left: Model, right: Model): string {
-  const [a, b] = [left.bundle.report, right.bundle.report];
-  if (a.package.name !== b.package.name) return '这两份报告查的不是同一套零件，没法对比。';
-  const { assembly_schema: x, ...engineA } = a.versions ?? {};
-  const { assembly_schema: y, ...engineB } = b.versions ?? {};
-  if (a.schema !== b.schema || !same(engineA, engineB)) return '两份报告是不同版本的引擎查的，规则可能不一样，不能直接对比。用同一版重查一遍再比。';
-  if (x !== y) return '两份装配说明的写法版本不一样，对不齐。把旧的那份换成新写法，重查一遍再比。';
+  const rules = (m: Model) => m.bundle.report.versions?.rules;
+  return rules(left) !== rules(right)
+    ? '两份报告是按不同版本的检查规则查的，结果不能直接比。用同一版引擎把两版都重查一遍，再对比。'
+    : '两份报告里没有一条检查对得上：可能不是同一套零件，或者查的不是同一步。先看是不是选错了；是同一套的话，两版查同一步再对比。';
+}
+
+/** 对比结果里这一组，和两份报告自己写的状态合不合。合不上就是文件坏了或放错了，不能照着说「解决了」 */
+function fits(g: Group, l?: Issue, r?: Issue): boolean {
+  const [a, b] = [l?.status, r?.status];
+  if (g === 'appeared') return b === 'fail' && a !== 'fail';
+  if (g === 'remains') return a === 'fail' && b === 'fail';
+  if (g === 'solved' || g === 'changed') return a === 'fail' && b === 'pass';
+  if (g === 'always_pass') return a === 'pass' && b === 'pass';
+  return b === 'pass' ? a !== 'pass' && a !== 'fail' : b !== 'fail';
+}
+
+/** 引擎的对比 → 页面用的样子。和两份报告对不上时返回 null */
+export function readCompare(c: RawCompare, left: Model, right: Model): Comparison | null {
+  const [L, R] = [left, right].map((m) => new Map(m.issues.map((i) => [i.id, i])));
+  const changes = c.requirement_changes ?? [];
+  const said = new Map(changes.map((x) => [x.ref, changeText(right, x, left)]));
+  const marked = new Map<string, string[]>();
+  const pairs: Pair[] = [];
+  for (const [key, group] of FROM_ENGINE) {
+    for (const row of c[key] ?? []) {
+      const { id, marks = [], requirements = [] }: RawPair = typeof row === 'string' ? { id: row } : row;
+      const [l, r] = [L.get(id), R.get(id)];
+      if (!(l || r) || !fits(group, l, r)) return null;
+      for (const m of marks) marked.set(m, [...(marked.get(m) ?? []), id]);
+      pairs.push({
+        id, group, left: l ?? null, right: r ?? null, show: (r ?? l)!,
+        step: r?.step ?? sameStep(left, right, l!.step) ?? l!.step,
+        affected: group === 'changed' || marks.includes('requirements_changed'),
+        note: noteOf(group, marks, requirements.map((x) => said.get(x)).filter((x) => !!x) as string[], l, r),
+      });
+    }
+  }
+  // 每一条都要在、只在一组
+  if (new Set(pairs.map((p) => p.id)).size !== pairs.length || pairs.length !== new Set([...L.keys(), ...R.keys()]).size) return null;
+
+  const of = (g: Group) => pairs.filter((p) => p.group === g).map((p) => p.id);
+  const mark = (m: string) => marked.get(m) ?? [];
+  const steps = (c.coverage_change?.dropped_steps ?? []).map((id) => stepNumbers(left.bundle.report).get(id)).filter((n) => n !== undefined);
+  const gone = c.coverage_change?.dropped_items ?? [];
+  const why: [unknown, string, string[]?, string[]?][] = [
+    [of('appeared').length, `新冒出来 ${of('appeared').length} 条不通过`, of('appeared')],
+    [mark('regressed').length, `${mark('regressed').length} 条原来通过，这次没查成`, mark('regressed')],
+    [mark('lost').length, `${mark('lost').length} 条原来不通过，这次没查成，不算解决`, mark('lost')],
+    [steps.length, `第 ${steps.join('、')} 步原来查了，这次没查`],
+    [gone.length, `${gone.length} 条原来有，新的这份报告里没有了`, gone],
+    [mark('worse').length, `${mark('worse').length} 条比原来更重`, mark('worse')],
+    [mark('moved').length, `${mark('moved').length} 条牵涉到的零件或孔比原来多了`, mark('moved')],
+    [changes.length, `两版的要求有 ${changes.length} 处不一样，要人确认`, [], [...said.values()]],
+    [c.baseline_changed, '两版按的不是同一份确认过的要求'],
+    [c.same_version, '两份查的是同一版，没有改东西'],
+  ];
+  const stop = why.filter(([on]) => on).map(([, text, ids = [], list]): Reason => ({ text, ids, ...(list && { changes: list }) }));
+  if (c.stop !== false && !stop.length) stop.push({ text: '引擎说要先让人看，原因这个页面不认识', ids: [] });
+
   const plan = (m: Model) => m.bundle.report.plan?.steps.map((s) => s.id);
-  if (!same(plan(left), plan(right))) return '两版的步骤不一样，同一个编号可能不是同一步，对不齐，不能直接对比。';
-  return '';
+  return {
+    pairs, stop,
+    notes: [
+      ...(same(plan(left), plan(right)) ? [] : ['两版的步骤分法不一样，下面按新版的步骤排。']),
+      ...(c.engine_differs ? ['两份不是同一版引擎查的，规则版本一样，可以比。'] : []),
+    ],
+  };
 }
 
-// ───────── 要求变了 ─────────
+/** 一条里最多写两处要求，全部的在顶上列着 */
+const brief = (list: string[]) => list.slice(0, 2).join('；') + (list.length > 2 ? ` 等 ${list.length} 处` : '');
 
-export interface Requirement {
-  /** 整行：哪一项、原来、现在 */
-  text: string;
-  /** 附注里用的短说法 */
-  short: string;
-  /** 改的是说明里哪几处，写法和报告 depends_on 一样；null 是整份说明都受影响 */
-  refs: string[] | null;
+function noteOf(group: Group, marks: string[], asked: string[], l?: Issue, r?: Issue): string {
+  if (group === 'changed') return `不算解决：这条用到的要求也改了${asked.length ? `（${brief(asked)}）` : ''}，是修好了还是要求放松了，要人看一眼。`;
+  const has = (m: string) => marks.includes(m);
+  const now = has('dropped') ? '新的这份报告里没有这一条' : '这次没查成';
+  return [
+    has('was_unchecked') && `原来那版没${l ? '查' : '有'}这一项，不能说是这次改坏的，但一样要处理。`,
+    has('worse') && `比原来更重：原来${CATEGORY_LABEL[l?.category ?? 'other']}，现在${CATEGORY_LABEL[r?.category ?? 'other']}。`,
+    has('moved') && '牵涉到的零件或孔比原来多了。',
+    has('regressed') && `原来通过，${now}，不能当它还通过。`,
+    has('lost') && `原来不通过，${now}，不算解决。`,
+    has('no_baseline') && '原来没查，这次通过，没有可比的。',
+    has('dropped') && !has('regressed') && !has('lost') && `${now}。`,
+    has('requirements_changed') && (asked.length ? `这一处的要求也改了：${brief(asked)}。` : '这一处的要求也改了。'),
+  ].filter(Boolean).join('');
 }
 
-/** 只是给人看的字，改了不算改要求 */
-const WORDS = new Set(['label', 'name', 'title', 'note', 'id']);
-const strip = (v: any): any =>
-  Array.isArray(v) ? v.map(strip) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k]) => !WORDS.has(k)).map(([k, x]) => [k, strip(x)])) : v;
-const partIn = (a: RawAssembly, p: string) => labelIn({ assembly: a } as Bundle, p);
-const HOLE_KEY: Record<string, string> = { purpose: '用途', diameter: '孔径', from: '起点', to: '终点', part: '所在零件' };
-/** 只影响用到这个动作的检查；别的（谁固定、装哪件）会改变后面每一步开始时装着什么、固没固定 */
-const OWN_ONLY = new Set(['for_holes', 'axis', 'approach_mm', 'aligned_by', 'removal_tool']);
-
-/**
- * 两份说明里人定的要求哪里不一样。除了给人看的字，写了的都比，不挑字段：漏比一项，只改说明就过了的会被当成修好。
- * 跟着模型走的（孔径、孔的位置）在零件文件也换了时算改设计，不算改要求。多出来的零件、孔不算：查得更多不是放松。
- */
-export function requirementChanges(left: Model, right: Model): Requirement[] {
-  const [a, b] = [left.bundle.assembly, right.bundle.assembly];
-  const out: Requirement[] = [];
-  const add = (refs: string[] | null, what: string, from: string, to: string, tail = '') =>
-    out.push({ refs, text: `${what}：${from} → ${to}${tail}`, short: `${what}从${from}改成${to}` });
-  const say = (text: string, refs: string[] | null = null) => out.push({ refs, text, short: text });
-  // 销穿过哪些孔，也决定后面每一步开始时哪些件被它带住
-  const after = (id: string) => a.steps.slice(a.steps.findIndex((z) => z.id === id) + 1).map((z) => `before.${z.id}`);
-  const refsOf = (k: string, id: string) => (OWN_ONLY.has(k) ? [`steps.${id}`] : k === 'through' ? [`steps.${id}`, ...after(id)] : null);
-  const keys = (x: object, y: object) => [...new Set([...Object.keys(x), ...Object.keys(y)])];
-
-  for (const h of a.holes ?? []) {
-    const n = b.holes?.find((x) => x.id === h.id);
-    if (!n) {
-      add([`holes.${h.id}`], `${h.label}孔`, '要查', '说明里没有了');
-      continue;
-    }
-    const moved = a.parts[h.part]?.sha256 !== b.parts[n.part]?.sha256;
-    const [x, y]: [any, any] = [strip(h), strip(n)];
-    for (const k of keys(x, y)) {
-      if (same(x[k], y[k])) continue;
-      if (k === 'fit') {
-        const [d0, d1] = [h.diameter?.value, n.diameter?.value];
-        const size = d0 !== undefined && d1 !== undefined && d0 !== d1 ? `（Ø${d0.toFixed(1)} → Ø${d1.toFixed(1)}）` : '';
-        add([`holes.${h.id}`], `${h.label}孔`, fitName(h.fit), fitName(n.fit), `${size}，${moved ? '零件模型也跟着改了' : '零件模型没有改'}`);
-      } else if (moved && (k === 'from' || k === 'to' || (k === 'diameter' && same({ ...x[k], value: 0 }, { ...y[k], value: 0 }) && x[k]?.source === 'model'))) {
-        continue;
-      } else if (k === 'part') {
-        add(null, `${h.label}孔的所在零件`, partIn(a, h.part), partIn(b, n.part));
-      } else if (k === 'from' || k === 'to') {
-        const text = `${h.label}孔在说明里的${HOLE_KEY[k]}改了`;
-        say(text, [`holes.${h.id}`]);
-      } else add([`holes.${h.id}`], `${h.label}孔的${HOLE_KEY[k] ?? '写法'}`, showSize(x[k]), showSize(y[k]));
-    }
-  }
-
-  if (!same(a.fit_rules, b.fit_rules)) say('紧配合、滑配合的判定界限改了', ['limits']);
-  for (const [table, word] of [['standard_parts', '标准件'], ['tools', '工具']] as const) {
-    for (const [k, p] of Object.entries(a[table] ?? {}) as [string, any][]) {
-      const n: any = (b[table] as any)?.[k];
-      const name = p.label ?? word;
-      if (!n) {
-        say(`${word}「${name}」说明里没有了，或换了一种`, [`${table}.${k}`]);
-        continue;
-      }
-      const [x, y] = [strip(p), strip(n)];
-      for (const d of keys(x, y)) if (!same(x[d], y[d])) add([`${table}.${k}`], `${name}的${SIZE_KEY[d] ?? '尺寸'}`, showSize(x[d]), showSize(y[d]));
-    }
-  }
-  for (const [k, p] of Object.entries(a.parts)) {
-    const n = b.parts[k];
-    const name = partIn(a, k);
-    if (!n) say(`说明里没有「${name}」了`);
-    else if (p.kind !== n.kind || p.spec !== n.spec) say(`「${name}」的种类或规格改了`);
-  }
-
-  // 动作：前后次序也算，先装后装会改变查的时候装着哪些件
-  const [s, t] = [a.steps, b.steps];
-  for (const x of s) {
-    const y: any = t.find((z) => z.id === x.id);
-    const what = x.action === 'state' ? '开始时' : `动作「${x.title}」`;
-    if (!y) {
-      say(`${what}${x.action === 'state' ? '装着哪些件' : ''}，说明里没有了`);
-      continue;
-    }
-    const [u, v]: [any, any] = [strip(x), strip(y)];
-    for (const k of keys(u, v)) {
-      if (k === 'installed') {
-        const gone = ((u[k] ?? []) as string[]).filter((p) => !(v[k] ?? []).includes(p));
-        if (gone.length) say(`开始时装着的件里少了${gone.map((p) => `「${partIn(a, p)}」`).join('')}`);
-        // 新加的零件算改设计；原来就有、现在说成开始时已经装好的，算改要求
-        const more = ((v[k] ?? []) as string[]).filter((p) => a.parts[p] && !(u[k] ?? []).includes(p));
-        if (more.length) say(`开始时装着的件里多了${more.map((p) => `「${partIn(a, p)}」`).join('')}`);
-      } else if (!same(u[k], v[k])) say(`${what}的${STEP_KEY[k] ?? '写法'}改了`, refsOf(k, x.id));
-    }
-  }
-  for (const y of t) if (!s.some((x) => x.id === y.id) && (!y.part || a.parts[y.part])) say(`说明里多了动作「${y.title}」`);
-  const order = (x: RawAssembly, y: RawAssembly) => x.steps.map((z) => z.id).filter((id) => y.steps.some((z) => z.id === id));
-  if (!same(order(a, b), order(b, a))) say('动作的先后改了');
-  return out;
-}
-
-/** 看报告自己写的「用到了哪些内容」。改动指不到具体地方、报告没写用到什么，都算受影响：宁可多标，不漏标 */
-function affects(c: Requirement, i: Issue | null): boolean {
-  if (!i || i.status === 'unchecked') return false;
-  const used = i.raw.depends_on;
-  return !c.refs || !used || c.refs.some((r) => used.includes(r));
-}
-
-/** 两版的零件文件是不是一个都没换。挡路的件换了也算换 */
-function sameFiles(left: Model, right: Model): boolean {
-  const [a, b] = [left.bundle.assembly.parts, right.bundle.assembly.parts];
-  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((p) => !!a[p]?.sha256 && a[p].sha256 === b[p]?.sha256);
-}
-
-/** 顶上那句：能指到具体几条的只说那几条，指不到的才说整页只供参考 */
-export function requirementNotice(changes: Requirement[], pairs: Pair[]): string {
-  if (!changes.length) return '';
-  if (changes.some((c) => !c.refs)) return '两版的要求不一样，下面的对比只供参考。';
-  const n = pairs.filter((p) => p.affected).length;
-  return `两版有 ${changes.length} 处要求不一样，${n ? `受影响的 ${n} 条已标出，其余对比不受影响` : '没有影响到下面的结果'}。`;
+/** 这一版的第 n 步，在另一版里是第几步。没写计划的按同一个号；另一版没有就是 undefined */
+export function sameStep(from: Model, to: Model, n: number): number | undefined {
+  const id = [...stepNumbers(from.bundle.report)].find(([, k]) => k === n)?.[0];
+  return id === undefined ? n : stepNumbers(to.bundle.report).get(id);
 }
 
 // ───────── 一条里写什么 ─────────
@@ -224,7 +192,7 @@ export function pairText(p: Pair, left: Model, right: Model): string {
 export const versionName = (m: Model, side: 'left' | 'right') => (m.versionKnown ? m.version : side === 'left' ? '左边那版' : '右边那版');
 
 /** 哪些步骤两版都查了、有没有只查了一边的 */
-export function compareCoverage(left: Model, right: Model): { steps: number[]; text: string } {
+export function compareCoverage(left: Model, right: Model): string {
   const of = (m: Model) => m.steps.filter((s) => s.checked).map((s) => s.n);
   const [a, b] = [of(left), of(right)];
   const steps = [...new Set([...a, ...b])].sort((x, y) => x - y);
@@ -237,9 +205,9 @@ export function compareCoverage(left: Model, right: Model): { steps: number[]; t
     return same(l, r) ? say('', l) : [...say(spaced(versionName(left, 'left')), l), ...say(spaced(versionName(right, 'right')), r)];
   });
   const who = [seen, ...holes].join('，');
-  if (!left.planKnown || !right.planKnown) return { steps, text: `${who}，报告里没有的步骤都没查` };
+  if (!left.planKnown || !right.planKnown) return `${who}，报告里没有的步骤都没查`;
   const rest = right.steps.filter((s) => !steps.includes(s.n)).length;
-  if (!rest && same(a, b) && !holes.length) return { steps, text: '' };
-  return { steps, text: rest ? `${who}，其余 ${rest} 步未查` : who };
+  if (!rest && same(a, b) && !holes.length) return '';
+  return rest ? `${who}，其余 ${rest} 步未查` : who;
 }
 
