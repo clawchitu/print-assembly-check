@@ -126,7 +126,7 @@ function Preview({ model }: { model: Model }) {
     return { ...buildScene(model, step, last, null), labels: [] };
   }, [model, step]);
   if (!scene.parts.length) return null;
-  const stuck = model.issues.some((i) => i.step === step && i.check === 'path' && i.status === 'fail');
+  const stuck = scene.parts.some((p) => p.offset.some(Boolean));
   return (
     <figure className="home-preview">
       <div>

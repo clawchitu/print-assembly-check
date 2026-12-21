@@ -1,4 +1,4 @@
-// 引擎写出来的东西（pac.report/1、pac.assembly/1）。只写页面用到的字段；
+// 引擎写出来的东西（pac.report/2、pac.assembly/1，字段见仓库的 docs/report-format.md）。只写页面用到的字段；
 // 都当成可能缺，缺了按「未查」或「没写」处理，不猜。
 
 export type Vec3 = [number, number, number];
@@ -6,38 +6,55 @@ export type Vec3 = [number, number, number];
 export interface RawItem {
   id: string;
   step: string;
+  /** 属于计划里哪一步，对应 plan.steps[].id */
+  plan_step?: string;
   title: string;
   status: string;
   summary: string;
   details?: Record<string, any>;
-  // 下面三个引擎还没给，给了就用它的
   category?: string | null;
+  /** 没查的原因；查过的是 null */
+  reason?: string | null;
   suggestions?: { kind: string; text: string; verified?: boolean }[];
-  /** 不通过的这一条还有什么不知道（pac.report/2） */
+  /** 不通过的这一条还有什么不知道 */
   unknowns?: string[];
-  anchors?: { at: Vec3; text: string }[];
+  /** 这一条的剖面图，报告里 images 的名字 */
+  images?: string[];
+  /** 用到了说明里的哪些内容：holes.X、tools.X、limits、before.<动作> …… */
+  depends_on?: string[];
+  /** 不通过时：挡路的件、出问题的孔 */
+  where?: { parts?: string[]; holes?: string[] } | null;
+  measurements?: { key: string; label: string; value?: number; range?: [number, number]; unit: string; source: string; at_least?: boolean }[];
+  limits?: { key: string; label: string; op: string; value: number; unit: string; basis_zh?: string; looser_than_default?: boolean }[];
+  /** 出问题的点，毫米；有 to 就是一段尺寸 */
+  anchors?: { at: Vec3; to?: Vec3; text: string }[];
 }
 
 export interface RawReport {
   schema: string;
   report_id?: string;
-  engine?: string;
-  /** pac.report/2 的版本写在这里 */
-  versions?: { engine?: string; rules?: number };
+  versions?: { engine?: string; rules?: number; assembly_schema?: string };
   package: { name: string; source?: Record<string, unknown>; version?: { name: string; note?: string } };
   inputs?: Record<string, { file?: string; usable?: boolean; problem?: string | null }>;
   counts?: Record<string, number>;
   items: RawItem[];
   notes?: string[];
   images?: string[];
-  headline?: string;
-  plan?: { steps: PlanStep[] };
+  /** known：装配包写没写完整计划。没写时 steps 里只有说明里有动作的那几步 */
+  plan?: { known?: boolean; steps: PlanRow[] };
+  verdict?: { first_line?: string; why_not_pass?: string[] };
 }
 
-export interface PlanStep {
-  n: number;
+export interface PlanRow {
+  id: string;
   name: string;
-  desc: string;
+  desc?: string;
+  /** 说明里属于这一步的动作 */
+  actions?: string[];
+  /** 这一步的一句话结论，页面照抄 */
+  conclusion?: string;
+  /** 为什么没查；查过的是 null */
+  reason?: string | null;
 }
 
 export interface RawAssembly {
@@ -45,8 +62,7 @@ export interface RawAssembly {
   standard_parts?: Record<string, { label?: string; length?: Quantity; diameter?: Quantity }>;
   tools?: Record<string, { label?: string; diameter?: Quantity; reach?: Quantity }>;
   fit_rules?: Record<string, number>;
-  /** name 是引擎在句子里用的叫法：没写 label 就是编号 */
-  holes?: { id: string; part: string; label: string; name?: string; from: Vec3; to: Vec3; fit?: string; diameter?: Quantity; purpose?: string }[];
+  holes?: { id: string; part: string; label: string; from: Vec3; to: Vec3; fit?: string; diameter?: Quantity; purpose?: string }[];
   steps: RawStep[];
 }
 

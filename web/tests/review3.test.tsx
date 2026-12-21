@@ -44,7 +44,7 @@ describe('报告里的每一条都在页面的某一步里', () => {
     b.id = 'abcde1';
     b.report.items = [
       { id: '14c.path', step: '14c', title: '甲', status: 'pass', summary: '好' },
-      { id: '29.path', step: '29', title: '乙', status: 'fail', summary: '被挡住' },
+      { id: '29.path', step: '29', title: '乙', status: 'fail', category: 'cannot_assemble', summary: '被挡住' },
     ];
     expect(await show(b)).toMatch(/第 29 步\s*装不上/);
   });
@@ -56,7 +56,7 @@ describe('报告里的每一条都在页面的某一步里', () => {
   });
 });
 
-describe('会偏多少，只抄引擎对这一段孔说的原话', () => {
+describe('会偏多少，只用引擎给这一段孔的数', () => {
   const body = (b: any) => {
     const m = buildModel(b);
     return detailOf(m, m.issues.find((i) => i.id === '14c.entry')!).body[0].text;
@@ -67,21 +67,9 @@ describe('会偏多少，只抄引擎对这一段孔说的原话', () => {
     Object.assign(b.report.items.find((i: any) => i.id === '14b.locating').details.play, { max_free_mm: 0.713, unbounded: false });
     expect(body(b)).toContain('2.0 mm 以上');
   });
-  it.each([['没写名字，引擎用编号', undefined], ['名字里有标点', '左侧：A；上']])('%s，也认得出原话', (_n, label) => {
+  it('这一段孔有上限，就不写「以上」', () => {
     const b = copy();
-    const e = entry(b);
-    for (const h of b.assembly.holes) {
-      if (h.id !== 'link_a_l.A') continue;
-      e.summary = e.summary.replaceAll(`${h.label} 是活动件`, `${label ?? h.id} 是活动件`);
-      h.label = label;
-    }
-    expect(body(b)).toContain('2.0 mm 以上');
-  });
-  it('定位那条说的是另一根销，没有上限', () => {
-    const b = copy();
-    const e = entry(b);
-    e.summary = e.summary.replace('≥2.0', '0.71');
-    e.details.layers.find((l: any) => l.source.startsWith('活动件')).expected_offset_mm = 0.713;
+    Object.assign(entry(b).details.layers.find((l: any) => l.kind === 'moving'), { expected_offset_mm: 0.713, at_least: false });
     expect(body(b)).toContain('不扶能偏 0.71 mm，');
   });
 });

@@ -5,7 +5,7 @@ import { headline } from '../src/model/verdict';
 import { Bench } from '../src/pages/Bench';
 import { settle } from '../src/ui/Sheet';
 import { StepRail } from '../src/ui/StepRail';
-import { designBundle, sampleBundle } from './fixtures';
+import { conclude, designBundle, sampleBundle } from './fixtures';
 
 // 3D 换成一个记得住参数的空壳：这里测的是选哪步、哪条、播到哪
 const seen = vi.hoisted(() => ({ props: null as any, broken: false }));
@@ -34,6 +34,8 @@ const show = (b: any, id: string | null = null) => render(<Bench model={buildMod
 const only = (name: string, step: string) => {
   const b: any = structuredClone(sampleBundle(name));
   b.report.items = b.report.items.filter((i: any) => i.step === step);
+  // 引擎只查 14b 时写的就是这两句
+  conclude(b, 14, `${name === '原样' ? '难装' : '已查的都通过'}（只查了动作 ${step}）`);
   return b;
 };
 
@@ -42,21 +44,16 @@ describe('只查了一个动作', () => {
     const c = show(only('试改 A', '14b'));
     expect(c.querySelector('[data-step="14"]')!.getAttribute('aria-label')).toMatch(/未查$/);
     expect(c.querySelector('.rail-sum')!.textContent).not.toContain('通过');
-    expect(c.querySelector('.verdict')!.textContent).toContain('还不能下结论：动作 1、3 没查');
+    expect(c.querySelector('.verdict')!.textContent).toContain('已查的都通过（只查了动作 2）');
     expect(c.querySelector('.action-note')!.textContent).toContain('还没查全：动作 1、3 没查');
   });
-  it('报告自带的总结论盖不住这一步没查的动作', () => {
-    const b = only('试改 A', '14b');
-    b.report.headline = '已查的都通过';
-    expect(headline(buildModel(b), 14)).toContain('动作 1、3 没查');
-  });
-  it('有不通过时也写', () => expect(headline(buildModel(only('原样', '14b')), 14)).toBe('难装；动作 1、3 没查'));
+  it('有不通过时也写', () => expect(headline(buildModel(only('原样', '14b')), 14)).toBe('难装（只查了动作 2）'));
 });
 
 describe('3D 出不来', () => {
   const two = () => {
     const b: any = structuredClone(designBundle('original'));
-    const to15 = (x: any) => ({ ...structuredClone(x), id: x.id.replace('14', '15'), ...(x.step && { step: x.step.replace('14', '15') }) });
+    const to15 = (x: any) => ({ ...structuredClone(x), id: x.id.replace('14', '15'), ...(x.step && { step: x.step.replace('14', '15'), plan_step: '15', images: x.images.map((f: string) => f.replace('14', '15')) }) });
     b.report.items.push(...b.report.items.map(to15));
     b.assembly.steps.push(...b.assembly.steps.filter((s: any) => s.action !== 'state').map(to15));
     b.report.images = ['section_14c.png', 'section_15c.png'];
@@ -115,7 +112,7 @@ it('链接里的问题号找不到：说出来，换到别的就不再提', () =
 
 it('总步数没写时，清单不说「全部」', () => {
   const b: any = structuredClone(sampleBundle('原样'));
-  b.report.package.name = '别的';
+  b.report.plan = { known: false, steps: b.report.plan.steps.filter((s: any) => s.id === '14').map((s: any) => ({ ...s, n: null })) };
   show(b);
   fireEvent.click(screen.getByRole('button', { name: '全部步骤' }));
   expect(screen.getByText('报告里的 1 步')).toBeTruthy();
@@ -161,17 +158,45 @@ it('说明里的尺寸只写一个数、孔没起名字：不出 undefined，也
 describe('第 1 轮', () => {
   it('看第 15 步时，不拿第 14 步的结论', () => {
     const b: any = structuredClone(sampleBundle('原样'));
-    const to15 = (x: any) => ({ ...structuredClone(x), id: x.id.replace('14', '15'), ...(x.step && { step: x.step.replace('14', '15') }) });
+    const to15 = (x: any) => ({ ...structuredClone(x), id: x.id.replace('14', '15'), ...(x.step && { step: x.step.replace('14', '15'), plan_step: '15', images: x.images.map((f: string) => f.replace('14', '15')) }) });
     b.report.items.push(...b.report.items.map(to15).map((i: any) => ({ ...i, status: 'unchecked' })));
     b.assembly.steps.push(...b.assembly.steps.filter((s: any) => s.action !== 'state').map(to15));
-    b.report.headline = '第 14 步：难装；其他步骤还有 12 项未查';
+    conclude(b, 15, '还不能下结论：左内连杆放入路线等 12 项没查');
     const c = show(b);
     fireEvent.click(c.querySelector('[data-step="15"]')!);
-    expect(c.querySelector('.verdict-line')!.textContent).not.toContain('第 14 步');
+    expect(c.querySelector('.verdict-line')!.textContent).toBe('第 15 步还不能下结论：左内连杆放入路线等 12 项没查');
   });
   it('动作通过时，这一步没查的也要说', () => {
     const c = show(structuredClone(sampleBundle('试改 A')));
     fireEvent.click([...c.querySelectorAll('[role="tab"]')].find((t) => t.textContent!.includes('动作 2'))!);
     expect(c.querySelector('.action-note')!.textContent).toMatch(/仍是不通过.+还没查全.+未查/);
+  });
+  it('同一步两根销，只有第一根有图：看第二根时不给图', async () => {
+    const b: any = structuredClone(sampleBundle('原样'));
+    const to = (x: any) => ({ ...structuredClone(x), id: x.id.replace('14c', '14d'), ...(x.step && { step: '14d', images: [] }) });
+    b.assembly.steps.push(to(b.assembly.steps.find((s: any) => s.id === '14c')));
+    b.report.items.push(...b.report.items.filter((i: any) => i.step === '14c').map(to));
+    show(b, '14c.removal');
+    await waitFor(() => expect(seen.props?.fallback).toContain('section_14c.png'));
+    cleanup();
+    seen.props = null;
+    show(b, '14d.removal');
+    await waitFor(() => expect(seen.props).toBeTruthy());
+    expect(seen.props.fallback).toBeUndefined();
+  });
+  it('链接里的问题找不到：换到别的再点回来，提示不再出现；没有不通过的报告换步骤也清掉', () => {
+    const c = show(structuredClone(sampleBundle('原样')), 'nope');
+    const heads = () => [...c.querySelectorAll<HTMLElement>('.issue-head')];
+    expect(c.textContent).toContain('这份报告里没有');
+    fireEvent.click(heads()[1]);
+    fireEvent.click(heads()[0]);
+    expect(c.textContent).not.toContain('这份报告里没有');
+    cleanup();
+    const b: any = structuredClone(sampleBundle('原样'));
+    b.report.items = b.report.items.filter((i: any) => i.status !== 'fail');
+    const d = show(b, 'nope');
+    expect(d.textContent).toContain('这份报告里没有');
+    fireEvent.click(d.querySelector('[data-step="3"]')!);
+    expect(d.textContent).not.toContain('这份报告里没有');
   });
 });

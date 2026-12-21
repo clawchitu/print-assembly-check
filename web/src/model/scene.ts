@@ -63,9 +63,7 @@ export function buildScene(m: Model, step: number, actionN: number, focus: Issue
   const roles = new Map<string, Role>();
   for (const i of own) {
     if (i.status !== 'fail') continue;
-    const d = i.raw.details ?? {};
-    if (d.first_contact?.part) roles.set(d.first_contact.part, 'blocker');
-    for (const side of d.direct ?? []) for (const b of side.blocked_by ?? []) roles.set(b.part, 'blocker');
+    for (const p of i.raw.where?.parts ?? []) roles.set(p, 'blocker');
   }
   const main = action.raw.part;
   if (main) {
@@ -116,14 +114,21 @@ function stuckOffset(own: Issue[], step: RawStep, focus: Issue | null): Vec3 {
   return add([0, 0, 0], step.axis.dir, -contact.remaining_mm);
 }
 
-/** 这一条问题在 3D 上标哪里。引擎给了 anchors 就用它的。 */
+/** 牌子上分两行：冒号前后，没有冒号就在第一个逗号断。数和单位不拆开 */
+function twoLines(text: string): string[] {
+  const at = text.search(/：/) >= 0 ? text.search(/：/) : text.search(/，/);
+  return (at < 0 ? [text] : [text.slice(0, at), text.slice(at + 1)]).map((t) => t.replace(/(\d) mm/g, '$1\u00a0mm'));
+}
+
+/** 这一条问题在 3D 上标哪里。不通过的用引擎给的点；通过和未查的它不给，按说明里的孔标。 */
 export function labelsOf(m: Model, issue: Issue): Label[] {
   const tone = issue.status === 'fail' ? 'bad' : 'ink';
-  if (issue.raw.anchors?.length) return issue.raw.anchors.map((a) => ({ at: a.at, lines: [a.text], tone }));
+  if (issue.raw.anchors?.length) {
+    return issue.raw.anchors.map((a) => ({ at: a.at, ...(a.to && { to: a.to }), lines: twoLines(forHumans(m.bundle, a.text)), tone }));
+  }
 
   const d = issue.raw.details ?? {};
-  const { assembly, meshes } = m.bundle;
-  const step = assembly.steps.find((s) => s.id === issue.raw.step);
+  const { assembly } = m.bundle;
   const hole = (id: string) => assembly.holes?.find((h) => h.id === id);
 
   if (issue.check === 'locating') {
@@ -151,13 +156,6 @@ export function labelsOf(m: Model, issue: Issue): Label[] {
     });
   }
 
-  if (issue.check === 'press') {
-    return (d.tight_layers ?? []).flatMap((id: string): Label[] => {
-      const h = hole(id);
-      return h ? [{ at: mid(h.from, h.to), lines: [`${h.label}孔，紧`], tone }] : [];
-    });
-  }
-
   if (issue.check === 'fits' || issue.check === 'holes') {
     const list = issue.check === 'fits' ? d.layers : d.holes;
     return (list ?? []).flatMap((l: any): Label[] => {
@@ -171,41 +169,5 @@ export function labelsOf(m: Model, issue: Issue): Label[] {
     });
   }
 
-  if (issue.check === 'path' && d.first_contact?.tip_world) {
-    const c = d.first_contact;
-    const above = typeof c.tip_depth_mm === 'number' && c.tip_depth_mm < 0;
-    const where = typeof c.tip_depth_mm === 'number' ? `销尖在入口${above ? '上方' : '下'} ${Math.abs(c.tip_depth_mm).toFixed(2)} mm 碰到它` : '在这里碰到它';
-    return [{ at: c.tip_world, lines: [`${partLabel(m.bundle, c.part)}，${where}`, `离装到位还差 ${Number(c.remaining_mm).toFixed(2)} mm`], tone }];
-  }
-
-  if (issue.check === 'removal' && step?.axis) {
-    const ends = step.part ? endsOf(meshes[step.part]?.box, step.axis) : null;
-    if (!ends) return [];
-    const { dir } = step.axis;
-    const { near, far } = ends;
-    const out: Label[] = [];
-    const done = new Set<string>();
-    for (const side of d.direct ?? []) {
-      const fromFar = /从入口那头退出|^从另一头/.test(String(side.side)); // 工具从远端伸进来
-      for (const b of side.blocked_by ?? []) {
-        if (done.has(b.part) || typeof b.distance_from_pin_end_mm !== 'number') continue;
-        done.add(b.part);
-        const end = fromFar ? far : near;
-        const at = add(end, dir, fromFar ? b.distance_from_pin_end_mm : -b.distance_from_pin_end_mm);
-        out.push({ at: end, to: at, lines: [`${b.distance_from_pin_end_mm.toFixed(2)} mm`], tone: 'ink' });
-        out.push({ at, lines: [partLabel(m.bundle, b.part)], tone: 'bad' });
-      }
-    }
-    return out;
-  }
   return [];
-}
-
-
-/** 销装到位以后两头在哪。说明里的 axis.point 可以是轴上任意一点，所以从模型的外框量；斜着的轴量不准，不标。 */
-function endsOf(box: [Vec3, Vec3] | undefined, { point, dir }: { point: Vec3; dir: Vec3 }): { near: Vec3; far: Vec3 } | null {
-  const k = dir.findIndex((v) => Math.abs(v) > 0.999);
-  if (!box || k < 0) return null;
-  const at = (v: number): Vec3 => point.map((p, i) => (i === k ? v : p)) as Vec3;
-  return dir[k] > 0 ? { near: at(box[0][k]), far: at(box[1][k]) } : { near: at(box[1][k]), far: at(box[0][k]) };
 }

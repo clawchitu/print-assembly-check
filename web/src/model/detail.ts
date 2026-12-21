@@ -1,6 +1,5 @@
 // 一条问题展开以后写什么：正文、办法、还不知道的、证据。
 // 只搬报告里的数和话；没有的不写，不替引擎下结论。
-import { surelyClashes } from './interim';
 import { type Issue, type Model, forHumans, partLabel, tidy } from './model';
 
 export interface Cell {
@@ -26,9 +25,13 @@ export interface Detail {
   remedies: Remedy[];
   /** 引擎明确说没有的那几类办法 */
   noRemedy: Remedy['kind'][];
+  /** 还不知道的 */
   unknown: string;
   evidence: Evidence | null;
 }
+
+/** 孔径有误差范围：最紧、最松两头都压不进才算压不进，只有一头是的话是「松紧定不下来」 */
+const surelyClashes = (l: { fit?: string; fit_at_loosest?: string }) => l.fit === 'clash' && (l.fit_at_loosest ?? 'clash') === 'clash';
 
 const mm = (v: unknown, digits = 2) => (typeof v === 'number' ? `${v.toFixed(digits)} mm` : '没写');
 const cell = (text: string, tone?: Cell['tone']): Cell => ({ text, tone });
@@ -53,25 +56,11 @@ export function playText(play: any): string {
 
 /** 「找孔」里的一层：是手送对孔的第一层、有数、还是算不出（要照登原因，不能当成看得见） */
 export function entryLayer(m: Model, l: any): { seen: boolean; moving: boolean; off: string | null; why: string } {
-  const source = String(l.source ?? '');
-  const seen = source.startsWith('第一层');
-  const why = forHumans(m.bundle, String(l.why ?? source)) || '引擎没写原因';
+  const seen = l.kind === 'hand';
+  const why = forHumans(m.bundle, String(l.why ?? l.source ?? '')) || '引擎没写原因';
   if (typeof l.expected_offset_mm !== 'number') return { seen, moving: false, off: null, why };
-  const moving = source.startsWith('活动件');
-  if (!moving) return { seen, moving, off: mm(l.expected_offset_mm), why };
-  // 偏多少、有没有「以上」，只抄引擎对这一段孔说的原话。定位那一条说的可能是另一根销，不能拿来套。
-  // 引擎的话里用的是孔的名字，没写名字就用编号；整串去找，不用截
-  const name = m.bundle.assembly.holes?.find((h) => h.id === l.hole)?.name ?? l.hole;
-  const said = m.issues
-    .filter((i) => i.raw.details?.layers?.includes(l))
-    .flatMap((i) => i.raw.summary.split(`${name} 是活动件，不扶能偏 `).slice(1))
-    .map((rest) => /^(≥?)([\d.]+) mm/.exec(rest))
-    .find((x) => x && Math.abs(Number(x[2]) - l.expected_offset_mm) < 0.051);
-  const off =
-    said ? `${said[2]} mm${said[1] ? ' 以上' : ''}`
-    : l.status === 'pass' ? mm(l.expected_offset_mm) // 引擎不会让没有上限的通过
-    : `${mm(l.expected_offset_mm)}（可能不止）`;
-  return { seen, moving, off, why };
+  const off = l.at_least ? `${l.expected_offset_mm.toFixed(1)} mm 以上` : mm(l.expected_offset_mm);
+  return { seen, moving: l.kind === 'moving', off, why };
 }
 
 export const sameStepItem = (m: Model, issue: Issue, check: string) =>
@@ -129,31 +118,48 @@ const sideTrouble = (m: Model, side: any): string[] => [...(side.blocked_by ?? [
 
 function removal(m: Model, issue: Issue, d: any): Partial<Detail> {
   const direct: any[] = d.direct ?? [];
-  // 「还要先拆哪些件没查」只写在整句里。取不到这句就整句照登，不能让办法看着像已经验证过
-  const unknown = /拆 ?[^；。]*还要拆哪些件本轮未查/.exec(issue.summary)?.[0];
-  const doubtful = [...direct, ...(d.after_removing ?? [])].some((x) => x.doubts?.length);
-  if (issue.status !== 'fail' || !direct.length || !unknown || doubtful) return {};
-  // 不止一种拆法就不替引擎挑，整句照登
-  const ok = (d.after_removing ?? []).filter((x: any) => x.ok === true && x.removed_first?.length);
-  if (ok.length > 1) return {};
+  const doubtful = direct.some((x) => x.doubts?.length);
+  if (issue.status !== 'fail' || !direct.length || doubtful) return {};
   const body: Detail['body'] = [{ lead: '不能直接顶出。', text: '' }];
   for (const side of direct) {
     const why = sideTrouble(m, side);
     body.push({ lead: `${stripParen(side.side)}：`, text: why.length ? `${why.join('；')}。` : '这一侧能顶出。' });
   }
-  const remedies: Remedy[] =
-    ok.length === 1
-      ? [{ kind: 'no_reprint', text: tidy(`先拆${ok[0].removed_first.map((p: string) => partLabel(m.bundle, p)).join('、')}，再${stripParen(ok[0].side)}。`) }]
-      : [];
   const who = [...new Set(direct.flatMap((x) => (x.blocked_by ?? []).map((b: any) => partLabel(m.bundle, b.part))))];
-  const short = who.length ? tidy(`不能直接顶出：${who.join('、')} 挡着。`) : '';
-  return { body, short, remedies, unknown: `${unknown.replace(/（.*?）/g, '').replace('本轮未查', '，本轮未查')}。` };
+  return { body, short: who.length ? tidy(`不能直接顶出：${who.join('、')} 挡着。`) : '' };
 }
 const stripParen = (s: string) => String(s ?? '').replace(/（.*?）/g, '');
 
 // ───────── 证据 ─────────
 
+/** 数、判的时候用的界限和界限的来历。界限凭什么是这个数，和数本身一样要紧 */
 export function evidenceOf(m: Model, issue: Issue): Evidence | null {
+  const e = tableOf(m, issue) ?? numbersTable(m, issue);
+  const limits = (issue.raw.limits ?? []).map((l) => {
+    const why = [l.basis_zh && forHumans(m.bundle, l.basis_zh), l.looser_than_default && '比引擎默认的松'].filter(Boolean).join('，');
+    return `界限：${forHumans(m.bundle, l.label)} ${OP[l.op] ?? l.op} ${l.value} ${l.unit}${why ? `（${why}）` : ''}`;
+  });
+  if (!limits.length) return e;
+  return e ? { ...e, foot: [...e.foot, ...limits] } : null;
+}
+const OP: Record<string, string> = { '<=': '≤', '>=': '≥', '<': '小于', '>': '大于' };
+const FROM: Record<string, string> = { geometry: '从模型量的', computed: '算出来的', measured: '实测', drawing: '图纸', model: '按模型', estimated: '估的' };
+
+function numbersTable(m: Model, issue: Issue): Evidence | null {
+  if (!issue.raw.measurements?.length) return null;
+  return {
+    title: '量到的数',
+    head: ['量了什么', '多少', '怎么来的'],
+    rows: issue.raw.measurements.map((x) => [
+      cell(forHumans(m.bundle, x.label)),
+      cell(`${x.range ? `${x.range[0]}～${x.range[1]}` : x.value} ${x.unit}${x.at_least ? ' 以上' : ''}`),
+      cell(FROM[x.source] ?? '没写清来源'),
+    ]),
+    foot: [],
+  };
+}
+
+function tableOf(m: Model, issue: Issue): Evidence | null {
   const d = issue.raw.details ?? {};
   switch (issue.check) {
     case 'press':
@@ -213,7 +219,7 @@ function entryTable(m: Model, d: any): Evidence | null {
 function locatingTable(m: Model, d: any): Evidence | null {
   if (!d.play) return null;
   const holes = (d.holes ?? []).map((h: any) => `${holeLabel(m, h.hole)}的孔容许偏 ${mm(h.allowed_mm)}`);
-  const foot = [...holes, ...(d.play.rotation === '未查' ? ['只算了平着移动，转动没查'] : [])];
+  const foot = holes;
   if (d.play.directions?.length) {
     return {
       title: '往八个方向推，各能跑多远',

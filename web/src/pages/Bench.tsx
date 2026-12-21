@@ -36,8 +36,8 @@ export function Bench({ model, issueId, samples, issueFooter }: BenchProps) {
   const [steps, setSteps] = useState(false);
   const [canPlay, setCanPlay] = useState(false);
   // 链接里的问题号找不到：记下顶替它的是哪条，换到别的就不再提
-  const [missed, setMissed] = useState(() => (issueId && !model.issues.some((i) => i.id === issueId) ? (p.issue?.id ?? '') : null));
-  const now = p.issue?.id ?? '';
+  const [missed, setMissed] = useState(() => (issueId && !model.issues.some((i) => i.id === issueId) ? (p.issue?.id ?? `${p.step}/${p.action}`) : null));
+  const now = p.issue?.id ?? `${p.step}/${p.action}`;
   useEffect(() => {
     if (missed !== null && missed !== now) setMissed(null);
   }, [missed, now]);
@@ -67,7 +67,7 @@ export function Bench({ model, issueId, samples, issueFooter }: BenchProps) {
     : { top: h.height + 24, right: 420, bottom: b.height + 28, left: 24 };
 
   const info = model.steps.find((s) => s.n === p.step);
-  const checked = !!info?.checked;
+  const checked = issuesOf(model, p.step).length > 0;
   const versions = samples.some((s) => s.id === model.id) ? samples : [];
   const other = versions.find((s) => s.id !== model.id && s.id === versions.at(-1)?.id) ?? versions.find((s) => s.id !== model.id);
   const ready = r.width > 0 && h.height > 0;
@@ -101,7 +101,7 @@ export function Bench({ model, issueId, samples, issueFooter }: BenchProps) {
 
   // 剖面图是一个压销动作一张，只拿这一步的；别的步骤的图不能顶上
   const images = model.bundle.report.images ?? [];
-  const pictureOf = (id?: string) => images.find((x) => x === `section_${id}.png`);
+  const pictureOf = (id?: string) => images.find((x) => model.issues.some((i) => i.raw.step === id && i.raw.images?.includes(x)));
   const acts = model.actions.filter((a) => a.step === p.step);
   const act = acts.find((a) => a.n === p.action)?.raw;
   // 放零件、扶着这类动作没有自己的图，看同一步的；压销的动作缺图就是缺，不拿另一根销的顶
@@ -136,7 +136,7 @@ export function Bench({ model, issueId, samples, issueFooter }: BenchProps) {
   );
   const all = steps && <AllSteps model={model} step={p.step} onStep={p.goStep} onClose={() => setSteps(false)} />;
   const note = <ActionNote model={model} step={p.step} action={p.action} />;
-  const lost = missed !== null && missed === now && <p className="pad small" role="status">链接里的那条问题，这份报告里没有。先给你看最要紧的一条。</p>;
+  const lost = missed !== null && missed === now && <p className="pad small" role="status">链接里的那条问题，这份报告里没有。{p.issue && '先给你看最要紧的一条。'}</p>;
   const list = <IssueList model={model} step={p.step} openId={p.issue?.id ?? null} onOpen={p.open} footer={issueFooter} />;
   const tabs = <ActionTabs actions={model.actions.filter((a) => a.step === p.step)} value={p.action} onPick={p.pickAction} />;
   const stepHead = (
@@ -278,7 +278,7 @@ function Glance({ model, p, onMore, hint }: { model: Model; p: Player; onMore: (
       ) : (
         <div className="step-head">
           <h2>第 {p.step} 步　{step?.name}</h2>
-          <p className="small muted">{step?.checked ? `动作 ${p.action}：${model.actions.find((a) => a.step === p.step && a.n === p.action)?.raw.title ?? ''}` : step?.desc}</p>
+          <p className="small muted">{issuesOf(model, p.step).length ? `动作 ${p.action}：${model.actions.find((a) => a.step === p.step && a.n === p.action)?.raw.title ?? ''}` : step?.desc}</p>
         </div>
       )}
       {next.map((n) => (

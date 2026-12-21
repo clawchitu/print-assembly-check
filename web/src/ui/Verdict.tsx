@@ -37,6 +37,8 @@ export function Verdict({ model, step, size = 20, showStep = true }: { model: Mo
   );
 }
 
+export const UNCONFIRMED = '零件尺寸和要求还没确认，结果只供参考，不算通过';
+
 /** 别的步骤查过、又不是全通过的，看这一步时也要提一句 */
 export function OtherSteps({ model, step, size = 20 }: { model: Model; step: number; size?: number }) {
   const by = new Map<Mark, number[]>();
@@ -57,11 +59,11 @@ export function Coverage({ model, step, size = 20 }: { model: Model; step: numbe
   const rest = uncheckedSteps(model);
   // 正看着的这一步也没查时，「其余」就不对了
   const here = model.steps.some((s) => s.n === step && !s.checked);
-  if (model.planKnown && !rest) return null;
+  const said = !model.planKnown ? '一共几步没写，报告里没有的步骤都没查' : !rest ? '' : here ? `连这一步，一共 ${rest} 步未查` : `其余 ${rest} 步未查`;
   return (
-    <p className="verdict-rest">
-      <StatusMark mark="unchecked" size={size} />
-      {model.planKnown ? here ? `连这一步，一共 ${rest} 步未查` : `其余 ${rest} 步未查` : '一共几步没写，报告里没有的步骤都没查'}
-    </p>
+    <>
+      {said && <p className="verdict-rest"><StatusMark mark="unchecked" size={size} />{said}</p>}
+      {!model.confirmed && <p className="verdict-base muted">{UNCONFIRMED}</p>}
+    </>
   );
 }
