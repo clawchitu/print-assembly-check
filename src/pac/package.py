@@ -18,6 +18,9 @@ from .geom import digest, load_step
 
 SCHEMA = "pac.assembly/1"
 FITS = {"tight", "slip", "loose", "self_tap"}
+STEP_KEYS = {"all": {"id", "action", "title", "note"}, "state": {"installed"}, "place": {"part", "secured_by"},
+             "hold": {"part", "for_holes"},
+             "insert": {"part", "axis", "approach_mm", "through", "aligned_by", "removal_tool"}}
 SOURCES = {"measured", "drawing", "model", "estimated"}
 SOURCE_ZH = {"measured": "实测", "drawing": "图纸", "model": "模型", "estimated": "估的"}
 
@@ -54,23 +57,35 @@ class Dim:
         return s + "）"
 
 
+def _is_number(x: Any) -> bool:
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
+
+def _known_keys(raw: dict, allowed: set[str], where: str) -> None:
+    """A misspelt field must not silently fall back to a default."""
+    extra = sorted(set(raw) - allowed)
+    if extra:
+        raise PackageError(f"{where}: unknown field {extra[0]!r} (known: {', '.join(sorted(allowed))})")
+
+
 def parse_dim(raw: Any, where: str) -> Dim:
     if isinstance(raw, (int, float)) and not isinstance(raw, bool):
         raw = {"value": raw, "source": "model"}
-    if not isinstance(raw, dict) or "value" not in raw:
+    if not isinstance(raw, dict) or not {"value", "source"} <= raw.keys():
         raise PackageError(f"{where}: expected a number or {{value, source, range}}")
-    v = raw["value"]
-    if not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v):
-        raise PackageError(f"{where}: value must be a finite number")
-    src = raw.get("source", "model")
+    _known_keys(raw, {"value", "source", "range", "note"}, where)
+    v, src, rng = raw["value"], raw["source"], raw.get("range")
+    if not _is_number(v) or v <= 0:
+        raise PackageError(f"{where}: value must be a positive number")
     if src not in SOURCES:
         raise PackageError(f"{where}: source must be one of {sorted(SOURCES)}")
-    rng = raw.get("range")
     if rng is not None:
-        if (not isinstance(rng, list) or len(rng) != 2 or
-                not all(isinstance(x, (int, float)) and math.isfinite(x) for x in rng) or rng[0] > rng[1]):
+        if not isinstance(rng, list) or len(rng) != 2 or not all(map(_is_number, rng)) or not 0 < rng[0] <= rng[1]:
             raise PackageError(f"{where}: range must be [low, high]")
         rng = (float(rng[0]), float(rng[1]))
+        # the nominal size may lie just outside (an m6 pin is always above nominal), not somewhere else
+        if not rng[0] - 0.1 * v <= v <= rng[1] + 0.1 * v:
+            raise PackageError(f"{where}: range {list(rng)} does not belong to value {v:g}")
     return Dim(float(v), src, rng, str(raw.get("note", "")))
 
 
@@ -179,6 +194,58 @@ def _vec3(raw: Any, where: str) -> tuple[float, float, float]:
     return (float(raw[0]), float(raw[1]), float(raw[2]))
 
 
+def _dim_tables(raw: Any, where: str) -> dict[str, dict]:
+    """standard_parts / tools: every field except label and note is a dimension."""
+    for name, row in raw.items():
+        for k, v in row.items():
+            if k not in ("label", "note"):
+                parse_dim(v, f"{where}.{name}.{k}")
+    return raw
+
+
+def _fit_rules(raw: dict) -> dict[str, float]:
+    rules = {"tight_max_clearance": 0.05, "slip_max_clearance": 0.4, "tight_max_interference": 0.1,
+             "self_tap_max_interference": 0.7}
+    _known_keys(raw, set(rules), "fit_rules")
+    for k, v in raw.items():
+        if not _is_number(v) or v < 0:
+            raise PackageError(f"fit_rules.{k}: must be a number, 0 or more")
+    rules.update(raw)
+    if rules["tight_max_clearance"] > rules["slip_max_clearance"]:
+        raise PackageError("fit_rules: tight_max_clearance must not exceed slip_max_clearance")
+    return rules
+
+
+def _check_sequence(pkg: Package) -> None:
+    """Steps that contradict each other would drop a part from the checks without a word."""
+    done: list[str] = []
+    for i, s in enumerate(pkg.steps):
+        where = f"steps[{i}] ({s.id})"
+        new = s.installed if s.action == "state" else [s.part] if s.action in ("place", "insert") else []
+        again = [n for n in new if n in done and s.action != "state"]
+        if again:
+            raise PackageError(f"{where}: {again[0]!r} is already installed")
+        if s.action == "hold":
+            if s.part not in done:
+                raise PackageError(f"{where}: holds {s.part!r}, which is not there yet")
+            if any(pkg.holes[h].part != s.part for h in s.raw["for_holes"]):
+                raise PackageError(f"{where}: for_holes must be holes of {s.part!r}")
+        if s.action == "insert":
+            for h in s.raw["through"]:
+                if pkg.holes[h].part not in done:
+                    raise PackageError(f"{where}: goes through {h!r}, but {pkg.holes[h].part!r} is not installed yet")
+            for ref in s.aligned_by:
+                hold = next((p for p in pkg.steps[:i] if p.id == ref and p.action == "hold"), None)
+                if hold is None:
+                    raise PackageError(f"{where}: aligned_by {ref!r} is not an earlier hold step")
+                if not set(hold.raw["for_holes"]) & set(s.raw["through"]):
+                    raise PackageError(f"{where}: hold step {ref!r} aligns none of the holes in through")
+        done += [n for n in new if n not in done]
+    unused = [n for n in pkg.parts if n not in done]
+    if unused:
+        raise PackageError(f"parts.{unused[0]}: no step installs it, so nothing would be checked against it")
+
+
 def _load_shape(part: Part, f: Path) -> str | None:
     """Read the part's STEP into `part.shape`; returns why it cannot be used, if it cannot."""
     if not f.is_file():
@@ -203,7 +270,7 @@ def _check_insert(s: dict, holes: dict[str, Hole], where: str) -> None:
     if not s["through"]:
         raise PackageError(f"{where}.through: needs at least one hole")
     ap = s.get("approach_mm", 20.0)
-    if not isinstance(ap, (int, float)) or isinstance(ap, bool) or not math.isfinite(ap) or ap <= 0:
+    if not _is_number(ap) or ap <= 0:
         raise PackageError(f"{where}.approach_mm: must be a positive number")
     last = None
     for hid in s["through"]:
@@ -213,25 +280,40 @@ def _check_insert(s: dict, holes: dict[str, Hole], where: str) -> None:
             raise PackageError(f"{where}: hole {hid!r} must run from -> to along axis.dir")
         if ((b - a) - d * run).length > 0.05:
             raise PackageError(f"{where}: hole {hid!r} is not parallel to axis.dir")
-        if last is not None and a.dot(d) < last - 1e-6:
+        if last is not None and a.dot(d) <= last + 1e-6:
             raise PackageError(f"{where}.through: holes must be listed in the order they are reached")
         last = a.dot(d)
 
 
 def load(root: Path | str) -> Package:
+    """Read a package. A description that cannot be used as written raises PackageError."""
     root = Path(root)
     path = root / "assembly.json"
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError) as exc:     # ValueError: bad JSON or not UTF-8
         raise PackageError(f"cannot read {path}: {exc}") from exc
+    try:
+        return _parse(root, data)
+    except (AttributeError, KeyError, TypeError, IndexError) as exc:   # a list where an object belongs, null, ...
+        raise PackageError(f"assembly.json has a field of the wrong type: {exc}") from exc
+
+
+def _parse(root: Path, data: dict) -> Package:
     if data.get("schema") != SCHEMA:
         raise PackageError(f"assembly.json schema must be {SCHEMA!r}")
+    if data.get("units") != "mm":
+        raise PackageError('assembly.json units must be "mm"')
+    _known_keys(data, {"schema", "name", "units", "frame", "source", "parts", "standard_parts", "tools", "holes",
+                       "fit_rules", "steps", "notes"}, "assembly.json")
 
     parts: dict[str, Part] = {}
     for name, p in (data.get("parts") or {}).items():
         if not isinstance(p, dict) or "file" not in p:
             raise PackageError(f"parts.{name}: needs a file")
+        _known_keys(p, {"file", "sha256", "kind", "label", "spec"}, f"parts.{name}")
+        if not (root / p["file"]).resolve().is_relative_to(root.resolve()):
+            raise PackageError(f"parts.{name}: file must be inside the package folder")
         part = Part(name, p["file"], p.get("sha256"), p.get("kind", "printed"), p.get("label", name), p.get("spec"))
         part.problem = _load_shape(part, root / part.file)
         parts[name] = part
@@ -241,6 +323,7 @@ def load(root: Path | str) -> Package:
         where = f"holes[{i}]"
         if not isinstance(h, dict) or not {"id", "part", "from", "to", "diameter", "fit"} <= h.keys():
             raise PackageError(f"{where}: needs id, part, from, to, diameter, fit")
+        _known_keys(h, {"id", "part", "label", "from", "to", "diameter", "fit", "purpose"}, where)
         if h["part"] not in parts:
             raise PackageError(f"{where}: unknown part {h['part']!r}")
         if h["id"] in holes:
@@ -256,6 +339,7 @@ def load(root: Path | str) -> Package:
         where = f"steps[{i}]"
         if not isinstance(s, dict) or "id" not in s or s.get("action") not in ("state", "place", "hold", "insert"):
             raise PackageError(f"{where}: needs id and action state|place|hold|insert")
+        _known_keys(s, STEP_KEYS["all"] | STEP_KEYS[s["action"]], where)
         for n in s.get("installed", []) + ([s["part"]] if s.get("part") else []):
             if n not in parts:
                 raise PackageError(f"{where}: unknown part {n!r}")
@@ -281,13 +365,12 @@ def load(root: Path | str) -> Package:
                           list(s.get("installed", [])), s))
     if len({s.id for s in steps}) != len(steps):
         raise PackageError("duplicate step ids")
-    for i, s in enumerate(steps):
-        for ref in s.aligned_by:
-            if not any(p.id == ref and p.action == "hold" for p in steps[:i]):
-                raise PackageError(f"steps[{i}]: aligned_by {ref!r} is not an earlier hold step")
+    if not steps:
+        raise PackageError("assembly.json has no steps")
 
-    rules = {"tight_max_clearance": 0.05, "slip_max_clearance": 0.4, "tight_max_interference": 0.1,
-             "self_tap_max_interference": 0.7}
-    rules.update(data.get("fit_rules") or {})
-    return Package(root, data.get("name", root.name), data, parts, holes, steps,
-                   data.get("standard_parts") or {}, data.get("tools") or {}, rules, list(data.get("notes") or []))
+    pkg = Package(root, data.get("name", root.name), data, parts, holes, steps,
+                  _dim_tables(data.get("standard_parts") or {}, "standard_parts"),
+                  _dim_tables(data.get("tools") or {}, "tools"),
+                  _fit_rules(data.get("fit_rules") or {}), list(data.get("notes") or []))
+    _check_sequence(pkg)
+    return pkg
