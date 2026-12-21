@@ -31,6 +31,12 @@ def test_the_part_that_holds_the_pin_is_never_suggested_for_removal(tmp_path):
     assert r.status == FAIL and r.failure == "blocked" and "remove_first" not in ways(r)
 
 
+def test_many_parts_added_later_are_only_listed_in_the_details(tmp_path):
+    more = {f"lid{k}": plate(20 + 3 * k, 22 + 3 * k) for k in range(4)}
+    r = check(build(tmp_path, {**GOOD, **more}, HOLES, after=[{"id": f"1{k}", "action": "place", "part": n} for k, n in enumerate(more)]))["removal"]
+    assert r.status == PASS and "后面还有件要装" in r.summary and "lid0" not in r.summary and r.details["installed_later"] == list(more)
+
+
 def test_parts_added_later_are_named(tmp_path):
     lid = {"lid": box(-5, 5, -5, 5, 12, 13)}
     r = check(build(tmp_path, {**GOOD, **lid}, HOLES, after=[{"id": "10", "action": "place", "part": "lid"}]))["removal"]

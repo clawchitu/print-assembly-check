@@ -110,8 +110,9 @@ def check_assembly(package_dir: str | Path, step: str | None = None, out_dir: st
         except Exception as exc:  # noqa: BLE001 - a failed drawing must not lose the check results
             report["image_problems"] = [f"剖面图没画出来：{reason(exc, out, package_dir)}"]
     report["images"] = [p.name for p in drawn]          # the files may be passed on: no local paths in them
+    pictures = {s.id: s.picture for s in pkg.steps}
     for i in report["items"]:       # the picture is of the pin and its holes
-        i["images"] = [n for n in report["images"] if n == f"section_{i['step']}.png"]
+        i["images"] = [n for n in report["images"] if n == pictures[i["step"]]]
     report["image_sha256"] = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in drawn}
     text = summary_zh(report)
     # both encoded before either is written

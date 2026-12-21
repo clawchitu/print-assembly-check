@@ -59,7 +59,7 @@ def render_sections(pkg: Package, step: str | None, out: Path) -> tuple[list[Pat
     for s in select_steps(pkg, step):
         if s.action != "insert":
             continue
-        path = out / f"section_{s.id}.png"
+        path = out / s.picture
         if path.exists():           # our own old pictures are gone by now
             problems.append(f"第 {s.id} 步的图没画：文件夹里已经有别的 {path.name}，不覆盖")
             continue

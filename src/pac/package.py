@@ -67,6 +67,7 @@ class Dim:
 
 def belongs(action: str, step: str) -> bool:
     """Is this action, 14a, part of that step, 14? "1" does not take 14a."""
+    action = action if "#" in step else action.partition("#")[0]        # 24c#2 is one of the four of 24c
     return action == step or bool(step[-1:].isdigit() and re.fullmatch(re.escape(step) + "[A-Za-z]+", action))
 
 
@@ -141,6 +142,11 @@ class Step:
     raw: dict = field(default_factory=dict)
 
     @property
+    def picture(self) -> str:
+        """The name of its section image. No "#": in the address of a web page that would end the path."""
+        return f"section_{self.id.replace('#', '-')}.png"
+
+    @property
     def aligned_by(self) -> list[str]:
         """Hold steps that keep the holes of this insert in line (one id or a list of ids)."""
         ref = self.raw.get("aligned_by") or []
@@ -167,6 +173,7 @@ class Package:
         for s in self.plan or []:
             if belongs(action, s["id"]):
                 return s["id"]
+        action = action.partition("#")[0]
         m = re.fullmatch(r"(.*[0-9])[A-Za-z]+", action)
         return m.group(1) if m else action
 
@@ -242,6 +249,99 @@ def _check_id(raw: Any, where: str) -> None:
         raise PackageError(f"{where}: id may only have letters, digits, '.', '_' and '-', up to 64")
 
 
+def nth(k: int, n: int) -> str:
+    """What the title of one of several gets at its end."""
+    return f"（{k}/{n}）"
+
+
+def _patterns(raw: Any) -> dict[str, list]:
+    """Offsets for things there are several of, like the four screws of a flange."""
+    if not isinstance(raw, dict):
+        raise PackageError("patterns: must be {name: [[x, y, z], ...]}")
+    for name, rows in raw.items():
+        if not isinstance(rows, list) or len(rows) < 2:
+            raise PackageError(f"patterns.{name}: needs at least two offsets")
+        seen = [_vec3(o, f"patterns.{name}[{i}]") for i, o in enumerate(rows)]
+        if any(math.dist(a, b) < 1e-3 for i, a in enumerate(seen) for b in seen[:i]):
+            raise PackageError(f"patterns.{name}: two offsets are the same")
+    return raw
+
+
+def _moved(point: Any, by: list, where: str) -> list[float]:
+    return [round(a + b, 9) for a, b in zip(_vec3(point, where), by)]
+
+
+def _wrote(rows: Any, row: Any, i: int, name: str) -> str:
+    """Where in the description to look for the i-th hole or step after `_expand`: `steps[3] (24c#2)`."""
+    if not isinstance(row, dict) or not isinstance(row.get("id"), str):
+        return f"{name}[{i}]"
+    ids = [r.get("id") if isinstance(r, dict) else None for r in rows]
+    n = row["id"] if row["id"] in ids else row["id"].partition("#")[0]
+    return f"{name}[{ids.index(n) if n in ids else i}] ({row['id']})"
+
+
+def _expand(data: dict) -> dict:
+    """Write out every hole and insert that has a `repeat`: 24c with four offsets becomes 24c#1 ... 24c#4, and so
+    do its holes and its part. Nothing after this knows that there was a pattern."""
+    pats = _patterns(data.get("patterns") or {})
+    parts, holes, steps = data.get("parts") or {}, [], []
+    copies: dict[str, str] = {}             # {hole id: its pattern}
+    for name in ("holes", "steps"):
+        ids = [(str(r["id"]).lower(), "repeat" in r) for r in data.get(name) or [] if isinstance(r, dict) and "id" in r]
+        both = [n for n, again in ids if again and sum(n == m for m, _ in ids) > 1]
+        if both:
+            raise PackageError(f"{name}: {both[0]!r} is repeated and is there on its own too: the same id twice")
+
+    def pattern(row: dict, where: str) -> str:
+        name = row["repeat"]
+        if not isinstance(name, str) or name not in pats:
+            raise PackageError(f"{where}: unknown pattern {name!r}")
+        return name
+    for i, h in enumerate(data.get("holes") or []):
+        if not isinstance(h, dict) or "repeat" not in h:
+            holes.append(h)
+            continue
+        where = f"holes[{i}]"
+        if "#" in h["id"]:
+            raise PackageError(f"{where}: the id of a hole that is repeated must not have a '#'")
+        copies[h["id"]] = name = pattern(h, where)
+        for k, by in enumerate(pats[name], 1):
+            one = {f: v for f, v in h.items() if f != "repeat"} | {"id": f"{h['id']}#{k}", "from": _moved(h["from"], by, f"{where}.from"),
+                                                                    "to": _moved(h["to"], by, f"{where}.to")}
+            one.setdefault("label", h["id"])
+            if h["part"] not in parts:          # a nut in every one of them
+                one["part"] = f"{h['part']}#{k}"
+            holes.append(one)
+    for i, s in enumerate(data.get("steps") or []):
+        where = f"steps[{i}]"
+        if not isinstance(s, dict):
+            steps.append(s)
+            continue
+        if s.get("action") == "hold" and isinstance(s.get("for_holes"), list):
+            s = s | {"for_holes": [f"{h}#{k}" if h in copies else h for h in s["for_holes"]
+                                   for k in (range(1, len(pats[copies[h]]) + 1) if h in copies else (0,))]}
+        if "repeat" not in s:
+            bad = [h for h in s.get("through") or [] if h in copies]
+            if bad:
+                raise PackageError(f"{where}: hole {bad[0]!r} is there {len(pats[copies[bad[0]]])} times: write #1, #2 ... or repeat the step")
+            steps.append(s)
+            continue
+        if s.get("action") != "insert":
+            raise PackageError(f"{where}: only an insert can be repeated")
+        name = pattern(s, where)
+        odd = [h for h in s["through"] if copies.get(h) != name]
+        if odd:
+            raise PackageError(f"{where}: hole {odd[0]!r} is not repeated by {name!r} as the step is")
+        for k, by in enumerate(pats[name], 1):
+            steps.append({f: v for f, v in s.items() if f != "repeat"} | {
+                "id": f"{s['id']}#{k}", "title": f"{s.get('title', s['id'])}{nth(k, len(pats[name]))}", "part": f"{s['part']}#{k}", "through": [f"{h}#{k}" for h in s["through"]],
+                "axis": s["axis"] | {"point": _moved(s["axis"].get("point"), by, f"{where}.axis.point")}})
+    used = {r["repeat"] for r in [*(data.get("holes") or []), *(data.get("steps") or [])] if isinstance(r, dict) and "repeat" in r}
+    if pats.keys() - used:
+        raise PackageError(f"patterns.{min(pats.keys() - used)}: nothing is repeated by it")
+    return data | {"holes": holes, "steps": steps}
+
+
 def _check_version(raw: Any) -> None:
     if raw is None:
         return
@@ -280,7 +380,7 @@ def _check_sequence(pkg: Package) -> None:
     """Steps that contradict each other would drop a part from the checks without a word."""
     done: list[str] = []
     for i, s in enumerate(pkg.steps):
-        where = f"steps[{i}] ({s.id})"
+        where = _wrote(pkg.data["steps"], s.raw, i, "steps")
         new = s.installed if s.action == "state" else [s.part] if s.action in ("place", "insert") else []
         again = [n for n in new if n in done and s.action != "state"]
         if again:
@@ -379,8 +479,12 @@ def _parse(root: Path, data: dict) -> Package:
     if data.get("units") != "mm":
         raise PackageError('assembly.json units must be "mm"')
     _known_keys(data, {"schema", "name", "units", "frame", "source", "parts", "standard_parts", "tools", "holes",
-                       "fit_rules", "steps", "notes"} | ({"plan", "version"} if data["schema"] == SCHEMAS[1] else set()), "assembly.json")
+                       "fit_rules", "steps", "notes"} | ({"plan", "version", "patterns"} if data["schema"] == SCHEMAS[1] else set()), "assembly.json")
     _check_version(data.get("version"))
+    for i, s in enumerate(data.get("steps") or []):
+        if isinstance(s, dict) and "id" in s:
+            _check_id(s["id"], f"steps[{i}]")
+    whole = _expand(data) if data["schema"] == SCHEMAS[1] else data
 
     parts: dict[str, Part] = {}
     for name, p in (data.get("parts") or {}).items():
@@ -399,8 +503,8 @@ def _parse(root: Path, data: dict) -> Package:
         parts[name] = part
 
     holes: dict[str, Hole] = {}
-    for i, h in enumerate(data.get("holes") or []):
-        where = f"holes[{i}]"
+    for i, h in enumerate(whole.get("holes") or []):
+        where = _wrote(data["holes"], h, i, "holes")
         if not isinstance(h, dict) or not {"id", "part", "from", "to", "diameter", "fit"} <= h.keys():
             raise PackageError(f"{where}: needs id, part, from, to, diameter, fit")
         _known_keys(h, {"id", "part", "label", "from", "to", "diameter", "fit", "purpose"}, where)
@@ -415,11 +519,10 @@ def _parse(root: Path, data: dict) -> Package:
                               h["fit"], h.get("purpose", ""))
 
     steps: list[Step] = []
-    for i, s in enumerate(data.get("steps") or []):
-        where = f"steps[{i}]"
+    for i, s in enumerate(whole.get("steps") or []):
+        where = _wrote(data["steps"], s, i, "steps")
         if not isinstance(s, dict) or "id" not in s or s.get("action") not in ("state", "place", "hold", "insert"):
             raise PackageError(f"{where}: needs id and action state|place|hold|insert")
-        _check_id(s["id"], where)
         _known_keys(s, STEP_KEYS["all"] | STEP_KEYS[s["action"]], where)
         for n in s.get("installed", []) + ([s["part"]] if s.get("part") else []):
             if n not in parts:
@@ -446,6 +549,8 @@ def _parse(root: Path, data: dict) -> Package:
                           list(s.get("installed", [])), s))
     if len({s.id.lower() for s in steps}) != len(steps):       # files on many disks do not tell 9A from 9a
         raise PackageError("duplicate step ids (upper and lower case count as the same)")
+    if len({s.picture.lower() for s in steps}) != len(steps):
+        raise PackageError("step ids: with 24c repeated, 24c-1 would name the same picture as 24c#1")
     if not steps:
         raise PackageError("assembly.json has no steps")
 

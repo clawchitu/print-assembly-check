@@ -146,7 +146,9 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
 
     tries = [attempt(+1, []), attempt(-1, [])]
     last = [n for n in pkg.installed_at_end() if n not in names and n != step.part]
-    later = "（后面还要装 " + "、".join(pkg.parts[n].label for n in last) + "，装完以后没查）" if last else ""
+    # a long list, or one that is another for each of the four screws of a flange, is only in the details
+    rest = "还有件要装" if len(last) > 3 or "#" in sid else "还要装 " + "、".join(pkg.parts[n].label for n in last)
+    later = f"（后面{rest}，装完以后没查）" if last else ""
     details: dict[str, Any] = {"installed_later": last, "tool": tool_label, "tool_diameter_mm": tool_d.hi, "direct": tries}
     free = [t for t in tries if t["ok"] and not t["doubts"]]
     if any(t["ok"] for t in tries) and not free:
