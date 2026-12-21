@@ -65,6 +65,60 @@ def test_half_a_wall_is_not_a_hole():
     assert not match("a", half, (0, 0), (1.5, -1.5), 2.0).found
 
 
+def test_overlapping_half_walls_do_not_add_up_to_a_hole():
+    half = (bd.Box(10, 10, 3) - bd.Cylinder(1.0, 3)) & (bd.Pos(5, 0, 0) * bd.Box(10, 20, 10))
+    twice = bd.Compound([*half.solids(), *(bd.Pos(0, 0, 0.00001) * half).solids()])
+    assert not match("a", twice, (0, 0), (1.49, -1.49), 2.0).found
+
+
+def test_two_segments_declared_as_one_hole_are_reported():
+    m = match("both", plate_pair(), (0, 0), (13, 0), 2.0)
+    assert not m.ok and any("断开" in p for p in m.problems)
+
+
+def drilled(h=10.0):
+    return bd.Pos(0, 0, h / 2) * bd.Box(10, 10, h) - bd.Pos(0, 0, h / 2) * bd.Cylinder(1, h)
+
+
+def test_wall_cut_away_over_most_of_its_length_is_reported():
+    s = drilled() - bd.Pos(5, 0, 5.5) * bd.Box(10, 20, 9)      # a full circle only at z 0-1
+    m = match("a", s, (0, 0), (10, 0), 2.0)
+    assert not m.ok and any("孔壁不完整" in p for p in m.problems)
+
+
+def test_narrow_slot_along_the_wall_is_reported():
+    assert not match("a", drilled() - bd.Pos(3, 0, 5.5) * bd.Box(6, 1, 9), (0, 0), (10, 0), 2.0).ok
+
+
+def test_small_cross_hole_is_accepted():
+    s = drilled() - bd.Pos(3, 0, 5) * bd.Rot(0, 90, 0) * bd.Cylinder(0.4, 6)
+    assert match("a", s, (0, 0), (10, 0), 2.0).ok
+
+
+def test_same_half_wall_in_two_solids_is_not_a_hole():
+    def half(w):
+        return (bd.Box(w, w, 3) - bd.Cylinder(1, 3)) & (bd.Pos(5, 0, 0) * bd.Box(10, 20, 10))
+    s = bd.Compound([*half(10).solids(), *half(8).solids()])
+    assert not match("a", s, (0, 0), (1.5, -1.5), 2.0).found
+
+
+def test_film_at_the_end_of_the_bore_is_found():
+    s = bd.Box(10, 10, 3) - bd.Cylinder(1, 3) + bd.Pos(0, 0, -1.48) * bd.Cylinder(1, 0.04)
+    assert not match("a", s, (0, 0), (1.5, -1.5), 2.0).ok
+
+
+def test_plug_inside_the_entry_chamfer_is_found():
+    s = bd.Box(10, 10, 3) - bd.Cylinder(1, 3) - bd.Pos(0, 0, 1.25) * bd.Cone(1, 1.5, 0.5)
+    lid = bd.Pos(0, 0, 1.25) * bd.Cylinder(1.2, 0.2)
+    assert not match("a", bd.Compound([*s.solids(), lid]), (0, 0), (1.5, -1.5), 2.0).ok
+
+
+def test_tilted_hole_is_called_tilted():
+    s = bd.Box(10, 10, 3) - bd.Rot(2, 0, 0) * bd.Cylinder(1, 10)
+    m = match("a", s, (0, 0), (1.5, -1.5), 2.0)
+    assert not m.found and "斜" in m.problems[0]
+
+
 def test_wrong_diameter_is_reported():
     up = match("top", plate_pair(), (0, 0), (13, 10), 2.2)
     assert any("孔径" in p for p in up.problems)
