@@ -6,9 +6,12 @@ that depends on it reports "unchecked" instead of guessing.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import math
+import shutil
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -100,6 +103,7 @@ class Part:
     label: str
     spec: str | None = None
     shape: bd.Shape | None = None
+    sha256_found: str | None = None   # of the file as it is; None when it is missing or cannot be read
     problem: str | None = None   # why the part cannot be used (missing / wrong version / unreadable)
 
     @property
@@ -147,6 +151,7 @@ class Package:
     tools: dict[str, dict]
     fit_rules: dict[str, float]
     notes: list[str]
+    sha256: str = ""                # of assembly.json
 
     def installed_before(self, step_id: str) -> list[str]:
         """Parts in place when `step_id` starts."""
@@ -251,13 +256,18 @@ def _load_shape(part: Part, f: Path) -> str | None:
     try:
         if not f.is_file():
             return f"缺文件 {part.file}"
-        if not part.sha256:
-            return "说明里没记文件指纹（sha256），不知道是哪一版"
-        if digest(f) != part.sha256:
-            return f"文件版本和说明不符（{part.file} 的 sha256 对不上）"
-        part.shape = load_step(f)
+        with tempfile.TemporaryDirectory(prefix="pac-") as d:
+            # from a copy: CAD may be writing the file again, and what is checked must be what was fingerprinted
+            copy = Path(d) / "part.step"
+            shutil.copyfile(f, copy)
+            part.sha256_found = digest(copy)
+            if not part.sha256:
+                return "说明里没记文件指纹（sha256），不知道是哪一版"
+            if part.sha256_found != part.sha256:
+                return f"文件版本和说明不符（{part.file} 的 sha256 对不上）"
+            part.shape = load_step(copy)
     except Exception as exc:  # noqa: BLE001 - any read or kernel failure makes only this part unusable
-        return f"读不了 {part.file}：{reason(exc, f.parent)}"
+        return f"读不了 {part.file}：{reason(exc, f.parent, Path(tempfile.gettempdir()))}"
     return None
 
 
@@ -290,14 +300,17 @@ def load(root: Path | str) -> Package:
     root = Path(root)
     path = root / "assembly.json"
     try:
-        data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_keys)
+        raw = path.read_bytes()
+        data = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_keys)
         json.dumps(data, ensure_ascii=False).encode("utf-8")        # half a character ("\\ud800") could not be reported
     except PackageError:
         raise
     except (OSError, ValueError) as exc:     # ValueError: bad JSON or not UTF-8
         raise PackageError(f"cannot read {path}: {exc}") from exc
     try:
-        return _parse(root, data)
+        pkg = _parse(root, data)
+        pkg.sha256 = hashlib.sha256(raw).hexdigest()
+        return pkg
     except PackageError:
         raise
     except (AttributeError, KeyError, TypeError, IndexError, ValueError, OverflowError, OSError) as exc:
@@ -318,6 +331,8 @@ def _parse(root: Path, data: dict) -> Package:
         if not isinstance(p, dict) or "file" not in p:
             raise PackageError(f"parts.{name}: needs a file")
         _known_keys(p, {"file", "sha256", "kind", "label", "spec"}, f"parts.{name}")
+        if Path(p["file"]).is_absolute() or ".." in Path(p["file"]).parts:     # it goes into the report as written
+            raise PackageError(f"parts.{name}: file must be written relative to the package folder, without '..'")
         if not (root / p["file"]).resolve().is_relative_to(root.resolve()):
             raise PackageError(f"parts.{name}: file must be inside the package folder")
         part = Part(name, p["file"], p.get("sha256"), p.get("kind", "printed"), str(p.get("label", name)), p.get("spec"))
@@ -376,7 +391,7 @@ def _parse(root: Path, data: dict) -> Package:
     if not steps:
         raise PackageError("assembly.json has no steps")
 
-    pkg = Package(root, str(data.get("name", root.name)), data, parts, holes, steps,
+    pkg = Package(root, str(data.get("name", "未命名")), data, parts, holes, steps,
                   _dim_tables(data.get("standard_parts") or {}, "standard_parts"),
                   _dim_tables(data.get("tools") or {}, "tools"),
                   _fit_rules(data.get("fit_rules") or {}), list(data.get("notes") or []))

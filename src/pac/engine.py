@@ -1,20 +1,19 @@
 """check_assembly: run every check for the selected steps and write the report."""
 from __future__ import annotations
 
-import datetime as _dt
+import hashlib
 import json
 import re
 import tempfile
 from pathlib import Path
 
-from . import __version__
 from .checks import check_insert, check_place
-from .core import FAIL, PASS, STATUS_ZH, UNCHECKED, Item
+from .core import FAIL, PASS, UNCHECKED, Item
 from .locating import Session, check_hold
 from .package import Package, PackageError, load
+from .report import build_report, run_info
 from .text import one_line, reason
 
-SCHEMA = "pac.report/1"
 TITLE = "# 装配检查："
 MADE_BY = "print-assembly-check"       # in every picture, to know our own again
 
@@ -50,33 +49,6 @@ def run_checks(pkg: Package, step: str | None = None) -> list[Item]:
     return items
 
 
-def overall(items: list[Item]) -> str:
-    st = {i.status for i in items}
-    if FAIL in st:
-        return FAIL
-    if UNCHECKED in st or not items:
-        return UNCHECKED
-    return PASS
-
-
-def build_report(pkg: Package, items: list[Item], step: str | None) -> dict:
-    counts = {k: sum(1 for i in items if i.status == k) for k in (PASS, FAIL, UNCHECKED)}
-    return {
-        "schema": SCHEMA,
-        "engine": f"print-assembly-check {__version__}",
-        "generated_at": _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"),
-        "package": {"name": pkg.name, "folder": pkg.root.resolve().name, "source": pkg.data.get("source")},
-        "step_filter": step,
-        "inputs": {n: {"file": p.file, "sha256_expected": p.sha256, "usable": p.usable, "problem": p.problem}
-                   for n, p in pkg.parts.items()},
-        "overall": overall(items),
-        "overall_zh": STATUS_ZH[overall(items)],
-        "counts": counts,
-        "items": [i.as_dict() for i in items],
-        "notes": pkg.notes,
-    }
-
-
 def summary_zh(report: dict, pkg: Package) -> str:
     c = report["counts"]
     steps = {s.id: s.title for s in pkg.steps}
@@ -103,6 +75,7 @@ def summary_zh(report: dict, pkg: Package) -> str:
         lines += ["剖面图有问题（不影响上面的结论）：", *[f"- {one_line(p)}" for p in report["image_problems"]], ""]
     if report["notes"]:
         lines += ["备注：", *[f"- {one_line(n)}" for n in report["notes"]], ""]
+    lines += [f"报告号 {report['report_id']}", ""]
     return "\n".join(lines)
 
 
@@ -137,8 +110,8 @@ def _prepare(out: Path) -> None:
 
 def _is_report(path: Path) -> bool:
     try:
-        return json.loads(path.read_text(encoding="utf-8")).get("schema") == SCHEMA
-    except (ValueError, AttributeError):
+        return json.loads(path.read_text(encoding="utf-8")).get("schema", "").startswith("pac.report/")
+    except (ValueError, AttributeError, TypeError, RecursionError):
         return False
 
 
@@ -151,9 +124,10 @@ def _write(path: Path, data: bytes) -> None:
 
 
 def check_assembly(package_dir: str | Path, step: str | None = None, out_dir: str | Path | None = None,
-                   images: bool = True) -> dict:
+                   images: bool = True, *, via: str = "python", client: str | None = None, by: str | None = None) -> dict:
     """Check an assembly package. Writes report.json, summary.md and section images to out_dir
-    (default: <package>/report) and returns the report with `summary_zh` and file paths added."""
+    (default: <package>/report) and returns the report with `summary_zh` and file paths added.
+    `via`, `client` and `by` only say who asked; the result does not depend on them."""
     package_dir = _folder(package_dir)
     out = _folder(out_dir) if out_dir else package_dir / "report"
     if out_dir:
@@ -166,8 +140,8 @@ def check_assembly(package_dir: str | Path, step: str | None = None, out_dir: st
         _prepare(out)
     pkg = load(package_dir)
     items = run_checks(pkg, step)
-    report = build_report(pkg, items, step)
-    drawn, report["image_problems"] = [], []
+    report = build_report(pkg, items, step, run_info(via, client, by))
+    drawn = []
     if images:
         try:
             from .sections import render_sections
@@ -175,6 +149,7 @@ def check_assembly(package_dir: str | Path, step: str | None = None, out_dir: st
         except Exception as exc:  # noqa: BLE001 - a failed drawing must not lose the check results
             report["image_problems"] = [f"剖面图没画出来：{reason(exc, out, package_dir)}"]
     report["images"] = [p.name for p in drawn]          # the files may be passed on: no local paths in them
+    report["image_sha256"] = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in drawn}
     text = summary_zh(report, pkg)
     # both encoded before either is written
     files = {"summary.md": text.encode("utf-8"),

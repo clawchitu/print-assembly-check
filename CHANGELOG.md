@@ -14,3 +14,4 @@ Nothing has been released yet. The first release waits until the checks pass the
 - 三种结果：通过、不通过、未查。未查不算通过。
 - 命令行 `pac check` 和本机 MCP 服务 `pac-mcp`，写出 `report.json`、`summary.md` 和剖面图。
 - 考题：小布同学右手第 14 步，连同改过一处的对照版本。
+- 报告 `pac.report/2`：报告号就是结果内容的指纹，改过的报告读不进来；记下规则版本和每个文件的实际指纹。

@@ -91,20 +91,20 @@ def _pin_length(sess: Session, step: Step) -> Dim | None:
     return sess.pkg.spec_dim(sess.pkg.standard, spec, "length", f"standard_parts.{spec}")
 
 
-def _longest_hits(sess: Session, step: Step, n: Dim | None) -> list[str]:
-    """What the tip of the longest pin of the described range would run into."""
+def _longest_hits(sess: Session, step: Step, n: Dim | None) -> tuple[list[str], list[str]]:
+    """(what the tip of the longest pin of the described range would run into, parts that cannot be looked at)"""
     ctx = sess.ctx(step)
     if n is None or not sess.pkg.parts[step.part].usable or ctx.pin_problems:
-        return []
+        return [], []
     more = max(n.hi, n.value) - ctx.pin_box.size.Z
     if more <= 0.01:
-        return []
+        return [], []
     # the first cylinder at its thickest, down to where the longest tip ends: a point or chamfer is not
     # taken off, and a collar further back does not move with the tip
     lead = ctx.segments[0]
     tip = geom.cylinder_z(lead.hi / 2, ctx.pin_box.min.Z - more, lead.z0)
-    return [sess.pkg.parts[p].label for p in ctx.installed if sess.pkg.parts[p].usable and
-            geom.common_volume(ctx.obstacle(p), tip)[0] > 0]
+    return ([sess.pkg.parts[p].label for p in ctx.installed if sess.pkg.parts[p].usable and
+             geom.common_volume(ctx.obstacle(p), tip)[0] > 0], _bad_parts(sess.pkg, ctx.installed))
 
 
 def _shortest(sess: Session, step: Step, m, short: bool = True) -> float:
@@ -170,9 +170,11 @@ def _fits_item(sess, step, iid, title, deps, layers, why, pin) -> Item:
     length = _pin_length(sess, step)
     if length and not length.trusted:
         return Item(iid, sid, title, UNCHECKED, "未查：销长是估的又没写误差范围，要复测。" + text, details, deps)
-    hits = _longest_hits(sess, step, length)
+    hits, unseen = _longest_hits(sess, step, length)
     if hits:
         return Item(iid, sid, title, UNCHECKED, f"未查：销做长了（在说明的长度范围内）会顶到 {'、'.join(hits)}，要量销长。" + text, details, deps)
+    if unseen:
+        return Item(iid, sid, title, UNCHECKED, f"未查：销做长了会不会顶到别的件查不了：{'；'.join(unseen)}。" + text, details, deps)
     short = [L["label"] for L in layers if L["reached"] and L["short_mm"] is not None and L["short_mm"] < ENGAGE_MIN]
     if short:
         return Item(iid, sid, title, UNCHECKED, f"未查：销做短了（在说明的长度范围内）就插不进 {'、'.join(short)}，要量销长。" + text,

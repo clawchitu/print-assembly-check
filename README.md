@@ -70,7 +70,7 @@ uv run pac check fixtures/walle_step14 --step 14
 
 - 转着装、斜着装、卡扣、线和插头。
 - 件放到位的路线：只看放好以后重不重叠。
-- 视线、打印出来以后的松紧：还不会查，每一步都报未查。
+- 视线、打印出来以后的松紧：还不会查，每个压销或拧螺丝的步骤都报未查。
 - 压入力：不猜。「压不压得动」通过，只表示没有几处紧配合同时压、过盈没超限，不表示力气够。
 - 手够不够得着：不查，报告里也不会提。
 - 强度、寿命、运动起来会不会碰。
@@ -80,7 +80,7 @@ uv run pac check fixtures/walle_step14 --step 14
 
 ## 装配包
 
-一个文件夹：零件 STEP（摆在装好后的位置）+ `assembly.json`（尺寸、孔、步骤）。格式见 [docs/assembly-format.md](docs/assembly-format.md)。
+一个文件夹：零件 STEP（摆在装好后的位置）+ `assembly.json`（尺寸、孔、步骤）。格式见 [docs/assembly-format.md](docs/assembly-format.md)。写出来的报告见 [docs/report-format.md](docs/report-format.md)。
 结论靠这份说明，说明写错，结论就跟着错。
 
 ## 参与

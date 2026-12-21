@@ -27,10 +27,12 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--step", default=None, help='"14" for 14a/b/c, "14c" for one step')
     c.add_argument("--out", default=None, help="output folder (default <package>/report)")
     c.add_argument("--no-images", action="store_true")
+    c.add_argument("--by", default=None, help="a few words about who asked, kept in the report")
     a = ap.parse_args(argv)
     try:
         from .engine import check_assembly      # here, so that a kernel that does not load exits with 4 too
-        r = check_assembly(a.package_dir, step=a.step, out_dir=a.out, images=not a.no_images)
+        r = check_assembly(a.package_dir, step=a.step, out_dir=a.out, images=not a.no_images,
+                           via="cli", by=a.by)
         print(r["summary_zh"])
         print(f"report: {r['files']['report']}")
         return {"pass": 0, "fail": 1, "unchecked": 2}[r["overall"]]

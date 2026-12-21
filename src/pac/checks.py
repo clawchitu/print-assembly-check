@@ -65,7 +65,7 @@ def check_insert(sess: Session, step: Step) -> list[Item]:
         ("holes", "孔和说明对得上（逐段）", list(dict.fromkeys(hole_parts + everything)),
          lambda *a: _holes_item(pkg, ctx, hole_parts, *a)),
         ("path", "整段直插：沿销轴一路压到底", everything, lambda *a: _path_item(pkg, ctx, *a)),
-        ("fits", "每层配合（按设计值）", fit_deps, with_layers(_fits_item)),
+        ("fits", "每层配合（按设计值）", list(dict.fromkeys(fit_deps + everything)), with_layers(_fits_item)),
         ("press", "压不压得动：一根销几处紧配合", list(dict.fromkeys(fit_deps + everything)), with_layers(_press_item)),
         ("entry", "找孔：每层入口容许偏多少、实际会偏多少（含导向）", list(dict.fromkeys(hole_parts + dims + everything)), with_layers(_entry_item)),
         ("removal", "反向顶出：刚装完这一步时能不能把销顶出来", everything + tool,
@@ -107,8 +107,8 @@ def _holes_item(pkg: Package, ctx: StepContext, hole_parts: list[str], iid: str,
     rows = []
     for h in ctx.through:
         m = ctx.matches[h.id]
-        rows.append({"hole": h.id, "label": h.label, "found": m.found, "diameter": m.diameter,
-                     "z": [m.z0, m.z1], "offset_mm": None if m.offset is None else round(m.offset, 3),
+        rows.append({"hole": h.id, "label": h.label, "found": m.found, "diameter": None if m.diameter is None else round(m.diameter, 3),
+                     "z": [None if z is None else round(z, 3) for z in (m.z0, m.z1)], "offset_mm": None if m.offset is None else round(m.offset, 3),
                      "open": m.is_open, "entry_chamfer_mm": round(m.entry_chamfer, 3), "problems": m.problems})
     probs = [f"{r['label']}（{r['hole']}）{'；'.join(r['problems'])}" for r in rows if r["problems"]]
     if probs:
