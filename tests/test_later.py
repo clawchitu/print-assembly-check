@@ -47,7 +47,7 @@ def test_orient_says_nothing_about_what_comes_after(tmp_path):
     assert [i.id for i in items if i.check == "not_yet"] == ["2.not_yet"] and any(i.step == "9" and i.status == "pass" for i in items)
 
 
-@pytest.mark.parametrize("on, field", [("8b", "mode"), ("9", "path")])
+@pytest.mark.parametrize("on, field", [("8b", "mode"), ("9", "gravity")])
 def test_hold_and_the_pin_that_relies_on_it_go_together(tmp_path, on, field):
     def change(d):
         d["steps"][0]["installed"].remove("low")
@@ -224,7 +224,7 @@ def test_screw_whose_own_action_is_not_checked_yet_was_not_measured_at_all(tmp_p
     d = json.loads(f.read_text(encoding="utf-8"))
     d["standard_parts"]["scr"]["diameter"]["value"] = 6
     assert "3.pin" in {i["id"] for i in _again(f, d)["items"]} and _again(f, d)["actions"]["9"]["not_compared"] == {}
-    next(s for s in d["steps"] if s["id"] == "3")["path"] = "z"
+    next(s for s in d["steps"] if s["id"] == "3")["gravity"] = "z"
     assert _again(f, d)["actions"]["9"]["not_compared"] == {"scr": ["diameter", "length"]}
 
 

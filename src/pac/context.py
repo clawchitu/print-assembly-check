@@ -8,14 +8,14 @@ from functools import cached_property
 
 import build123d as bd
 
-from . import geom
+from . import geom, motion
 from .evidence import Fault, middle
 from .holes import DIAMETER_TOL, POSITION_TOL, SEARCH_RADIUS, WALL_MISSING_MAX, WALL_SLICE_MAX, HoleMatch, as_described, match
 from .package import APPROACH, Dim, Hole, Package, Step
 from .rough import MODEL_SLACK, look, rough_parts
 
-SWEEP_STEP = 0.5        # mm between sampled positions; thinner moving parts are sampled more finely
-FINE_STEP = 0.1         # mm, for a moving part that is not a stack of cylinders: nothing thicker than this is missed
+SWEEP_STEP = 0.5        # mm for extra collision witnesses only; never used to establish clearance
+FINE_STEP = 0.1         # mm, extra witnesses on a moving part that is not a stack of cylinders
 ENGAGE_MIN = 0.1        # mm: a pin that overlaps a declared hole by less than this is not in it
 BISECT_TOL = 0.01       # mm: first contact is located to this resolution
 SPEC_TOL = 0.02         # mm: modelled pin diameter vs. standard_parts
@@ -475,29 +475,20 @@ class StepContext:
         if length <= 0:
             raise ValueError(f"nothing to sweep: travel {length:.3f} mm")
 
-        me, step = geom.body(shape), step or self.sweep_step
-
-        def at(t):
-            return me.shifted(0, 0, direction * t)
-        n = max(1, math.ceil(length / step))
-        prev = start
-        for i in range(n + 1):
-            t = start + min(length, i * step)
-            h = self.hit(at(t), names)
-            if h:
-                if i == 0:
-                    return t, *h
-                lo, hi = prev, t   # lo clear, hi blocked
-                while hi - lo > BISECT_TOL:
-                    mid = (lo + hi) / 2
-                    if self.hit(at(mid), names):
-                        hi = mid
-                    else:
-                        lo = mid
-                h = self.hit(at(hi), names)
-                return hi, *h
-            prev = t
-        return None
+        me = motion.Part(shape)
+        first = doubt = None
+        for name in names:
+            fixed = motion.Part(self.obstacle(name), self._obstacle_body(name))
+            result = motion.travel(me, fixed, name, direction * start, direction * (start + length), probe_step=step or self.sweep_step)
+            if result.reason:
+                doubt = doubt or result.reason
+            elif result.at is not None:
+                t = result.at * direction
+                if first is None or t < first[0]:
+                    first = t, name, *result.volume_box()
+        if not first and doubt:
+            raise motion.Unproved(doubt)
+        return first
 
 
 def _undeclared_text(pkg: Package, ctx: StepContext) -> str:

@@ -1,4 +1,4 @@
-"""The checks of a place step and of an insert step."""
+"""The checks of an insert step."""
 from __future__ import annotations
 
 import math
@@ -6,10 +6,11 @@ from typing import Any
 
 import build123d as bd
 
-from . import geom
+from . import geom, motion
 from .context import StepContext, _undeclared_text
-from .core import FIX_DESCRIPTION, PASS, UNCHECKED, Item, _bad_parts, failed, guarded, unchecked
+from .core import FAIL, FIX_DESCRIPTION, PASS, UNCHECKED, Item, _bad_parts, failed, guarded, unchecked
 from .evidence import Evidence, anchor, computed_limit, engine_limit, measured, of_faults
+from .head import head_item, tool_item
 from .fits import _entry_item, _fits_item, _layers, _press_item, no_depth
 from .locating import Session
 from .package import Hole, Package, Step
@@ -17,40 +18,8 @@ from .overrun import overrun_item
 from .removal import _removal_item
 from .sizes import compare, unseen_text
 from .washers import washer_faults, washers_open
-from .rough import add_evidence, doubt, holes_in, surely
-
-
-def check_place(sess: Session, step: Step) -> list[Item]:
-    pkg = sess.pkg
-    deps = [step.part] + [n for n in pkg.installed_before(step.id) if n != step.part]
-    title = "放到位后和已装件不重叠"
-    iid = f"{step.id}.final_clear"
-    return [guarded(iid, step.id, title, deps, lambda: _final_clear_item(pkg, step, iid, title, deps)),
-            unchecked(f"{step.id}.path", step.id, "放得进去吗：从外面放到位的路线",
-                      "只看了放到位以后重不重叠，没查放进去的路线", deps)]
-
-
-def _final_clear_item(pkg: Package, step: Step, iid: str, title: str, deps: list[str]) -> Item:
-    bad = _bad_parts(pkg, deps)
-    if bad:
-        return unchecked(iid, step.id, title, "；".join(bad), deps)
-    me = pkg.parts[step.part].shape
-    hits, most = [], []
-    for n in deps[1:]:
-        pieces = geom.common_pieces(pkg.parts[n].shape, me)
-        if pieces:
-            hits.append({"part": n, "volume_mm3": round(sum(abs(s.volume) for s in pieces), 4)})
-            most.append(max(pieces, key=lambda s: abs(s.volume)))
-    if hits:
-        return failed(iid, step.id, title, "overlap",
-                      "到位后和 " + "、".join(pkg.parts[h["part"]].label for h in hits) + " 重叠",
-                      {"overlaps": hits}, deps, evidence=lambda: Evidence(
-                          [h["part"] for h in hits], [],
-                          [measured(f"overlap.{h['part']}", f"和 {pkg.parts[h['part']].label} 重叠", h["volume_mm3"], "mm³") for h in hits],
-                          [engine_limit("geom.VOLUME_EPS", of=f"overlap.{h['part']}") | {"key": f"volume_eps.{h['part']}"} for h in hits],
-                          [anchor(geom.inside_point(s), f"和 {pkg.parts[h['part']].label} 重叠 {_volume(h['volume_mm3'])} mm³", h["part"], f"overlap.{h['part']}")
-                           for h, s in zip(hits, most)]))
-    return Item(iid, step.id, title, PASS, f"{pkg.parts[step.part].label} 放到位后不和已装件重叠", {}, deps)
+from .rough import MODEL_SLACK, add_evidence, doubt, holes_in, surely
+from .route import SIDE_DIRS
 
 
 def check_insert(sess: Session, step: Step) -> list[Item]:
@@ -71,12 +40,18 @@ def check_insert(sess: Session, step: Step) -> list[Item]:
             return fn(sess, step, iid, title, deps, *layers["v"])
         return run
 
+    def path(iid, title, deps):
+        try:
+            return _path_item(pkg, ctx, iid, title, deps)
+        except motion.Unproved as exc:
+            return unchecked(iid, sid, title, f"沿销轴从起点平移，{exc}", deps)
+
     items = []
     for key, title, deps, fn in (
         ("pin", "销的模型和说明对得上", [step.part, *step.raw.get("with", [])] + dims, lambda *a: _pin_item(pkg, ctx, step, *a)),
         ("holes", "孔和说明对得上（逐段）", list(dict.fromkeys(hole_parts + everything)),
          lambda *a: _holes_item(pkg, ctx, hole_parts, *a)),
-        ("path", "整段直插：沿销轴一路压到底", everything, lambda *a: _path_item(pkg, ctx, *a)),
+        ("path", "整段直插：沿销轴一路压到底", everything, path),
         ("fits", "每层配合（按设计值）", list(dict.fromkeys(fit_deps + everything)), with_layers(_fits_item)),
         ("press", "压不压得动：一根销几处紧配合", list(dict.fromkeys(fit_deps + everything)), with_layers(_press_item)),
         ("entry", "找孔：每层入口容许偏多少、实际会偏多少（含导向）", list(dict.fromkeys(hole_parts + dims + everything)), with_layers(_entry_item)),
@@ -88,9 +63,11 @@ def check_insert(sess: Session, step: Step) -> list[Item]:
     if any(h.fit in ("thread", "self_tap") for h in ctx.through):
         iid, title = f"{sid}.overrun", "螺丝会不会太长：尖前面还有多远"
         items.append(guarded(iid, sid, title, everything + dims, lambda: overrun_item(sess, step, iid, title, everything + dims)))
-        items.append(unchecked(f"{sid}.head", sid, "螺丝头周围放不放得下", "螺丝头周围的空本版没查", [step.part]))
+        head = (f"{sid}.head", "螺丝头周围放不放得下")
+        items.append(guarded(head[0], sid, head[1], everything + dims, lambda: head_item(sess, step, *head, everything + dims)))
     if step.raw.get("tool") or any(h.fit in ("thread", "self_tap") for h in ctx.through):
-        items.append(unchecked(f"{sid}.tool", sid, "工具够不够得着螺丝头", "拧螺丝的工具进不进得去本版没查", [step.part]))
+        turn, turned = (f"{sid}.tool", "工具够不够得着螺丝头"), everything + [f"tools.{step.raw.get('tool')}"]
+        items.append(guarded(turn[0], sid, turn[1], turned, lambda: tool_item(sess, step, *turn, turned)))
     items.append(unchecked(f"{sid}.sight", sid, "视线：压销时看不看得见下面的孔", "视线本轮不做（第二轮做）", []))
     items.append(unchecked(f"{sid}.print_fit", sid, "打印出来以后的松紧",
                            "没有同机同料的试片数据，只报了设计值", fit_deps))
@@ -170,10 +147,6 @@ def _holes_item(pkg: Package, ctx: StepContext, hole_parts: list[str], iid: str,
     return Item(iid, sid, title, PASS, f"{len(rows)} 段孔都在销轴上找到了，孔径和位置和说明一致", {"holes": rows}, deps)
 
 
-def _volume(v: float) -> str:
-    return f"{v:.2f}" if v >= 0.01 else f"{v:.2g}"
-
-
 def _hole_at(ctx: StepContext, z: float, part: str) -> Hole | None:
     """The declared hole at height `z`. Where two layers touch, the one of `part` (what was hit) comes first."""
     near = []
@@ -190,6 +163,13 @@ def _layer_at(ctx: StepContext, z: float, part: str) -> str:
     return f"{h.label}（{h.id}）" if h else "不在任何一层孔里（途中）"
 
 
+def _clear(ctx: StepContext, part: str, S: float) -> bool:
+    try:
+        return ctx.sweep(bd.Pos(0, 0, S) * ctx.pin, [part], -1.0, S) is None
+    except motion.Unproved:         # stays unsure: another part may still be found to be in the way for certain
+        return False
+
+
 def _path_item(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[str]) -> Item:
     bad = _bad_parts(pkg, deps)
     if bad:
@@ -203,21 +183,58 @@ def _path_item(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[
     # from the mouth in the model: one that is declared too low must not hide what is in the way above it
     tops = [max(max(ctx.hole_local(h)[1]), m.mouth if (m := ctx.matches.get(h.id)) and m.found else -math.inf) for h in ctx.through]
     pin_bottom = ctx.pin_box.min.Z
-    S = max(tops) + ctx.approach - pin_bottom
-    # move from S (pin well above the entry) down to 0 (final position)
+    under = ctx.step.raw.get("with", [])
+    start = max(tops) + ctx.approach - pin_bottom
+    out = motion.outside([geom.body(ctx.pin), *(geom.body(ctx.local(n)) for n in under)], (geom.body(ctx.local(n)) for n in ctx.installed), start)
+
+    def down(S: float) -> Item:
+        return _down(pkg, ctx, iid, title, deps, tops, under, S)
+    try:
+        whole = down(out)
+    except motion.Unproved as exc:
+        whole = unchecked(iid, ctx.step.id, title, str(exc), deps)
+    if whole.status == PASS or out <= start:
+        return whole
+    asked = down(start)
+    if asked.status != PASS:
+        return asked
+    # from where it is said to start it is clear; what is in the way further out leaves the sides
+    side = motion.from_the_side(
+        {n: bd.Pos(0, 0, start) * s for n, s in (("", ctx.pin), *((n, ctx.local(n)) for n in under))}, {n: ctx.local(n) for n in ctx.installed}, SIDE_DIRS,
+        lambda m, f: MODEL_SLACK if "schematic" in [pkg.parts[n].model for n in (m, f) if n] else 0.0)
+    if side:
+        turn = bd.Vector(math.cos(side[0]), math.sin(side[0]), 0)
+        asked.details |= {"side_dir": [round(v, 6) + 0.0 for v in ctx.plane.from_local_coords(turn) - ctx.plane.from_local_coords(bd.Vector(0, 0, 0))], "side_travel_mm": round(side[2], 3)}
+        asked.summary = f"从侧面拿进来，再{asked.summary}"
+        return asked
+    if whole.status == FAIL:
+        round_ = ctx.segments if geom.plain_stack(ctx.pin, ctx.pin_shafts) else []
+        hole = max(h.diameter.hi for h in ctx.through) / 2 + 0.05
+        if motion.shut_in([s for n in ctx.installed if pkg.parts[n].model == "exact" for s in ctx.local(n).solids()], pin_bottom + start, max(tops), hole,
+                          lambda lid: max((s.lo for s in round_ if s.z1 <= lid), default=0.0), ctx.pin_radius):
+            return whole
+    return Item(iid, ctx.step.id, title, UNCHECKED, f"未查：从入口上方 {ctx.approach:g} mm 压到底不碰，可再往外直着进不来（{whole.summary}），试了 {SIDE_DIRS} 个侧向也没找到能进来的路", asked.details, deps)
+
+
+def _down(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[str], tops: list[float], under: list[str], S: float) -> Item:
+    """From S (pin well above the entry) down to 0 (final position)."""
+    pin_bottom = ctx.pin_box.min.Z
     rough = ctx.rough(ctx.installed, ctx.swept(0.0, S), "销走的路", ctx.pin_solid(-1), relieved=True)
     for r in rough:         # a rod is more than the pin where that is hollow or not round; the real part is no more than its hull
-        if r["verdict"] == "unsure" and r["model"] == "envelope" and not ctx.sweep(bd.Pos(0, 0, S) * ctx.pin, [r["part"]], -1.0, S):
+        if r["verdict"] == "unsure" and r["model"] == "envelope" and _clear(ctx, r["part"], S):
             r["verdict"] = "clear"
-    under = ctx.step.raw.get("with", [])
     for n in under:
         b = ctx.local(n).bounding_box()
         rough += ctx.rough(ctx.installed, [(geom.reach_from_axis(ctx.local(n)), b.min.Z, b.max.Z + S)], f"{pkg.parts[n].label}走的路", False, relieved=True)
     sure = {r["part"] for r in rough if r["verdict"] == "blocks"}
     firm = [n for n in ctx.installed if pkg.parts[n].model == "exact" or n in sure]
-    res = ctx.sweep(bd.Pos(0, 0, S) * ctx.pin, firm, -1.0, S)
+    res = unproved = None
+    try:
+        res = ctx.sweep(bd.Pos(0, 0, S) * ctx.pin, firm, -1.0, S)
+    except motion.Unproved as exc:      # a washer may still be stopped for certain
+        unproved = exc
     final = ctx.hit(ctx.pin, firm)
-    details = {"travel_mm": round(S, 3), "approach_mm": ctx.approach, "sample_step_mm": ctx.sweep_step,
+    details = {"resolution_mm": motion.RESOLUTION, "travel_mm": round(S, 3), "approach_mm": ctx.approach, "sample_step_mm": ctx.sweep_step,
                "final_position_clear": final is None, "passed_through": [h.id for h in ctx.passed]} | ({"rough_models": rough} if rough else {})
     passed = ("；装好以后销不在 " + "、".join(f"{h.label}（{h.id}）" for h in ctx.passed) + " 里，只是路过") if ctx.passed else ""
     for n in under if res is None else []:
@@ -229,11 +246,14 @@ def _path_item(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[
                           evidence=lambda: Evidence([who], [], [measured("remaining", "离装到位还差", S - t)],
                                                     [computed_limit("remaining_needed", "离装到位", "<=", 0, "要压到底", of="remaining")],
                                                     [anchor(pkg.parts[n].shape.bounding_box().center(), f"{pkg.parts[n].label} 碰到 {pkg.parts[who].label}", who, "remaining")]))
+    if unproved:
+        raise unproved
     if res is None and any(r["verdict"] == "unsure" for r in rough):
         return Item(iid, ctx.step.id, title, UNCHECKED, "未查：" + "；".join(doubt(pkg, r) for r in rough if r["verdict"] == "unsure") + "。别的件都不碰", details, deps)
     if res is None:
+        details["clearance_lower_mm"] = 0.0
         return Item(iid, title=title, step=ctx.step.id, status=PASS,
-                    summary=f"按模型尺寸，从入口上方 {ctx.approach:g} mm 一路压到底，沿途和到位后都不碰（说明写了紧配合、自攻的孔壁除外）{passed}",
+                    summary=f"按模型尺寸，从入口上方 {S + pin_bottom - max(tops):g} mm 一路压到底（说明写 {ctx.approach:g} mm），沿途和到位后都不碰（说明写了紧配合、自攻的孔壁除外）{passed}",
                     details=details, depends_on=deps)
     t, who, vol, box = res
     s_left = S - t                       # distance still to go when it first touches

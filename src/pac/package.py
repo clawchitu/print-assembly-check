@@ -32,7 +32,7 @@ STEP_KEYS = {"all": {"id", "action", "title", "note"}, "state": {"installed"}, "
 FIT_DEFAULTS = {"tight_max_clearance": 0.05, "slip_max_clearance": 0.4, "tight_max_interference": 0.1,
                 "self_tap_max_interference": 0.7}
 HEAT_SET = {"heat_set_max_interference": 0.4}       # only in pac.assembly/2
-RULE_DEFAULTS = {"tip_min_gap": 1.0}                # design rules that are not about fits
+RULE_DEFAULTS = {"tip_min_gap": 1.0, "passage_min": 1.0, "head_recess_extra": 1.5}                # design rules that are not about fits
 APPROACH = 20.0         # mm above the entry a pin starts from, when the description does not say
 SOURCES = {"measured", "drawing", "model", "estimated"}
 SOURCE_ZH = {"measured": "实测", "drawing": "图纸", "model": "模型", "estimated": "估的"}
@@ -217,6 +217,10 @@ class Package:
         if i is None:
             raise KeyError(step_id)
         return self._in_place[i].get(self.steps[i].where, [])
+
+    def carried(self, step: Step) -> list[str]:
+        """What a step brings along: its parts, or for a join all that the sub-assembly holds by then."""
+        return self._in_place[self.steps.index(step)].get(step.raw["sub"], []) if step.action == "join" else step.brings
 
     def installed_at_end(self) -> list[str]:
         """Parts in place after the last step."""
@@ -459,6 +463,8 @@ def _check_sequence(pkg: Package) -> None:
         again = [n for n in new if n in everywhere and (s.action != "state" or n not in done)]
         if again:
             raise PackageError(f"{where}: {again[0]!r} is already installed")
+        if far := [n for n in s.raw.get("located_by", []) if n not in done]:
+            raise PackageError(f"{where}: located_by {far[0]!r}, which is not there yet")
         if s.action == "hold":
             if s.part not in done:
                 raise PackageError(f"{where}: holds {s.part!r}, which is not there yet")
@@ -525,6 +531,25 @@ def _check_insert(s: dict, holes: dict[str, Hole], where: str) -> None:
         if last is not None and a.dot(d) <= last + 1e-6:
             raise PackageError(f"{where}.through: holes must be listed in the order they are reached")
         last = a.dot(d)
+
+
+def _check_way(s: dict, parts: dict[str, Part], where: str) -> None:
+    """From where a part is put in place, and the parts it is meant to be close to."""
+    if "path" in s:
+        way = s["path"]
+        if not isinstance(way, dict) or not {"dir", "approach_mm"} <= way.keys():
+            raise PackageError(f"{where}.path: needs dir and approach_mm")
+        _known_keys(way, {"dir", "approach_mm"}, f"{where}.path")
+        if math.hypot(*_vec3(way["dir"], f"{where}.path.dir")) < 1e-9:
+            raise PackageError(f"{where}.path.dir: must not be zero")
+        if not _is_number(way["approach_mm"]) or way["approach_mm"] <= 0:
+            raise PackageError(f"{where}.path.approach_mm: must be a positive number")
+    if "located_by" in s:
+        by = s["located_by"]
+        if not isinstance(by, list) or not by or any(not isinstance(n, str) for n in by) or len(set(by)) != len(by):
+            raise PackageError(f"{where}.located_by: must list parts, each once")
+        if unknown := [n for n in by if n not in parts]:
+            raise PackageError(f"{where}.located_by: unknown part {unknown[0]!r}")
 
 
 def load(root: Path | str) -> Package:
@@ -606,9 +631,9 @@ def _parse(root: Path, data: dict) -> Package:
     steps: list[Step] = []
     for i, s in enumerate(whole.get("steps") or []):
         where = _wrote(data["steps"], s, i, "steps")
-        if not isinstance(s, dict) or "id" not in s or s.get("action") not in {"state", "place", "hold", "insert"} | (later.ACTIONS if new else set()):
+        if not isinstance(s, dict) or "id" not in s or s.get("action") not in {"state", "place", "hold", "insert"} | ({"join"} | later.ACTIONS if new else set()):
             raise PackageError(f"{where}: needs id and action state|place|hold|insert")
-        _known_keys(s, STEP_KEYS["all"] | STEP_KEYS.get(s["action"], set()) | ({"in"} | ({"with", "tool"} if s["action"] == "insert" else set()) | later.STEP if new else set()), where)
+        _known_keys(s, STEP_KEYS["all"] | STEP_KEYS.get(s["action"], set()) | ({"in"} | ({"with", "tool"} if s["action"] == "insert" else {"path", "located_by"} if s["action"] in ("place", "join") else set()) | later.STEP if new else set()), where)
         for k in ("in", "sub"):
             if k in s:
                 _check_id(s[k], f"{where}.{k}")
@@ -631,6 +656,7 @@ def _parse(root: Path, data: dict) -> Package:
             under = [*s.get("with", []), s["part"]]
             if len(set(under)) != len(under):
                 raise PackageError(f"{where}.with: lists a part twice, or the screw itself")
+        _check_way(s, parts, where)
         if s["action"] == "hold":
             if not s.get("for_holes"):
                 raise PackageError(f"{where}: hold needs for_holes")

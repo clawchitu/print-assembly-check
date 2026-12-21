@@ -230,6 +230,17 @@ def closer_than(a: bd.Shape, b: bd.Shape, d: float) -> bool:
     return a.distance_to(b) <= d
 
 
+def nearest(a: bd.Shape, b: bd.Shape) -> tuple[float, bd.Vector, bd.Vector]:
+    """(distance, the point of a, the point of b) where two shapes are closest; 0 when they touch or overlap."""
+    return a.distance_to_with_closest_points(b)
+
+
+def features(shape: bd.Shape) -> np.ndarray:
+    """Boxes (low corner, high corner) of all edges and of the curved faces: what can meet first when a shape is moved."""
+    boxes = [x.bounding_box() for x in (*shape.edges(), *(f for f in shape.faces() if f.geom_type != bd.GeomType.PLANE))]
+    return np.array([[*b.min, *b.max] for b in boxes]).reshape(-1, 6)
+
+
 def reach_from_axis(shape: bd.Shape) -> float:
     """How far the outside of a shape is from local Z at most, corners too; a hair more, never less."""
     far = 0.0
@@ -253,8 +264,9 @@ def inside_point(solid: bd.Solid) -> bd.Vector:
     return c if solid.is_inside(c) else min((v.center() for v in solid.vertices()), key=lambda p: (p - c).length)
 
 
-def common_pieces(a: bd.Shape | Body, b: bd.Shape | Body) -> list[bd.Solid]:
-    """The solids a and b have in common.
+def common_pieces(a: bd.Shape | Body, b: bd.Shape | Body, *, keep_small: bool = False) -> list[bd.Solid]:
+    """The solids a and b have in common. A motion proof needs even a trace of overlap:
+    the maximum on the interval can be larger than the volume at a single position.
 
     Adapted from assembly_fit.boolean_solids / measure_pair.
     Modified: returns the common solids only (no closest points), skips the
@@ -278,7 +290,7 @@ def common_pieces(a: bd.Shape | Body, b: bd.Shape | Body) -> list[bd.Solid]:
             if not common.is_valid:
                 raise ValueError("invalid boolean result during collision test")
             pieces = common.solids()
-            if sum(abs(s.volume) for s in pieces) > VOLUME_EPS:
+            if sum(abs(s.volume) for s in pieces) > (0 if keep_small else VOLUME_EPS):
                 out += pieces
     return out
 

@@ -1,0 +1,240 @@
+"""Putting a part, or a sub-assembly, in place: overlap, the way in, the room beside it."""
+import json
+
+import build123d as bd
+import pytest
+from synth import box, build, cyl, hole, plate
+
+from pac.compare import compare
+from pac.core import CANNOT, FAIL, LOW, PASS, UNCHECKED
+from pac.engine import check_assembly, run_checks
+from pac.package import PackageError, load
+from pac.report import read_report
+
+BASE = {"top": plate(7, 10), "low": plate(0, 3)}
+HOLES = [hole("a", "top", 10, 7), hole("b", "low", 3, 0)]
+WAY = {"dir": [0, 0, -1], "approach_mm": 20}
+AT = 40                                    # far off the pin, where the parts below are
+
+
+def block(half=5.0, z0=0.0, z1=10.0, x=0.0):
+    return box(AT + x - half, AT + x + half, -half, half, z0, z1)
+
+
+def frame(gap, z0=2.0, z1=6.0, right=None):
+    """A plate with a square opening around `block`, `gap` on every side."""
+    return box(AT - 15, AT + 15, -15, 15, z0, z1) - box(AT - 5 - gap, AT + 5 + (gap if right is None else right), -5 - gap, 5 + gap, z0 - 1, z1 + 1)
+
+
+def put(root, there, part, change=None, models=None, action="place", **step):
+    build(root, {**BASE, **there, "me": part}, HOLES, installed=[*BASE, *there])
+    f = root / "assembly.json"
+    d = json.loads(f.read_text(encoding="utf-8")) | {"schema": "pac.assembly/2"}
+    d["steps"].append({"id": "20", "action": "place", "part": "me", "path": WAY} | step)
+    for n, m in (models or {}).items():
+        d["parts"][n].update(kind="bought", model=m)
+    if action == "join":
+        d["steps"][-1] = {"id": "20", "action": "join", "sub": "s", "path": WAY} | step
+        d["steps"].insert(0, {"id": "0", "action": "state", "in": "s", "installed": ["me"]})
+    if change:
+        change(d)
+    f.write_text(json.dumps(d), encoding="utf-8")
+    return {i.check: i for i in run_checks(load(root), "20")}
+
+
+@pytest.mark.parametrize("gap, status", [(0.3, FAIL), (0.98, FAIL), (1.0, PASS), (3.0, PASS)])
+@pytest.mark.parametrize("action", ["place", "join"])
+def test_through_an_opening(tmp_path, gap, status, action):
+    r = put(tmp_path, {"fr": frame(gap)}, block(), action=action)
+    assert r["final_clear"].status == r["path"].status == PASS and r["passage"].status == status
+    if status == FAIL:
+        i = r["passage"]
+        assert i.category == LOW and i.margin["value"] == pytest.approx(gap, abs=0.01) and i.evidence.parts == ["fr"] and i.evidence.anchors
+
+
+def test_the_nearest_side_counts_and_only_on_the_way(tmp_path):
+    """The opening is passed half way, and is wide again where the part ends up."""
+    neck = box(AT - 4, AT + 4, -4, 4, -6, 0)
+    r = put(tmp_path, {"fr": frame(2.0, 5, 8, right=0.4)}, block(z0=-6, z1=0) + neck)
+    assert r["passage"].status == FAIL and r["passage"].margin["value"] == pytest.approx(0.4, abs=0.01)
+    assert r["passage"].details["direction"] == pytest.approx([1, 0, 0], abs=1e-6)
+
+
+def test_room_asked_for_is_a_rule(tmp_path):
+    r = put(tmp_path, {"fr": frame(0.5)}, block(), lambda d: d.update(rules={"passage_min": 0.4}))
+    assert r["passage"].status == PASS
+
+
+@pytest.mark.parametrize("by, words", [(["fr"], "缝 0.30"), (["low"], "没起作用")])
+def test_located_by(tmp_path, by, words):
+    r = put(tmp_path, {"fr": frame(0.3)}, block(), located_by=by)["passage"]
+    assert words in r.summary and r.status == (PASS if by == ["fr"] else FAIL)
+
+
+def test_located_by_what_it_stands_on(tmp_path):
+    r = put(tmp_path, {"floor": block(8, -3, 0)}, block(), located_by=["floor"])
+    assert r["path"].status == r["passage"].status == PASS and "顶在放入的方向上" in r["passage"].summary
+
+
+def test_blocked_half_way(tmp_path):
+    r = put(tmp_path, {"bar": box(AT + 3, AT + 12, -2, 2, 14, 15)}, block())
+    i = r["path"]
+    assert r["final_clear"].status == PASS and i.status == FAIL and i.category == CANNOT and i.evidence.parts == ["bar"]
+    assert i.details["blocked_by"]["remaining_mm"] == pytest.approx(15, abs=0.02) and i.unknowns
+    assert r["passage"].status == UNCHECKED
+
+
+def test_way_that_starts_inside(tmp_path):
+    """It would start past the bar: the check goes out to where it is free of everything."""
+    r = put(tmp_path, {"bar": box(AT + 3, AT + 12, -2, 2, 18, 22)}, block())
+    assert r["path"].status == FAIL and r["path"].details["blocked_by"]["remaining_mm"] == pytest.approx(22, abs=0.02) and "20 mm 外开始" in r["path"].summary
+
+
+def test_way_in_at_an_angle(tmp_path):
+    turn = bd.Pos(0, 100, 0) * bd.Rot(30, 40, 0)
+    d = (bd.Rot(30, 40, 0) * bd.Pos(0, 0, -1)).position
+    r = put(tmp_path, {"fr": turn * frame(0.3)}, turn * block(), path={"dir": list(d), "approach_mm": 20})
+    assert r["path"].status == PASS and r["passage"].margin["value"] == pytest.approx(0.3, abs=0.01)
+
+
+def test_overlap_at_home(tmp_path):
+    r = put(tmp_path, {"b": block(x=9)}, block())
+    assert r["final_clear"].status == r["path"].status == FAIL and r["final_clear"].failure == "overlap"
+    assert r["final_clear"].details["overlaps"][0]["volume_mm3"] == pytest.approx(100, rel=0.01)
+
+
+@pytest.mark.parametrize("model, other, want", [
+    ("envelope", block(x=20), PASS), ("schematic", block(x=20), PASS),
+    ("envelope", block(x=10.5), PASS), ("schematic", block(x=10.5), UNCHECKED),        # a bigger one might touch
+    ("envelope", block(x=9.5), UNCHECKED), ("schematic", block(x=9.5), UNCHECKED),     # a smaller one might not
+    ("envelope", block(x=5), FAIL), ("schematic", block(x=5), FAIL)])                  # deep inside
+def test_neighbour_that_is_not_exact(tmp_path, model, other, want):
+    r = put(tmp_path, {"b": other}, block(), models={"b": model})
+    assert r["final_clear"].status == r["path"].status == want
+
+
+@pytest.mark.parametrize("model", ["envelope", "schematic"])
+def test_part_that_is_not_exact_itself(tmp_path, model):
+    r = put(tmp_path, {"fr": frame(0.5)}, block(), models={"me": model})
+    assert r["passage"].status == UNCHECKED and r["path"].status == (PASS if model == "envelope" else UNCHECKED)
+
+
+def test_sketch_it_ends_up_against_does_not_leave_the_way_open(tmp_path):
+    r = put(tmp_path, {"floor": block(8, -3, 0)}, block(), models={"floor": "schematic"}, located_by=["floor"])
+    assert r["path"].status == PASS and r["final_clear"].status == UNCHECKED
+
+
+@pytest.mark.parametrize("cut, status", [(cyl(1.5, 6, 20), PASS), (cyl(1.5, 6, 20) + box(1, 9, -9, 9, 6, 20), PASS), (box(-20, 1.3, -20, 20, 6, 20), FAIL)])
+def test_pocket_over_a_pin_is_not_an_opening(tmp_path, cut, status):
+    """Around the pin, or a slot over it: said and not judged. The edge of a part that comes by at one side is."""
+    r = put(tmp_path, {}, box(-8, 8, -8, 8, 10, 14) - (cut if status == PASS else bd.Pos(0, 0, 0) * cut))
+    assert r["path"].status == PASS and r["passage"].status == status, r["passage"].summary
+
+
+def test_without_a_way_it_stays_open(tmp_path):
+    r = put(tmp_path, {"fr": frame(0.3)}, block(), lambda d: d["steps"][-1].pop("path"))
+    assert r["path"].status == UNCHECKED and "passage" not in r
+
+
+@pytest.mark.parametrize("change, why", [
+    ({"path": {"dir": [0, 0, 1]}}, "needs dir and approach_mm"), ({"path": {"dir": [0, 0, 0], "approach_mm": 5}}, "must not be zero"),
+    ({"path": {"dir": [0, 0, 1], "approach_mm": 0}}, "positive"), ({"path": WAY | {"x": 1}}, "unknown field"),
+    ({"located_by": []}, "each once"), ({"located_by": "low"}, "each once"), ({"located_by": ["nix"]}, "unknown part"), ({"located_by": ["me"]}, "not there yet")])
+def test_written_wrong(tmp_path, change, why):
+    with pytest.raises(PackageError, match=why):
+        put(tmp_path, {}, block(), **change)
+
+
+def rel(x0, x1, *rest):
+    return box(AT + x0, AT + x1, *rest)
+
+
+@pytest.mark.parametrize("low", [9.6, 9.7, 9.83])
+def test_thin_things_that_meet_on_the_way(tmp_path, low):
+    """A sheet through a shelf, each 0.2 thick: they meet over less than a step."""
+    i = put(tmp_path, {"shelf": rel(0, 20, -5, 5, low, low + 0.2)}, rel(-5, 5, -5, 5, 0, 0.2))["path"]
+    assert i.status == FAIL and i.details["blocked_by"]["remaining_mm"] == pytest.approx(low + 0.2, abs=0.02)
+
+
+def corner(over, along):
+    """A block whose upper right corner is `over` in the way of the lower left one of `block(x=5)`, coming in at 45 degrees."""
+    x, z = (over - along) / 2 ** 0.5, (over + along) / 2 ** 0.5
+    return rel(x - 6, x, -5, 5, z - 6, z)
+
+
+@pytest.mark.parametrize("along", [10.25, 10.4, 10.5])
+@pytest.mark.parametrize("over, path, gap", [(0.2, FAIL, None), (0.12, FAIL, None), (-0.6, PASS, 0.6), (-1.05, PASS, None)])
+def test_corner_past_corner(tmp_path, over, path, gap, along):
+    r = put(tmp_path, {"c": corner(over, along)}, rel(0, 10, -5, 5, 0, 10), path={"dir": [1, 0, -1], "approach_mm": 20})
+    assert r["path"].status == path and r["passage"].status == (UNCHECKED if path == FAIL else FAIL if gap else PASS)
+    if gap:
+        assert r["passage"].margin["value"] == pytest.approx(gap, abs=0.01)
+
+
+def test_thin_rim_through_a_thin_frame(tmp_path):
+    r = put(tmp_path, {"fr": frame(0.1, 9.5, 9.9)}, block(z1=0.4))
+    assert r["path"].status == PASS and r["passage"].margin["value"] == pytest.approx(0.1, abs=0.01)
+
+
+@pytest.mark.parametrize("d, asked", [(0.4, 1), (1.2, 3), (2.0, 5)])
+def test_thin_posts_side_by_side(tmp_path, d, asked):
+    """Moved over by all that is asked for, the one would be on the other side of the other."""
+    posts = {"p": cyl(d / 2, 0, 10, AT, 0)}, cyl(d / 2, 0, 10, AT + d + 0.1, 0)
+    r = put(tmp_path, *posts, lambda x: x.update(rules={"passage_min": asked}))
+    assert r["passage"].status == FAIL and r["passage"].margin["value"] == pytest.approx(0.1, abs=0.01)
+    assert "缝 0.10" in put(tmp_path / "by", *posts, located_by=["p"])["passage"].summary
+
+
+def test_start_that_is_shut_in(tmp_path):
+    there = box(AT - 20, AT + 20, -20, 20, -2, 40) - box(AT - 15, AT + 15, -15, 15, -1, 39)
+    i = put(tmp_path, {"box": there}, block())["path"]
+    assert i.status == UNCHECKED and "没找到能直着进来的路" in i.reason
+
+
+def test_start_below_an_open_roof(tmp_path):
+    i = put(tmp_path, {"roof": box(AT - 20, AT + 20, -20, 20, 40, 43)}, block())["path"]
+    assert i.status == PASS and "从侧面进" in i.summary and i.details["approach_mm"] == 20
+
+
+@pytest.mark.parametrize("names", ["ab", "ba"])
+def test_the_first_of_two_contacts_close_together(tmp_path, names):
+    bars = {names[0]: rel(3, 12, -2, 2, 14, 14.8), names[1]: rel(-12, -3, -2, 2, 14, 14.95)}
+    i = put(tmp_path, bars, block())["path"]
+    assert i.evidence.parts == [names[1]] and i.details["blocked_by"]["remaining_mm"] == pytest.approx(14.95, abs=0.02)
+
+
+def test_rough_part_beside_an_exact_one(tmp_path):
+    """The hull touches the wall; the exact part in the same lot is still too near to it."""
+    def both(d):
+        d["steps"][0]["installed"].append("hull")
+        d["steps"][1]["installed"].remove("hull")
+    r = put(tmp_path, {"wall": rel(5, 8, -20, 20, 0, 10), "hull": rel(0, 5.3, -5, 5, 5, 9)}, rel(0, 4.8, -5, 5, 0, 4), both, {"hull": "envelope"}, action="join")
+    assert r["passage"].status == FAIL and r["passage"].margin["value"] == pytest.approx(0.2, abs=0.01)
+
+
+def test_pin_that_comes_with_the_lot_into_a_bore(tmp_path):
+    """The other way round than a pocket over a pin: neither is an opening."""
+    def pinned(d):
+        d["steps"][0]["installed"] = ["me"]
+        d["steps"][1]["installed"].remove("pin2")
+        d["steps"].insert(1, {"id": "0b", "action": "insert", "in": "s", "part": "pin2", "axis": {"point": [AT, 0, 12], "dir": [0, 0, -1]}, "through": ["c"]})
+        d["holes"].append({"id": "c", "part": "me", "label": "c", "from": [AT, 0, 12], "to": [AT, 0, 10], "diameter": 2.2, "fit": "slip"})
+    r = put(tmp_path, {"base": rel(-10, 10, -10, 10, 0, 5) - cyl(1.2, -1, 6, AT, 0), "pin2": cyl(1, 0, 12, AT, 0)}, rel(-3, 3, -3, 3, 10, 12) - cyl(1.1, 9, 13, AT, 0), pinned, action="join")
+    assert r["passage"].status == PASS and "不判" in r["passage"].summary
+
+
+def test_located_by_without_a_way_is_said(tmp_path):
+    r = put(tmp_path, {"fr": frame(0.3)}, block(), lambda d: d["steps"][-1].pop("path"), located_by=["fr"])
+    assert "用不上" in r["path"].reason
+
+
+def test_asking_for_less_room_solves_nothing(tmp_path):
+    """Too close at 1.5, fine at 1.0: only what is asked has changed."""
+    def go(limit):
+        put(tmp_path / str(limit), {"frame": frame(1.2)}, block(), lambda d: d.update(rules={"passage_min": limit}))
+        check_assembly(tmp_path / str(limit), images=False, store=False)
+        return json.loads(json.dumps(read_report(tmp_path / str(limit) / "report")))
+    c = compare(go(1.5), go(1.0))
+    assert not [r for r in c["resolved"]]
+    r = next(r for r in c["requirement_changed"] if r["id"] == "20.passage")
+    assert r["requirements"] == ["limits"]

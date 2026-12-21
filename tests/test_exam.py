@@ -19,7 +19,7 @@ from pac.package import load
 
 HERE = Path(__file__).resolve().parent
 EXAM = json.loads((HERE / "exam" / "walle_arm.expected.json").read_text(encoding="utf-8"))
-NOT_YET = {5, 6, 7, 8, 9, 10}
+NOT_YET = {7, 8, 9}
 
 
 @lru_cache
@@ -132,8 +132,7 @@ def test_what_is_not_found_yet_is_unchecked_and_not_judged_wrong(checked, versio
             assert {items[n].status for n in want["items"] if n in items} <= {want["status"], UNCHECKED}, p["n"]
 
 
-PLACES = {"old": "2b 2d 3b 5a 6a 7a 8a 9a 10a 11b 12a 13a 14a 15a 15d 16a 16f 18a 19a 20b 21b 22a 24a 25a 26a 26b 26c 27a 27c",
-          "new": "2b 2d 3b 5a 6a 7a 8a 9a 10a 11b 12a 13a 14a 15a 15d 16a 16f 18a 19a 20b 21b 22a 23a 24a 26a 27a 27c"}      # left: how parts and sub-assemblies go in
+PLACES = {"old": "26a 26c 27c", "new": "27c"}        # left: how it is held up, and the plug
 
 
 @pytest.mark.parametrize("version", ["old", "new"])

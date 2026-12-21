@@ -41,7 +41,7 @@ def test_what_lies_elsewhere_is_not_in_the_way(tmp_path):
     assert (pkg.installed_before("9"), pkg.installed_before("3"), pkg.installed_before("10")) == (["top", "low"], ["lid"], ["top", "low", "pin"])
     assert pkg.installed_at_end() == ["top", "low", "pin", "lid", "knob"]
     r = results(tmp_path / "a")
-    assert r["9.path"] == PASS and r["10.not_yet"] == UNCHECKED
+    assert r["9.path"] == r["10.final_clear"] == PASS and r["10.path"] == UNCHECKED
     before = benches(tmp_path / "b", lambda d: d["steps"].insert(3, d["steps"].pop()))          # joined first, then the pin
     assert [s.id for s in load(before).steps] == ["2", "3", "1", "10", "9"] and results(before)["9.path"] == FAIL
 

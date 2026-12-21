@@ -44,6 +44,21 @@ ENGINE = {
     "fits.OFF_NOISE": ("能偏的比孔口容许的多这么多以内，算取整", "mm", "guess", "自己定的计算精度"),
     "context.THREAD_CORE": ("螺纹孔至少画到公称直径的", "%", "guess", "自己推的：M2 到 M3 粗牙的小径是公称的 80% 上下"),
     "overrun.TIP_REACH": ("螺丝尖前面往外多找这么远", "mm", "guess", "自己推的：更远的只写「以上」"),
+    "motion.EPS": ("重合的数值精度", "mm", "guess", "几何运算的舍入容差"),
+    "motion.ANGLE": ("与坐标轴平行的方向余弦偏差", "", "guess", "坐标变换的舍入容差"),
+    "motion.RESOLUTION": ("直线行程细分到", "mm", "guess", "自己定的计算精度，仍证不清就未查"),
+    "motion.BUDGET": ("每对零件的查验次数预算", "次", "guess", "限制复杂模型的用时，用完就未查"),
+    "route.ROUTE_STEP": ("在不准的模型里找更深的重叠时每步走", "mm", "guess", "只补找确定挡住的证据"),
+    "route.CONTACT_TOL": ("碰到的位置找到这么准", "mm", "guess", "自己定的计算精度"),
+    "route.SIDE_DIRS": ("量旁边的空时试几个方向", "个", "guess", "自己推的：最近的地方不在正侧面时才用，每 15 度一个"),
+    "route.SIDE_FINE": ("往旁边试移时的最小搜索尺度", "mm", "guess", "只用来找碰撞证据，不能证明安全"),
+    "route.SIDE_TOL": ("旁边的空量到这么准", "mm", "guess", "自己定的计算精度"),
+    "route.LOCATED_REACH": ("定位的件最多找到这么远", "mm", "guess", "自己推的：更远就没在挡"),
+    "head.HEAD_REACH": ("螺丝头周围至少找到这么远", "mm", "guess", "自己推的：更远的只写「以上」"),
+    "head.HEAD_STEP": ("螺丝头周围的空量到多细", "mm", "guess", "自己推的：比界限小得多"),
+    "head.OFF_SEAT": ("螺丝头坐的面往上这么多才算旁边", "mm", "guess", "自己定的计算精度：座面本来就贴着头，高出座面的都算"),
+    "head.HANDLE": ("螺丝刀的手柄多长", "mm", "guess", "自己估的：挡路的东西比杆长加这么多还远，就可能从侧面拿进来"),
+    "head.HANDLE_REACH": ("没写手柄多粗时，工具外面这么近有东西就不下结论", "mm", "guess", "自己估的：常见手柄的一半"),
     "locating.PLAY_LIMIT": ("会跑多远至少找到这么远", "mm", "guess", "自己推的：更远的只写「以上」"),
     "locating.PLAY_DIRS": ("找会跑多远时试多少个方向", "个", "guess", "自己推的：只影响算得多细"),
     "locating.MAX_DIPS": ("找会跑多远时追几处局部最小", "个", "guess", "自己推的：只影响算得多细"),
@@ -58,7 +73,9 @@ ENGINE = {
 }
 RULE_ZH = {"tight_max_clearance": "直径间隙不超过这个数算紧", "slip_max_clearance": "直径间隙不超过这个数算滑配合",
            "tight_max_interference": "紧配合最多过盈", "self_tap_max_interference": "自攻最多过盈", "heat_set_max_interference": "热熔铜螺母最多过盈"}
-DESIGN_ZH = {"tip_min_gap": ("螺丝尖沿轴往前，离别的件至少", "1 mm 是打印件项目常留的缝，未核实")}
+DESIGN_ZH = {"head_recess_extra": ("螺丝头那里的空，直径比头至少大", "1.5 是打印件项目常留的，批头和手指要进得去，未核实"),
+             "passage_min": ("放进去的路上，不是定位面的地方每边至少空", "1 mm 是打印件项目常留的缝，未核实"),
+             "tip_min_gap": ("螺丝尖沿轴往前，离别的件至少", "1 mm 是打印件项目常留的缝，未核实")}
 DIM_BASIS = {"drawing": "standard", "measured": "project", "model": "geometry", "estimated": "guess"}
 
 
@@ -106,7 +123,7 @@ def dimension(key: str, label: str, dim: Dim, ref: str) -> dict:
 
 
 def _limit(key, label, op, value, unit, source, ref, basis, why, of=None) -> dict:
-    return {"key": key, "label": label, "op": op, "value": round(value, 4), "unit": unit, "source": source, "ref": ref,
+    return {"key": key, "label": label, "op": op, "value": value if abs(value) < 0.0001 else round(value, 4), "unit": unit, "source": source, "ref": ref,
             "basis": basis, "basis_zh": why} | ({"measurement": of} if of else {})
 
 

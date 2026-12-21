@@ -9,6 +9,7 @@ import build123d as bd
 import pytest
 from synth import box, build, check, cyl, hole, plate
 from test_categories import BOTH_TIGHT, CASES, HOLD, HOLES, PARTS, TIGHT
+from test_route import block, frame, put
 from variants import VARIANTS, _json, _load, _save, _write
 
 from pac import core
@@ -38,6 +39,9 @@ def complete(i):
         assert x["source"] in ("package", "engine", "computed") and x["basis"] in BASIS_ZH and x["basis_zh"] and x["op"] in ("<=", ">=", "<", ">")
     keys = [m["key"] for m in ev.measurements]
     assert len(set(keys)) == len(keys) and {a["measurement"] for a in ev.anchors if "measurement" in a} <= set(keys)
+
+
+MORE["passage_small"] = lambda root: put(root, {"fr": frame(0.3)}, block())["passage"]
 
 
 def test_every_kind_of_failure_is_made_here():
@@ -195,7 +199,7 @@ def test_estimated_sizes_are_called_so(tmp_path):
 def test_every_number_the_engine_judges_by_has_a_source():
     """A new constant without a row, or a row without a reason, is not let through."""
     found = set()
-    for f in ("geom", "holes", "context", "fits", "locating", "removal", "checks", "rough", "overrun", "washers", "sizes"):
+    for f in ("geom", "holes", "context", "fits", "locating", "removal", "checks", "rough", "overrun", "washers", "sizes", "head", "route", "motion"):
         for node in ast.parse((SRC / f"{f}.py").read_text(encoding="utf-8")).body:
             if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, (int, float)):
                 found |= {f"{f}.{t.id}" for t in node.targets}

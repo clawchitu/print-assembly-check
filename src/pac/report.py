@@ -134,7 +134,8 @@ def _cannot(pkg: Package, items: list[Item], short: bool) -> str:
                 return "被挡住，装不上"
             step = next(s for s in pkg.steps if s.id == i.step)
             by = [_name(pkg, n) for n in i.evidence.parts]
-            return f"{_name(pkg, step.part)}被{'、'.join([n.strip() for n in by[:-1]] + by[-1:])}挡住，装不上"
+            what = _name(pkg, step.part) if step.part else f"{step.raw['sub']} 这一摊"
+            return f"{what}被{'、'.join([n.strip() for n in by[:-1]] + by[-1:])}挡住，装不上"
     return "装不上"
 
 
@@ -328,6 +329,8 @@ def _references(pkg: Package, step: Step, item: Item) -> list[str]:
                 out.append(f"tools.{s.raw.get('removal_tool')}")
                 out += [f"steps.{s.id}", f"parts.{s.part}"] + [f"holes.{h}" for h in s.raw["through"] if pkg.holes[h].part == step.part]
         out += [f"holes.{h}" for h in step.raw["for_holes"]]
+    elif item.check == "passage":
+        out.append("limits")
     out += [f"standard_parts.{s}" for s in specs if s in pkg.standard] + (["stackups"] if as_drawn(pkg, step) else [])
     return [r for r in dict.fromkeys(out) if r != "tools.None"]
 

@@ -6,10 +6,11 @@ import json
 import tempfile
 from pathlib import Path
 
-from .checks import check_insert, check_place
+from .checks import check_insert
 from .core import Item, unchecked
 from .locating import Session, check_hold
 from .package import Package, PackageError, belongs, load
+from .route import check_put
 from .report import TITLE, build_report, run_info, summary_zh
 from .store import NotLogged, as_json, keep, write
 from .text import reason
@@ -40,8 +41,8 @@ def run_checks(pkg: Package, step: str | None = None) -> list[Item]:
     for s in select_steps(pkg, step):
         if s.id in pkg.later:
             items.append(unchecked(f"{s.id}.not_yet", s.id, "这一步的写法", f"用到了本版还不会查的写法：{'、'.join(pkg.later[s.id])}", []))
-        elif s.action == "place":
-            items += check_place(sess, s)
+        elif s.action in ("place", "join"):
+            items += check_put(sess, s)
         elif s.action == "hold":
             items += check_hold(sess, s)
         elif s.action == "insert":

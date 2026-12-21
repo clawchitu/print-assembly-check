@@ -5,8 +5,9 @@ import build123d as bd
 import pytest
 from synth import box, build, check, cyl, hole, plate
 
-from pac.core import FAIL, PASS, UNCHECKED
-from pac.engine import check_assembly
+from pac.context import StepContext
+from pac.core import FAIL, PASS, UNCHECKED, Unproved
+from pac.engine import check_assembly, run_checks
 from pac.package import PackageError, load
 
 PARTS = {"top": plate(7, 10), "low": plate(0, 3)}
@@ -70,6 +71,19 @@ def test_exact_part_behind_it_still_fails(tmp_path):
     extra = {"block": box(-8, 8, -8, 8, 16, 17), "wall": box(-8, 8, -8, 8, 13, 14)}
     r = check(rough(tmp_path, extra, {"block": "envelope"}))["path"]
     assert r.status == FAIL and r.details["first_contact"]["part"] == "wall" and "实物也挡" not in r.summary
+
+
+def test_part_in_the_way_is_not_hidden_by_a_hull_nobody_can_tell_about(tmp_path, monkeypatch):
+    sweep = StepContext.sweep
+
+    def open_for_the_block(self, shape, names, *a, **kw):
+        if names == ["block"]:
+            raise Unproved("not shown to be clear")
+        return sweep(self, shape, names, *a, **kw)
+    monkeypatch.setattr(StepContext, "sweep", open_for_the_block)
+    extra = {"block": box(-8, 8, -8, 8, 16, 17), "wall": box(-8, 8, -8, 8, 13, 14)}
+    assert check(rough(tmp_path / "both", extra, {"block": "envelope"}))["path"].status == FAIL
+    assert check(rough(tmp_path / "block", {"block": extra["block"]}, {"block": "envelope"}))["path"].status == UNCHECKED
 
 
 @pytest.mark.parametrize("gap, envelope, schematic", [(0.2, PASS, UNCHECKED), (0.9, PASS, UNCHECKED), (1.2, PASS, PASS)])
@@ -208,10 +222,15 @@ def test_lead_in_of_the_pin_counts_next_to_a_sketch(tmp_path):
     assert check(root, None)["locating"].status == UNCHECKED
 
 
-def test_put_down_next_to_such_a_part_is_unchecked(tmp_path):
+def test_put_down_next_to_such_a_part(tmp_path):
     root = rough(tmp_path, {"block": box(-8, 8, -8, 8, 40, 44)}, {"block": "envelope"}, before=HOLD, insert={"aligned_by": "8b"})
     pkg = load(root)
-    assert pkg.later == {"8": ["model"]}
+    assert pkg.later == {} and {i.id: i.status for i in run_checks(pkg)}["8.final_clear"] == PASS
+
+
+def test_part_that_is_not_drawn_as_it_is_and_is_held(tmp_path):
+    root = rough(tmp_path, {}, {"low": "envelope"}, before=HOLD, insert={"aligned_by": "8b"})
+    assert "model" in load(root).later["8b"]
 
 
 def test_model_is_a_word_we_know_and_not_for_printed_parts(tmp_path):

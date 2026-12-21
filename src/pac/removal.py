@@ -9,7 +9,7 @@ import build123d as bd
 
 from . import geom
 from .context import ENGAGE_MIN, StepContext
-from .core import PASS, UNCHECKED, Item, _bad_parts, advice, failed, unchecked
+from .core import PASS, UNCHECKED, Item, Unproved, _bad_parts, advice, failed, unchecked
 from .evidence import Evidence, anchor, computed_limit, dim_limit, dimension, engine_limit, measured, middle, span
 from .locating import _hole_range, _untrusted
 from .package import Dim, Package, Step
@@ -135,7 +135,11 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
             else:
                 gap = min(max(g, 0.0) for g, d in zip(gaps, deep) if d <= 0)
                 out["blocked_by"].append({"part": n, "what": "工具进不去", "distance_from_pin_end_mm": round(gap, 3)})
-        ex = ctx.sweep(ctx.pin, [n for n in obst if n not in soft[1]], float(direction), need)
+        try:
+            ex = ctx.sweep(ctx.pin, [n for n in obst if n not in soft[1]], float(direction), need)
+        except Unproved as exc:         # what stops the tool, or the other way out, still counts
+            ex = None
+            out["doubts"].append(f"销退出的路，{exc}")
         if ex:
             t, who, *_ = ex
             out["blocked_by"].append({"part": who, "what": "销退出的路被挡", "pin_can_move_mm": round(t, 3),
@@ -157,7 +161,11 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
         if out["ok"]:
             # out of the holes is not yet out of the assembly
             gone = (world_hi - pb.min.Z if direction > 0 else pb.max.Z - world_lo) + 1
-            then = ctx.sweep(ctx.pin, obst, float(direction), gone - need, need) if gone > need else None
+            try:
+                then = ctx.sweep(ctx.pin, obst, float(direction), gone - need, need) if gone > need else None
+            except Unproved as exc:
+                then = None
+                out["doubts"].append(f"销出了孔以后，{exc}")
             after = ctx.rough(obst, ctx.swept(*((-need, gone) if direction > 0 else (gone, -need))), "销出了孔以后走的路", ctx.pin_solid(direction)) if gone > need else []
             out["doubts"] += [doubt(pkg, r) for r in after if r["verdict"] == "unsure" and not (then and then[1] == r["part"])]
             if then:
