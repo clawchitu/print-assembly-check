@@ -71,7 +71,27 @@ export function layoutLabels(boxes: Box[], size: { w: number; h: number }, inset
     if (Number.isFinite(best.y)) {
       out[i] = { x, y: best.y, side: best.y > ay ? 'below' : 'above' };
       placed.push({ y: best.y, h });
-    } else placed.push({ y: out[i].y, h });
+    }
   }
+  if (placed.length === order.length) return out;
+  // 有牌找不到空当：整组拆成上下两摞，至少不互相压：上面几块往上放，其余往下放，挑离点最远的拆法
+  const roomier = Math.min(...boxes.map((b) => b.ay)) - top > bottom - Math.max(...boxes.map((b) => b.ay));
+  const ks = order.map((_, k) => k).slice(1);
+  const heights = (ids: number[]) => ids.reduce((s, i) => s + boxes[i].h + GAP, -GAP);
+  const high = boxes[order[0]].ay;
+  const low = boxes[order[order.length - 1]].ay;
+  const space = (k: number) =>
+    Math.min(CLEAR, k ? high - top - heights(order.slice(0, k)) : CLEAR, k < order.length ? bottom - low - heights(order.slice(k)) : CLEAR);
+  const cut = [...(roomier ? [order.length, 0] : [0, order.length]), ...ks].reduce((a, k) => (space(k) > space(a) ? k : a));
+  const lay = (ids: number[], from: number, where: 'above' | 'below') => {
+    let at = from;
+    for (const i of ids) {
+      out[i] = { x: Math.max(lo, Math.min(boxes[i].ax - boxes[i].w / 2, hi - boxes[i].w)), y: at, side: where };
+      at += boxes[i].h + GAP;
+    }
+  };
+  const [up, down] = [order.slice(0, cut), order.slice(cut)];
+  lay(up, Math.max(top, high - CLEAR - heights(up)), 'above');
+  lay(down, Math.max(top, Math.min(bottom - heights(down), low + CLEAR)), 'below');
   return out;
 }

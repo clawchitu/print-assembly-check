@@ -7,7 +7,7 @@ import { sliceMesh } from '../src/three/lines';
 import { openEdges, parsePart } from '../src/three/loader';
 import { cutNormal } from '../src/ui/Viewer3D';
 import { beside } from '../src/ui/LabelLayer';
-import { titleClip } from '../src/ui/SectionImage';
+import { leftFrame } from '../src/ui/SectionImage';
 import { layoutLabels } from '../src/ui/labelLayout';
 import { sampleBundle, samples } from './fixtures';
 
@@ -114,20 +114,33 @@ it.each([[[290, 322, 354]], [[150, 400]], [[200, 210]]])('窄屏上几块牌不�
   p.forEach((a, i) => p.slice(0, i).forEach((b) => expect(a.y + 46 <= b.y || b.y + 46 <= a.y).toBe(true)));
 });
 
-describe('剖面图裁掉标题', () => {
-  // 画一张：总标题、左图标题、左图的框
-  const draw = (frame: number | null, w = 1560, h = 806) => {
+describe('剖面图擦掉标题：找左图的框', () => {
+  // 坐标都量自引擎的真图：左图的框、右边第一张小图的框
+  const find = (w: number, h: number, left: number[] | null, small: number[]) => {
     const px = new Uint8Array(w * h * 4).fill(255);
     const line = (x0: number, x1: number, y: number) => { for (let x = x0; x < x1; x++) px.fill(0, (y * w + x) * 4, (y * w + x) * 4 + 3); };
-    for (let x = 440; x < 1100; x += 24) line(x, x + 14, 26);
-    if (frame) {
-      for (let x = 240; x < 420; x += 24) line(x, x + 14, frame - 12);
-      line(110, 550, frame);
-    }
-    return titleClip(px, w, h);
+    for (let x = w * 0.3; x < w * 0.7; x += 24) line(Math.round(x), Math.round(x) + 14, 26);
+    line(small[0], small[1], small[2]);
+    if (left) line(left[0], left[1], left[2]);
+    return leftFrame(px, w, h);
   };
-  it.each([61, 148])('图框在第 %d 行，就从那里裁', (y) => expect(draw(y)).toContain(`polygon(0 ${((100 * y) / 806).toFixed(2)}%`));
-  it('找不到图框就不给图', () => expect(draw(null)).toBeNull());
+  it.each([
+    ['三层', 1560, [110, 550, 61], [602, 882, 88]],
+    ['两层，销短', 1220, [110, 540, 148], [600, 880, 88]],
+    ['五层，小图的框更高', 2236, [88, 553, 128], [595, 886, 91]],
+    ['六层，小图的框更高', 2560, [88, 540, 160], [585, 870, 92]],
+  ])('%s', (_n, w, left, small) => {
+    const f = find(w, 806, left, small)!;
+    expect(f.top).toBe(left[2]);
+    expect(f.right).toBeGreaterThanOrEqual(left[1]);
+  });
+  it('左图的框认不出来，就不给图', () => expect(find(2236, 806, null, [595, 886, 91])).toBeNull());
+});
+
+it('窄屏上三块牌找不到空当时，也不互相压', () => {
+  const boxes = [[233, 290, 223, 46], [246, 362, 189, 46], [227, 244, 136, 28]].map(([ax, ay, w, h]) => ({ ax, ay, w, h }));
+  const p = layoutLabels(boxes, { w: 390, h: 700 }, { top: 130, right: 0, bottom: 300, left: 0 }, { left: 133, right: 333 });
+  p.forEach((a, i) => p.slice(0, i).forEach((b, k) => expect(a.y + boxes[i].h <= b.y || b.y + boxes[k].h <= a.y).toBe(true)));
 });
 
 it('尺寸线横着竖着都和两点平行', () => {
