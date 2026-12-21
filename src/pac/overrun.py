@@ -10,7 +10,7 @@ import build123d as bd
 
 from . import geom
 from .context import BISECT_TOL, ENGAGE_MIN, SPEC_TOL
-from .core import PASS, UNCHECKED, Item, _bad_parts, advice, failed, unchecked
+from .core import FAIL, PASS, UNCHECKED, Item, Unproved, _bad_parts, advice, failed, unchecked
 from .evidence import Evidence, anchor, computed_limit, design_limit, measured
 from .package import Step
 from .rough import KIND_ZH, MODEL_SLACK
@@ -20,6 +20,12 @@ TIP_REACH = 1.0         # mm, estimated: looked this much further than the gap t
 
 
 def overrun_item(sess, step: Step, iid: str, title: str, deps: list[str]) -> Item:
+    open_: list[str] = []
+    item = _overrun_item(sess, step, iid, title, deps, open_)
+    return unchecked(iid, step.id, title, "；".join(open_), deps) if open_ and item.status != FAIL else item
+
+
+def _overrun_item(sess, step: Step, iid: str, title: str, deps: list[str], open_: list[str]) -> Item:
     pkg, ctx, sid = sess.pkg, sess.ctx(step), step.id
     if bad := _bad_parts(pkg, [step.part] + ctx.installed):
         return unchecked(iid, sid, title, "；".join(bad), deps)
@@ -45,7 +51,12 @@ def overrun_item(sess, step: Step, iid: str, title: str, deps: list[str]) -> Ite
     slack = {n: MODEL_SLACK if pkg.parts[n].model == "schematic" and n != last.part else 0.0 for n in ctx.installed}     # it may be that much bigger
     wider = geom.cylinder_z(r + MODEL_SLACK, low, top)
     for n in ctx.installed:         # each on its own: what is behind a sketch counts too
-        if meets := ctx.sweep(wider if slack[n] else tip, [n], -1.0, max(far, need + more + slack[n])):
+        try:
+            meets = ctx.sweep(wider if slack[n] else tip, [n], -1.0, max(far, need + more + slack[n]))
+        except Unproved as exc:         # another part may be too near for certain
+            open_.append(str(exc))
+            continue
+        if meets:
             hits.append((0.0 if meets[0] <= BISECT_TOL else meets[0], n))
     hits.sort()
     details: dict = {"room_mm": None, "ahead": None, "asked_mm": need, "longest_adds_mm": round(more, 3)}

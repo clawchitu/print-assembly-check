@@ -165,17 +165,8 @@ class Route:
 
     def _side_entry(self):
         """The whole lot must get to the specified start along the same line."""
-        for k in range(SIDE_DIRS):
-            angle = 2 * math.pi * k / SIDE_DIRS
-            plane = geom.axis_plane((0, 0, 0), (math.cos(angle), math.sin(angle), 0))
-            parts = {n: motion.Part(geom.to_local(plane, bd.Pos(0, 0, self.length if n in self.moving else 0) * s))
-                     for n, s in self.shapes.items()}
-            length = motion.outside([parts[m].body for m in self.moving], (parts[f].body for f in self.fixed))
-            if length and all(motion.travel(parts[m], parts[f], f, length, 0.0,
-                                            MODEL_SLACK if self.schematic(m, f) else 0.).status == PASS
-                              for m in self.moving for f in self.fixed):
-                return angle, parts, length
-        return None
+        return motion.from_the_side({m: bd.Pos(0, 0, self.length) * self.shapes[m] for m in self.moving}, {f: self.shapes[f] for f in self.fixed},
+                                    SIDE_DIRS, lambda m, f: MODEL_SLACK if self.schematic(m, f) else 0.0)[0]
 
     def schematic(self, m, f):
         return "schematic" in (self.pkg.parts[m].model, self.pkg.parts[f].model)

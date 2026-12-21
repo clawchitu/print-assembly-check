@@ -8,7 +8,7 @@ import build123d as bd
 
 from . import geom, motion
 from .context import StepContext, _undeclared_text
-from .core import FIX_DESCRIPTION, PASS, UNCHECKED, Item, _bad_parts, failed, guarded, unchecked
+from .core import FAIL, FIX_DESCRIPTION, PASS, UNCHECKED, Item, _bad_parts, failed, guarded, unchecked
 from .evidence import Evidence, anchor, computed_limit, engine_limit, measured, of_faults
 from .head import head_item, tool_item
 from .fits import _entry_item, _fits_item, _layers, _press_item, no_depth
@@ -18,7 +18,8 @@ from .overrun import overrun_item
 from .removal import _removal_item
 from .sizes import compare, unseen_text
 from .washers import washer_faults, washers_open
-from .rough import add_evidence, doubt, holes_in, surely
+from .rough import MODEL_SLACK, add_evidence, doubt, holes_in, surely
+from .route import SIDE_DIRS
 
 
 def check_insert(sess: Session, step: Step) -> list[Item]:
@@ -183,9 +184,37 @@ def _path_item(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[
     tops = [max(max(ctx.hole_local(h)[1]), m.mouth if (m := ctx.matches.get(h.id)) and m.found else -math.inf) for h in ctx.through]
     pin_bottom = ctx.pin_box.min.Z
     under = ctx.step.raw.get("with", [])
-    S = motion.outside([geom.body(ctx.pin), *(geom.body(ctx.local(n)) for n in under)],
-                       (geom.body(ctx.local(n)) for n in ctx.installed), max(tops) + ctx.approach - pin_bottom)
-    # move from S (pin well above the entry) down to 0 (final position)
+    start = max(tops) + ctx.approach - pin_bottom
+    out = motion.outside([geom.body(ctx.pin), *(geom.body(ctx.local(n)) for n in under)], (geom.body(ctx.local(n)) for n in ctx.installed), start)
+
+    def down(S: float) -> Item:
+        return _down(pkg, ctx, iid, title, deps, tops, under, S)
+    try:
+        whole = down(out)
+    except motion.Unproved as exc:
+        whole = unchecked(iid, ctx.step.id, title, str(exc), deps)
+    if whole.status == PASS or out <= start:
+        return whole
+    asked = down(start)
+    if asked.status != PASS:
+        return asked
+    # from where it is said to start it is clear; what is in the way further out leaves the sides
+    side, shut = motion.from_the_side(
+        {n: bd.Pos(0, 0, start) * s for n, s in (("", ctx.pin), *((n, ctx.local(n)) for n in under))}, {n: ctx.local(n) for n in ctx.installed}, SIDE_DIRS,
+        lambda m, f: MODEL_SLACK if "schematic" in [pkg.parts[n].model for n in (m, f) if n] else 0.0, lambda m, f: all(pkg.parts[n].model == "exact" for n in (m, f) if n))
+    if side:
+        turn = bd.Vector(math.cos(side[0]), math.sin(side[0]), 0)
+        asked.details |= {"side_dir": [round(v, 6) + 0.0 for v in ctx.plane.from_local_coords(turn) - ctx.plane.from_local_coords(bd.Vector(0, 0, 0))], "side_travel_mm": round(side[2], 3)}
+        asked.summary = f"从侧面拿进来，再{asked.summary}"
+        return asked
+    if shut and whole.status == FAIL:
+        return whole
+    return Item(iid, ctx.step.id, title, UNCHECKED, f"未查：从入口上方 {ctx.approach:g} mm 压到底不碰，可再往外直着进不来（{whole.summary}），试了 {SIDE_DIRS} 个侧向也没找到能进来的路", asked.details, deps)
+
+
+def _down(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[str], tops: list[float], under: list[str], S: float) -> Item:
+    """From S (pin well above the entry) down to 0 (final position)."""
+    pin_bottom = ctx.pin_box.min.Z
     rough = ctx.rough(ctx.installed, ctx.swept(0.0, S), "销走的路", ctx.pin_solid(-1), relieved=True)
     for r in rough:         # a rod is more than the pin where that is hollow or not round; the real part is no more than its hull
         if r["verdict"] == "unsure" and r["model"] == "envelope" and _clear(ctx, r["part"], S):
@@ -195,7 +224,11 @@ def _path_item(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[
         rough += ctx.rough(ctx.installed, [(geom.reach_from_axis(ctx.local(n)), b.min.Z, b.max.Z + S)], f"{pkg.parts[n].label}走的路", False, relieved=True)
     sure = {r["part"] for r in rough if r["verdict"] == "blocks"}
     firm = [n for n in ctx.installed if pkg.parts[n].model == "exact" or n in sure]
-    res = ctx.sweep(bd.Pos(0, 0, S) * ctx.pin, firm, -1.0, S)
+    res = unproved = None
+    try:
+        res = ctx.sweep(bd.Pos(0, 0, S) * ctx.pin, firm, -1.0, S)
+    except motion.Unproved as exc:      # a washer may still be stopped for certain
+        unproved = exc
     final = ctx.hit(ctx.pin, firm)
     details = {"resolution_mm": motion.RESOLUTION, "travel_mm": round(S, 3), "approach_mm": ctx.approach, "sample_step_mm": ctx.sweep_step,
                "final_position_clear": final is None, "passed_through": [h.id for h in ctx.passed]} | ({"rough_models": rough} if rough else {})
@@ -209,6 +242,8 @@ def _path_item(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[
                           evidence=lambda: Evidence([who], [], [measured("remaining", "离装到位还差", S - t)],
                                                     [computed_limit("remaining_needed", "离装到位", "<=", 0, "要压到底", of="remaining")],
                                                     [anchor(pkg.parts[n].shape.bounding_box().center(), f"{pkg.parts[n].label} 碰到 {pkg.parts[who].label}", who, "remaining")]))
+    if unproved:
+        raise unproved
     if res is None and any(r["verdict"] == "unsure" for r in rough):
         return Item(iid, ctx.step.id, title, UNCHECKED, "未查：" + "；".join(doubt(pkg, r) for r in rough if r["verdict"] == "unsure") + "。别的件都不碰", details, deps)
     if res is None:

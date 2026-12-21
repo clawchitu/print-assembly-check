@@ -4,6 +4,7 @@ import json
 import build123d as bd
 import pytest
 from synth import box, build, check, cyl, hole, plate
+from test_head import turned
 
 from pac.core import FAIL, PASS, UNCHECKED
 from pac.engine import check_assembly
@@ -98,3 +99,39 @@ CLOSED = box(-6, 6, -6, 6, -1, 20) - box(-5, 5, -5, 5, 0, 19)
 def test_start_in_a_pocket_with_a_window_at_its_side(tmp_path, fixed, want):
     path, whole = put(tmp_path / "p", fixed, box(-3, 3, -3, 3, 0, 4))
     assert path == want and (want == PASS or whole != PASS)
+
+
+PLATES, HOLES = {"top": plate(7, 10), "low": plate(0, 3)}, [hole("a", "top", 10, 7), hole("b", "low", 3, 0)]
+
+
+@pytest.mark.parametrize("z", [40, 312])
+def test_beam_beyond_the_start_of_a_pin(tmp_path, z):
+    r = check(build(tmp_path, {**PLATES, "beam": box(-3, 3, -3, 3, z, z + 1)}, HOLES))["path"]
+    assert r.status == PASS and "从侧面拿进来" in r.summary and r.details["side_travel_mm"] > 0
+
+
+def test_beam_within_the_way_that_is_said(tmp_path):
+    assert check(build(tmp_path, {**PLATES, "beam": box(-3, 3, -3, 3, 15, 16)}, HOLES))["path"].status == FAIL
+
+
+def test_beam_far_above_a_screw(tmp_path):
+    r = turned(tmp_path, {"beam": box(-3, 3, -3, 3, 312, 313)})
+    assert r["path"].status == PASS and r["tool"].status == UNCHECKED
+
+
+@pytest.mark.parametrize("model, want", [("exact", FAIL), ("envelope", UNCHECKED)])
+def test_pin_that_is_shut_in_from_all_sides(tmp_path, model, want):
+    """A closed can around the place where the pin starts: only a part that is drawn as it is shuts it in for certain."""
+    root = build(tmp_path, {**PLATES, "can": cyl(12, 10, 60) - cyl(10, 9, 58)}, HOLES)
+    f = root / "assembly.json"
+    d = json.loads(f.read_text(encoding="utf-8")) | {"schema": "pac.assembly/2"}
+    d["parts"]["can"] |= {"kind": "bought", "model": model}
+    f.write_text(json.dumps(d), encoding="utf-8")
+    assert check(root)["path"].status == want
+
+
+def test_way_out_that_is_open_does_not_hide_what_stops_the_tool(tmp_path):
+    """The pin slides without play along half an oval nobody can measure; the tool is stopped at both ends."""
+    oval = bd.extrude(bd.Pos(0, 0, 9) * bd.Ellipse(1, 3), 4)
+    parts = {**PLATES, "under": box(-8, 8, -8, 8, -6, -5), "over": box(-8, 8, -8, 8, 16, 17), "oval": box(-6, 6, -6, 6, 10, 12) - oval}
+    assert check(build(tmp_path, parts, HOLES))["removal"].status == FAIL

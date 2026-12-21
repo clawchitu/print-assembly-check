@@ -231,3 +231,22 @@ def test_unknown_start_is_not_cleared_by_a_later_clean_segment():
     fixed = motion.Part(obstacle)
     assert motion.travel(sheet, fixed, "foil", 5, 0).status == UNCHECKED
     assert motion.travel(sheet, fixed, "foil", 4, 0).status == PASS
+
+
+def test_kernel_that_gives_up_on_a_distance_shows_nothing(monkeypatch):
+    def rail(x, z, r):
+        return motion.Part(bd.Rot(0, 0, 37) * bd.Pos(x, 0, z) * bd.Rot(90, 0, 0) * bd.Cylinder(r, 8))
+
+    def gives_up(*_):
+        raise RuntimeError("no distance")
+    assert motion.travel(rail(0, 0, .4), rail(1.4, 2.25, .8), "rail", 10, 0).status == PASS
+    monkeypatch.setattr(bd.Face, "distance_to", gives_up)
+    assert motion.travel(rail(0, 0, .4), rail(1.4, 2.25, .8), "rail", 10, 0).status == UNCHECKED
+    assert motion.travel(rail(0, 0, .4), rail(1.0, 2.25, .8), "rail", 10, 0).status == FAIL
+
+
+def test_overlap_at_home_counts_when_the_budget_is_gone(monkeypatch):
+    monkeypatch.setattr(motion, "BUDGET", 1)
+    steps = bd.Compound([box(-3, 3, -3, 3, z, z + 0.5) for z in (0, 2, 4)])
+    assert motion.travel(motion.Part(box(-1, 1, -1, 1, 0, 3)), motion.Part(bd.Pos(3.5, 0, 0) * steps), "steps", 9, 0).status in (FAIL, UNCHECKED)
+    assert motion.travel(motion.Part(box(-1, 1, -1, 1, 0, 3)), motion.Part(steps), "steps", 9, 0).status == FAIL

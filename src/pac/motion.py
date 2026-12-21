@@ -51,6 +51,13 @@ def _apart(a, b):
     return max(max(a[0][i] - b[1][i], b[0][i] - a[1][i]) for i in (0, 1))
 
 
+def _distance(a, b) -> float:
+    try:
+        return a.distance_to(b)
+    except Exception:       # noqa: BLE001  the kernel gave up on these two: nothing is shown
+        return -math.inf
+
+
 def _exit_bound(a, b, sign, low, high):
     """Signed offsets decrease along the path. Bound the last possible exit
     using closed face boxes, including rims, corners and the final position."""
@@ -116,6 +123,28 @@ class Part:
         return None
 
 
+def from_the_side(moving, fixed, sides, gap=None, certain=None):
+    """A straight line on which the whole lot gets to where it is drawn, square to local Z: ((angle, parts turned so that it
+    runs along Z, how far out it starts) or None, whether something that is `certain` is in the way of every one)."""
+    shut = certain is not None
+    for k in range(sides):
+        angle = 2 * math.pi * k / sides
+        plane = geom.axis_plane((0, 0, 0), (math.cos(angle), math.sin(angle), 0))
+        parts = {n: Part(geom.to_local(plane, s)) for n, s in {**fixed, **moving}.items()}
+        length = outside([parts[m].body for m in moving], (parts[f].body for f in fixed))
+        free, blocked = True, False
+        for m, f in ((m, f) for m in moving for f in fixed):
+            status = travel(parts[m], parts[f], f, length, 0.0, gap(m, f) if gap else 0.0).status
+            free &= status == PASS
+            blocked |= status == FAIL and certain is not None and certain(m, f)
+            if blocked or not free and not shut:
+                break
+        if free:
+            return (angle, parts, length), False
+        shut &= blocked
+    return None, shut
+
+
 def rod(name, fixed, radius, bottom, outside_z):
     """An axial rod entering from outside occupies exactly this longer cylinder."""
     if not fixed.body.solids:
@@ -150,7 +179,7 @@ def _inside_opening(curve, box, flat, z, lo, hi, gap):
     else:
         dz = max(0., lo - p.Z(), p.Z() - hi)
         radius = shape.MajorRadius() + math.sqrt(max(0., shape.MinorRadius() ** 2 - dz ** 2))
-    return flat.distance_to(bd.Vector(p.X(), p.Y(), z)) >= radius + gap - EPS
+    return _distance(flat, bd.Vector(p.X(), p.Y(), z)) >= radius + gap - EPS
 
 
 def _separated(me, fixed, gap, t):
@@ -176,7 +205,7 @@ def travel(me: Part, fixed: Part, name: str, start: float, end: float, gap=0.0, 
     apart = _apart(a, b)
     if a[0][2] + low >= b[1][2] - EPS or a[1][2] + high <= b[0][2] + EPS or apart >= gap - EPS:
         return Result(PASS, name, max(gap, apart))
-    if gap and a[0][2] + start < b[1][2] - EPS and not me.shape.moved(bd.Pos(0, 0, start)).distance_to(fixed.shape) >= gap - EPS:
+    if gap and a[0][2] + start < b[1][2] - EPS and not _distance(me.shape.moved(bd.Pos(0, 0, start)), fixed.shape) >= gap - EPS:
         return Result(UNCHECKED, name, reason="转向处不能证明侧隙充足")
     down = start >= end
 
@@ -222,7 +251,7 @@ def travel(me: Part, fixed: Part, name: str, start: float, end: float, gap=0.0, 
                     left -= 1
                     if left < 0:
                         return Result(UNCHECKED, name, at=t, reason=f"{name} 在 {t:.4f} mm 用完量距次数")
-                    if not x.moved(bd.Pos(0, 0, t)).distance_to(y) >= gap - EPS:
+                    if not _distance(x.moved(bd.Pos(0, 0, t)), y) >= gap - EPS:
                         return Result(UNCHECKED, name, at=t, reason=f"端面齐平处 {t:.4f} mm 的侧隙未证实")
                 else:
                     events.add(t)
@@ -265,7 +294,7 @@ def travel(me: Part, fixed: Part, name: str, start: float, end: float, gap=0.0, 
             left -= 1
             if left < 0:
                 return Result(UNCHECKED, name, at=mid, reason=why + "用完量距次数")
-            d = x.moved(bd.Pos(0, 0, (l + h) / 2)).distance_to(y)
+            d = _distance(x.moved(bd.Pos(0, 0, (l + h) / 2)), y)
             if not d > gap + (h - l) / 2 + EPS:
                 pending.append((x, y, lo, hi))
         if not pending:
@@ -316,5 +345,5 @@ def travel(me: Part, fixed: Part, name: str, start: float, end: float, gap=0.0, 
         doubt = doubt or check
         left -= 1
         if left <= 0 and v != end:
-            return Result(UNCHECKED, name, at=v, reason=f"{name} 从 {v:.4f} 到 {end:.4f} mm 用完查验次数")
+            return final or Result(UNCHECKED, name, at=v, reason=f"{name} 从 {v:.4f} 到 {end:.4f} mm 用完查验次数")
     return final or uncertain or doubt or Result(PASS, name, gap)
