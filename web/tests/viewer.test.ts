@@ -64,7 +64,7 @@ it('切面过销轴、朝着相机', () => {
   expect(cutNormal([0, 0, -1])).toEqual([0, -1, 0]);
   expect(cutNormal([0, 1, 0])[1]).toBe(0);
   // 斜着的轴也要过轴
-  for (const d of [[0.6, 0.48, 0.64], [1, 1, 1], [3, -2, 0.5]] as const) {
+  for (const d of [[0.6, 0.48, 0.64], [1, 1, 1], [3, -2, 0.5], [0.05, 0, 1]] as const) {
     const n = cutNormal([...d]);
     expect(Math.hypot(...n)).toBeCloseTo(1);
     expect(n[0] * d[0] + n[1] * d[1] + n[2] * d[2]).toBeCloseTo(0);

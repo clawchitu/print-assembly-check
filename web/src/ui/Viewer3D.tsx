@@ -43,7 +43,7 @@ export function cutNormal(dir: Vec3, az = AZ, el = EL): Vec3 {
   const all: Vec3[] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
   const score = (n: Vec3) => n[0] * eye.x + n[1] * eye.y + n[2] * eye.z;
   return all
-    .filter((n) => Math.abs(n[0] * dir[0] + n[1] * dir[1] + n[2] * dir[2]) < 0.1)
+    .filter((n) => Math.abs(n[0] * dir[0] + n[1] * dir[1] + n[2] * dir[2]) < 1e-3 * Math.hypot(...dir))
     .sort((a, b) => score(b) - score(a))[0] ?? across(dir, [eye.x, eye.y, eye.z]);
 }
 function across(dir: Vec3, eye: Vec3): Vec3 {
