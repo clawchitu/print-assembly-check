@@ -7,10 +7,10 @@ from typing import Any
 from . import geom
 from .context import ENGAGE_MIN, StepContext
 from .core import FAIL, PASS, UNCHECKED, Item, _bad_parts, unchecked
-from .holes import POSITION_TOL, SEARCH_RADIUS
-from .locating import _hole_range
+from .locating import _hole_range, _untrusted
 from .package import Package, Step
 
+PUSH_DEPTH = 1.0        # mm: how deep the end of the pin has to be solid for a tool to push on it
 HAND_ROOM = 10.0        # mm around the tool: material this close decides how far the tool must reach in
 
 
@@ -33,6 +33,9 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
         return unchecked(iid, sid, title, "说明里没写顶销用什么工具（tools 的直径、长度）", deps)
     if not tool_d.trusted or not reach.trusted:
         return unchecked(iid, sid, title, "工具尺寸是估的又没写误差范围，要复测", deps)
+    why = _untrusted(tool_d, ctx.through)
+    if why:
+        return unchecked(iid, sid, title, why, deps)
     tool_label = pkg.tools[tool_key].get("label", tool_key)
     names = ctx.installed
     pb = ctx.pin_box
@@ -46,13 +49,9 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
     if any(lo - tool_d.hi <= 0 for _, (lo, _) in room):
         close = "、".join(n for n, (lo, _) in room if lo - tool_d.hi <= 0)
         return unchecked(iid, sid, title, f"{tool_label} 和 {close} 的孔差不多粗，按误差范围不一定伸得进去，要量", deps)
-    if geom.common_volume(ctx.pin, geom.cylinder_z(r_tool, pb.min.Z, pb.max.Z))[0] < 0.01:
-        return unchecked(iid, sid, title, f"销是空心的，{tool_label} 会从里面穿过去", deps)
 
     # what the pin runs in: the declared spans, the bores as modelled, and any other bore on the way
-    r_pin = max((b.diameter for b in ctx.pin_shafts if b.offset <= POSITION_TOL), default=0.0) / 2
-    all_bores = {n: [(b.z0, b.z1) for b in geom.bores(ctx.local(n))
-                     if b.parallel and b.offset <= SEARCH_RADIUS and b.diameter / 2 <= r_pin + 0.5] for n in names}
+    all_bores = {n: ctx.known_bores(n) for n in names}
     spans = [tuple(sorted(ctx.hole_local(h)[1])) for h in ctx.through]
     spans += [(m.z0, m.z1) for m in ctx.matches.values() if m.found]
 
@@ -89,7 +88,7 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
             corridor = geom.cylinder_z(r_tool, pb.max.Z - need, world_hi)
             tool_len = world_hi - (pb.max.Z - need)
             side = "从上面往下顶（销从另一头穿出去）"
-        out = {"side": side, "stroke_mm": round(need, 3), "tool_length_needed_mm": round(tool_len, 2), "blocked_by": []}
+        out = {"side": side, "stroke_mm": round(need, 3), "tool_length_needed_mm": round(tool_len, 2), "blocked_by": [], "doubts": []}
         for n in obst:
             vol, box = geom.common_volume(ctx.local(n), corridor)
             if vol > 0:
@@ -100,6 +99,9 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
             t, who, vol, box = ex
             out["blocked_by"].append({"part": who, "what": "销退出的路被挡", "pin_can_move_mm": round(t, 3)})
         if tool_len > reach.lo:
+            # what makes the way in so long: the parts that reach furthest out on the tool's side
+            edge = world_lo + 1 if direction > 0 else world_hi - 1
+            out["far_parts"] = [n for n in obst if (e := around_tool(n)) and abs((e[0] if direction > 0 else e[1]) - edge) < 1e-6]
             out["tool_too_short"] = f"工具要伸 {tool_len:.1f} mm，{tool_label} 最短只有 {reach.lo:g} mm"
         out["ok"] = not out["blocked_by"] and "tool_too_short" not in out
         if out["ok"]:
@@ -108,17 +110,24 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
             then = ctx.sweep(ctx.pin, obst, float(direction), gone - need, need) if gone > need else None
             if then:
                 out["then_blocked_by"] = {"part": then[1], "after_mm": round(then[0] - need, 3)}
+                out["doubts"].append(f"顶出孔以后碰到 {pkg.parts[then[1]].label}，能不能从旁边拿出来没查")
+            lo, hi = (pb.min.Z, world_hi) if direction > 0 else (world_lo, pb.max.Z)
+            out["doubts"] += [f"路上 {pkg.parts[n].label} 有贴着销的地方，不是说明里的圆孔" for n in ctx.snug(lo, hi, obst)]
+            # the tool needs something to push on: the end of the pin has to be solid in the middle
+            z0 = pb.min.Z if direction > 0 else pb.max.Z - PUSH_DEPTH
+            core = geom.cylinder_z(0.2 * r_tool, z0, z0 + PUSH_DEPTH)
+            if geom.common_volume(ctx.pin, core)[0] < 0.9 * core.volume:
+                out["doubts"].append(f"销的这一头是空心的，{tool_label} 可能会伸进去，顶不到")
         return out
 
     tries = [attempt(+1, []), attempt(-1, [])]
     last = [n for n in pkg.installed_at_end() if n not in names and n != step.part]
     later = "（后面还要装 " + "、".join(pkg.parts[n].label for n in last) + "，装完以后没查）" if last else ""
     details: dict[str, Any] = {"installed_later": last, "tool": tool_label, "tool_diameter_mm": tool_d.hi, "direct": tries}
-    free = [t for t in tries if t["ok"] and "then_blocked_by" not in t]
+    free = [t for t in tries if t["ok"] and not t["doubts"]]
     if any(t["ok"] for t in tries) and not free:
-        return Item(iid, sid, title, UNCHECKED, "未查：能把销顶出孔，" + "；".join(
-                    f"{t['side']}以后碰到 {pkg.parts[t['then_blocked_by']['part']].label}" for t in tries if t["ok"]) +
-                    f"，能不能从旁边拿出来没查{later}", details, deps)
+        return Item(iid, sid, title, UNCHECKED, "未查：说不准能不能顶出来。" + "；".join(
+                    f"{t['side']}：{'，'.join(t['doubts'])}" for t in tries if t["ok"]) + later, details, deps)
     if free:
         ok = free[0]
         return Item(iid, sid, title, PASS, f"能直接顶出：{ok['side']}，用 {tool_label}{later}", details, deps)
@@ -128,7 +137,7 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
         # peel off one layer of blocking parts at a time; the part that holds the pin cannot go
         off: list[str] = []
         while not t["ok"]:
-            blockers = [n for n in dict.fromkeys(b["part"] for b in t["blocked_by"]) if n not in off]
+            blockers = [n for n in dict.fromkeys(b["part"] for b in t["blocked_by"]) if n not in off] or t.get("far_parts", [])
             if not blockers or hole_parts & set(blockers):
                 break
             off += blockers
@@ -138,19 +147,19 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
             after.append(t)
     details["after_removing"] = after
     blocked_txt = "；".join(
-        f"{t['side']}：" + "、".join(f"{pkg.parts[b['part']].label}{_gap_txt(b)}" for b in t["blocked_by"]) +
-        (f"；{t['tool_too_short']}" if t.get("tool_too_short") else "")
+        f"{t['side']}：" + "；".join(filter(None, [
+            "、".join(f"{pkg.parts[b['part']].label}{_gap_txt(b)}" for b in t["blocked_by"]), t.get("tool_too_short")]))
         for t in tries)
     good = [r for r in after if r["ok"]]
     if good:
-        first = min(good, key=lambda r: len(r["removed_first"]))
+        first = min(good, key=lambda r: (len(r["doubts"]) > 0, len(r["removed_first"])))
         rem = "、".join(pkg.parts[n].label for n in first["removed_first"])
-        then_ = first.get("then_blocked_by")
-        more = f"；顶出孔以后还会碰到 {pkg.parts[then_['part']].label}，能不能从旁边拿出来没查" if then_ else ""
+        more = "；" + "，".join(first["doubts"]) if first["doubts"] else ""
         return Item(iid, sid, title, FAIL,
                     f"不能直接顶出（{blocked_txt}）。先拆 {rem} 以后能{first['side']}；"
                     f"拆 {rem} 之前还要拆哪些件本轮未查{more}", details, deps)
-    return Item(iid, sid, title, FAIL, f"顶不出来，把能拆的挡路件都拆了也不行（{blocked_txt}）", details, deps)
+    return Item(iid, sid, title, FAIL, (f"顶不出来，把能拆的挡路件都拆了也不行（{blocked_txt}）" if after else
+                                                f"顶不出来（{blocked_txt}）"), details, deps)
 
 
 def _gap_txt(b: dict) -> str:

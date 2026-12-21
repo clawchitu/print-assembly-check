@@ -189,6 +189,45 @@ class StepContext:
         return out
 
     @cached_property
+    def shank_radius(self) -> float:
+        """Radius of the longest on-axis cylinder of the pin."""
+        on = [b for b in self.pin_shafts if b.offset <= POSITION_TOL]
+        return max(on, key=lambda b: b.z1 - b.z0).diameter / 2 if on else 0.0
+
+    def known_bores(self, name: str) -> list[tuple[float, float]]:
+        """Heights of the round bores of a part around the pin axis, declared or not."""
+        if name not in self._known:
+            spans = [(b.z0, b.z1) for b in geom.bores(self.local(name)) if b.parallel and b.offset <= SEARCH_RADIUS and
+                     b.diameter / 2 <= self.shank_radius + 0.5]
+            spans += [(m.z0, m.z1) for h, m in self.matches.items() if m.found and self.pkg.holes[h].part == name]
+            self._known[name] = spans
+        return self._known[name]
+
+    @cached_property
+    def _known(self) -> dict[str, list[tuple[float, float]]]:
+        return {}
+
+    def snug(self, z0: float, z1: float, names: list[str]) -> list[str]:
+        """Parts that touch the pin's skin somewhere between z0 and z1 other than in a round bore: a
+        square opening, a slot, a clip. Nothing else notices them, because a snug fit does not overlap."""
+        r = self.shank_radius + self.pkg.fit_rules["tight_max_clearance"] / 2
+        out = []
+        for n in names:
+            gaps, at = [], z0
+            for lo, hi in sorted(self.known_bores(n)):
+                gaps.append((at, lo - 0.1))         # a chamfer starts at the bore's own radius
+                at = max(at, hi + 0.1)
+            gaps.append((at, z1))
+            if any(b - a > 0.01 and geom.common_volume(self.local(n), geom.cylinder_z(r, a, min(b, z1)))[0] > 1e-4 for a, b in gaps):
+                out.append(n)
+        return out
+
+    @cached_property
+    def snug_on_the_way(self) -> list[str]:
+        top = max(z for h in self.through for z in self.hole_local(h)[1]) + self.approach + self.pin_box.size.Z
+        return self.snug(self.pin_box.min.Z, top, [n for n in self.installed if self.pkg.parts[n].usable])
+
+    @cached_property
     def _relieved(self) -> dict[str, bd.Shape]:
         return {}
 

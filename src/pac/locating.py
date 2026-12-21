@@ -221,7 +221,10 @@ def check_hold(sess: Session, step: Step, ins: Step | None = None) -> list[Item]
     if not pins:
         return [unchecked(iid, step.id, title, "没有哪一步的销靠这一步对位（insert.aligned_by）", deps)]
     items = [guarded(iid, step.id, title, deps, lambda p=p: _locating_item(sess, step, p, iid, title, deps)) for p in pins]
-    return [min(items, key=lambda i: (FAIL, UNCHECKED, PASS).index(i.status))]
+    k = min(range(len(items)), key=lambda i: (FAIL, UNCHECKED, PASS).index(items[i].status))
+    if len(pins) > 1:
+        items[k].summary = f"几根销都靠这一步，最差的是 {sess.pkg.parts[pins[k].part].label}：{items[k].summary}"
+    return [items[k]]
 
 
 def _locating_item(sess: Session, step: Step, ins: Step, iid: str, title: str, deps: list[str]) -> Item:

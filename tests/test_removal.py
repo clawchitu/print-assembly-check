@@ -89,3 +89,26 @@ def test_a_part_the_pin_runs_through_is_not_taken_off_first(tmp_path):
 def test_tool_slides_through_a_hollow_pin(tmp_path):
     r = removal(tmp_path, GOOD, pin=cyl(1.0, -1, 11) - cyl(0.9, -2, 12))
     assert r.status == UNCHECKED
+
+
+@pytest.mark.parametrize("bore, reach", [(0.9, 13), (0.9, 60)])
+def test_blind_hollow_pin_is_not_a_solid_one(tmp_path, bore, reach):
+    pin = cyl(1.0, -1, 11) - cyl(bore, -2, 10)
+    wall = box(2, 6, -5, 5, 10, 60)
+    assert removal(tmp_path, {**GOOD, "wall": wall}, pin=pin, tool_reach=reach).status != PASS
+
+
+def test_square_tube_the_pin_ends_up_in(tmp_path):
+    tube = box(-4, 4, -4, 4, 10, 45) - box(-1.005, 1.005, -1.005, 1.005, 9, 46)
+    floor = box(-3, 3, -3, 3, -30, -29)
+    r = removal(tmp_path, {**GOOD, "tube": tube, "floor": floor}, tool_reach=16.0)
+    assert r.status != PASS
+
+
+def test_guessed_hole_size_is_not_used_for_the_tool(tmp_path):
+    assert removal(tmp_path, GOOD, [HOLES[0], hole("b", "low", 3, 0, source="estimated")]).status == UNCHECKED
+
+
+def test_part_that_makes_the_tool_too_short_is_taken_off(tmp_path):
+    r = removal(tmp_path, {**GOOD, "wall": box(5, 7, -3, 3, -60, 60)}, tool_reach=30.0)
+    assert r.status == FAIL and "先拆 wall" in r.summary and "：；" not in r.summary

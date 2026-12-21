@@ -207,11 +207,87 @@ def test_pinned_part_is_not_a_fixed_part_for_the_entry(tmp_path, secured, want):
     """The arm hangs on a tight peg of its own."""
     d = 2.0
     parts = {"top": plate(7, 10), "low": plate(0, 3) - cyl(d / 2, -1, 4, 6), "peg": cyl(1.0, -1, 6, 6),
-             "arm": box(-3, 9, -3, 3, 4, 6) - cyl(1.03, 3, 7) - cyl(d / 2, 3, 7, 6)}
+             "arm": box(-3, 9, -3, 3, 4, 6) - cyl(1.1, 3, 7) - cyl(d / 2, 3, 7, 6)}
 
     def at6(h):
         return {**h, "from": [6, 0, h["from"][2]], "to": [6, 0, h["to"][2]]}
-    holes = [*HOLES, hole("m", "arm", 6, 4, 2.06), at6(hole("f", "arm", 6, 4, d, "tight")), at6(hole("g", "low", 3, 0, d, "tight"))]
+    holes = [*HOLES, hole("m", "arm", 6, 4), at6(hole("f", "arm", 6, 4, d, "tight")), at6(hole("g", "low", 3, 0, d, "tight"))]
     before = [{"id": "1a", "action": "place", "part": "arm", **secured},
               {"id": "1b", "action": "insert", "part": "peg", "axis": {"point": [6, 0, 6], "dir": [0, 0, -1]}, "through": ["f", "g"]}]
     assert check(build(tmp_path, parts, holes, before=before, through=["a", "m", "b"]))["entry"].status == want
+
+
+# --- found by the second self-review of PR 5 ----------------------------------------------------------------
+def test_barb_on_the_pin_is_not_measured_as_a_cylinder(tmp_path):
+    parts = {"top": plate(7, 10), "low": plate(0, 3, 2.0)}
+    barb = cyl(1.0, -1, 7) + bd.Pos(0, 0, 8) * bd.Cone(1.0, 1.085, 2) + bd.Pos(0, 0, 10) * bd.Cone(1.085, 1.0, 2)
+    r = check(build(tmp_path, parts, [HOLES[0], hole("b", "low", 3, 0, 2.0, "tight")], pin=barb))
+    assert r["fits"].status == r["press"].status == UNCHECKED
+
+
+@pytest.mark.parametrize("where", ["above", "in the part", "between"])
+def test_snug_opening_that_is_not_round_is_never_silent(tmp_path, where):
+    window = box(-1, 1, -1, 1, -1, 20)
+    parts = {"top": plate(7, 10), "low": plate(0, 3, 2.0)}
+    if where == "in the part":
+        parts["low"] = parts["low"] + (box(-3, 3, -3, 3, 3, 4) - window)
+    else:
+        z = 14 if where == "above" else 4
+        parts["clip"] = box(-3, 3, -3, 3, z, z + 2) - window
+    r = check(build(tmp_path, parts, [HOLES[0], hole("b", "low", 3, 0, 2.0, "tight")]))
+    assert r["press"].status == r["entry"].status == UNCHECKED
+
+
+@pytest.mark.parametrize("length", [{"value": 12.0, "source": "estimated"}, {"value": 12.0, "source": "drawing", "range": [12.0, 12.8]}])
+def test_length_that_is_a_guess_or_may_be_too_long(tmp_path, length):
+    parts = {**GOOD, "floor": box(-5, 5, -5, 5, -3, -1.5)}
+    r = check(build(tmp_path, parts, HOLES, length=length))
+    assert r["fits"].status == UNCHECKED and "长" in r["fits"].summary
+
+
+def test_longest_pin_may_be_in_two_tight_holes_at_once(tmp_path):
+    parts = {"ring": plate(15.1, 16, 2.0), "low": plate(0, 3, 2.0)}
+    holes = [hole("r", "ring", 16, 15.1, 2.0, "tight"), hole("b", "low", 3, 0, 2.0, "tight")]
+    r = check(build(tmp_path, parts, holes, length={"value": 12.0, "source": "drawing", "range": [12.0, 12.4]}))
+    assert r["press"].status == UNCHECKED
+
+
+def test_the_last_hold_of_a_part_counts(tmp_path):
+    parts = {**GOOD, "link": box(-2, 2, -2, 2, 4, 6) - cyl(1.1, 3, 7),
+             "walls": box(-3, 3, -3, 3, 4, 6) - box(-2.04, 2.04, -2.04, 2.04, 3, 7)}
+    before = [{"id": "2", "action": "place", "part": "link"}, {"id": "3", "action": "hold", "part": "link", "for_holes": ["m"]},
+              {"id": "4", "action": "place", "part": "walls", "secured_by": "胶水"}, {"id": "5", "action": "hold", "part": "link", "for_holes": ["m"]}]
+    for ids in (["3", "5"], ["5", "3"]):
+        root = build(tmp_path / ids[0], parts, [HOLES[0], hole("m", "link", 6, 4), HOLES[1]], before=before, insert={"aligned_by": ids})
+        assert check(root)["entry"].status == PASS
+
+
+def test_only_the_hole_that_fails_is_named(tmp_path):
+    parts = {**GOOD, "link": box(-2, 2, -2, 2, 4, 6) - cyl(1.6, 5, 7) - cyl(1.1, 3, 5),
+             "walls": box(-3, 3, -3, 3, 4, 6) - box(-2.3, 2.3, -2.3, 2.3, 3, 7)}
+    holes = [HOLES[0], hole("wide", "link", 6, 5, 3.2, "loose"), hole("narrow", "link", 5, 4), HOLES[1]]
+    before = [{"id": "2", "action": "place", "part": "link"}, {"id": "3", "action": "hold", "part": "link", "for_holes": ["narrow"]}]
+    r = check(build(tmp_path, parts, holes, before=before, insert={"aligned_by": "3"}))["entry"]
+    assert r.status == FAIL and "narrow" in r.summary and "wide" not in r.summary.split("；看不见")[0]
+
+
+def test_pressed_length_is_that_of_the_thick_part_or_of_the_ring(tmp_path):
+    parts = {"top": plate(7, 10), "low": plate(0, 3, 2.0)}
+    collar = cyl(1.0, -1, 9.5) + cyl(1.085, 9.5, 11)
+    r = check(build(tmp_path / "collar", parts, [HOLES[0], hole("b", "low", 3, 0, 2.0, "tight")], pin=collar))["press"]
+    assert r.status == FAIL and "共 3.50 mm" in r.summary
+    parts = {"ring": plate(12, 13.5, 2.0), "low": plate(0, 3, 2.0)}
+    r = check(build(tmp_path / "ring", parts, [hole("r", "ring", 13.5, 12, 2.0, "tight"), hole("b", "low", 3, 0, 2.0, "tight")]))["press"]
+    assert r.status == FAIL and "r 1.50" in r.summary
+
+
+def test_pin_that_ends_in_the_chamfer_is_not_in_the_hole(tmp_path):
+    low = plate(0, 3) - bd.Pos(0, 0, 2.5) * bd.Cone(1.1, 2.1, 1.0)
+    r = check(build(tmp_path, {"top": plate(7, 10), "low": low}, HOLES, pin=cyl(1.0, 2.2, 11)))
+    assert r["fits"].status == FAIL and r["press"].status == UNCHECKED
+
+
+def test_wide_hole_above_does_not_guide_the_pin_into_a_close_one(tmp_path):
+    parts = {"top": plate(7, 10, 3.4), "low": plate(0, 3, 2.05)}
+    r = check(build(tmp_path, parts, [hole("a", "top", 10, 7, 3.4, "loose"), hole("b", "low", 3, 0, 2.05, "tight")]))
+    assert r["entry"].status == UNCHECKED and "晃" in r["entry"].summary

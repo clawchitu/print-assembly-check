@@ -88,6 +88,10 @@ def _pin_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: str, 
     if ctx.pin_problems:
         return Item(iid, step.id, title, FAIL, "；".join(ctx.pin_problems), {"problems": ctx.pin_problems}, deps)
     spec = pkg.parts[step.part].spec
+    guess = [zh for k, zh in (("diameter", "直径"), ("length", "长度"))
+             if (d := pkg.spec_dim(pkg.standard, spec, k, f"standard_parts.{spec}")) and not d.trusted]
+    if guess:
+        return unchecked(iid, step.id, title, f"销的{'、'.join(guess)}是估的又没写误差范围，要复测", deps)
     lost = [zh for k, zh in (("diameter", "直径"), ("length", "长度"))
             if pkg.spec_dim(pkg.standard, spec, k, f"standard_parts.{spec}") is None]
     if lost:
