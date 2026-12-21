@@ -3,10 +3,10 @@ import json
 
 import build123d as bd
 import pytest
-from synth import box, build, check, cyl, hole, plate
+from synth import build, cyl, hole, plate
 
 from pac import requirements as req
-from pac.core import FAIL, PASS, UNCHECKED
+from pac.core import UNCHECKED
 from pac.engine import check_assembly, run_checks
 from pac.later import ACTIONS, FITS, HOLE, STEP, TABLE, TOP
 from pac.locating import Session
@@ -117,11 +117,6 @@ MM = {"source": "drawing"}
 BESIDE = {**PARTS, "scr": cyl(1, 7, 13, 6, 6)}
 
 
-def _head(d):           # the screw in place has a head, its model has none
-    d["parts"]["scr"]["spec"] = "s"
-    d["standard_parts"]["s"] = {"diameter": MM | {"value": 2}, "length": MM | {"value": 6}, "head_diameter": MM | {"value": 5.5}}
-
-
 def _plug(d):
     d["steps"].insert(1, {"id": "5", "action": "connect", "plug": "usb"})
 
@@ -135,34 +130,10 @@ def _beside(root, change):
     return root
 
 
-@pytest.mark.parametrize("change, field", [(_head, "head_diameter"), (_plug, "connect")])
+@pytest.mark.parametrize("change, field", [(_plug, "connect")])
 def test_what_is_said_of_a_part_reaches_every_action_it_is_there_for(tmp_path, change, field):
     pkg = load(_beside(tmp_path, change))
     assert all(field in pkg.later[n] for n in ("8", "9")) and {i.status for i in run_checks(pkg)} == {UNCHECKED}
-
-
-HEADED = cyl(1, 0, 8) + cyl(2.2, 8, 10)
-
-
-@pytest.mark.parametrize("shape, said, hidden", [
-    (HEADED, {"head_diameter": 4.4, "head_height": 2}, []),
-    (cyl(1, 0, 10), {"head_diameter": 4.4}, ["head_diameter"]),
-    (HEADED, {"head_diameter": [4.4, 4.0, 5.4]}, ["head_diameter"]),                    # it may be bigger than drawn
-    (HEADED, {"head_diameter": 4.4, "head_height": 3}, ["head_height"]),
-    (HEADED, {"head_diameter": 4.4, "width": 3}, ["width"]),                            # nobody can tell what that is
-    (cyl(2, 0, 1) - cyl(1.1, -1, 2), {"outer_diameter": 4, "inner_diameter": 2.2, "thickness": 1}, [])])
-@pytest.mark.parametrize("tilt", [0, 45])
-def test_model_that_shows_what_is_said_of_it(tmp_path, shape, said, hidden, tilt):
-    """Another screw, off to the side, put in before; how it lies must not matter."""
-    turn = bd.Pos(40, 0, 0) * bd.Rot(0, tilt, 0)
-    start, down = turn.position, bd.Plane(turn).z_dir * -1
-    own = hole("own", "ring", 0, 0) | {"from": list(start - down * 8), "to": list(start - down * 5)}
-    build(tmp_path, {**PARTS, "scr": turn * shape}, [*HOLES, own], through=["a", "b"], before=[{"id": "3", "action": "insert", "part": "scr", "axis": {"point": list(start - down * 8), "dir": list(down)}, "through": ["own"]}])
-    f = tmp_path / "assembly.json"
-    d = json.loads(f.read_text(encoding="utf-8")) | {"schema": "pac.assembly/2"}
-    d["standard_parts"]["scr"] |= {k: MM | ({"value": v[0], "range": v[1:]} if isinstance(v, list) else {"value": v}) for k, v in said.items()}
-    f.write_text(json.dumps(d), encoding="utf-8")
-    assert load(tmp_path).later.get("9", []) == hidden
 
 
 @pytest.mark.parametrize("value", ["yes", None, 1])
@@ -197,29 +168,49 @@ def test_guessed_places_are_a_list(tmp_path, value):
         load(described(tmp_path, lambda d: d.update(stackups=value)))
 
 
-def _lying(root, head, tip, said=True, off=0.0):
-    """The screw that is there lies across, its head towards the way of the pin and drawn `head` high."""
-    scr = (cyl(1.2, -12, -9) + cyl(1.5, -9, 0) if tip else cyl(1.5, -12, 0)) + cyl(2.75, 0, head)
-    turn = bd.Pos(5, 0, 14) * bd.Rot(0, -90, 0)
-    base = box(5, 18, -5, 5, 9, 19) - turn * cyl(1.7, -20, 5)
-    own = hole("s", "base", 0, 0, 3.4) | {"from": [5, off, 14], "to": [18, off, 14]}
-    build(root, {"top": plate(7, 10, half=4), "low": plate(0, 3), "base": base, "scr": turn * scr}, [*HOLES, own], through=["a", "b"],
-          before=[{"id": "3", "action": "insert", "part": "scr", "axis": {"point": [2, off, 14], "dir": [1, 0, 0]}, "through": ["s"]}])
+HEADED = cyl(1, 0, 8) + cyl(2.2, 8, 10)
+
+
+def _next_to(root, shape, said, gone_in=True):
+    """A screw off to the side that went in before, or that has been there from the start."""
+    screw = bd.Pos(40, 0, 0) * shape
+    own = hole("own", "ring", 0, 0) | {"from": [40, 0, 8], "to": [40, 0, 5]}
+    before = [{"id": "3", "action": "insert", "part": "scr", "axis": {"point": [40, 0, 8], "dir": [0, 0, -1]}, "through": ["own"]}] if gone_in else []
+    build(root, {**PARTS, "scr": screw}, [*HOLES, own] if gone_in else HOLES, through=["a", "b"], before=before)
     f = root / "assembly.json"
     d = json.loads(f.read_text(encoding="utf-8")) | {"schema": "pac.assembly/2"}
-    d["standard_parts"]["scr"] |= {"diameter": MM | {"value": 3}, "length": MM | {"value": 12 + head}}
-    if said:
-        d["standard_parts"]["scr"] |= {"head_diameter": MM | {"value": 5.5}, "head_height": MM | {"value": 5}}
+    d["parts"]["scr"]["spec"] = "scr"
+    d["standard_parts"].setdefault("scr", {"diameter": MM | {"value": 2}, "length": MM | {"value": 10}})
+    d["standard_parts"]["scr"] |= {k: MM | {"value": v} for k, v in said.items()}
     f.write_text(json.dumps(d), encoding="utf-8")
-    return root
+    return check_assembly(root, images=False), (root / "report" / "summary.md").read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize("tip", [False, True])
-def test_head_drawn_too_low(tmp_path, tip):
-    """A shank with a thinner end is not all head."""
-    assert check(_lying(tmp_path / "real", 5, tip, said=False))["path"].status == FAIL
-    assert PASS not in {i.status for i in check(_lying(tmp_path / "low", 1, tip)).values()}
+def _statuses(r):
+    return {i["id"]: i["status"] for i in r["items"] if i["step"] == "9"}
 
 
-def test_axis_beside_the_screw_shows_nothing(tmp_path):
-    assert load(_lying(tmp_path, 5, False, off=1.3)).later["9"] == ["head_diameter", "head_height"]
+@pytest.mark.parametrize("gone_in", [True, False])
+@pytest.mark.parametrize("shape", [HEADED, cyl(1, 0, 10)])
+def test_sizes_next_to_an_action_are_said_to_be_open(tmp_path, shape, gone_in):
+    """The action is judged with the screw as it is drawn. Whether that is what the description says is another question:
+    it is open, where the screw goes in, next to every action that has it there, and for the whole."""
+    r, text = _next_to(tmp_path / "said", shape, {"head_diameter": 5.5, "head_height": 3}, gone_in)
+    plain, plain_text = _next_to(tmp_path / "plain", shape, {}, gone_in)
+    assert _statuses(r) == _statuses(plain) and "pass" in _statuses(r).values()
+    assert r["actions"]["9"]["not_compared"] == {"scr": ["head_diameter", "head_height"]} and plain["actions"]["9"]["not_compared"] == {}
+    why = "有 1 个标准件的头或垫片尺寸没和模型核对"
+    assert r["verdict"]["whole"] != "pass" and why in r["verdict"]["why_not_pass"] and why not in plain["verdict"]["why_not_pass"]
+    assert "还没和模型核对" in text and "还没和模型核对" not in plain_text
+    if gone_in:
+        assert [(i["id"], i["status"]) for i in r["items"] if i["step"] == "3"] == [("3.not_yet", UNCHECKED)]
+
+
+def test_head_that_is_drawn_and_in_the_way_is_found(tmp_path):
+    build(tmp_path, {**PARTS, "scr": bd.Pos(0, 0, 14) * bd.Rot(0, 90, 0) * HEADED}, HOLES)
+    f = tmp_path / "assembly.json"
+    d = json.loads(f.read_text(encoding="utf-8")) | {"schema": "pac.assembly/2"}
+    d["parts"]["scr"]["spec"] = "s"
+    d["standard_parts"]["s"] = {"diameter": MM | {"value": 2}, "length": MM | {"value": 10}, "head_diameter": MM | {"value": 4.4}}
+    f.write_text(json.dumps(d), encoding="utf-8")
+    assert {i.id: i.status for i in run_checks(load(tmp_path))}["9.path"] == "fail"

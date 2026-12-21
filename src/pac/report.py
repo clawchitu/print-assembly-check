@@ -16,7 +16,7 @@ from pathlib import Path
 
 from . import __version__
 from .core import CATEGORY_ZH, DECIDES_ASSEMBLY, FAIL, NOT_YET, HARD, LOW, PASS, STATUS_ZH, STUCK, UNCHECKED, CANNOT, Item
-from .later import TOP, as_drawn, used
+from .later import TOP, as_drawn, not_compared, used
 from .package import Package, Step, nth
 from .requirements import compare, dropped_steps, fingerprint, read, requirements
 from .text import canonical, deeper, no_twins, one_line, tidy
@@ -241,13 +241,14 @@ def verdict(pkg: Package, items: list[Item], cover: dict, base: dict | None = No
     c, kinds = found["counts"], [f"{CATEGORY_ZH[k]} {n}" for k, n in found["counts_by_category"].items() if n]
     parts = [n for n in dict.fromkeys(pkg.plan_step(i.step) for i in items)
              if _partly(pkg, n, items)]
-    given = _only_said(pkg)
+    given, open_ = _only_said(pkg), not_compared(pkg)
     not_yet, unused = [i for i in items if i.check == "not_yet"], used(pkg.data, TOP)
     why = [text for bad, text in (
         (c[FAIL], f"有 {c[FAIL]} 条不通过"), (c[UNCHECKED], f"有 {c[UNCHECKED]} 条未查"), (not items, "什么都没查"),
         (cover["total_steps"] is None, "总步数未知"), (cover["unchecked_steps"], f"其余 {cover['unchecked_steps']} 步未查"),
         (parts, f"第 {'、'.join(parts)} 步只查了一部分"),
         (not_yet, f"有 {len(not_yet)} 个动作用到了本版还不会查的写法"), (unused, f"说明里的 {'、'.join(unused)} 本版没有查"),
+        (open_, f"有 {len(open_)} 个标准件的头或垫片尺寸没和模型核对"),
         (given, f"有 {len(given)} 个件只写了装完的状态，怎么装上的没查"), (not_agreed, not_agreed)) if bad]
     whole = FAIL if c[FAIL] else UNCHECKED if why else PASS
     line = [cover["text"], f"不通过 {c[FAIL]}" + (f"（{'、'.join(kinds)}）" if kinds else ""), f"未查 {c[UNCHECKED]}{_of_which(items)}", f"通过 {c[PASS]}", end]
@@ -378,7 +379,7 @@ def build_report(pkg: Package, items: list[Item], step: str | None, run: dict | 
         "coverage": cover,
         "plan": {"known": pkg.plan is not None, "steps": rows},
         "actions": {s.id: {"title": s.title, "action": s.action, "part": s.part, "repeat_of": s.id.partition("#")[0] if "#" in s.id else None,
-                             "as_drawn": drawn.get(s.id, [])}
+                             "as_drawn": drawn.get(s.id, []), "not_compared": not_compared(pkg, s) if s.id in drawn else {}}
                     for s in pkg.steps},
         "headline": headline(pkg, items, says["whole"], cover["unchecked_steps"]),
         "verdict": says,
@@ -417,6 +418,10 @@ def summary_zh(report: dict, passed: bool = True) -> str:
         lines += ["有的件画在估的位置上，下面这些步骤只按画的位置查，别的位置没查：",
                   *[f"- {_md(g['label'])}：画的是 {g['value']:g}" + (f"，可能是 {g['range'][0]:g}–{g['range'][1]:g}" if g["range"] else "，没写可能的范围") +
                     f"（第 {'、'.join(dict.fromkeys(steps))} 步）" for g, steps in guessed.values()], ""]
+    beside = Counter(n for a in report["actions"].values() for n in a.get("not_compared", {}))
+    if beside:
+        lines += [f"旁边有 {len(beside)} 个标准件（{'、'.join(_md(x) for x in list(dict.fromkeys(report['inputs'][n]['label'] for n in beside))[:5])}{' 等' if len({report['inputs'][n]['label'] for n in beside}) > 5 else ''}），"
+                  "说明里写了头或垫片的尺寸，还没和模型核对。下面的动作按画的模型判。", ""]
     shown = [i for i in report["items"] if passed or i["status"] != PASS]
     named = Counter(p["label"] for p in report["inputs"].values())
     shared = {n for n, p in report["inputs"].items() if named[p["label"]] > 1}
