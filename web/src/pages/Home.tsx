@@ -7,19 +7,34 @@ import { Coverage, OtherSteps, Tallies } from '../ui/Verdict';
 import { Icon } from '../ui/icons';
 import { type Recent, dropRecent, readRecent } from './recent';
 import { Stage3D } from './Stage3D';
-import { type Sample, isReportId, loadBundle } from './source';
+import { type Sample, loadBundle } from './source';
 import { useWide } from './useLayout';
 import { FAIL_TEXT } from './useModel';
 import './home.css';
 
-/** 粘进来的可以是编号，也可以是整条链接 */
-export function idFrom(text: string): string | null {
+/**
+ * 引擎认编号的写法：r- 可以不写，也可以只写前 8 位以上。
+ * 网站上有哪些报告没有总表（只能按编号打开的不该被列出来），所以短的只在样例和最近打开过的里找，正好一份才算。
+ */
+function wholeId(id: string, known: string[]): string | null {
+  const part = /^(?:r-)?([0-9a-f]{8,16})$/i.exec(id)?.[1].toLowerCase();
+  if (part?.length === 16) return `r-${part}`;
+  const hits = part ? [...new Set(known)].filter((k) => k.startsWith(`r-${part}`)) : [];
+  return hits.length === 1 ? hits[0] : null;
+}
+
+/** 粘进来的可以是编号，也可以是整条链接。known：这里知道的编号 */
+export function idFrom(text: string, known: string[] = []): string | null {
   const t = text.trim();
   const at = t.lastIndexOf('/r/');
   const r = parseRoute(`${import.meta.env.BASE_URL}r/${(at < 0 ? t : t.slice(at + 3)).split(/[?#]/)[0]}`);
-  if (r.page === 'report' && isReportId(r.id)) return reportPath(r.id);
-  if (r.page === 'compare' && isReportId(r.left) && isReportId(r.right)) return comparePath(r.left, r.right);
-  return null;
+  if (r.page === 'report') {
+    const id = wholeId(r.id, known);
+    return id && reportPath(id);
+  }
+  if (r.page !== 'compare') return null;
+  const [left, right] = [wholeId(r.left, known), wholeId(r.right, known)];
+  return left && right && comparePath(left, right);
 }
 
 export function Home({ samples, offline }: { samples: Sample[]; offline: boolean }) {
@@ -33,7 +48,7 @@ export function Home({ samples, offline }: { samples: Sample[]; offline: boolean
 
   const open = (e: FormEvent) => {
     e.preventDefault();
-    const path = idFrom(text);
+    const path = idFrom(text, [...samples, ...recent].map((x) => x.id));
     if (path) go(path);
     else setWrong(true);
   };
@@ -56,7 +71,7 @@ export function Home({ samples, offline }: { samples: Sample[]; offline: boolean
             <input id="report-id" value={text} onChange={(e) => { setText(e.target.value); setWrong(false); }} aria-invalid={wrong} aria-describedby="id-wrong" autoComplete="off" autoCapitalize="off" spellCheck={false} placeholder="报告编号" />
             <button className="btn accent" disabled={!text.trim()}>打开</button>
           </div>
-          <p id="id-wrong" className="small bad-text" role="alert">{wrong && FAIL_TEXT.bad_id}</p>
+          <p id="id-wrong" className="small bad-text" role="alert">{wrong && offline && '样例没取到，短编号没处找。写完整的编号，或者刷新页面再试。'}{wrong && !offline && '没认出这个编号。完整的是 r- 加 16 位（0–9、a–f）。只写前 8 位以上时，只在样例和最近打开过的里找；没有，或者对上不止一份，就要写完整的。'}</p>
         </form>
 
         <h2>现成的样例</h2>

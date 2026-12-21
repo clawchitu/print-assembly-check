@@ -21,7 +21,7 @@ export function useModel(id: string): Loaded {
 }
 
 export const FAIL_TEXT: Record<LoadFail | 'bad_link', string> = {
-  bad_id: '这个编号的样子不对。报告编号是一串字母和数字，至少 6 位。',
+  bad_id: '这个编号的样子不对。报告编号是 r- 加 16 位（0–9、a–f）。',
   not_found: '没有找到这份报告。可能编号抄错了，也可能它没有放到这个网站上。',
   broken: '这份报告的文件坏了，读不出来。',
   offline: '现在取不到报告。检查一下网络再试。',

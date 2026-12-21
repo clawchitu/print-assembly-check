@@ -93,9 +93,20 @@ describe('对比的规矩', () => {
   });
 });
 
-it('按编号打开：编号、整条链接、对比链接都认，别的不认', () => {
-  expect(idFrom(' de8b8d139e55 ')).toBe('/r/de8b8d139e55');
-  expect(idFrom('https://x.com/r/de8b8d139e55#14c.path')).toBe('/r/de8b8d139e55');
-  expect(idFrom('https://x.com/r/de8b8d139e55..d2a1560b075f')).toBe('/r/de8b8d139e55..d2a1560b075f');
-  for (const bad of ['', '你好', 'a/b', '../../etc', 'https://x.com/']) expect(idFrom(bad)).toBeNull();
+describe('按编号打开', () => {
+  const [X, Y] = ['r-8b5564ae09d1f80c', 'r-0f9e57ba3fcf8205'];
+  it('编号、整条链接、对比链接都认，别的不认', () => {
+    expect(idFrom(` ${X} `)).toBe(`/r/${X}`);
+    expect(idFrom(X.slice(2).toUpperCase())).toBe(`/r/${X}`);
+    expect(idFrom(`https://x.com/r/${X}#14c.path`)).toBe(`/r/${X}`);
+    expect(idFrom(`https://x.com/r/${X}..${Y}`)).toBe(`/r/${X}..${Y}`);
+    for (const bad of ['', '你好', 'a/b', '../../etc', 'https://x.com/', 'de8b8d139e55', `${X}0`]) expect(idFrom(bad)).toBeNull();
+  });
+  it('只写前 8 位以上：只在知道的里找，正好一份才打开', () => {
+    expect(idFrom('8b5564ae', [X, Y, X])).toBe(`/r/${X}`);
+    expect(idFrom('r-8b5564ae0', [X, Y])).toBe(`/r/${X}`);
+    expect(idFrom('8b5564a', [X, Y])).toBeNull();
+    expect(idFrom('8b5564ae', [Y])).toBeNull();
+    expect(idFrom('8b5564ae', [X, 'r-8b5564ae00000000'])).toBeNull();
+  });
 });

@@ -16,7 +16,7 @@ export class LoadError extends Error {
 const BASE = import.meta.env.BASE_URL;
 export const meshUrl = (file: string) => `${BASE}meshes/${file}`;
 export const imageUrl = (id: string, file: string) => `${BASE}reports/${id}/${encodeURIComponent(file)}`;
-export const isReportId = (id: string) => /^[A-Za-z0-9_-]{6,64}$/.test(id);
+export const isReportId = (id: string) => /^r-[0-9a-f]{16}$/.test(id);
 
 async function getJson<T>(path: string): Promise<T> {
   let r: Response;
@@ -53,7 +53,7 @@ export async function loadBundle(id: string): Promise<Bundle> {
     getJson<MeshMap>(`${dir}/meshes.json`).catch((): MeshMap => ({})),
     loadSamples().catch((): Sample[] => []),
   ]);
-  if (!Array.isArray(report?.items) || !report.package || !Array.isArray(assembly?.steps) || !assembly.parts) throw new LoadError('broken');
+  if (!Array.isArray(report?.items) || !report.package || !Array.isArray(assembly?.steps) || !assembly.parts || report.report_id !== id) throw new LoadError('broken');
   return { id, report, assembly, meshes: matching(report, meshes), version: list.find((s) => s.id === id) };
 }
 
