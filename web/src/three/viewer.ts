@@ -61,6 +61,9 @@ export class Viewer {
   frames = 0;
   onUserInput: () => void = () => {};
   onLost: () => void = () => {};
+  onRestored: () => void = () => {};
+  /** 画布大小变了 */
+  onResize: () => void = () => {};
 
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -127,6 +130,11 @@ export class Viewer {
     this.canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
       if (!this.dead) this.onLost();
+    });
+    this.canvas.addEventListener('webglcontextrestored', () => {
+      if (this.dead) return;
+      this.onRestored();
+      this.render();
     });
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(host);
@@ -231,7 +239,9 @@ export class Viewer {
   /** 位置、透明度、封口：播放时每帧都走这里 */
   private place() {
     const planes = this.plane ? [this.plane] : [];
-    const p = this.entry ? this.entry.t / this.entry.ms : 1;
+    const run = this.entry ? this.entry.t / this.entry.ms : 1;
+    // 系统设了减少动态效果：只给起点和装好两个样子，中间不移动
+    const p = reducedMotion() ? (run < 0.5 ? 0 : 1) : run;
     for (const n of this.nodes.values()) {
       const { offset, from, isNew, explode } = n.part;
       const pos = new THREE.Vector3(...offset).addScaledVector(new THREE.Vector3(...explode), this.explode);
@@ -481,6 +491,7 @@ export class Viewer {
     this.H = Math.max(1, Math.round(r.height));
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(this.W, this.H, false);
+    this.onResize();
     this.render();
   }
 

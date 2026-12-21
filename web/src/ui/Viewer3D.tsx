@@ -37,14 +37,27 @@ const AZ = -62;
 const EL = 16;
 const NONE: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
-/** 过轴线、最朝着相机的那个切面方向 */
+/** 过轴线、最朝着相机的那个切面方向。先在坐标轴里挑，斜着的轴挑不到，就用视线去掉沿轴的那一份 */
 export function cutNormal(dir: Vec3, az = AZ, el = EL): Vec3 {
   const eye = basis(az, el).z;
   const all: Vec3[] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
   const score = (n: Vec3) => n[0] * eye.x + n[1] * eye.y + n[2] * eye.z;
   return all
     .filter((n) => Math.abs(n[0] * dir[0] + n[1] * dir[1] + n[2] * dir[2]) < 0.1)
-    .sort((a, b) => score(b) - score(a))[0] ?? [0, -1, 0];
+    .sort((a, b) => score(b) - score(a))[0] ?? across(dir, [eye.x, eye.y, eye.z]);
+}
+function across(dir: Vec3, eye: Vec3): Vec3 {
+  const len = Math.hypot(...dir);
+  const u = dir.map((x) => x / len);
+  const strip = (v: Vec3) => {
+    const along = v[0] * u[0] + v[1] * u[1] + v[2] * u[2];
+    return v.map((x, i) => x - along * u[i]) as Vec3;
+  };
+  let n = strip(eye);
+  // 正好顺着轴看过去，哪边都一样
+  if (Math.hypot(...n) < 1e-3) n = strip([1, 0, 0]);
+  const m = Math.hypot(...n);
+  return n.map((x) => x / m) as Vec3;
 }
 
 export function Viewer3D(props: Viewer3DProps) {
@@ -52,8 +65,14 @@ export function Viewer3D(props: Viewer3DProps) {
   const host = useRef<HTMLDivElement>(null);
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  // 显存被系统收走后，没还回来之前换动作也不能把空画布放出来
+  const [lost, setLost] = useState(false);
   const cb = useRef(props);
   cb.current = props;
+
+  // 画布多大；人转过镜头以后，大小变了也不抢回来
+  const [size, setSize] = useState('');
+  const touched = useRef(false);
 
   useEffect(() => {
     let v: Viewer;
@@ -63,8 +82,14 @@ export function Viewer3D(props: Viewer3DProps) {
       setState('failed');
       return;
     }
-    v.onUserInput = () => cb.current.onTouch?.();
-    v.onLost = () => setState('failed');
+    v.onUserInput = () => {
+      touched.current = true;
+      cb.current.onTouch?.();
+    };
+    v.onLost = () => setLost(true);
+    v.onRestored = () => setLost(false);
+    v.onResize = () => setSize(`${v.size.w}x${v.size.h}`);
+    setSize(`${v.size.w}x${v.size.h}`);
     setViewer(v);
     cb.current.onReady?.(v);
     return () => {
@@ -113,21 +138,26 @@ export function Viewer3D(props: Viewer3DProps) {
   // 镜头：第一次直接就位，之后转过去
   const playing = playback !== null;
   const flown = useRef<unknown[] | null>(null);
+  const sizeAt = useRef('');
   const insetKey = `${insets.top},${insets.right},${insets.bottom},${insets.left}`;
   useEffect(() => {
     if (!viewer || !loaded || still) return;
     // 只换零件（同一个角度切换两版）时镜头不动
     const key = [viewer, viewKey, explode, insetKey, closeUp, playing && parts];
-    if (flown.current?.every((x, i) => x === key[i])) return;
+    const was = flown.current;
+    const moved = !was || was.length !== key.length || key.some((x, i) => x !== was[i]);
+    if (!moved && (sizeAt.current === size || touched.current)) return;
     const go = (ms: number) => {
       const l = scene.labels[0];
       const focus = closeUp > 1 && l ? { at: l.to ? (l.at.map((p, i) => (p + l.to![i]) / 2) as Vec3) : l.at, zoom: closeUp } : undefined;
       const view: View = viewer.fitView(AZ, EL, { focus, route: playing });
       viewer.flyTo(view, ms);
     };
-    go(flown.current?.[0] === viewer ? 420 : 0);
+    go(moved && was?.[0] === viewer ? 420 : 0);
     flown.current = key;
-  }, [viewer, loaded, viewKey, explode, insetKey, closeUp, still, playing && parts]);
+    sizeAt.current = size;
+    touched.current = false;
+  }, [viewer, loaded, size, viewKey, explode, insetKey, closeUp, still, playing && parts]);
 
   useEffect(() => {
     if (!viewer || !loaded) return;
@@ -137,11 +167,12 @@ export function Viewer3D(props: Viewer3DProps) {
   }, [viewer, playback, loaded, shown]);
 
   const noModel = !parts.length;
+  const bad = lost || state === 'failed';
   return (
     <div className="viewer">
-      <div className="viewer-host" ref={host} hidden={state === 'failed' || noModel} />
-      {viewer && loaded && state === 'ready' && !explode && !noModel && playback === null && <LabelLayer viewer={viewer} labels={scene.labels} />}
-      {(state !== 'ready' || noModel) && (
+      <div className="viewer-host" ref={host} hidden={bad || noModel} />
+      {viewer && loaded && !bad && !explode && !noModel && playback === null && <LabelLayer viewer={viewer} labels={scene.labels} />}
+      {(bad || state !== 'ready' || noModel) && (
         <div className="viewer-note" style={{ top: insets.top, right: insets.right, bottom: insets.bottom, left: insets.left }}>
           {noModel ? null : state === 'loading' ? (
             <p className="muted">正在取模型…</p>

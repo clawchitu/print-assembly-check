@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { sliceMesh } from '../src/three/lines';
 import { openEdges, parsePart } from '../src/three/loader';
 import { cutNormal } from '../src/ui/Viewer3D';
+import { beside } from '../src/ui/LabelLayer';
 import { layoutLabels } from '../src/ui/labelLayout';
 import { sampleBundle, samples } from './fixtures';
 
@@ -20,6 +21,14 @@ describe('网格', () => {
     const g = await load(f);
     expect(openEdges(g.idx)).toBe(0);
     expect(g.geom.boundingSphere!.radius).toBeGreaterThan(1);
+    // 正面朝外：有向体积是正的
+    let v = 0;
+    const [a, b, c] = [0, 1, 2].map(() => new THREE.Vector3());
+    for (let i = 0; i < g.idx.length; i += 3) {
+      a.fromArray(g.pos, g.idx[i] * 3); b.fromArray(g.pos, g.idx[i + 1] * 3); c.fromArray(g.pos, g.idx[i + 2] * 3);
+      v += a.dot(b.cross(c)) / 6;
+    }
+    expect(v).toBeGreaterThan(0);
   });
 
   it('每个零件都有网格，没有没人用的文件', () => {
@@ -54,6 +63,12 @@ describe('网格', () => {
 it('切面过销轴、朝着相机', () => {
   expect(cutNormal([0, 0, -1])).toEqual([0, -1, 0]);
   expect(cutNormal([0, 1, 0])[1]).toBe(0);
+  // 斜着的轴也要过轴
+  for (const d of [[0.6, 0.48, 0.64], [1, 1, 1], [3, -2, 0.5]] as const) {
+    const n = cutNormal([...d]);
+    expect(Math.hypot(...n)).toBeCloseTo(1);
+    expect(n[0] * d[0] + n[1] * d[1] + n[2] * d[2]).toBeCloseTo(0);
+  }
 });
 
 describe('标注牌', () => {
@@ -89,4 +104,16 @@ it('窄的地方标注牌不盖住它指的点', () => {
   expect(box.ay < p.y || box.ay > p.y + box.h).toBe(true);
   expect(p.x).toBeGreaterThanOrEqual(8);
   expect(p.x + box.w).toBeLessThanOrEqual(382);
+});
+
+it('窄屏上三块牌一起也不盖住点', () => {
+  const boxes = [290, 322, 354].map((ay) => ({ ax: 200, ay, w: 200, h: 46 }));
+  const p = layoutLabels(boxes, { w: 390, h: 844 }, { top: 130, right: 0, bottom: 338, left: 0 }, { left: 40, right: 360 });
+  for (const q of p) for (const b of boxes) expect(b.ay < q.y || b.ay > q.y + 46).toBe(true);
+});
+
+it('尺寸线横着竖着都和两点平行', () => {
+  expect(beside({ x: 5, y: 0 }, { x: 5, y: 90 })).toEqual({ x: -1, y: 0 });
+  const n = beside({ x: 0, y: 0 }, { x: 90, y: 0 });
+  expect([Math.abs(n.x), n.y]).toEqual([0, -1]);
 });

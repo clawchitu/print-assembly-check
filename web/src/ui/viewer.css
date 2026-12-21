@@ -7,6 +7,11 @@
   position: absolute;
   inset: 0;
 }
+/* 藏起来也留着尺寸，换回来时镜头才算得对 */
+.viewer-host[hidden] {
+  display: block;
+  visibility: hidden;
+}
 .viewer-host canvas {
   display: block;
   width: 100%;

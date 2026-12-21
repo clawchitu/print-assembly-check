@@ -3,6 +3,16 @@ import type { Label } from '../model/scene';
 import type { Viewer } from '../three/viewer';
 import { layoutLabels } from './labelLayout';
 
+type Pt = { x: number; y: number };
+/** 尺寸线往哪边让开：和两点连线垂直，朝左；横着的朝上 */
+export function beside(a: Pt, b: Pt): Pt {
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  if (len < 1e-6) return { x: -1, y: 0 };
+  const n = { x: (b.y - a.y) / len, y: -(b.x - a.x) / len };
+  const flip = Math.abs(n.x) > 0.05 ? n.x > 0 : n.y > 0;
+  return flip ? { x: -n.x, y: -n.y } : n;
+}
+
 /**
  * 3D 上的引线和文字牌。用 HTML 画，每次 3D 重画后跟着挪位置；直接改样式，不走 React，转起来不卡。
  */
@@ -24,7 +34,9 @@ export function LabelLayer({ viewer, labels }: { viewer: Viewer; labels: Label[]
       const live = labels.map((_, i) => i).filter((i) => seen[i].on);
       const boxes = live.map((i) => {
         const { a, b } = seen[i];
-        return { ax: b ? a.x - 20 : a.x, ay: b ? (a.y + b.y) / 2 : a.y, w: tags[i].offsetWidth, h: tags[i].offsetHeight };
+        if (!b) return { ax: a.x, ay: a.y, w: tags[i].offsetWidth, h: tags[i].offsetHeight };
+        const n = beside(a, b);
+        return { ax: (a.x + b.x) / 2 + n.x * 20, ay: (a.y + b.y) / 2 + n.y * 20, w: tags[i].offsetWidth, h: tags[i].offsetHeight };
       });
       const spots = layoutLabels(boxes, viewer.size, viewer.region, viewer.extent());
       tags.forEach((t, i) => (t.style.visibility = seen[i].on ? 'visible' : 'hidden'));
@@ -38,8 +50,10 @@ export function LabelLayer({ viewer, labels }: { viewer: Viewer; labels: Label[]
         const ey = flat ? y + h / 2 : side === 'above' ? y + h : y;
         const bend = side === 'left' ? Math.max(ex, ax - 26) : flat ? Math.min(ex, ax + 26) : ex;
         const { a, b } = seen[i];
-        const tick = (p: { x: number; y: number }) => `M${a.x - 28},${p.y}H${a.x}`;
-        const d = b ? `${tick(a)}${tick(b)}M${ax},${a.y}V${b.y}M${ax},${ay}L${bend},${ey}L${ex},${ey}` : `M${ax},${ay}L${bend},${ey}L${ex},${ey}`;
+        const n = b ? beside(a, b) : { x: 0, y: 0 };
+        const off = (p: Pt, k: number) => `${p.x + n.x * k},${p.y + n.y * k}`;
+        const tick = (p: Pt) => `M${off(p, 28)}L${p.x},${p.y}`;
+        const d = b ? `${tick(a)}${tick(b)}M${off(a, 20)}L${off(b, 20)}M${ax},${ay}L${bend},${ey}L${ex},${ey}` : `M${ax},${ay}L${bend},${ey}L${ex},${ey}`;
         groups[i].querySelectorAll('path').forEach((p) => p.setAttribute('d', d));
         const [c1, c2] = groups[i].querySelectorAll('circle');
         c1.setAttribute('cx', String(a.x));
