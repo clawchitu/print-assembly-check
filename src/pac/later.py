@@ -6,10 +6,9 @@ takes it out of these tables; when they are empty this file goes.
 """
 from __future__ import annotations
 
-TOP = {"gears", "stackups"}
-RULE_KEYS = {"min_gap", "gear_min_depth_coef", "gear_min_contact_ratio", "axial_float_max", "hands_max"}
-ACTIONS = {"orient", "connect"}
-STEP = {"mode", "gravity", "plug", "to", "port"}
+RULE_KEYS = {"hands_max"}
+ACTIONS = {"orient"}
+STEP = {"mode", "gravity"}
 TABLE = {"standard_parts": {"head_diameter", "head_height", "outer_diameter", "inner_diameter", "thickness", "width", "height", "body_length", "bend_room"},
          "tools": {"straight", "handle_diameter"}}
 
@@ -30,8 +29,8 @@ def of_step(pkg, step) -> list[str]:
 
 
 def of_package(pkg) -> dict[str, list[str]]:
-    """{action: what its result would depend on and nobody looks at yet}. Besides what it uses itself: what was plugged
-    in before (`connect`); and what the hold says that a pin relies on, or the pin that relies on a hold.
+    """{action: what its result would depend on and nobody looks at yet}. Besides what it uses itself: a plug that
+    was put in before (`connect`), which no other action knows to be there; and what the hold says that a pin relies on, or the pin that relies on a hold.
 
     Not carried on to other actions: `stackups`, because every action is judged with the parts where they are drawn; and the sizes of a part next to it, because it
     is judged with the parts as they are drawn. Both are said (see `as_drawn`, `not_compared`)."""
@@ -42,7 +41,7 @@ def of_package(pkg) -> dict[str, list[str]]:
             tied = [k for t in pkg.steps if t.id in s.aligned_by or s.id in t.aligned_by for k in own[t.id]]
             if found := list(dict.fromkeys(own[s.id] + tied + before)):
                 out[s.id] = found
-        before += [k for k in own[s.id] if k == "connect"]
+        before += ["connect"] if s.action == "connect" else []
     return out
 
 

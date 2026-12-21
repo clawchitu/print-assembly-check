@@ -16,7 +16,7 @@ from pathlib import Path
 
 from . import __version__
 from .core import CATEGORY_ZH, DECIDES_ASSEMBLY, FAIL, NOT_YET, HARD, LOW, PASS, STATUS_ZH, STUCK, UNCHECKED, CANNOT, Item
-from .later import RULE_KEYS, TOP, as_drawn, not_compared, used
+from .later import RULE_KEYS, as_drawn, not_compared, used
 from .package import Package, Step, nth
 from .requirements import compare, dropped_steps, fingerprint, read, requirements
 from .text import canonical, deeper, no_twins, one_line, tidy
@@ -121,7 +121,7 @@ def _left_open(pkg: Package, left: list[Item], short: bool) -> str:
         return f"另有 {len(left)} 项没查"
     step = next(s for s in pkg.steps if s.id == first.step)
     what = {"final_clear": "到位后碰不碰", "path": "插入路线" if step.action == "insert" else "放入路线", "holes": "孔的位置",
-            "pin": "销的尺寸", "fits": "配合松紧", "press": "压不压得动", "entry": "找孔"}[first.check]
+            "pin": "销的尺寸", "fits": "配合松紧", "press": "压不压得动", "entry": "找孔", "plug": "插头"}[first.check]
     name = "" if short or not step.part else _name(pkg, step.part)
     return f"{name}{what}" + (f"等 {len(left)} 项没查" if len(left) > 1 else "没查")
 
@@ -134,7 +134,7 @@ def _cannot(pkg: Package, items: list[Item], short: bool) -> str:
                 return "被挡住，装不上"
             step = next(s for s in pkg.steps if s.id == i.step)
             by = [_name(pkg, n) for n in i.evidence.parts]
-            what = _name(pkg, step.part) if step.part else f"{step.raw['sub']} 这一摊"
+            what = _name(pkg, step.part) if step.part else pkg.standard[step.raw["plug"]].get("label", "插头") if step.action == "connect" else f"{step.raw['sub']} 这一摊"
             return f"{what}被{'、'.join([n.strip() for n in by[:-1]] + by[-1:])}挡住，装不上"
     return "装不上"
 
@@ -243,7 +243,7 @@ def verdict(pkg: Package, items: list[Item], cover: dict, base: dict | None = No
     parts = [n for n in dict.fromkeys(pkg.plan_step(i.step) for i in items)
              if _partly(pkg, n, items)]
     given, open_ = _only_said(pkg), not_compared(pkg)
-    not_yet, unused = [i for i in items if i.check == "not_yet"], used(pkg.data, TOP) + [f"rules.{k}" for k in used(pkg.data.get("rules") or {}, RULE_KEYS)]
+    not_yet, unused = [i for i in items if i.check == "not_yet"], [f"rules.{k}" for k in used(pkg.data.get("rules") or {}, RULE_KEYS)]
     why = [text for bad, text in (
         (c[FAIL], f"有 {c[FAIL]} 条不通过"), (c[UNCHECKED], f"有 {c[UNCHECKED]} 条未查"), (not items, "什么都没查"),
         (cover["total_steps"] is None, "总步数未知"), (cover["unchecked_steps"], f"其余 {cover['unchecked_steps']} 步未查"),
@@ -309,7 +309,7 @@ def _references(pkg: Package, step: Step, item: Item) -> list[str]:
             out.append(f"parts.{d}")
         elif table == "standard_parts":
             specs.append(next((s for s in pkg.standard if rest.startswith(f"{s}.")), None))
-        elif table == "tools" and rest in pkg.tools:
+        elif table == "tools" and rest in pkg.tools or table in ("steps", "holes", "limits", "gears", "stackups"):
             out.append(d)
     out += [f"steps.{step.id}", f"before.{step.id}"]
     if step.action == "insert" and item.check != "sight":
@@ -418,7 +418,7 @@ def summary_zh(report: dict, passed: bool = True) -> str:
         for g in a.get("as_drawn", []):          # a report from before does not have it
             guessed.setdefault(g["id"], (g, []))[1].append(_base(n))
     if guessed:
-        lines += ["有的件画在估的位置上，下面这些步骤只按画的位置查，别的位置没查：",
+        lines += ["有的件画在估的位置上，下面这些步骤只按画的位置查；走到两头碰不碰，见「估的尺寸走到两头」那几条：",
                   *[f"- {_md(g['label'])}：画的是 {g['value']:g}" + (f"，可能是 {g['range'][0]:g}–{g['range'][1]:g}" if g["range"] else "，没写可能的范围") +
                     f"（第 {'、'.join(dict.fromkeys(steps))} 步）" for g, steps in guessed.values()], ""]
     beside = Counter(n for a in report["actions"].values() for n in a.get("not_compared", {}))

@@ -88,7 +88,7 @@
 
 | 字段 | 说明 |
 |---|---|
-| `id` | 问题号：`<步骤>.<检查>`，比如 `14c.removal`。改版以后不变 |
+| `id` | 问题号：`<步骤>.<检查>`，比如 `14c.removal`；齿轮是 `gear.<id>.mesh`、`gear.<id>.float`，估的尺寸是 `stackup.<id>`，`step` 写它们算在哪个动作里。改版以后不变 |
 | `check`、`step`、`plan_step`、`title` | 哪种检查、哪个动作、属于计划里哪一步、中文标题 |
 | `status`、`status_zh`、`summary` | 通过 `pass` / 不通过 `fail` / 未查 `unchecked`，它的中文，和一句说明 |
 | `category`、`category_zh` | 不通过属于哪一类，见下；其他状态是 `null` |
@@ -102,7 +102,7 @@
 | `images` | 这一条的剖面图，文件名。不算进报告号 |
 | `reason` | 为什么未查；其他状态是 `null` |
 | `subject` | 查的是谁：`part` 和它要穿过、对准的 `holes` |
-| `depends_on` | 用到了说明里的哪些内容：`parts.`、`holes.`、`steps.`、`standard_parts.`、`tools.` 开头的引用，`limits` 是配合界限，`stackups` 是有件的位置靠估的尺寸，`before.<步骤>` 是这一步开始时装着哪些件，每件是固定、被销或螺丝带着，还是没固定（和步骤的先后有关） |
+| `depends_on` | 用到了说明里的哪些内容：`parts.`、`holes.`、`steps.`、`standard_parts.`、`tools.` 开头的引用，`limits` 是配合和余量的界限，`gears` 是齿轮那张表，`stackups` 是有件的位置靠估的尺寸，`before.<步骤>` 是这一步开始时装着哪些件，每件是固定、被销或螺丝带着，还是没固定（和步骤的先后有关） |
 | `details` | 各项检查自己的明细。找孔（`entry`）的 `layers[]` 有 `kind`：`hand` 手送的第一层、`moving` 会动的件、`fixed` 固定的件；`at_least` 是真时，偏多少没有找到上限。顶出（`removal`）的 `direct[]` 有 `from`：`far_end` 从另一头顶、`entry` 从入口那头顶。路边有包络或示意模型的件时，直插和顶出多一个 `rough_models[]`：`part`、`model`、`path_of` 谁走的路、`verdict`（`clear` 碰不到、`unsure` 说不准、`blocks` 一定挡）、`depth_mm` 正中进到模型里多深，超过 1 就不再往下量、`undrawn` 路上那个模型没画的孔（有才写） |
 
 ### 量到的数、界限和点

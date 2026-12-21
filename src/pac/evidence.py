@@ -54,6 +54,14 @@ ENGINE = {
     "route.SIDE_FINE": ("往旁边试移时的最小搜索尺度", "mm", "guess", "只用来找碰撞证据，不能证明安全"),
     "route.SIDE_TOL": ("旁边的空量到这么准", "mm", "guess", "自己定的计算精度"),
     "route.LOCATED_REACH": ("定位的件最多找到这么远", "mm", "guess", "自己推的：更远就没在挡"),
+    "gears.TIP_ANGLE": ("朝对方这么多度以内找齿顶", "度", "guess", "自己推的：一边一个多齿"),
+    "gears.TIP_TOL": ("齿顶半径和说明最多差", "mm", "guess", "自己推的：只容许模型和说明之间的取整误差"),
+    "gears.FLOAT_STEP": ("沿轴每隔这么远看一次碰不碰", "mm", "guess", "自己推的：挡着的件加上齿厚比这厚"),
+    "gears.FLOAT_TOL": ("沿轴碰到的位置找到这么准", "mm", "guess", "自己定的计算精度"),
+    "stackups.PRESS": ("螺丝再往前推这么多就碰到的，算它的头压着", "mm", "guess", "自己推的：比图上的取整误差大，比缝小"),
+    "stackups.CLOSER": ("近了不到这么多不算变近", "mm", "guess", "自己定的计算精度"),
+    "plug.PORT_TOL": ("说明写的口离那个件的模型最多", "mm", "guess", "自己推的：只容许取整误差"),
+    "plug.START": ("从口前面这么远开始看有没有东西挡", "mm", "guess", "自己定的计算精度"),
     "head.HEAD_REACH": ("螺丝头周围至少找到这么远", "mm", "guess", "自己推的：更远的只写「以上」"),
     "head.HEAD_STEP": ("螺丝头周围的空量到多细", "mm", "guess", "自己推的：比界限小得多"),
     "head.OFF_SEAT": ("螺丝头坐的面往上这么多才算旁边", "mm", "guess", "自己定的计算精度：座面本来就贴着头，高出座面的都算"),
@@ -75,6 +83,10 @@ RULE_ZH = {"tight_max_clearance": "直径间隙不超过这个数算紧", "slip_
            "tight_max_interference": "紧配合最多过盈", "self_tap_max_interference": "自攻最多过盈", "heat_set_max_interference": "热熔铜螺母最多过盈"}
 DESIGN_ZH = {"head_recess_extra": ("螺丝头那里的空，直径比头至少大", "1.5 是打印件项目常留的，批头和手指要进得去，未核实"),
              "passage_min": ("放进去的路上，不是定位面的地方每边至少空", "1 mm 是打印件项目常留的缝，未核实"),
+             "min_gap": ("估的尺寸走到两头时，会动的件离别的件至少", "1 mm 是打印件项目常留的缝，未核实"),
+             "gear_min_depth_coef": ("齿咬进去至少几个模数", "标准齿（齿顶高系数 1）的工作齿高是 2 个模数，未核实"),
+             "gear_min_contact_ratio": ("重合度至少", "教科书常用的下限，未核实"),
+             "axial_float_max": ("齿轮沿轴最多能窜", "自己推的：两面各留 0.3 mm 的转动间隙"),
              "tip_min_gap": ("螺丝尖沿轴往前，离别的件至少", "1 mm 是打印件项目常留的缝，未核实")}
 DIM_BASIS = {"drawing": "standard", "measured": "project", "model": "geometry", "estimated": "guess"}
 
@@ -152,14 +164,15 @@ def rule_limit(pkg: Package, key: str, op: str = "<=", hole: Hole | None = None,
     return out | ({"looser_than_default": True} if looser else {})
 
 
-def design_limit(pkg: Package, key: str, op: str, of: str) -> dict:
-    """A limit of `rules`; the package may set it. All of them ask for at least so much."""
+def design_limit(pkg: Package, key: str, op: str, of: str | None) -> dict:
+    """A limit of `rules`; the package may set it."""
     value, default, (label, why) = pkg.rules[key], RULE_DEFAULTS[key], DESIGN_ZH[key]
+    unit = {"gear_min_depth_coef": "个模数", "gear_min_contact_ratio": ""}.get(key, "mm")
     if key not in (pkg.data.get("rules") or {}):
-        return _limit(key, label, op, value, "mm", "engine", f"rules.{key}", "experience", f"{why}（引擎默认）", of)
-    return _limit(key, label, op, value, "mm", "package", f"rules.{key}", "project",
+        return _limit(key, label, op, value, unit, "engine", f"rules.{key}", "guess" if why.startswith("自己推的") else "experience", f"{why}（引擎默认）", of)
+    return _limit(key, label, op, value, unit, "package", f"rules.{key}", "project",
                   "装配说明里写的" + ("（和引擎默认相同）" if value == default else f"（引擎默认 {default:g}）"), of) | (
-                      {"looser_than_default": True} if value < default else {})
+                      {"looser_than_default": True} if (value > default if op == "<=" else value < default) else {})
 
 
 def dim_limit(key: str, label: str, op: str, value: float, dim: Dim, ref: str, of: str | None = None) -> dict:
