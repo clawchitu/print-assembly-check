@@ -13,6 +13,7 @@ from . import geom, motion
 from .core import PASS, UNCHECKED, Item, _bad_parts, advice, failed, guarded, unchecked
 from .evidence import Evidence, anchor, design_limit, dimension, engine_limit, measured
 from .package import Package, Step
+from .rough import MODEL_SLACK
 
 GRIPS = ("thread", "self_tap", "heat_set", "tight")      # a hole of these holds the pin or screw along its axis
 CLAMPS = ("thread", "self_tap")                          # and one of these pulls its head onto all it goes through
@@ -39,7 +40,7 @@ def pressed(pkg: Package, step: Step, bodies: dict[str, geom.Body]) -> set[str]:
     return out
 
 
-def _grown(start: set[str], ties: list[set[str]]) -> set[str]:
+def grown(start: set[str], ties: list[set[str]]) -> set[str]:
     out, before = set(start), None
     while out != before:
         before = set(out)
@@ -57,9 +58,9 @@ def _tie(pkg: Package, step: Step, bodies: dict[str, geom.Body]) -> tuple[set[st
     return held | set(step.brings), [(step.part, n) for n, _ in fits if n not in held]
 
 
-def fastened(pkg: Package, start: set[str], bodies: dict[str, geom.Body]) -> set[str]:
-    """Everything that is tied to these parts by screws and tight pins, or was there with them from the start."""
-    return _grown(start, [set(s.installed) for s in pkg.steps if s.action == "state"] + [_tie(pkg, s, bodies)[0] for s in pkg.steps if s.action == "insert"])
+def tied(pkg: Package, bodies: dict[str, geom.Body]) -> tuple[list[set[str]], list[set[str]]]:
+    """(what was there together from the start, what screws and tight pins tie together)."""
+    return [set(s.installed) for s in pkg.steps if s.action == "state"], [_tie(pkg, s, bodies)[0] for s in pkg.steps if s.action == "insert"]
 
 
 def sides(pkg: Package, stack: dict, bodies: dict[str, geom.Body]) -> tuple[set[str], set[str], set[str]] | None:
@@ -75,13 +76,20 @@ def sides(pkg: Package, stack: dict, bodies: dict[str, geom.Body]) -> tuple[set[
             continue
         ties.append(held)
         rides += on_it
-    along, stay = _grown(moves, ties), _grown({base}, ties)
+    along, stay = grown(moves, ties), grown({base}, ties)
     if along & stay:
         return None
-    for pin, n in rides:            # what only turns on a pin stays where the pin is
-        for one, other in ((along, stay), (stay, along)):
-            if pin in one and n not in other:
-                one.add(n)
+    # What only turns on a pin stays where the pin is. On pins of both sides, or on what is itself on both: nobody said with which.
+    left = {n for pair in rides for n in pair} - along - stay - across
+    while left:
+        lot = grown({left.pop()}, [*ties, *({p, n} for p, n in rides if not {p, n} & (along | stay | across))])
+        left -= lot
+        meets = {n for pair in rides if set(pair) & lot for n in pair} - lot
+        if not meets & across:
+            if meets & along and not meets & stay:
+                along |= lot
+            elif meets & stay and not meets & along:
+                stay |= lot
     return along, stay, across
 
 
@@ -95,6 +103,11 @@ def _gap(p: geom.Corners, q: geom.Corners) -> float:
     return max(max(p[0][i] - q[1][i], q[0][i] - p[1][i]) for i in range(3))
 
 
+def _slack(pkg: Package, *parts: str) -> float:
+    """How much nearer two parts may be than they are drawn. (A hull is never too small.)"""
+    return MODEL_SLACK if any(pkg.parts[n].model == "schematic" for n in parts) else 0.0
+
+
 def _untied(pkg: Package, along: set[str], stay: set[str], across: set[str], bodies: dict[str, geom.Body], near: float) -> set[str]:
     """What is tied to neither side and next to both, itself or through others like it: one of the two it could meet."""
     left, out = {n for n in pkg.parts if n not in along | stay | across}, set()
@@ -103,10 +116,10 @@ def _untied(pkg: Package, along: set[str], stay: set[str], across: set[str], bod
         while edge:
             n = edge.pop()
             lot.add(n)
-            new = {o for o in left if _gap(bodies[n].box, bodies[o].box) <= near}
+            new = {o for o in left if _gap(bodies[n].box, bodies[o].box) <= near + _slack(pkg, n, o)}
             left -= new
             edge |= new
-        if all(any(_gap(bodies[n].box, bodies[m].box) <= near for n in lot for m in side) for side in (along, stay)):
+        if all(any(_gap(bodies[n].box, bodies[m].box) <= near + _slack(pkg, n, m) for n in lot for m in side) for side in (along, stay)):
             out |= lot
     return out
 
@@ -153,17 +166,18 @@ def _stackup_item(pkg: Package, stack: dict, step: Step, iid: str, title: str, d
     rows, open_ = [], []
     for m in sorted(along):
         for f in sorted(stay):
-            if _gap(bodies[m].box, bodies[f].box) > limit + far:
+            asked = limit + _slack(pkg, m, f)
+            if _gap(bodies[m].box, bodies[f].box) > asked + far:
                 continue
             own = m in stack["moves"] and f == stack["relative_to"]          # how near these two are is what the size says
             if geom.common_pieces(bodies[f], bodies[m]):
-                already += [] if own else [(m, f)]
+                already.append((m, f))
                 continue
             now = pkg.parts[m].shape.distance_to(pkg.parts[f].shape)
             for end, d in ends.items():
-                gap, moved, pieces, why = _worst(pkg, m, f, bodies, way, d, limit) if d else (now, 0.0, [], "")
+                gap, moved, pieces, why = _worst(pkg, m, f, bodies, way, d, asked) if d else (now, 0.0, [], "")
                 open_ += [f"{pkg.parts[m].label} 和 {why}"] if why else []
-                if pieces or gap < min(now, limit) - CLOSER and not own:
+                if pieces or gap < min(now, asked) - CLOSER and not own:
                     rows.append({"part": m, "beside": f, "end": end, "size_mm": round(dim.value + moved, 3), "gap_mm": None if pieces else round(gap, 3), "gap_as_drawn_mm": round(now, 3),
                                  "overlap_mm3": round(sum(abs(p.volume) for p in pieces), 4), "exact": pkg.parts[m].model == pkg.parts[f].model == "exact", "_at": pieces})
     rows.sort(key=lambda r: (r["gap_mm"] is not None, r["gap_mm"] or 0.0, -r["overlap_mm3"]))

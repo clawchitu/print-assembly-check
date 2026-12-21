@@ -6,9 +6,10 @@ import build123d as bd
 import pytest
 from synth import box, build, cyl, hole, plate
 
+from pac import motion
 from pac.core import FAIL, LOW, PASS, UNCHECKED
 from pac.engine import check_assembly, run_checks
-from pac.gears import contact_ratio
+from pac.gears import _travel, contact_ratio
 from pac.geom import digest
 from pac.package import PackageError, load
 
@@ -216,3 +217,127 @@ def test_teeth_behind_the_wheel_do_not_matter(tmp_path):
         bd.export_step(wheel(X, 7, 4, 8, 1.25, 0) + box(X - 15, X - 5, -2, 2, 4, 8), str(f))
         d["parts"]["one"]["sha256"] = digest(f)
     assert pair(tmp_path, apart=11.9, change=change)["gear.g.mesh"].status == PASS
+
+
+# --- what lets a wheel move though the description names it elsewhere ---
+
+ON_AXIS = {"part": "two", "teeth": 12, "axis": {"point": [X + 11.95, 0, 0], "dir": [0, 0, 1]}}
+
+
+def fits(d, turn, seat):
+    for h in d["holes"]:
+        h.update({"turn": turn, "seat": seat}.get(h["id"], {}))
+
+
+def put(root, d, n, shape):
+    f = root / d["parts"][n]["file"]
+    bd.export_step(shape, str(f))
+    d["parts"][n]["sha256"] = digest(f)
+
+
+@pytest.mark.parametrize("written, seat, status", [("axis_hole", "slip", FAIL), ("axis", "slip", UNCHECKED), ("axis_hole", "tight", PASS), ("axis", "tight", PASS)])
+def test_tight_wheel_on_a_pin(tmp_path, written, seat, status):
+    def change(d):
+        fits(d, {"fit": "tight", "diameter": 2.0}, {"fit": seat, "diameter": 2.4 if seat == "slip" else 2.0})
+        if written == "axis":
+            d["gears"][0]["b"] = ON_AXIS
+    i = pair(tmp_path, apart=11.95, bore=2.0, change=change)["gear.g.mesh"]
+    assert i.status == status and (status != UNCHECKED or "都是松的" in i.reason) and (status != PASS or "按不晃算" in i.summary)
+
+
+def test_pin_through_a_wheel_that_is_not_said_to_be_on_it(tmp_path):
+    def change(d):
+        d["steps"][-1]["through"] = ["seat"]
+        d["holes"] = [h for h in d["holes"] if h["id"] != "turn"]
+        d["gears"][0]["b"] = ON_AXIS
+    i = pair(tmp_path, apart=11.95, change=change)["gear.g.mesh"]
+    assert i.status == UNCHECKED and "是松是紧" in i.reason
+
+
+@pytest.mark.parametrize("seat, status", [("slip", UNCHECKED), ("tight", PASS)])
+def test_own_shaft_in_a_hole(tmp_path, seat, status):
+    def change(d):
+        put(tmp_path, d, "two", wheel(X + 11.95, 7, 4, 8, 0.5, 15) + cyl(1.0, -2, 8, X + 11.95, 0))
+        d["holes"] = [h for h in d["holes"] if h["id"] != "turn"]
+        fits(d, {}, {"fit": seat, "diameter": 2.4 if seat == "slip" else 2.0})
+        d["steps"][0]["installed"].remove("two")
+        del d["parts"]["axle"]
+        d["parts"]["two"].update(kind="standard", spec="axle")
+        d["steps"][-1].update(part="two", through=["seat"])
+        d["gears"][0]["b"] = ON_AXIS
+    assert pair(tmp_path, apart=11.95, change=change)["gear.g.mesh"].status == status
+
+
+@pytest.mark.parametrize("above, status", [(9, FAIL), (1.2, PASS)])
+def test_wheel_that_takes_its_pin_along(tmp_path, above, status):
+    """Tight on a pin with a head, and the pin is loose in the floor: its own head stops nothing."""
+    def change(d):
+        put(tmp_path, d, "axle", cyl(1.0, -2, 8, X + 12, 0) + cyl(2.0, 8, 9, X + 12, 0))
+        fits(d, {"fit": "tight", "diameter": 2.0}, {"fit": "slip", "diameter": 2.2})
+    i = pair(tmp_path, bore=2.0, above=above, change=change)["gear.g.float"]
+    assert i.status == status and i.details["wheels"][0]["stopped_by"][1] == "floor"
+    assert i.details["float_mm"] == pytest.approx(0.5, abs=0.02) if status == PASS else i.details["at_least"]
+
+
+def test_stop_that_only_slips_on_the_pin(tmp_path):
+    def change(d):
+        put(tmp_path, d, "lid", box(X - 20, X + 30, -15, 15, 8.3, 12.3) - cyl(1.1, 5, 20, X + 12, 0))
+        put(tmp_path, d, "axle", cyl(1.0, -2, 13, X + 12, 0))
+        d["standard_parts"]["axle"]["length"]["value"] = 15
+        d["steps"][0]["installed"].remove("lid")
+        d["steps"].insert(-1, {"id": "15", "action": "place", "part": "lid"})
+        d["holes"].append({"id": "lh", "part": "lid", "label": "lh", "from": [X + 12, 0, 12.3], "to": [X + 12, 0, 8.3], "diameter": 2.2, "fit": "slip"})
+        d["steps"][-1]["axis"]["point"][2] = 12.3
+        d["steps"][-1]["through"] = ["lh", "turn", "seat"]
+    i = pair(tmp_path, change=change)["gear.g.float"]
+    assert i.status == UNCHECKED and "lid 没写怎么和它的轴固定" in i.reason
+
+
+def test_head_of_a_pin_that_nothing_holds(tmp_path):
+    """Loose in the wheel and in the floor: the head goes up with the wheel."""
+    def change(d):
+        put(tmp_path, d, "axle", cyl(1.0, -2, 8.1, X + 12, 0) + cyl(2.0, 8.1, 9, X + 12, 0))
+        fits(d, {}, {"fit": "slip", "diameter": 2.2})
+    i = pair(tmp_path, above=9, change=change)["gear.g.float"]
+    assert i.status == UNCHECKED and "axle 没写怎么" in i.reason
+
+
+def test_thin_stop(tmp_path):
+    """Thinner than any step: found all the same, at the right place."""
+    tooth, stop = (motion.Part(box(-1, 1, -1, 1, *z)) for z in ((0, 0.1), (0.21, 0.23)))
+    far, by, doubt = _travel({"tooth": tooth}, {"stop": stop}, 1, 3)
+    assert by == "stop" and not doubt and far == pytest.approx(0.11, abs=0.006)
+    assert _travel({"tooth": tooth}, {"stop": stop}, -1, 3) == (3, None, "")
+
+
+def test_teeth_that_barely_share_a_height(tmp_path):
+    """0.3 mm of the teeth are beside each other, and the wheel can slide 0.6."""
+    def change(d):
+        put(tmp_path, d, "one", wheel(X, 7, 7.7, 11, 1.25, 0))
+        put(tmp_path, d, "lid", box(X + 5.5, X + 30, -15, 15, 8.3, 12.3) - cyl(1.5, 5, 20, X + 11.9, 0))
+    r = pair(tmp_path, apart=11.9, change=change)
+    i = r["gear.g.float"]
+    assert i.details["both_toothed_mm"] == pytest.approx(0.3, abs=0.01) and i.status == UNCHECKED and "只有 0.30 mm 宽" in i.reason
+    assert "宽 0.30 mm" in r["gear.g.mesh"].summary
+
+
+def test_one_long_tooth_among_short_ones(tmp_path):
+    def change(d):
+        short = wheel(X, 6.6, 4, 8, 1.25, 0) + bd.Pos(X, 0, 0) * box(4, 6.98, -0.5, 0.5, 4, 8)
+        put(tmp_path, d, "one", short)
+    i = pair(tmp_path, apart=11.9, change=change)["gear.g.mesh"]
+    assert i.status == UNCHECKED and "量到 6.60" in i.reason
+
+
+def test_flange_screwed_to_the_wheel(tmp_path):
+    """It goes up with the wheel and stops nothing."""
+    def change(d):
+        put(tmp_path, d, "lid", cyl(3, 8.1, 9, X + 12, 0) - cyl(1.5, 5, 20, X + 12, 0))
+        f = tmp_path / "s.step"
+        bd.export_step(cyl(0.4, 6, 9, X + 14, 0) + cyl(0.8, 9, 10, X + 14, 0), str(f))
+        d["parts"]["s"] = {"file": "s.step", "sha256": digest(f), "kind": "standard", "spec": "s"}
+        d["standard_parts"]["s"] = {"diameter": {"value": 0.8, "source": "drawing"}, "length": {"value": 3, "source": "drawing"}}
+        d["holes"] += [{"id": f"s{n}", "part": n, "label": "s", "from": [X + 14, 0, a], "to": [X + 14, 0, b], "diameter": 0.8, "fit": fit} for n, a, b, fit in (("lid", 9, 8.1, "slip"), ("two", 8, 4, "self_tap"))]
+        d["steps"].append({"id": "21", "action": "insert", "part": "s", "axis": {"point": [X + 14, 0, 9], "dir": [0, 0, -1]}, "through": ["slid", "stwo"]})
+    i = pair(tmp_path, change=change)["gear.g.float"]
+    assert i.status == FAIL and i.details["at_least"]

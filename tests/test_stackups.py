@@ -1,11 +1,13 @@
 """A size that is a guess and decides where parts are: both ends of its range."""
 import json
 
+import build123d as bd
 import pytest
 from synth import box, build, cyl, hole, plate
 
 from pac.core import FAIL, LOW, PASS, UNCHECKED
 from pac.engine import check_assembly, run_checks
+from pac.geom import digest
 from pac.package import load
 
 BASE = {"top": plate(7, 10), "low": plate(0, 3)}
@@ -172,3 +174,48 @@ def test_screw_that_holds_both_does_not_take_the_arm_along(tmp_path):
         d["steps"] += [{"id": "22", "action": "insert", "part": "scr", "axis": {"point": [X, 0, 10], "dir": [0, 0, -1]}, "through": ["h", "m"]}, {"id": "23", "action": "place", "part": "arm"}]
     i = stack(tmp_path, change=middle)
     assert i.details["holds_both"] == ["scr"] and i.details["moves_along"] == ["horn"]
+
+
+@pytest.mark.parametrize("ring", [False, True])
+def test_overlap_with_what_it_is_measured_from(tmp_path, ring):
+    """The shaft of the motor is drawn into the horn: then a boss beside it cannot be compared either."""
+    def change(d):
+        m = box(X - 8, X + 8, -8, 8, 0, 4) + box(X + 3, X + 4, -4, 4, 3, 4.7)
+        if ring:
+            m += cyl(3, 3, 5.5, X, 0) - cyl(2.4, 2, 6, X, 0)
+        f = tmp_path / d["parts"]["motor"]["file"]
+        bd.export_step(m, str(f))
+        d["parts"]["motor"]["sha256"] = digest(f)
+    i = stack(tmp_path, (4.5, 5.1), change=change)
+    assert i.status == (UNCHECKED if ring else FAIL) and i.details["overlap_as_drawn"] == ([["horn", "motor"]] if ring else [])
+
+
+@pytest.mark.parametrize("model, status", [("schematic", UNCHECKED), ("envelope", PASS)])
+def test_sketch_nearly_in_the_way(tmp_path, model, status):
+    """The head ends 1.05 mm under a lid that may be a millimetre lower than drawn."""
+    assert stack(tmp_path, (4.9, 5.95), models={"lid": model}).status == status
+
+
+@pytest.mark.parametrize("order", [(1, 2), (2, 1)])
+@pytest.mark.parametrize("both", [True, False])
+def test_link_on_pins(tmp_path, order, both):
+    """Loose on a pin of each side it goes with neither, whichever pin comes first; on pins of the arm only it goes with the arm."""
+    more = {"link": box(X + 10, X + 40, -3, 3, 10.2, 12.2) - cyl(1.1, 9, 13, X + 14, 0) - cyl(1.1, 9, 13, X + 36, 0),
+            "p1": cyl(1.0, 8, 13, X + 14, 0), "p2": cyl(1.0, 8, 13, X + 36, 0), "br": box(X + 30, X + 40, -4, 4, 0, 10) - cyl(1.0, 7, 11, X + 36, 0)}
+
+    def change(d):
+        d["steps"][0]["installed"].append("br")
+        d["steps"] = [s for s in d["steps"] if not s["id"].startswith("3")] + [{"id": "30", "action": "place", "part": "link"}]
+        d["standard_parts"]["p"] = {"diameter": {"value": 2.0, "source": "drawing"}, "length": {"value": 5, "source": "drawing"}}
+        f = tmp_path / d["parts"]["arm"]["file"]
+        bd.export_step(box(X - 6, X + 20, -4, 4, 8, 10) - cyl(1.1, 7, 11, X, 0) - cyl(1.0, 7, 11, X + 14, 0), str(f))
+        d["parts"]["arm"]["sha256"] = digest(f)
+        for i in order:
+            x, own = {1: (X + 14, "arm"), 2: (X + 36, "br")}[i]
+            d["parts"][f"p{i}"].update(kind="standard", spec="p")
+            d["holes"] += [{"id": f"l{i}", "part": "link", "label": "l", "from": [x, 0, 12.2], "to": [x, 0, 10.2], "diameter": 2.2, "fit": "slip"},
+                           {"id": f"o{i}", "part": own, "label": "o", "from": [x, 0, 10], "to": [x, 0, 8], "diameter": 2.0, "fit": "tight"}]
+            d["steps"].append({"id": f"3{i}", "action": "insert", "part": f"p{i}", "axis": {"point": [x, 0, 12.2], "dir": [0, 0, -1]}, "through": [f"l{i}", f"o{i}"] if both or i == 1 else [f"o{i}"]})
+    i = stack(tmp_path, (5, 5.5), lid=16, more=more, change=change)
+    assert ("link" in i.details["tied_to_neither"]) == both and ("link" in i.details["moves_along"]) != both
+    assert i.status == (UNCHECKED if both else PASS)

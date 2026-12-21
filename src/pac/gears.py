@@ -9,20 +9,18 @@ from dataclasses import dataclass
 
 import build123d as bd
 
-from . import geom
-from .core import PASS, UNCHECKED, Item, _bad_parts, advice, failed, guarded, unchecked
+from . import geom, motion
+from .core import FAIL, PASS, UNCHECKED, Item, _bad_parts, advice, failed, guarded, unchecked
 from .evidence import Evidence, anchor, computed_limit, design_limit, measured
 from .holes import DIAMETER_TOL, POSITION_TOL
 from .package import Hole, Package, Step
 from .rough import MODEL_SLACK
-from .stackups import fastened
+from .stackups import CLAMPS, GRIPS, grown, tied
 
 TIP_ANGLE = 50.0        # degrees to each side of the line between the axes in which the tips are looked for
 TIP_TOL = 0.05          # mm: how far the tips may be from what the description says
 HEIGHTS = 5             # cuts across the wheels, spread over the height both have
 RING = 0.02             # mm: half of how thick such a cut is
-FLOAT_STEP = 0.25       # mm between the positions looked at along the axis
-FLOAT_TOL = 0.005       # mm: a stop is found to this resolution
 
 
 class Open(ValueError):
@@ -42,6 +40,9 @@ class Wheel:
     tip: float = 0.0
     root: float = 0.0
     thick: float = 0.0
+    face: float = 0.0               # mm along the axis in which both wheels have teeth
+    axle: Step | None = None        # the action that puts in the pin it is on
+    seats: tuple[str, ...] = ()     # the other parts that pin goes through
 
 
 def at_action(pkg: Package, gear: dict) -> Step:
@@ -109,8 +110,10 @@ def _wheels(pkg: Package, gear: dict, pins: list[Step]) -> tuple[Wheel, Wheel, b
         w, seen = next(((w, c[i]) for i, w in enumerate((a, b)) for c in cuts if not any(x[i].right for x in cuts)), (None, None))
         raise Open("两个齿轮有齿的地方高低错开，没有同时有齿的一段" if w is None else
                    f"{pkg.parts[w.part].label} 朝对方那一侧" + (f"量到的齿距是 {seen.pitch:.1f} 度，按说明 {w.teeth} 个齿该是 {360 / w.teeth:.1f} 度，对不上" if seen.pitch else "量不出齿"))
+    ends = [_toothed(w, o, m) for w, o in ((a, b), (b, a))]
+    face = max(0.0, min(e[1] for e in ends) - max(e[0] for e in ends))
     for i, w in enumerate((a, b)):
-        w.tip, w.root, w.thick = min(c[i].tip for c in good), max(c[i].root for c in good), max(c[i].thick for c in good)
+        w.tip, w.root, w.thick, w.face = min(c[i].tip for c in good), max(c[i].root for c in good), max(c[i].thick for c in good), face
         want = m * (w.teeth / 2 + gear["addendum_coef"])
         if abs(w.tip - want) > TIP_TOL:
             raise Open(f"{pkg.parts[w.part].label} 的齿顶半径按说明是 {want:.2f}，模型上朝对方那一侧量到 {w.tip:.2f}，对不上")
@@ -127,24 +130,42 @@ class Cut:
     right: bool = False             # as many teeth as the description says
 
 
+def _turn(w: Wheel, other: Wheel, x: float, y: float) -> float:
+    """The angle at the axis of `w` from the other wheel to a place."""
+    return (math.atan2(y - w.y, x - w.x) - math.atan2(other.y - w.y, other.x - w.x) + math.pi) % (2 * math.pi) - math.pi
+
+
+def _ring(w: Wheel, module: float, low: float, high: float) -> bd.Solid:
+    r = module * w.teeth / 2
+    return geom.cylinder_z(r + RING, low, high, w.x, w.y) - geom.cylinder_z(r - RING, low - 1, high + 1, w.x, w.y)
+
+
+def _toothed(w: Wheel, other: Wheel, module: float) -> tuple[float, float]:
+    """From where to where along the axis the wheel has teeth, by the tooth next to the other wheel that is the shortest."""
+    box, near = w.shape.bounding_box(), 1.5 * math.pi / w.teeth
+    boxes = [p.bounding_box() for p in geom.common_pieces(w.shape, _ring(w, module, box.min.Z - 1, box.max.Z + 1)) for c in [p.center()] if abs(_turn(w, other, c.X, c.Y)) <= near]
+    return (max(b.min.Z for b in boxes), min(b.max.Z for b in boxes)) if boxes else (0.0, 0.0)
+
+
 def _teeth(w: Wheel, other: Wheel, module: float, z: float) -> Cut:
     """Teeth are what the pitch circle goes through."""
-    way, r = math.atan2(other.y - w.y, other.x - w.x), module * w.teeth / 2
+    r = module * w.teeth / 2
 
     def turn(x: float, y: float) -> float:
-        return (math.atan2(y - w.y, x - w.x) - way + math.pi) % (2 * math.pi) - math.pi
-    ring = geom.cylinder_z(r + RING, z - RING, z + RING, w.x, w.y) - geom.cylinder_z(r - RING, z - 1, z + 1, w.x, w.y)
+        return _turn(w, other, x, y)
+    ring = _ring(w, module, z - RING, z + RING)
     side = math.radians(TIP_ANGLE)
     found = sorted((turn(c.X, c.Y), p.volume / (2 * RING) ** 2) for p in geom.common_pieces(w.shape, ring) for c in [p.center()])
     found = [x for x in found if abs(x[0]) <= side]
     gaps = [q[0] - p[0] for p, q in zip(found, found[1:])]
     slab = geom.cylinder_z(geom.reach_from_axis(w.shape) + math.hypot(w.x, w.y) + 1, z - RING, z + RING)
-    far = [math.hypot(v.X - w.x, v.Y - w.y) for p in geom.common_pieces(w.shape, slab) for v in p.vertices() if abs(turn(v.X, v.Y)) <= side]
-    near = [x for x in far if x > r / 2]
+    want = 2 * math.pi / w.teeth
+    spots = [(turn(v.X, v.Y), math.hypot(v.X - w.x, v.Y - w.y)) for p in geom.common_pieces(w.shape, slab) for v in p.vertices()]
+    near = [x for t, x in spots if abs(t) <= side and x > r / 2]
+    tips = [max((x for t, x in spots if abs(t - at) < want / 2), default=0.0) for at, _ in found]
     if len(found) < 2 or not near:
         return Cut()
-    want = 2 * math.pi / w.teeth
-    return Cut(max(near), min(near), max(t for _, t in found), math.degrees(sum(gaps) / len(gaps)), all(abs(g - want) < 0.1 * want for g in gaps) and len(found) >= math.floor(2 * side / want))
+    return Cut(min(tips), min(near), max(t for _, t in found), math.degrees(sum(gaps) / len(gaps)), all(abs(g - want) < 0.1 * want for g in gaps) and len(found) >= math.floor(2 * side / want))
 
 
 def _wheel(pkg: Package, plane: bd.Plane, raw: dict, pins: list[Step]) -> Wheel:
@@ -160,9 +181,11 @@ def _wheel(pkg: Package, plane: bd.Plane, raw: dict, pins: list[Step]) -> Wheel:
     at = min(walls, key=lambda w: w.offset_from((q.X, q.Y)))
     if hole is None and (free := next((h for h in pkg.holes.values() if h.part == part.name and h.fit in ("slip", "loose") and _on(plane, h, at)), None)):
         raise Open(f"{part.label} 的轴那里，说明里有个间隙配合的孔（{free.id}）：套在它上面转的话要写成 axis_hole")
-    play, held = 0.0, True
-    if hole:
-        if not pins or not (mine := [s for s in pins if hole.id in s.raw["through"]]):
+    play, held, mine, seats = 0.0, True, [], []
+    if hole is None:
+        _said_fixed(pkg, plane, part.name, at)
+    else:
+        if not (mine := [s for s in pins if hole.id in s.raw["through"]]):
             raise Open(f"没有哪一步往 {hole.label} 里装轴，晃多少算不出")
         spec = pkg.parts[mine[0].part].spec
         d = pkg.spec_dim(pkg.standard, spec, "diameter", f"standard_parts.{spec}")
@@ -173,12 +196,28 @@ def _wheel(pkg: Package, plane: bd.Plane, raw: dict, pins: list[Step]) -> Wheel:
         seats = [pkg.holes[h] for h in mine[0].raw["through"] if h != hole.id]
         if not seats:
             raise Open(f"{hole.label} 里那根轴，说明里没写它还穿过哪个件，晃多少算不出")
-        if not any(h.fit not in ("slip", "loose") for h in seats):      # the axle moves in what carries it, too
+        if not any(h.fit in GRIPS for h in seats):      # the axle moves in what carries it, too
             if not all(h.diameter.trusted for h in seats):
                 raise Open(f"{seats[0].label} 的直径是估的又没写误差范围，晃多少算不出")
             play += max(max(0.0, (h.diameter.hi - d.lo) / 2) for h in seats)
             held = False
-    return Wheel(part.name, raw["teeth"], shape, at.x, at.y, play, hole, held)
+    return Wheel(part.name, raw["teeth"], shape, at.x, at.y, play, hole, held, axle=mine[0] if mine else None, seats=tuple(dict.fromkeys(h.part for h in seats)))
+
+
+def _said_fixed(pkg: Package, plane: bd.Plane, name: str, at: geom.Bore) -> None:
+    """A wheel whose axis is only a line is taken not to wander. Not when something in the description lets it."""
+    here = {h.id for h in pkg.holes.values() if _on(plane, h, at)}
+    steps = [s for s in pkg.steps if s.action == "insert" and (s.part == name or here & set(s.raw["through"]))]
+    label = pkg.parts[name].label
+    for s in steps:
+        fits = [(pkg.holes[h].part, pkg.holes[h].fit) for h in s.raw["through"]]
+        others = [f for n, f in fits if n != name]
+        if others and not any(f in GRIPS for f in others):
+            raise Open(f"{label} 的轴那里，第 {s.id} 步装的 {pkg.parts[s.part].label} 在别的件里都是松的，晃多少没算进来：套在或压在它上面的，要写成 axis_hole")
+        if s.part != name and all(n != name for n, _ in fits) and not any(f in CLAMPS for f in others):
+            raise Open(f"{label} 的轴那里有第 {s.id} 步装的 {pkg.parts[s.part].label}，没写它在 {label} 里是松是紧：套在或压在它上面的，要写成 axis_hole")
+    if free := next((h for h in here if pkg.holes[h].fit in ("slip", "loose") and not any(h in s.raw["through"] for s in steps)), None):
+        raise Open(f"{label} 的轴那里，说明里有个间隙配合的孔（{free}），没写哪一步往里装什么，晃多少算不出")
 
 
 def _on(plane: bd.Plane, h: Hole, at: geom.Bore) -> bool:
@@ -211,8 +250,10 @@ def _mesh_item(sess, gear: dict, step: Step, wheels, there: list[str], iid: str,
     shaky = f"，轴孔晃开时 {depth - play:.2f}" if play > 0.005 else ""
     say = f"{names} 的齿咬进去 {depth:.2f} mm{shaky}（{(depth - play) / m:.2f} 个模数），重合度最差 {worst:.2f}"
     short, few = depth - play < need - 0.01, worst < need_ratio - 0.005
+    details["both_toothed_mm"] = round(a.face, 3)
     if not short and not few:
-        return Item(iid, step.id, title, PASS, say, details, deps)
+        still = [pkg.parts[w.part].label for w in (a, b) if not w.hole]
+        return Item(iid, step.id, title, PASS, f"{say}；两边都有齿的一段宽 {a.face:.2f} mm" + (f"。{'、'.join(still)} 的轴说明里没写有松的地方，按不晃算" if still else ""), details, deps)
 
     def proof() -> Evidence:
         mid = plane.from_local_coords(bd.Vector((a.x + b.x) / 2, (a.y + b.y) / 2, b.shape.bounding_box().center().Z))
@@ -229,23 +270,20 @@ def _mesh_item(sess, gear: dict, step: Step, wheels, there: list[str], iid: str,
                   [advice("closer_axes", "把两根轴挪近，或者把齿顶做高", reprint=True)], evidence=proof, margin=margin)
 
 
-def _travel(teeth: geom.Body, others: dict[str, geom.Body], way: int, reach: float) -> tuple[float, str | None]:
-    """How far the teeth go along the axis before something stops them, and what."""
-    best, by = reach, None
-    for n, o in others.items():
-        def meet(t):
-            return bool(geom.common_pieces(o, teeth.shifted(0, 0, way * t)))
-        t = 0.0
-        while t < best:
-            far = min(best, t + FLOAT_STEP)
-            if meet(far):
-                while far - t > FLOAT_TOL:
-                    mid = (t + far) / 2
-                    t, far = (t, mid) if meet(mid) else (mid, far)
-                best, by = t, n
-                break
-            t = far
-    return best, by
+def _travel(movers: dict[str, motion.Part], others: dict[str, motion.Part], way: int, reach: float) -> tuple[float, str | None, str]:
+    """(how far these go along the axis before something stops them, what does, what could not be shown on the way there)."""
+    best, by, doubts = reach, None, []
+    pairs = [(m, n) for m in movers for n in others]
+    for again in (False, True):
+        for m, n in doubts if again else pairs:
+            found = motion.travel(movers[m], others[n], n, 0.0, way * best)
+            if found.status == FAIL:
+                best, by = max(0.0, abs(found.at) - motion.RESOLUTION), n         # where it was last seen clear
+            elif found.status == UNCHECKED:
+                if again:
+                    return best, by, n
+                doubts.append((m, n))
+    return best, by, ""
 
 
 def _float_item(sess, gear: dict, step: Step, wheels, there: list[str], iid: str, title: str, deps: list[str]) -> Item:
@@ -255,35 +293,44 @@ def _float_item(sess, gear: dict, step: Step, wheels, there: list[str], iid: str
     turning = [w for w in (a, b) if w.hole and (w.hole.fit in ("slip", "loose") or not w.held)]
     if not turning:
         return unchecked(iid, step.id, title, "说明里没有哪个齿轮是套在销上转的（axis_hole 指向一个滑配合的孔），窜多少没查", deps)
-    reach, rows, adrift = max(3.0, limit + 1.0), [], []
+    reach, rows, adrift, open_ = max(3.0, limit + 1.0), [], [], []
     bodies = {n: geom.body(pkg.parts[n].shape) for n in there}
+    start, ties = tied(pkg, bodies)
     for w in turning:
         box = w.shape.bounding_box()
-        teeth = geom.body(bd.Compound(geom.common_pieces(w.shape, geom.cylinder_z(w.tip + 0.01, box.min.Z - 1, box.max.Z + 1, w.x, w.y))))
-        others = {n: geom.body(geom.to_local(plane, pkg.parts[n].shape)) for n in there if n != w.part}
-        already = [n for n, o in others.items() if geom.common_pieces(o, teeth)]
+        teeth = bd.Compound(geom.common_pieces(w.shape, geom.cylinder_z(w.tip + 0.01, box.min.Z - 1, box.max.Z + 1, w.x, w.y)))
+        pin = w.axle.part
+        # all that is tied to the wheel goes along; so does the pin it sits tight on, which nothing else holds
+        along = grown({w.part} if w.hole.fit in ("slip", "loose") else {w.part, pin}, ties)
+        rest = {n: motion.Part(geom.to_local(plane, pkg.parts[n].shape)) for n in there}
+        movers = {w.part: motion.Part(teeth)} | {n: rest[n] for n in there if n in along and n != w.part}
+        others = {n: o for n, o in rest.items() if n not in along}
+        already = [n for n, o in others.items() if any(geom.common_pieces(o.body, m.body) for m in movers.values())]
         free = {n: o for n, o in others.items() if n not in already}
         solid, sketch = ({n: o for n, o in free.items() if (pkg.parts[n].model == "schematic") == s} for s in (False, True))
         ways, by, least = [], [], 0.0
         for way in (1, -1):
-            far, stop = _travel(teeth, solid, way, reach)
-            maybe, n = _travel(teeth, sketch, way, min(reach, far) + MODEL_SLACK)         # a sketch may be so much nearer than it is drawn
+            far, stop, doubt = _travel(movers, solid, way, reach)
+            maybe, n, unsure = _travel(movers, sketch, way, min(reach, far) + MODEL_SLACK)         # a sketch may be so much nearer than it is drawn
+            open_ += [x for x in (doubt, unsure) if x]
             if n and maybe < far:
                 far, stop = maybe, n
             ways.append(round(far, 3))
             by.append(stop)
             least += min(far, max(0.0, maybe - MODEL_SLACK)) if n else far
-        axle = next(s.part for s in pkg.steps if s.action == "insert" and w.hole.id in s.raw["through"])
-        with_it = fastened(pkg, {axle, *(pkg.holes[h].part for s in pkg.steps if s.part == axle and s.action == "insert" for h in s.raw["through"] if h != w.hole.id)}, bodies)
-        adrift += [n for n in by if n and n not in with_it]
+        # what stays: all that is tied to the pin, or to everything the pin is loose in
+        firm = [t - along for t in (*start, *ties)]
+        stays = set.intersection(*(grown({n}, firm) for n in ([pin] if w.held else w.seats)))
+        adrift += [n for n in by if n and n not in stays]
         rows.append({"part": w.part, "float_mm": round(sum(ways), 3), "least_mm": round(least, 3), "ways_mm": ways, "stopped_by": by, "overlaps_as_drawn": already})
     worst = max(rows, key=lambda r: r["float_mm"])
     free_end = None in worst["stopped_by"]
-    details = {"float_mm": worst["float_mm"], "at_least": free_end, "limit_mm": limit, "wheels": rows}
+    details = {"float_mm": worst["float_mm"], "at_least": free_end, "limit_mm": limit, "both_toothed_mm": round(a.face, 3), "wheels": rows}
+    apart = sum(r["float_mm"] for r in rows)         # one may go up as the other goes down
     label = pkg.parts[worst["part"]].label
-    say = f"{label} 有齿的那一段沿轴能窜 {worst['float_mm']:.2f} mm{'以上' if free_end else ''}（两头各 {worst['ways_mm'][0]:.2f}、{worst['ways_mm'][1]:.2f}）"
+    say = f"{label} 有齿的那一段沿轴能窜 {worst['float_mm']:.2f} mm{'以上' if free_end else ''}（两头各 {worst['ways_mm'][0]:.2f}、{worst['ways_mm'][1]:.2f}）" + (f"，两个齿轮加起来能错开 {apart:.2f}" if len(rows) > 1 else "")
     # behind a hull there is only more room
-    if worst["least_mm"] > limit + 0.01 and not worst["overlaps_as_drawn"] and not adrift:
+    if worst["least_mm"] > limit + 0.01 and not worst["overlaps_as_drawn"] and not adrift and not open_:
         w = next(x for x in turning if x.part == worst["part"])
 
         def proof() -> Evidence:
@@ -293,8 +340,10 @@ def _float_item(sess, gear: dict, step: Step, wheels, there: list[str], iid: str
         return failed(iid, step.id, title, "floats", f"{say}，最多 {limit:g} mm，齿会错开、翘起来", details, deps, [advice("spacer", "在空的那一头垫一片垫圈，或者把挡着的面做近", reprint=True)],
                       ["按别的件都不动算，只看有齿的那一段"], proof, {"value": worst["float_mm"], "limit": limit, "short_by": round(worst["float_mm"] - limit, 3), "unit": "mm"})
     vague = [n for r in rows for n in (*r["stopped_by"], *r["overlaps_as_drawn"]) if n and (n in r["overlaps_as_drawn"] or pkg.parts[n].model != "exact")]
-    if adrift or vague or worst["float_mm"] > limit + 0.01:
+    gone = apart >= a.face - 0.01
+    if adrift or vague or open_ or gone or worst["float_mm"] > limit + 0.01:
         why = ([f"挡着它的 {'、'.join(dict.fromkeys(pkg.parts[n].label for n in adrift))} 没写怎么和它的轴固定在一起"] if adrift else []) + (
-            [f"{'、'.join(dict.fromkeys(pkg.parts[n].label for n in vague))} 模型不准或按画的已经重叠，要对实物"] if vague else []) or ["旁边有示意模型，实物可能更近"]
+            [f"{'、'.join(dict.fromkeys(pkg.parts[n].label for n in vague))} 模型不准或按画的已经重叠，要对实物"] if vague else []) + ([f"和 {'、'.join(dict.fromkeys(pkg.parts[n].label for n in open_))} 挨得太近，窜到哪里碰上算不准"] if open_ else []) + (
+            [f"两边都有齿的一段只有 {a.face:.2f} mm 宽，窜开就对不上了"] if gone else []) or ["旁边有示意模型，实物可能更近"]
         return Item(iid, step.id, title, UNCHECKED, f"未查：{say}，可{'；'.join(why)}", details, deps)
     return Item(iid, step.id, title, PASS, f"{say}，不超过 {limit:g} mm（按别的件都不动算）", details, deps)
