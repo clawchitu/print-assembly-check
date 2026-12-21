@@ -1,0 +1,177 @@
+.bench {
+  position: relative;
+  height: 100dvh;
+  min-height: 420px;
+  overflow: hidden;
+}
+.bench-head {
+  position: absolute;
+  z-index: 4;
+  left: 24px;
+  top: 16px;
+  max-width: min(720px, calc(100% - 452px));
+  padding: 10px 20px 14px;
+}
+.bench-name {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  margin-bottom: 6px;
+}
+.bench-name h1 {
+  font-size: var(--fs-title);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.bench-name .home {
+  margin: 0 -8px 0 -14px;
+}
+.bench-compare {
+  position: absolute;
+  z-index: 4;
+  right: 24px;
+  top: 28px;
+  box-shadow: var(--shadow);
+}
+.bench-side {
+  position: absolute;
+  z-index: 3;
+  right: 24px;
+  top: 88px;
+  bottom: 150px;
+  width: 380px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.step-head {
+  padding: 16px 16px 8px;
+}
+.step-head h2 {
+  font-size: var(--fs-title);
+  font-weight: 600;
+}
+.pad {
+  padding: 4px 16px 8px;
+}
+.bench-bar {
+  position: absolute;
+  z-index: 3;
+  left: 24px;
+  right: 24px;
+  bottom: 20px;
+  padding: 4px 16px;
+}
+.bar-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+}
+.bar-row > .small {
+  margin-left: 8px;
+}
+.bar-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-left: auto;
+}
+.rail-row {
+  gap: 12px;
+  height: 62px;
+  border-top: 1px solid var(--line);
+}
+.btn.tall {
+  height: 44px;
+}
+.btn.play {
+  min-width: 124px;
+}
+.stage-empty {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  text-align: center;
+}
+.stage-missing {
+  position: absolute;
+  z-index: 2;
+  padding: 4px 10px;
+  border: 1px dashed var(--muted);
+  border-radius: var(--r);
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.narrow .bench-head {
+  left: 8px;
+  right: 8px;
+  top: calc(8px + env(safe-area-inset-top));
+  max-width: none;
+  padding: 4px 12px 12px;
+}
+.narrow .bench-name {
+  gap: 8px;
+  margin-bottom: 2px;
+}
+.narrow .bench-name > .icon-btn:last-child {
+  margin: 0 -8px 0 auto;
+}
+.narrow .bench-name .home {
+  margin: 0 -6px 0 -12px;
+}
+.narrow .menu .btn {
+  border-color: transparent;
+  padding: 0 4px;
+  gap: 6px;
+}
+.btn.icon-only {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+}
+.sheet-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 8px;
+}
+.sheet-tools .switch {
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 44px;
+  font-size: var(--fs-small);
+}
+.narrow-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.narrow-tools .switch {
+  margin-left: auto;
+}
+.glance .issue {
+  border-left-width: 3px;
+}
+.glance .issue-body {
+  padding-bottom: 0;
+}
+.glance-more {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 16px 0 42px;
+}
+.glance-hint {
+  padding: 0 16px 0 42px;
+}
+.glance-next {
+  margin-top: 8px;
+  padding: 0 16px;
+  border-top: 1px solid var(--line);
+}

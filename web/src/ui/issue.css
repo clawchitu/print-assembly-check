@@ -173,3 +173,28 @@
 .notes p {
   padding-bottom: 8px;
 }
+.action-note {
+  display: flex;
+  gap: 10px;
+  margin: 8px 16px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.action-note > svg {
+  margin-top: 2px;
+}
+.action-note > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.issue-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
+}
+.issue-foot > :has(> .evidence-head[aria-expanded='true']) {
+  flex-basis: 100%;
+}

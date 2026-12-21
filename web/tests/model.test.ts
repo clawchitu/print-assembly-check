@@ -45,7 +45,7 @@ describe('三态', () => {
     for (const i of b.report.items) if (i.status === 'fail') i.status = 'pass';
     const m = buildModel(b);
     expect(m.steps[13].mark).toBe('unchecked');
-    expect(headline(m, 14)).toBe('查过的没发现问题，还有没查的');
+    expect(headline(m, 14)).toBe('还不能下结论：有 2 项没查');
   });
 
   it('缺销径那份：6 条未查都写了原因', () => {
@@ -60,14 +60,21 @@ describe('三态', () => {
 });
 
 describe('结论', () => {
-  it('设计稿上的三句', () => {
-    expect(headline(design('original'), 14)).toBe('能装上，但难装，装上拆不出');
-    expect(headline(design('fix_slip_boss'), 14)).toBe('能装上，但装上拆不出');
-    expect(headline(design('fix_slip_boss_clip'), 14)).toBe('装不上：左 A 销 Φ2×12 半路被线夹挡住');
+  it('公开样例的三句', () => {
+    expect(headline(sample('原样'), 14)).toBe('难装，装上后拆不出；左内连杆放入路线等 3 项没查');
+    expect(headline(sample('试改 A'), 14)).toBe('装上后拆不出；左内连杆放入路线等 4 项没查');
+    expect(headline(sample('试改 B'), 14)).toBe('左 A 销 Φ2×12 被线夹挡住，装不上；另有 5 项没查');
   });
-  it('有一项装不装得上的检查没查，就不说「能装上」', () => {
-    expect(headline(design('wrong_pin_version'), 14)).toBe('难装；能不能装上还没查全');
-    expect(headline(sample('原样'), 14)).toBe('难装，装上拆不出；能不能装上还没查全');
+  it('没查的不要紧时只报数；全查过才说全部通过', () => {
+    expect(headline(design('original'), 14)).toBe('难装，装上后拆不出；另有 2 项没查');
+    const b = structuredClone(designBundle('original'));
+    for (const i of b.report.items) i.status = 'pass';
+    expect(headline(buildModel(b), 14)).toBe('这一步检查全部通过');
+  });
+  it.each(DESIGN)('%s：不说没证明的话，有没查的就说有', (name) => {
+    const t = headline(design(name), 14);
+    expect(t).not.toMatch(/能装上|压得进|全部通过/);
+    expect(t).toMatch(/没查$/);
   });
   it('按类拆开的数，和其余步数', () => {
     const m = design('original');

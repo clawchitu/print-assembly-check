@@ -1,7 +1,7 @@
 // 一条问题展开以后写什么：正文、办法、还不知道的、证据。
 // 只搬报告里的数和话；没有的不写，不替引擎下结论。
 import { surelyClashes } from './interim';
-import { type Issue, type Model, forHumans, partLabel } from './model';
+import { type Issue, type Model, forHumans, partLabel, tidy } from './model';
 
 export interface Cell {
   text: string;
@@ -21,6 +21,8 @@ export interface Remedy {
 }
 export interface Detail {
   body: { lead?: string; text: string }[];
+  /** 地方小的时候只写这一句 */
+  short: string;
   remedies: Remedy[];
   /** 引擎明确说没有的那几类办法 */
   noRemedy: Remedy['kind'][];
@@ -31,7 +33,7 @@ export interface Detail {
 const mm = (v: unknown, digits = 2) => (typeof v === 'number' ? `${v.toFixed(digits)} mm` : '没写');
 const cell = (text: string, tone?: Cell['tone']): Cell => ({ text, tone });
 const FIT: Record<string, string> = { tight: '紧配合', slip: '滑配合', loose: '松，间隙大', self_tap: '自攻', clash: '过盈太大，压不进' };
-const fitName = (fit: unknown) => (typeof fit === 'string' ? (FIT[fit] ?? '不认识的配合') : '没写');
+export const fitName = (fit: unknown) => (typeof fit === 'string' ? (FIT[fit] ?? '不认识的配合') : '没写');
 /** 误差范围里最紧和最松不是一类时，两头都要写 */
 export const fitText = (l: any): string =>
   l.fit === null ? '没找到孔'
@@ -59,7 +61,7 @@ export function entryLayer(m: Model, l: any): { seen: boolean; moving: boolean; 
   if (!moving) return { seen, moving, off: mm(l.expected_offset_mm), why };
   // 偏多少、有没有「以上」，只抄引擎对这一段孔说的原话。定位那一条说的可能是另一根销，不能拿来套。
   // 引擎的话里用的是孔的名字，没写名字就用编号；整串去找，不用截
-  const name = m.bundle.assembly.holes?.find((h) => h.id === l.hole)?.label ?? l.hole;
+  const name = m.bundle.assembly.holes?.find((h) => h.id === l.hole)?.name ?? l.hole;
   const said = m.issues
     .filter((i) => i.raw.details?.layers?.includes(l))
     .flatMap((i) => i.raw.summary.split(`${name} 是活动件，不扶能偏 `).slice(1))
@@ -77,13 +79,16 @@ export const sameStepItem = (m: Model, issue: Issue, check: string) =>
 
 export function detailOf(m: Model, issue: Issue): Detail {
   const d = issue.raw.details ?? {};
-  const out: Detail = { body: [{ text: issue.summary }], remedies: [], noRemedy: [], unknown: '', evidence: evidenceOf(m, issue) };
+  const out: Detail = { body: [{ text: issue.summary }], short: '', remedies: [], noRemedy: [], unknown: '', evidence: evidenceOf(m, issue) };
   if (issue.status === 'unchecked') {
     out.body = [{ lead: '没查的原因：', text: issue.reason }];
+    out.short = `没查的原因：${issue.reason}`;
     return out;
   }
   if (issue.check === 'entry' && issue.status === 'fail') out.body = entryBody(m, d) ?? out.body;
   if (issue.check === 'removal') Object.assign(out, removal(m, issue, d));
+
+  out.short ||= out.body[0].text;
 
   if (issue.suggestions) {
     out.remedies = issue.suggestions;
@@ -112,19 +117,20 @@ function entryBody(m: Model, d: any): Detail['body'] | null {
   return [{ text: text.join('') }];
 }
 
-function blockText(m: Model, b: any): string {
+const blockText = (m: Model, b: any) => tidy(blockRaw(m, b));
+function blockRaw(m: Model, b: any): string {
   const who = partLabel(m.bundle, b.part);
   if (typeof b.distance_from_pin_end_mm === 'number') return `${who} 挡住工具，离销端 ${mm(b.distance_from_pin_end_mm)}`;
   if (typeof b.pin_can_move_mm === 'number') return `${who} 挡住销，销只能走 ${mm(b.pin_can_move_mm)}`;
   return `${who}：${b.what ?? '挡住'}`;
 }
 
-const sideTrouble = (m: Model, side: any): string[] => [...(side.blocked_by ?? []).map((b: any) => blockText(m, b)), side.tool_too_short].filter(Boolean);
+const sideTrouble = (m: Model, side: any): string[] => [...(side.blocked_by ?? []).map((b: any) => blockText(m, b)), side.tool_too_short].filter(Boolean).map(tidy);
 
 function removal(m: Model, issue: Issue, d: any): Partial<Detail> {
   const direct: any[] = d.direct ?? [];
   // 「还要先拆哪些件没查」只写在整句里。取不到这句就整句照登，不能让办法看着像已经验证过
-  const unknown = /拆 [^；。]*还要拆哪些件本轮未查/.exec(issue.summary)?.[0];
+  const unknown = /拆 ?[^；。]*还要拆哪些件本轮未查/.exec(issue.summary)?.[0];
   const doubtful = [...direct, ...(d.after_removing ?? [])].some((x) => x.doubts?.length);
   if (issue.status !== 'fail' || !direct.length || !unknown || doubtful) return {};
   // 不止一种拆法就不替引擎挑，整句照登
@@ -137,9 +143,11 @@ function removal(m: Model, issue: Issue, d: any): Partial<Detail> {
   }
   const remedies: Remedy[] =
     ok.length === 1
-      ? [{ kind: 'no_reprint', text: `先拆${ok[0].removed_first.map((p: string) => partLabel(m.bundle, p)).join('、')}，再${stripParen(ok[0].side)}。` }]
+      ? [{ kind: 'no_reprint', text: tidy(`先拆${ok[0].removed_first.map((p: string) => partLabel(m.bundle, p)).join('、')}，再${stripParen(ok[0].side)}。`) }]
       : [];
-  return { body, remedies, unknown: `${unknown.replace(/（.*?）/g, '').replace('本轮未查', '，本轮未查')}。` };
+  const who = [...new Set(direct.flatMap((x) => (x.blocked_by ?? []).map((b: any) => partLabel(m.bundle, b.part))))];
+  const short = who.length ? tidy(`不能直接顶出：${who.join('、')} 挡着。`) : '';
+  return { body, short, remedies, unknown: `${unknown.replace(/（.*?）/g, '').replace('本轮未查', '，本轮未查')}。` };
 }
 const stripParen = (s: string) => String(s ?? '').replace(/（.*?）/g, '');
 
@@ -150,7 +158,7 @@ export function evidenceOf(m: Model, issue: Issue): Evidence | null {
   switch (issue.check) {
     case 'press':
     case 'fits':
-      return fitsTable(sameStepItem(m, issue, 'fits')?.raw.details ?? d);
+      return fitsTable(m, sameStepItem(m, issue, 'fits')?.raw.details ?? d);
     case 'entry':
       return entryTable(m, d);
     case 'locating':
@@ -166,13 +174,13 @@ export function evidenceOf(m: Model, issue: Issue): Evidence | null {
   }
 }
 
-function fitsTable(d: any): Evidence | null {
+function fitsTable(m: Model, d: any): Evidence | null {
   if (!d.layers?.length) return null;
   return {
     title: '销穿过的每一层，孔径和间隙',
     head: ['哪一层', '孔径', '插入', '配合', '单边间隙'],
     rows: d.layers.map((l: any) => [
-      cell(l.label ?? '没写'),
+      cell(l.hole ? holeLabel(m, l.hole) : (l.label ?? '没写')),
       cell(typeof l.diameter === 'number' ? `Ø${l.diameter.toFixed(2)}` : '没写'),
       cell(mm(l.length_mm)),
       cell(fitText(l), surelyClashes(l) ? 'bad' : undefined),
@@ -254,7 +262,7 @@ function holesTable(m: Model, d: any): Evidence | null {
     title: '每一段孔，和说明对了一遍',
     head: ['哪一段', '孔径', '偏离轴线', '结果'],
     rows: d.holes.map((h: any) => [
-      cell(h.label ?? '没写'),
+      cell(h.hole ? holeLabel(m, h.hole) : (h.label ?? '没写')),
       cell(typeof h.diameter === 'number' ? `Ø${h.diameter.toFixed(2)}` : '没写'),
       cell(mm(h.offset_mm)),
       h.found && !h.problems?.length ? cell('对得上') : cell(forHumans(m.bundle, h.problems?.join('；') ?? '') || '没找到', 'bad'),

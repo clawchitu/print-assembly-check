@@ -4,7 +4,7 @@ import type { Vec3 } from '../model/types';
 import type { PartGeometry } from '../three/loader';
 import { type Insets, type View, Viewer, basis } from '../three/viewer';
 import { LabelLayer } from './LabelLayer';
-import { SectionImage } from './SectionImage';
+import { NoStage } from './NoStage';
 import './viewer.css';
 
 export interface Viewer3DProps {
@@ -32,6 +32,8 @@ export interface Viewer3DProps {
   /** 对着读屏说这张图是什么 */
   label: string;
   onReady?: (v: Viewer) => void;
+  /** 3D 画不画得出来 */
+  onState?: (ok: boolean) => void;
 }
 
 const AZ = -62;
@@ -70,6 +72,10 @@ export function Viewer3D(props: Viewer3DProps) {
   const [lost, setLost] = useState(false);
   const cb = useRef(props);
   cb.current = props;
+  const bad = lost || state === 'failed';
+  useEffect(() => {
+    if (bad || state === 'ready') cb.current.onState?.(!bad);
+  }, [bad, state]);
 
   // 画布多大；人转过镜头以后，大小变了也不抢回来
   const [size, setSize] = useState('');
@@ -169,24 +175,15 @@ export function Viewer3D(props: Viewer3DProps) {
     else viewer.settle();
   }, [viewer, playback, loaded, shown]);
 
-  const [noImage, setNoImage] = useState<string | undefined>();
-  const image = props.fallback === noImage ? undefined : props.fallback;
   const noModel = !parts.length;
-  const bad = lost || state === 'failed';
   return (
     <div className="viewer">
       <div className="viewer-host" ref={host} hidden={bad || noModel} />
       {viewer && loaded && !bad && !explode && !noModel && playback === null && <LabelLayer viewer={viewer} labels={scene.labels} />}
-      {(bad || !loaded || noModel) && (
-        <div className={!bad && state === 'ready' ? 'viewer-note late' : 'viewer-note'} style={{ top: insets.top, right: insets.right, bottom: insets.bottom, left: insets.left }}>
-          {noModel ? null : !bad ? (
-            <p className="muted">正在取模型…</p>
-          ) : (
-            <figure>
-              {image && <SectionImage src={image} alt={`${props.label}（剖面图）`} onHide={() => setNoImage(image)} />}
-              <figcaption className="muted">3D 没能显示，{image ? '先看引擎画的剖面图。' : '文字结论不受影响。'}</figcaption>
-            </figure>
-          )}
+      {!noModel && bad && <NoStage insets={insets} image={props.fallback} label={props.label} />}
+      {!noModel && !bad && !loaded && (
+        <div className={state === 'ready' ? 'viewer-note late' : 'viewer-note'} style={insets}>
+          <p className="muted">正在取模型…</p>
         </div>
       )}
     </div>

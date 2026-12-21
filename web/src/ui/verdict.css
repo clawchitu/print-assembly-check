@@ -7,10 +7,9 @@
   line-height: 1.35;
   font-weight: 600;
 }
-.verdict-line {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 1em;
+.verdict-line b {
+  margin-right: 1em;
+  font-weight: 700;
 }
 .tallies {
   display: inline-flex;
@@ -35,4 +34,12 @@
   border-radius: var(--r);
   color: var(--bad);
   font-size: var(--fs-small);
+}
+@media (max-width: 760px) {
+  .tallies {
+    gap: 2px 10px;
+  }
+  .tally {
+    gap: 4px;
+  }
 }
