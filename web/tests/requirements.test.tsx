@@ -99,6 +99,38 @@ describe('变了哪里，不说错也不多说', () => {
     expect(text('steps.14c', s, { ...s, through: s.through.slice(0, 2), off_axis: off })).not.toContain('对不对得上');
     expect(text('steps.14c', s, { ...s, off_axis: { ...s.off_axis, 'palm.A_l.deck': 3 } })).toContain('孔和销对不对得上改了');
   });
+  it('还是认不出是哪个圆孔、位置又挪了：说位置改了', () => {
+    const lost = { ...guard, bore: 0, reaches: [], ends: null, beyond: null, at: [[0, 0, 0], [0, 0, 1]] };
+    expect(text('holes.palm.A_l.guard', lost, { ...lost, at: [[1, 0, 0], [1, 0, 1]] })).toBe('「护板」孔：孔的位置改了，确认时和现在写的位置都认不出是哪个圆孔');
+  });
+  it('买来的件改成打印件：文件没动，不说文件改了', () => {
+    const { sha256: _, ...p } = entries['parts.servo_gr'];
+    expect(text('parts.servo_gr', entries['parts.servo_gr'], { ...p, kind: 'printed' })).toBe('「夹爪舵机 SC09」：种类原来是买来的件，现在是打印件');
+  });
+  it('换了做法：只说做法，不把另一种做法才有的字段说成改了', () => {
+    const s = entries['steps.14c'];
+    expect(text('steps.14c', s, { action: 'place', part: s.part, secured_by: null })).toMatch(/：做法原来是插入，现在是放入$/);
+    expect(text('steps.14a', { action: 'place', part: 'link_a_l', secured_by: null }, { action: 'state', part: null, installed: ['link_a_l'] })).not.toContain('靠什么固定');
+  });
+  it('确认记录里键的先后不同，不算改', () => {
+    const flip = (o: any) => Object.fromEntries(Object.entries(o).reverse());
+    expect(text('holes.palm.A_l.guard', flip({ ...guard, diameter: flip(guard.diameter) }), { ...guard, fit: 'slip' })).toBe('「护板」孔：配合原来是紧配合，现在是滑配合');
+  });
+  it('拿掉的零件，用文件名叫它，说清原来固定没固定', () => {
+    const c = edit('agreed', (b) => {
+      const was = { ...b.report.requirements.entries['before.14c'], old_clip: 'fixed' };
+      b.report.baseline.status = 'changed';
+      b.report.baseline.changes = [
+        { ref: 'before.14c', kind: 'modified', before: was, after: b.report.requirements.entries['before.14c'] },
+        { ref: 'parts.old_clip', kind: 'removed', before: { file: '旧线夹.step', kind: 'printed' }, after: null },
+      ];
+    });
+    const [a, b] = c.agreed.changes.map((x) => changeText(c, x));
+    expect(a).toContain('零件文件「旧线夹.step」原来是固定，现在是还没装');
+    expect(b).toBe('零件文件「旧线夹.step」：确认过，现在的说明里没有了');
+    // 没固定的左内连杆没变，不标成不一样
+    expect(copy(c, '14c.fits')).toMatch(/「左内连杆」还没固定（不要改写成已固定）\n/);
+  });
   it('拿掉的动作，用它装的零件叫它', () => {
     const c = edit('agreed', (b) => {
       b.report.baseline.status = 'changed';
@@ -130,7 +162,25 @@ describe('确认过的步骤从说明里拿掉了', () => {
   });
 });
 
+describe('没写完整计划，拿掉的步骤又不是数字编号', () => {
+  it('留下的步骤还叫原来的号', () => {
+    const m = edit('agreed_then_fix_slip_boss', (b) => {
+      b.report.requirements.entries.plan = null;
+      b.report.plan = { known: false, steps: [b.report.plan.steps[13], { id: 'x', name: '', actions: [], conclusion: '未查', reason: '基准里有，这次的说明里没有' }] };
+    });
+    expect(m.steps.map((s) => s.n)).toEqual([14, 15]);
+    expect(m.issues.every((i) => i.step === 14)).toBe(true);
+  });
+});
+
 describe('复制给 AI：带上不许改的要求', () => {
+  it('确认的就是没写的，也说：不要补写', () => {
+    expect(copy(design('agreed'), '14a.path')).toContain('靠什么固定：没写（不要补写）');
+  });
+  it('日期和引擎的第一行一样', () => {
+    const t = copy(design('agreed'));
+    expect(new Set(t.match(/\d{4}-\d\d-\d\d/g))).toHaveLength(1);
+  });
   it('没确认过：说清还没确认，也叫它别靠改要求过关', () => {
     const t = copy(design('original'));
     expect(t).toContain('【不许改的要求】\n装配要求（怎么配合、怎么固定、分几步）还没人确认，结果只供参考，不算通过。\n');

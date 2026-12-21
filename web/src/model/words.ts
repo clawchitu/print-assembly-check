@@ -1,4 +1,8 @@
-// 说明里的字段和尺寸，页面上怎么叫
+// 说明里的字段和尺寸，页面上怎么叫；两处写的一不一样
+const sorted = (v: any): any =>
+  Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v;
+/** 键的先后不算 */
+export const same = (a: unknown, b: unknown) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
 const SOURCE: Record<string, string> = { measured: '实测', drawing: '图纸', model: '模型', estimated: '估的' };
 export const sourceName = (s: unknown): string => (typeof s === 'string' ? (SOURCE[s] ?? '没写清来源') : '没写来源');
 export const showSize = (v: any): string =>

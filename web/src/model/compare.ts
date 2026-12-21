@@ -2,7 +2,7 @@
 import { detailOf, fitName, playText } from './detail';
 import { type Issue, type Model, issuesOf, partLabel as labelIn, spaced, unseenActions } from './model';
 import type { Bundle, RawAssembly } from './types';
-import { SIZE_KEY, STEP_KEY, showSize } from './words';
+import { SIZE_KEY, STEP_KEY, same, showSize } from './words';
 
 export type Group = 'changed' | 'appeared' | 'remains' | 'solved' | 'unchecked' | 'always_pass';
 export interface Pair {
@@ -84,9 +84,6 @@ export interface Requirement {
   refs: string[] | null;
 }
 
-const same = (a: unknown, b: unknown) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
-const sorted = (v: any): any =>
-  Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v;
 /** 只是给人看的字，改了不算改要求 */
 const WORDS = new Set(['label', 'name', 'title', 'note', 'id']);
 const strip = (v: any): any =>

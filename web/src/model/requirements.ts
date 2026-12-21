@@ -3,7 +3,7 @@
 import { fitName } from './detail';
 import { type Model, partLabel } from './model';
 import type { Change } from './types';
-import { SIZE_KEY, STEP_KEY, showSize } from './words';
+import { SIZE_KEY, STEP_KEY, same, showSize } from './words';
 
 const quote = (s: string) => `「${s}」`;
 const list = (v: unknown, f: (x: string) => string) => (Array.isArray(v) && v.length ? v.map((x) => f(String(x))).join('、') : '没写');
@@ -31,7 +31,11 @@ function say(m: Model, ref: string, value: any): Said {
   const a = m.bundle.assembly;
   const at = ref.indexOf('.');
   const [table, id] = at < 0 ? [ref, ''] : [ref.slice(0, at), ref.slice(at + 1)];
-  const part = (p: string) => quote(partLabel(m.bundle, p));
+  // 拿掉了的零件没有名字可查，用确认时写的文件名叫它
+  const part = (p: string) => {
+    const file = (m.agreed.changes.find((c) => c.ref === `parts.${p}`)?.before as { file?: string } | null | undefined)?.file;
+    return a.parts[p] ? quote(partLabel(m.bundle, p)) : file ? `零件文件${quote(file)}` : '一个说明里没有的零件';
+  };
   const hole = (h: string) => quote(a.holes?.find((x) => String(x.id) === h)?.label ?? '说明里没有的孔');
   const step = a.steps.find((s) => s.id === id);
   // 表里有、只是没写名字的，和表里没有的，是两回事
@@ -41,6 +45,7 @@ function say(m: Model, ref: string, value: any): Said {
   };
   const title = (s: string) => quote(a.steps.find((x) => x.id === s)?.title ?? '说明里没有的动作');
   const plain = (v: any) => (v === null || v === undefined || v === '' ? '没写' : String(v));
+  const mm = (v: any) => (v === null || v === undefined ? '没写' : `${v} mm`);
   const fixed = Object.fromEntries(Object.entries(CHANGED_ONLY).map(([k, w]): [string, [string]] => [k, [w]]));
 
   // 拿掉了的动作，名字找不到，用它装的零件叫它
@@ -50,7 +55,7 @@ function say(m: Model, ref: string, value: any): Said {
     case 'plan':
       return { what: '步骤总表', fields: {} };
     case 'limits':
-      return { what: '配合松紧的界限', fields: Object.fromEntries(Object.entries(LIMIT).map(([k, w]) => [k, [w, (v: any) => `${plain(v)} mm`]])) };
+      return { what: '配合松紧的界限', fields: Object.fromEntries(Object.entries(LIMIT).map(([k, w]) => [k, [w, mm]])) };
     case 'steps':
       return {
         what: step ? (step.action === 'state' ? '开始时装着的件' : `动作${quote(step.title)}`) : value?.part ? `装${part(value.part)}的一个动作` : '一个动作',
@@ -64,16 +69,16 @@ function say(m: Model, ref: string, value: any): Said {
           aligned_by: [STEP_KEY.aligned_by, (v) => list(v, title)],
           removal_tool: [STEP_KEY.removal_tool, (v) => (v ? named('tools', v, '工具') : '没写')],
           secured_by: [STEP_KEY.secured_by, plain],
-          approach_mm: [STEP_KEY.approach_mm, (v) => `${plain(v)} mm`],
+          approach_mm: [STEP_KEY.approach_mm, mm],
         },
       };
     case 'before':
       return {
         what: `${step ? `做${quote(step.title)}` : gone ? `做装${part(gone)}的那个动作` : '做一个动作'}之前，哪些件固定着`,
-        fields: Object.fromEntries(Object.keys(a.parts).map((p) => [p, [part(p), (v: any) => (v === undefined ? '还没装' : (FIXED[v] ?? plain(v)))]])),
+        fields: Object.fromEntries(Object.keys({ ...a.parts, ...value }).map((p) => [p, [part(p), (v: any) => (v === undefined ? '还没装' : (FIXED[v] ?? plain(v)))]])),
       };
     case 'parts':
-      return { what: a.parts[id] ? part(id) : value?.file ? `零件文件${quote(value.file)}` : '一个零件', fields: { ...fixed, kind: ['种类', (v) => KIND[v] ?? plain(v)], spec: ['规格', (v) => (v ? named('standard_parts', v, '标准件') : '没写')] } };
+      return { what: part(id), fields: { ...fixed, kind: ['种类', (v) => KIND[v] ?? plain(v)], spec: ['规格', (v) => (v ? named('standard_parts', v, '标准件') : '没写')] } };
     case 'holes':
       return {
         what: a.holes?.some((h) => String(h.id) === id) ? `${hole(id)}孔` : value?.part ? `${part(value.part)}上的一个孔` : '一个孔',
@@ -87,27 +92,31 @@ function say(m: Model, ref: string, value: any): Said {
   }
 }
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-
 /** 和确认过的哪里不同，一处一句 */
 export function changeText(m: Model, c: Change): string {
-  const { what, fields } = say(m, c.ref, c.after ?? c.before);
+  const { what, fields } = say(m, c.ref, c.ref.startsWith('before.') ? { ...(c.before as object), ...(c.after as object) } : (c.after ?? c.before));
   if (c.kind === 'added') return `${what}：确认的时候没有，后来加的`;
   if (c.kind === 'removed') return `${what}：确认过，现在的说明里没有了`;
   const [x, y] = [c.before ?? {}, c.after ?? {}] as Record<string, any>[];
   if (c.ref === 'plan') return `${what}：${planText(c.before, c.after)}`;
   const said: string[] = [];
   const skip = new Set<string>();
+  // 换了做法，两边写的本来就不是同几样；换了种类，引擎记不记零件文件的指纹也跟着变
+  if (c.ref.startsWith('steps.') && !same(x.action, y.action)) for (const k of Object.keys({ ...x, ...y })) if (!(k in x && k in y)) skip.add(k);
+  if (c.ref.startsWith('parts.') && !('sha256' in x && 'sha256' in y)) skip.add('sha256');
   // 孔对应模型上哪一段，几样一起变，说一句就够
-  if (x.bore === null || y.bore === null || y.bore === 0) {
+  if (x.bore === 0 && y.bore === 0) {
+    for (const k of BORE) skip.add(k);
+    if (!same(x.at, y.at)) said.push('孔的位置改了，确认时和现在写的位置都认不出是哪个圆孔');
+  } else if (x.bore === null || y.bore === null || y.bore === 0) {
     for (const k of BORE) skip.add(k);
     if (y.bore !== null && BORE.some((k) => !same(x[k], y[k]))) said.push(x.bore === null ? '确认的时候这个零件读不了，指的是哪一段孔没人看过，要重新确认' : '现在写的位置认不出是哪个圆孔');
   }
   // 多穿、少穿一个孔，「要穿过的孔」已经说了；两边都有的孔离销轴的远近变了才另说
   if (x.off_axis && y.off_axis && Object.keys(x.off_axis).every((h) => !(h in y.off_axis) || x.off_axis[h] === y.off_axis[h])) skip.add('off_axis');
   for (const k of new Set([...Object.keys(x), ...Object.keys(y)])) {
-    if (skip.has(k) || same(x[k], y[k])) continue;
-    const [name, show] = fields[k] ?? [c.ref.startsWith('before.') ? '一个现在没有了的零件' : '写法'];
+    if (skip.has(k) || same(x[k] ?? null, y[k] ?? null)) continue;
+    const [name, show] = fields[k] ?? ['写法'];
     const [from, to] = show ? [show(x[k]), show(y[k])] : ['', ''];
     said.push(from === to ? `${name}改了` : `${name}原来是${from}，现在是${to}`);
   }
@@ -123,6 +132,10 @@ function planText(x: unknown, y: unknown): string {
   return a === b ? '步骤或先后改了' : `确认时有 ${a} 步，现在有 ${b} 步`;
 }
 
+const DIFFERS = '（现在的说明和这不一样）';
+/** 确认的就是「没写」，补写一个也算改要求 */
+const MAY_BE_EMPTY = new Set(['aligned_by', 'removal_tool', 'secured_by']);
+
 /**
  * 这一条检查用到的要求，给 AI 看：改设计时不能动的。打印件的形状可以改，不列。
  * 和确认过的不一样的，列确认时的：现在写的正是不该改成的样子。后来加的没人确认过，也不列
@@ -132,17 +145,18 @@ export function askedOf(m: Model, refs: string[]): string[] {
   const used = refs.flatMap((ref) => {
     const c = m.agreed.changes.find((x) => x.ref === ref);
     const value: any = c ? c.before : entries[ref];
-    return value ? [{ ref, value, tail: c ? '（现在的说明和这不一样）' : '' }] : [];
+    return value ? [{ ref, value, now: c ? (c.after as Record<string, any> | null) : value, tail: c ? DIFFERS : '' }] : [];
   });
   const bought = used.filter((u) => u.ref.startsWith('parts.') && u.value.kind !== 'printed').map((u) => say(m, u.ref, u.value).what + u.tail);
-  const rest = used.filter((u) => !u.ref.startsWith('parts.')).flatMap(({ ref, value, tail }) => {
+  const rest = used.filter((u) => !u.ref.startsWith('parts.')).flatMap(({ ref, value, now, tail }) => {
     const { what, fields } = say(m, ref, value);
     if (ref.startsWith('before.')) {
       const title = what.replace(/哪些件固定着$/, '');
-      return Object.keys(value).filter((p) => value[p] !== 'fixed').map((p) => `- ${title}${fields[p]?.[0] ?? '一个现在没有了的零件'}${value[p] === 'wobbly' ? '只被销或螺丝带着' : '还没固定'}（不要改写成已固定）${tail}`);
+      return Object.keys(value).filter((p) => value[p] !== 'fixed').map((p) => `- ${title}${fields[p][0]}${value[p] === 'wobbly' ? '只被销或螺丝带着' : '还没固定'}（不要改写成已固定）${value[p] === now?.[p] ? '' : DIFFERS}`);
     }
     const said = Object.entries(fields).flatMap(([k, [name, show]]) => {
       const v = value[k];
+      if (k in value && MAY_BE_EMPTY.has(k) && (!v || !v.length)) return [`${name}：没写（不要补写）`];
       // 孔径跟着模型走、又没限定范围的，本来就可以改
       if (!show || v === undefined || v === null || (Array.isArray(v) && !v.length) || (k === 'diameter' && v.source === 'model' && !v.range)) return [];
       return [`${name}：${show(v)}`];

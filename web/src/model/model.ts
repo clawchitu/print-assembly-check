@@ -61,7 +61,7 @@ export type Mark = Category | Status;
 export interface Agreed {
   state: 'none' | 'locked' | 'changed' | 'invalid';
   by: string;
-  /** 年-月-日 */
+  /** 年-月-日，世界标准时间：引擎的第一行也这么写，同一段话里不能出现两个日期 */
   at: string;
   changes: Change[];
   /** 按哪一份确认过的要求 */
@@ -123,25 +123,21 @@ function isDropped(report: Bundle['report'], r: PlanRow): boolean {
   return Array.isArray(plan) ? !plan.includes(r.id) : !r.actions?.length;
 }
 
-/** 引擎记的是世界标准时间，换成看的人那里的日期 */
-function localDay(iso: string): string {
-  const d = new Date(iso);
-  const two = (n: number) => String(n).padStart(2, '0');
-  return Number.isNaN(d.getTime()) ? iso.slice(0, 10) : `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
-}
-
 function agreedOf({ baseline: b, fingerprints }: Bundle['report']): Agreed {
   const state = b?.status === 'locked' || b?.status === 'changed' || b?.status === 'invalid' ? b.status : 'none';
-  return { state, by: b?.accepted_by ?? '', at: localDay(b?.accepted_at ?? ''), changes: b?.changes ?? [], key: fingerprints?.baseline ?? '' };
+  return { state, by: b?.accepted_by ?? '', at: (b?.accepted_at ?? '').slice(0, 10), changes: b?.changes ?? [], key: fingerprints?.baseline ?? '' };
 }
 
 /** 计划里每一步叫第几步。编号本来就是从小到大的数，照用（引擎的句子里写的也是它）；不是就按先后数 */
 function numberRows(report: Bundle['report']): Map<string, number> {
   const rows = report.plan?.steps ?? [];
-  // 确认过、现在说明里没有了的步骤，引擎排在最后，不算乱了先后
+  // 确认过、现在说明里没有了的步骤，引擎排在最后：别的步骤怎么编号不看它们
   const kept = rows.filter((r) => !isDropped(report, r));
-  const usable = rows.every((r) => /^[1-9]\d*$/.test(r.id)) && kept.every((r, i) => !i || Number(r.id) > Number(kept[i - 1].id));
-  return new Map(rows.map((r, i) => [r.id, usable ? Number(r.id) : i + 1]));
+  const isNumber = (r: PlanRow) => /^[1-9]\d*$/.test(r.id);
+  const usable = kept.every((r, i) => isNumber(r) && (!i || Number(r.id) > Number(kept[i - 1].id)));
+  const out = new Map(kept.map((r, i) => [r.id, usable ? Number(r.id) : i + 1]));
+  for (const r of rows) if (!out.has(r.id)) out.set(r.id, usable && isNumber(r) ? Number(r.id) : Math.max(0, ...out.values()) + 1);
+  return out;
 }
 
 /** 一个动作在哪一步、是第几个 */
