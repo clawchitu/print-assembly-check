@@ -126,12 +126,13 @@ function Preview({ model }: { model: Model }) {
     return { ...buildScene(model, step, last, null), labels: [] };
   }, [model, step]);
   if (!scene.parts.length) return null;
+  const stuck = model.issues.some((i) => i.step === step && i.check === 'path' && i.status === 'fail');
   return (
     <figure className="home-preview">
       <div>
         <Stage3D scene={scene} section insets={{ top: 24, right: 24, bottom: 24, left: 24 }} viewKey="home" label={`${model.name} ${model.version} 第 ${step} 步的 3D 画面`} />
       </div>
-      <figcaption className="muted">{model.version}　第 {step} 步装完的样子，沿销轴剖开</figcaption>
+      <figcaption className="muted">{model.version}　第 {step} 步{stuck ? '，销停在被挡住的地方' : '装完的样子'}，沿销轴剖开</figcaption>
     </figure>
   );
 }

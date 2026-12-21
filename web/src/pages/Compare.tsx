@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GROUPS, GROUP_LABEL, type Pair, compareCoverage, comparePairs, incomparable, pairText, requirementChanges, requirementNotice, versionName } from '../model/compare';
-import { CATEGORY_LABEL, type Issue, type Mark, type Model, markOf, spaced, worst } from '../model/model';
+import { CATEGORY_LABEL, type Issue, type Mark, type Model, markOf, spaced, worst, unseenActions } from '../model/model';
 import { buildScene } from '../model/scene';
 import { headline, tally } from '../model/verdict';
 import { comparePath, go, reportPath } from '../route';
@@ -86,8 +86,9 @@ function Both({ left, right, issueId, issueFooter }: { left: Model; right: Model
   const notice = requirementNotice(changes, pairs);
   const model = (s: Side) => (s === 'left' ? left : right);
   // 两版的动作数可能不同，各用各的序号；一边没有这一项时，找它自己的同一个动作
-  const actionIn = (m: Model, own?: Issue | null) => own?.action || m.actions.find((a) => a.raw.id === pair?.show.raw.step)?.n || 1;
-  const [actL, actR] = [actionIn(left, pair?.left), actionIn(right, pair?.right)];
+  const actionIn = (m: Model, own?: Issue | null) => own?.action || m.actions.find((a) => a.raw.id === pair?.show.raw.step)?.n || 0;
+  const [foundL, foundR] = [actionIn(left, pair?.left), actionIn(right, pair?.right)];
+  const [actL, actR] = [foundL || 1, foundR || 1];
   const scenes = useMemo(
     () => ({ left: buildScene(left, step, actL, pair?.left ?? null), right: buildScene(right, step, actR, pair?.right ?? null) }),
     [left, right, step, actL, actR, pair],
@@ -125,6 +126,9 @@ function Both({ left, right, issueId, issueFooter }: { left: Model; right: Model
         />
         {!scene.parts.length && (
           <div className="stage-empty muted" style={insets}><p>{spaced(versionName(m, s))}这一步没有模型。</p></div>
+        )}
+        {scene.parts.length > 0 && pair && !(s === 'left' ? foundL : foundR) && (
+          <p className="stage-missing small" style={{ left: insets.left, bottom: insets.bottom + 8 }}>{spaced(versionName(m, s))}没有这个动作，画的是这一步的动作 1</p>
         )}
       </>
     );
@@ -307,9 +311,11 @@ function PairRows({ pairs, left, right, open, onPick, footer }: RowsProps) {
 }
 
 /** 步骤按钮上写这一步最要紧的一组，别的步骤里新冒出来的在这里就看得到 */
+const WEIGHT = ['appeared', 'remains', 'changed', 'unchecked', 'solved', 'always_pass'] as const;
 const topGroup = (left: Model, right: Model, n: number) => {
   const all = comparePairs(left, right, n).map((p) => p.group);
-  return (['appeared', 'remains', 'changed', 'unchecked', 'solved', 'always_pass'] as const).find((g) => all.includes(g)) ?? 'unchecked';
+  if (unseenActions(left, n).length + unseenActions(right, n).length) all.push('unchecked');
+  return WEIGHT.find((g) => all.includes(g)) ?? 'unchecked';
 };
 const stepWord = (left: Model, right: Model, n: number) => GROUP_LABEL[topGroup(left, right, n)];
 const stepMark = (left: Model, right: Model, n: number): Mark => {
@@ -320,9 +326,6 @@ const stepMark = (left: Model, right: Model, n: number): Mark => {
 
 /** 先看哪一步：两版里最重的那步 */
 function worstStep(left: Model, right: Model, steps: number[]): number {
-  const rank = (n: number) => {
-    const p = comparePairs(left, right, n);
-    return Math.min(...p.map((x) => GROUPS.indexOf(x.group)));
-  };
+  const rank = (n: number) => WEIGHT.indexOf(topGroup(left, right, n));
   return [...steps].sort((a, b) => rank(a) - rank(b))[0] ?? right.steps[0]?.n ?? 0;
 }

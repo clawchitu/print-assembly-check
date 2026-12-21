@@ -38,7 +38,7 @@ export function copyText(m: Model, issue: Issue, link?: string): string {
 
   section('引擎给的办法', [
     ...d.remedies.map((r) => `- ${r.kind === 'no_reprint' ? '不用重打' : '改模型'}（${r.verified ? '已验证' : '建议，未验证'}）：${r.text}`),
-    ...(d.remedies.length && d.unknown ? [`- 还不知道的：${d.unknown}`] : []),
+    ...(d.unknown ? [`- 还不知道的：${d.unknown}`] : []),
     ...d.noRemedy.map((k) => `- 引擎没给${k === 'no_reprint' ? '不用重打' : '改模型'}的办法`),
   ]);
 

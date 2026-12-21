@@ -79,7 +79,7 @@ export const sameStepItem = (m: Model, issue: Issue, check: string) =>
 
 export function detailOf(m: Model, issue: Issue): Detail {
   const d = issue.raw.details ?? {};
-  const out: Detail = { body: [{ text: issue.summary }], short: '', remedies: [], noRemedy: [], unknown: '', evidence: evidenceOf(m, issue) };
+  const out: Detail = { body: [{ text: issue.summary }], short: '', remedies: [], noRemedy: [], unknown: issue.unknowns.join('；'), evidence: evidenceOf(m, issue) };
   if (issue.status === 'unchecked') {
     out.body = [{ lead: '没查的原因：', text: issue.reason }];
     out.short = `没查的原因：${issue.reason}`;

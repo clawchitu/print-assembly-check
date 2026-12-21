@@ -186,7 +186,7 @@ export function labelsOf(m: Model, issue: Issue): Label[] {
     const out: Label[] = [];
     const done = new Set<string>();
     for (const side of d.direct ?? []) {
-      const fromFar = String(side.side).includes('从入口那头退出'); // 工具从远端伸进来
+      const fromFar = /从入口那头退出|^从另一头/.test(String(side.side)); // 工具从远端伸进来
       for (const b of side.blocked_by ?? []) {
         if (done.has(b.part) || typeof b.distance_from_pin_end_mm !== 'number') continue;
         done.add(b.part);

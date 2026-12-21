@@ -1,6 +1,6 @@
 // 两份报告按检查项对齐，和两版要求的差别。
 import { detailOf, fitName, playText } from './detail';
-import { type Issue, type Model, issuesOf, partLabel as labelIn, shortLabel, spaced } from './model';
+import { type Issue, type Model, issuesOf, partLabel as labelIn, shortLabel, spaced, unseenActions } from './model';
 import type { Bundle, RawAssembly } from './types';
 
 export type Group = 'changed' | 'appeared' | 'remains' | 'solved' | 'unchecked' | 'always_pass';
@@ -63,7 +63,7 @@ function groupOf(l: Issue | null, r: Issue | null): Group {
 export function incomparable(left: Model, right: Model): string {
   const [a, b] = [left.bundle.report, right.bundle.report];
   if (a.package.name !== b.package.name) return '这两份报告查的不是同一套零件，没法对比。';
-  if (a.schema !== b.schema || a.engine !== b.engine) return '两份报告是不同版本的引擎查的，规则可能不一样，不能直接对比。用同一版重查一遍再比。';
+  if (a.schema !== b.schema || a.engine !== b.engine || !same(a.versions, b.versions)) return '两份报告是不同版本的引擎查的，规则可能不一样，不能直接对比。用同一版重查一遍再比。';
   return '';
 }
 
@@ -92,6 +92,7 @@ const show = (v: any): string =>
   : typeof v === 'object' && 'value' in v ? `${v.value}${v.range ? `（${v.range[0]}～${v.range[1]}）` : ''}，${sourceName(v.source)}`
   : String(v);
 
+const partIn = (a: RawAssembly, p: string) => labelIn({ assembly: a } as Bundle, p);
 const HOLE_KEY: Record<string, string> = { purpose: '用途', diameter: '孔径', from: '起点', to: '终点', part: '所在零件' };
 const SIZE_KEY: Record<string, string> = { diameter: '直径', length: '长度', reach: '能伸多长', tip_chamfer: '倒角' };
 const STEP_KEY: Record<string, string> = {
@@ -127,6 +128,8 @@ export function requirementChanges(left: Model, right: Model): Requirement[] {
         add(h.id, `${h.label}孔`, fitName(h.fit), fitName(n.fit), `${size}，${moved ? '零件模型也跟着改了' : '零件模型没有改'}`);
       } else if (moved && (k === 'from' || k === 'to' || (k === 'diameter' && same({ ...x[k], value: 0 }, { ...y[k], value: 0 }) && x[k]?.source === 'model'))) {
         continue;
+      } else if (k === 'part') {
+        add(h.id, `${h.label}孔的所在零件`, partIn(a, h.part), partIn(b, n.part));
       } else if (k === 'from' || k === 'to') {
         const text = `${h.label}孔在说明里的${HOLE_KEY[k]}改了`;
         out.push({ hole: h.id, text, short: text });
@@ -167,10 +170,10 @@ export function requirementChanges(left: Model, right: Model): Requirement[] {
     for (const k of keys(u, v)) {
       if (k === 'installed') {
         const gone = ((u[k] ?? []) as string[]).filter((p) => !(v[k] ?? []).includes(p));
-        if (gone.length) say(`开始时装着的件里少了${gone.map((p) => `「${labelIn({ assembly: a } as Bundle, p)}」`).join('')}`);
+        if (gone.length) say(`开始时装着的件里少了${gone.map((p) => `「${partIn(a, p)}」`).join('')}`);
         // 新加的零件算改设计；原来就有、现在说成开始时已经装好的，算改要求
         const more = ((v[k] ?? []) as string[]).filter((p) => a.parts[p] && !(u[k] ?? []).includes(p));
-        if (more.length) say(`开始时装着的件里多了${more.map((p) => `「${labelIn({ assembly: a } as Bundle, p)}」`).join('')}`);
+        if (more.length) say(`开始时装着的件里多了${more.map((p) => `「${partIn(a, p)}」`).join('')}`);
       } else if (!same(u[k], v[k])) say(`${what}的${STEP_KEY[k] ?? '写法'}改了`);
     }
   }
@@ -187,7 +190,9 @@ function affects(c: Requirement, m: Model, i: Issue): boolean {
   if (i.status === 'unchecked') return false;
   if (c.hole === null) return true;
   const a = actionOf(m, i);
-  return !a || [...(a.through ?? []), ...(a.for_holes ?? [])].includes(c.hole);
+  // 扶着的件，同一根销穿过它的每一段孔都要对得上，不管 for_holes 列没列
+  const part = m.bundle.assembly.holes?.find((h) => h.id === c.hole)?.part;
+  return !a || [...(a.through ?? []), ...(a.for_holes ?? [])].includes(c.hole) || (!!part && a.part === part);
 }
 
 /** 两版的零件文件是不是一个都没换。挡路的件换了也算换 */
@@ -233,10 +238,16 @@ export function compareCoverage(left: Model, right: Model): { steps: number[]; t
   const [a, b] = [of(left), of(right)];
   const steps = [...new Set([...a, ...b])].sort((x, y) => x - y);
   const list = (x: number[]) => (x.length ? `第 ${x.join('、')} 步` : '一步都没查');
-  const who = same(a, b) ? `两版都只查了${list(a)}` : `${spaced(versionName(left, 'left'))}查了${list(a)}，${spaced(versionName(right, 'right'))}查了${list(b)}`;
+  const seen = same(a, b) ? `两版都只查了${list(a)}` : `${spaced(versionName(left, 'left'))}查了${list(a)}，${spaced(versionName(right, 'right'))}查了${list(b)}`;
+  // 一步里只查了几个动作的，也要说
+  const holes = steps.flatMap((n) => {
+    const gap = [...new Set([...unseenActions(left, n), ...unseenActions(right, n)])].filter(() => a.includes(n) || b.includes(n)).sort((x, y) => x - y);
+    return gap.length ? [`第 ${n} 步的动作 ${gap.join('、')} 没查全`] : [];
+  });
+  const who = [seen, ...holes].join('，');
   if (!left.planKnown || !right.planKnown) return { steps, text: `${who}，报告里没有的步骤都没查` };
   const rest = right.steps.filter((s) => !steps.includes(s.n)).length;
-  if (!rest && same(a, b)) return { steps, text: '' };
+  if (!rest && same(a, b) && !holes.length) return { steps, text: '' };
   return { steps, text: rest ? `${who}，其余 ${rest} 步未查` : who };
 }
 
