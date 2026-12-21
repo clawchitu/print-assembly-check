@@ -13,15 +13,22 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import build123d as bd
+import numpy as np
 from OCP.BRepAdaptor import BRepAdaptor_Surface
+from OCP.BRep import BRep_Tool
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
+from OCP.BRepMesh import BRepMesh_IncrementalMesh
 from OCP.GeomAbs import GeomAbs_Cone, GeomAbs_Cylinder, GeomAbs_Plane
 from OCP.gp import gp_Trsf, gp_Vec
+from OCP.TopAbs import TopAbs_REVERSED
 from OCP.TopLoc import TopLoc_Location
 from OCP.TopoDS import TopoDS_Shape
 
 # Intersections smaller than this are treated as numerical noise, not contact.
 VOLUME_EPS = 1e-4  # mm^3
+SKIN_TOL = 0.01     # mm: how far the triangles that stand in for a skin are from it, at most; for a small solid ...
+SKIN_SHARE = 2e-4   # ... this share of its size
+SKIN_RAYS = 6000    # places on the skin of a solid that are looked at
 GAP_BIN = 0.1       # mm: resolution at which gaps in a hole wall are added up
 
 
@@ -42,7 +49,69 @@ def load_step(path: Path) -> bd.Shape:
     if len(shape.faces()) > sum(len(s.faces()) for s in solids):
         # a surface has no volume, so every collision test would silently see through it
         raise ValueError("has surfaces that do not belong to a solid")
+    key = digest(path)              # by content: the same file is read for many packages
+    if key not in _FAULTS:
+        _FAULTS[key] = next((f for x in solids if (f := fault_of(x))), "")
+    if _FAULTS[key]:
+        raise ValueError(_FAULTS[key])
     return shape
+
+
+_FAULTS: dict[str, str] = {}        # fingerprint of a file -> what is wrong with its solids
+
+
+def fault_of(solid: bd.Solid) -> str:
+    """Why nothing that is worked out with this solid can be trusted ("" when it can). Where it runs through itself, part
+    of it is inside out, and what lies in there has nothing in common with it; the kernel may call it valid all the same."""
+    if not solid.is_valid:
+        return "a solid is not valid"
+    tol = min(SKIN_TOL, SKIN_SHARE * solid.bounding_box().diagonal)
+    skin = triangles(solid, tol)
+    if skin is None:
+        return "a face cannot be drawn"
+    return "a solid runs through itself" if runs_through_itself(skin, tol) else ""
+
+
+def triangles(solid: bd.Shape, tol: float) -> np.ndarray | None:
+    """The skin as triangles (n, 3, 3), counter-clockwise seen from outside, no further than `tol` from it."""
+    BRepMesh_IncrementalMesh(solid.wrapped, tol, False, 0.5, False)
+    out = []
+    for f in solid.faces():
+        loc = TopLoc_Location()
+        t = BRep_Tool.Triangulation_s(f.wrapped, loc)
+        if t is None:
+            return None
+        nodes = [t.Node(i + 1).Transformed(loc.Transformation()) for i in range(t.NbNodes())]
+        corners = np.array([(p.X(), p.Y(), p.Z()) for p in nodes])[np.array([t.Triangle(i + 1).Get() for i in range(t.NbTriangles())]) - 1]
+        out.append(corners[:, ::-1] if f.wrapped.Orientation() == TopAbs_REVERSED else corners)
+    return np.concatenate(out)
+
+
+def runs_through_itself(skin: np.ndarray, tol: float) -> bool:
+    """Go straight through from many places on the skin and count: into the solid is +1, out of it -1. Anything but 0 and 1
+    in between is a part that is there twice, or inside out."""
+    a, b = 0.302, 0.731                 # askew, so that no wall of a usual part is looked at along its face
+    turn = np.array([[1, 0, 0], [0, math.cos(a), -math.sin(a)], [0, math.sin(a), math.cos(a)]]) @ np.array([[math.cos(b), 0, math.sin(b)], [0, 1, 0], [-math.sin(b), 0, math.cos(b)]])
+    t = (skin - skin.reshape(-1, 3).mean(0)) @ turn.T
+    up = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])[:, 2]
+    t, up = t[np.abs(up) > 1e-12], up[np.abs(up) > 1e-12]
+    lo, hi, sign = t.min(1), t.max(1), np.sign(up)
+    at = t[np.linspace(0, len(t) - 1, min(SKIN_RAYS, len(t))).astype(int)].mean(1)
+    at = at[np.argsort(at[:, 0])]       # those that are looked at together are close to each other
+    strips = np.array_split(at, math.ceil(math.sqrt(len(at) / 64)))
+    for p in (q for s in strips for q in np.array_split(s[np.argsort(s[:, 1])], math.ceil(len(s) / 64))):
+        k = np.nonzero(np.all((lo[:, :2] <= p[:, :2].max(0)) & (hi[:, :2] >= p[:, :2].min(0)), axis=1))[0]
+        c, x, y = t[k], p[:, None, 0], p[:, None, 1]
+        side = [(c[:, j, 0] - c[:, i, 0]) * (y - c[:, i, 1]) - (c[:, j, 1] - c[:, i, 1]) * (x - c[:, i, 0]) for i, j in ((0, 1), (1, 2), (2, 0))]
+        over = np.all([s * sign[k] >= 0 for s in side], axis=0)
+        z = (side[0] * c[:, 2, 2] + side[1] * c[:, 0, 2] + side[2] * c[:, 1, 2]) / up[k]
+        for row, here in zip(z, over):
+            n = np.nonzero(here)[0]
+            n = n[np.argsort(-row[n])]                  # from above; where two skins are as close as the triangles are off, nobody knows
+            times = np.cumsum(sign[k][n])[:-1][row[n][:-1] - row[n][1:] > 2.1 * tol]
+            if len(times) and (times.min() < 0 or times.max() > 1):
+                return True
+    return False
 
 
 def common_volume(a: bd.Shape | Body, b: bd.Shape | Body) -> tuple[float, bd.BoundBox | None]:

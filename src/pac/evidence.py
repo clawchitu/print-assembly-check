@@ -10,6 +10,9 @@ from .package import FIT_DEFAULTS, HEAT_SET, RULE_DEFAULTS, SOURCE_ZH, Dim, Hole
 BASIS_ZH = {"project": "项目自己的规矩", "standard": "标准或规格书", "experience": "经验值，未核实", "guess": "自己推的", "geometry": "按尺寸算的"}
 # Every number the engine itself judges by: (label, unit, basis, why this number). Values stay where they are used.
 ENGINE = {
+    "geom.SKIN_TOL": ("查实体有没有自己穿过自己时，三角面离真面最多", "mm", "guess", "自己定的计算精度"),
+    "geom.SKIN_SHARE": ("小件的三角面离真面最多是大小的", "", "guess", "自己定的计算精度"),
+    "geom.SKIN_RAYS": ("最多从多少个点直穿过去看", "个", "guess", "自己定的：再多就慢"),
     "geom.VOLUME_EPS": ("重叠体积小于这个数当算误差", "mm³", "guess", "自己推的：几何运算的误差量级"),
     "geom.GAP_BIN": ("孔壁缺口累加的步长", "mm", "guess", "自己推的：只影响算得多细"),
     "holes.POSITION_TOL": ("孔、销和轴线最多偏", "mm", "guess", "自己推的：只容许模型和说明之间的取整误差"),

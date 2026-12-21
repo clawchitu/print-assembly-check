@@ -1,11 +1,14 @@
 """Situations that must never come out as "pass": each one did in an early version of the engine."""
 import json
+import time
 
 import build123d as bd
 import pytest
 from synth import box, build, check, cyl, hole, plate
 
+from pac import geom
 from pac.core import FAIL, PASS, UNCHECKED
+from pac.package import load
 
 GOOD = {"top": plate(7, 10), "low": plate(0, 3)}
 HOLES = [hole("a", "top", 10, 7), hole("b", "low", 3, 0)]
@@ -476,3 +479,71 @@ def test_point_and_rounded_end_are_still_a_round_pin(tmp_path):
     point = bd.Pos(0, 0, 0.75) * bd.Cone(0.1, 1.0, 1.5) + cyl(1.0, 1.5, 9.5) + bd.Pos(0, 0, 9.5) * bd.Sphere(1.0)
     r = check(build(tmp_path, GOOD, HOLES, pin=point))
     assert r["pin"].status == r["path"].status == PASS
+
+
+# --- models ----------------------------------------------------------------------------------------
+def prism(*points):
+    wire = bd.Wire.make_polygon([(*p, 0) for p in points], close=True)
+    return bd.Solid.extrude(bd.Face(wire), bd.Vector(0, 0, 5))
+
+
+BOWTIE = [(0, 0), (6, 4), (6, 0), (0, 2)]
+
+
+def test_solid_that_runs_through_itself_is_not_used(tmp_path):
+    """The kernel calls it valid, but one of its lobes is inside out: nothing has anything in common with it there."""
+    lobe = box(0.2, 0.5, 0.8, 1.0, 1, 2)
+    bd.export_step(prism(*BOWTIE), str(tmp_path / "b.step"))
+    read = bd.import_step(str(tmp_path / "b.step"))
+    assert read.solids()[0].is_valid and read.volume > 0 and geom.common_volume(read, lobe)[0] == 0
+    with pytest.raises(ValueError, match="runs through itself"):
+        geom.load_step(tmp_path / "b.step")
+    pkg = load(build(tmp_path / "p", {**GOOD, "bow": prism(*BOWTIE)}, HOLES))
+    assert not pkg.parts["bow"].usable and pkg.parts["low"].usable
+    r = check(tmp_path / "p")
+    assert r["path"].status == UNCHECKED and "runs through itself" in r["path"].reason
+
+
+@pytest.mark.parametrize("shape", [prism((0, 0), (4, 0), (4, 4), (2, 0.001), (0, 4)), bd.Sphere(3), bd.Torus(5, 1), bd.fillet(bd.Box(5, 5, 5).edges(), 1),
+                                   box(0, 1, 0, 1, 0, 1) + box(3, 4, 0, 1, 0, 1), box(-5, 5, -5, 5, 0, 5) - cyl(1, -1, 6) - cyl(1, -1, 6, 2.001)])
+def test_sound_solids_are_used(tmp_path, shape):
+    bd.export_step(shape, str(tmp_path / "s.step"))
+    assert geom.load_step(tmp_path / "s.step").volume == pytest.approx(shape.volume, rel=1e-6)
+
+
+def thread(turns, pitch=0.5, ridge=0.24):
+    path = bd.Helix(pitch, pitch * turns, 1.4)
+    tooth = bd.make_face(bd.Plane.XZ * bd.Polyline((1.2, -ridge), (1.5, -0.04), (1.5, 0.04), (1.2, ridge), close=True))
+    return cyl(1.25, 0, pitch * turns + 2) + bd.Pos(0, 0, 1) * bd.sweep(tooth, path, is_frenet=True)
+
+
+def test_thread_that_is_drawn_turn_by_turn_is_read_soon(tmp_path):
+    """The kernel's own check for this did not come back within a minute."""
+    bd.export_step(thread(10), str(tmp_path / "s.step"))
+    began = time.process_time()
+    geom.load_step(tmp_path / "s.step")
+    assert time.process_time() - began < 20
+
+
+@pytest.mark.parametrize("d, at", [(0.06, 0.0), (3.0, 0.0), (3.0, 100000.0)])
+def test_small_lobe_is_found(tmp_path, d, at):
+    shape = prism(*[(x * d / 6, y * d / 6) for x, y in BOWTIE])
+    bd.export_step(bd.Pos(at, 0, 0) * shape, str(tmp_path / "s.step"))
+    with pytest.raises(ValueError):
+        geom.load_step(tmp_path / "s.step")
+
+
+def test_island_in_a_hole_drawn_as_one_solid_is_not_used(tmp_path):
+    """The kernel does not see the island, and says that the solid is not valid."""
+    def square(h):
+        return bd.Wire.make_polygon([(-h, -h, 0), (h, -h, 0), (h, h, 0), (-h, h, 0)], close=True)
+    shape = bd.Solid.extrude(bd.Face(square(8), [square(5), square(2)]), bd.Vector(0, 0, 2))
+    bd.export_step(shape, str(tmp_path / "s.step"))
+    with pytest.raises(ValueError, match="not valid"):
+        geom.load_step(tmp_path / "s.step")
+
+
+def test_two_solids_of_one_file_may_overlap(tmp_path):
+    """Two crossed screws drawn into one file: each of them is sound, and is compared by itself."""
+    bd.export_step(bd.Compound(children=[cyl(1, 0, 9), bd.Pos(0, 0, 4) * bd.Rot(90, 0, 0) * bd.Cylinder(1, 9)]), str(tmp_path / "s.step"))
+    assert len(geom.load_step(tmp_path / "s.step").solids()) == 2
