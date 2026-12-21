@@ -41,14 +41,15 @@ def test_missing_file_and_missing_hash_make_the_part_unusable(tmp_path):
 
 def test_unreadable_file_makes_only_that_part_unusable(tmp_path, monkeypatch):
     import pac.package as package
-    real = package.digest
+    real = package.shutil.copyfile
 
-    def digest(path):
-        if path.name == "palm.step":
+    def copyfile(src, dst):
+        if src.name == "palm.step":
             raise PermissionError("no access")
-        return real(path)
-    monkeypatch.setattr(package, "digest", digest)
-    pkg = load(copy(tmp_path))
+        return real(src, dst)
+    root = copy(tmp_path)
+    monkeypatch.setattr(package.shutil, "copyfile", copyfile)
+    pkg = load(root)
     assert "no access" in pkg.parts["palm"].problem
     assert all(p.usable for n, p in pkg.parts.items() if n != "palm")
 

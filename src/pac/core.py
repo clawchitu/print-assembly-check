@@ -20,10 +20,15 @@ class Item:
     details: dict[str, Any] = field(default_factory=dict)
     depends_on: list[str] = field(default_factory=list)
 
-    def as_dict(self) -> dict:
-        return {"id": self.id, "step": self.step, "title": self.title, "status": self.status,
-                "status_zh": STATUS_ZH[self.status], "summary": self.summary,
-                "depends_on": self.depends_on, "details": self.details}
+    @property
+    def check(self) -> str:
+        """Kind of check: the last part of the id."""
+        return self.id.rsplit(".", 1)[1]
+
+    @property
+    def reason(self) -> str | None:
+        """Why it is unchecked; None for an item that was."""
+        return self.details.get("reason") or self.summary.removeprefix("未查：") if self.status == UNCHECKED else None
 
 
 def unchecked(id_: str, step: str, title: str, why: str, deps: list[str]) -> Item:

@@ -76,7 +76,7 @@ always unchecked. **Unchecked is not a pass.**
 
 - Parts that are turned or tilted into place, snap fits, wires and plugs.
 - The way a part takes to its place: only whether it overlaps something once it is there.
-- Line of sight and the real fit after printing: not implemented yet, reported as unchecked for every step.
+- Line of sight and the real fit after printing: not implemented yet, reported as unchecked for every step that presses in a pin or drives a screw.
 - Pressing force: it does not guess. A pass for "can it be pressed" means that no two press fits are pressed at once and none
   is too tight, not that your hand is strong enough.
 - Room for a hand: not checked, and the report does not mention it.
@@ -89,7 +89,8 @@ for a test assembly.
 ## Assembly packages
 
 A folder with the part STEP files (each in its assembled position) and `assembly.json` (sizes, holes, steps). The format is
-described in [docs/assembly-format.md](docs/assembly-format.md) (Chinese). Results are only as good as this description.
+described in [docs/assembly-format.md](docs/assembly-format.md) (Chinese). Reports are described in
+[docs/report-format.md](docs/report-format.md) (Chinese). Results are only as good as this description.
 
 ## Contributing
 
