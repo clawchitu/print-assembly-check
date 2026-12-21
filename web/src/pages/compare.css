@@ -85,14 +85,37 @@
   border-color: var(--accent);
   color: var(--accent);
 }
-.req-notice {
-  margin: 4px 16px 8px;
-  padding: 8px 12px;
-  border: 1px solid var(--ink);
-  border-radius: var(--r);
+.stop {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
 }
-.changes {
+.stop ul {
   padding: 0 16px 4px 44px;
+}
+.stop li {
+  padding: 2px 0;
+}
+.stop li button {
+  min-height: 28px;
+  text-align: left;
+}
+.stop ul ul {
+  padding: 0 0 0 1.2em;
+  list-style: disc;
+}
+.stop-none,
+.stop-note {
+  padding: 8px 16px 0;
+}
+.notice-code {
+  max-width: 100%;
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  overflow-x: auto;
+  text-align: left;
+  user-select: all;
 }
 .pairs {
   padding-bottom: 24px;
@@ -151,14 +174,14 @@
   display: flex;
   gap: 20px;
 }
-.req summary {
+.stop > details > summary {
   cursor: pointer;
   list-style: none;
 }
-.req summary::-webkit-details-marker {
+.stop > details > summary::-webkit-details-marker {
   display: none;
 }
-.req[open] .group-more svg {
+.stop > details[open] > summary svg:last-child {
   transform: rotate(180deg);
 }
 .group-sub {
@@ -166,4 +189,15 @@
   align-items: center;
   gap: 4px;
   font-weight: 400;
+}
+.stop li summary {
+  padding: 4px 0;
+  cursor: pointer;
+}
+.stop-first {
+  display: block;
+  font-weight: 400;
+}
+.stop > details[open] .stop-first {
+  display: none;
 }

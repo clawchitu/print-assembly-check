@@ -27,23 +27,26 @@ interface Said {
   fields: Record<string, [string, ((v: any) => string)?]>;
 }
 
-function say(m: Model, ref: string, value: any): Said {
+/** old：两版对比时的旧版，新版说明里没有了的东西从它那里取名字 */
+function say(m: Model, ref: string, value: any, old?: Model): Said {
   const a = m.bundle.assembly;
+  const was = old?.bundle.assembly;
   const at = ref.indexOf('.');
   const [table, id] = at < 0 ? [ref, ''] : [ref.slice(0, at), ref.slice(at + 1)];
   // 拿掉了的零件没有名字可查，用确认时写的文件名叫它
   const part = (p: string) => {
     const file = (m.agreed.changes.find((c) => c.ref === `parts.${p}`)?.before as { file?: string } | null | undefined)?.file;
-    return a.parts[p] ? quote(partLabel(m.bundle, p)) : file ? `零件文件${quote(file)}` : '一个说明里没有的零件';
+    return a.parts[p] ? quote(partLabel(m.bundle, p)) : was?.parts[p] ? quote(partLabel(old!.bundle, p)) : file ? `零件文件${quote(file)}` : '一个说明里没有的零件';
   };
-  const hole = (h: string) => quote(a.holes?.find((x) => String(x.id) === h)?.label ?? '说明里没有的孔');
-  const step = a.steps.find((s) => s.id === id);
+  const hole = (h: string) => quote([...(a.holes ?? []), ...(was?.holes ?? [])].find((x) => String(x.id) === h)?.label ?? '说明里没有的孔');
+  const steps = [...a.steps, ...(was?.steps ?? [])];
+  const step = steps.find((s) => s.id === id);
   // 表里有、只是没写名字的，和表里没有的，是两回事
   const named = (t: 'tools' | 'standard_parts', k: string, word: string) => {
-    const row = a[t]?.[k];
+    const row = a[t]?.[k] ?? was?.[t]?.[k];
     return row ? (row.label ? quote(row.label) : `一种没写名字的${word}`) : `一种说明里没有的${word}`;
   };
-  const title = (s: string) => quote(a.steps.find((x) => x.id === s)?.title ?? '说明里没有的动作');
+  const title = (s: string) => quote(steps.find((x) => x.id === s)?.title ?? '说明里没有的动作');
   const plain = (v: any) => (v === null || v === undefined || v === '' ? '没写' : String(v));
   const mm = (v: any) => (v === null || v === undefined ? '没写' : `${v} mm`);
   const fixed = Object.fromEntries(Object.entries(CHANGED_ONLY).map(([k, w]): [string, [string]] => [k, [w]]));
@@ -75,13 +78,13 @@ function say(m: Model, ref: string, value: any): Said {
     case 'before':
       return {
         what: `${step ? `做${quote(step.title)}` : gone ? `做装${part(gone)}的那个动作` : '做一个动作'}之前，哪些件固定着`,
-        fields: Object.fromEntries(Object.keys({ ...a.parts, ...value }).map((p) => [p, [part(p), (v: any) => (v === undefined ? '还没装' : (FIXED[v] ?? plain(v)))]])),
+        fields: Object.fromEntries(Object.keys({ ...was?.parts, ...a.parts, ...value }).map((p) => [p, [part(p), (v: any) => (v === undefined ? '还没装' : (FIXED[v] ?? plain(v)))]])),
       };
     case 'parts':
       return { what: part(id), fields: { ...fixed, kind: ['种类', (v) => KIND[v] ?? plain(v)], spec: ['规格', (v) => (v ? named('standard_parts', v, '标准件') : '没写')] } };
     case 'holes':
       return {
-        what: a.holes?.some((h) => String(h.id) === id) ? `${hole(id)}孔` : value?.part ? `${part(value.part)}上的一个孔` : '一个孔',
+        what: [...(a.holes ?? []), ...(was?.holes ?? [])].some((h) => String(h.id) === id) ? `${hole(id)}孔` : value?.part ? `${part(value.part)}上的一个孔` : '一个孔',
         fields: { ...fixed, part: ['所在零件', part], fit: ['配合', (v) => fitName(v ?? undefined)], purpose: ['用途', plain], diameter: ['孔径', (v) => (v?.value === undefined ? (v?.range ? `${v.range[0]}～${v.range[1]} mm，按零件模型` : '按零件模型') : showSize(v))] },
       };
     case 'standard_parts':
@@ -95,13 +98,13 @@ function say(m: Model, ref: string, value: any): Said {
 /** 确认记录是能手改的文件，写成别的东西也不能让页面打不开 */
 const row = (v: unknown): Record<string, any> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, any>) : {});
 
-/** 和确认过的哪里不同，一处一句 */
-export function changeText(m: Model, c: Change): string {
-  const { what, fields } = say(m, c.ref, c.ref.startsWith('before.') ? { ...row(c.before), ...row(c.after) } : (c.after ?? c.before));
-  if (c.kind === 'added') return `${what}：确认的时候没有，后来加的`;
-  if (c.kind === 'removed') return `${what}：确认过，现在的说明里没有了`;
+/** 和确认过的哪里不同，一处一句。给了 old 就是两版之间哪里不同 */
+export function changeText(m: Model, c: Change, old?: Model): string {
+  const { what, fields } = say(m, c.ref, c.ref.startsWith('before.') ? { ...row(c.before), ...row(c.after) } : (c.after ?? c.before), old);
+  if (c.kind === 'added') return `${what}：${old ? '原来那版没有，新版加的' : '确认的时候没有，后来加的'}`;
+  if (c.kind === 'removed') return `${what}：${old ? '原来那版有，新版没有了' : '确认过，现在的说明里没有了'}`;
   const [x, y] = [row(c.before), row(c.after)];
-  if (c.ref === 'plan') return `${what}：${planText(c.before, c.after)}`;
+  if (c.ref === 'plan') return `${what}：${planText(c.before, c.after, !!old)}`;
   const said: string[] = [];
   const skip = new Set<string>();
   // 换了做法，两边写的本来就不是同几样；换了种类，引擎记不记零件文件的指纹也跟着变
@@ -110,16 +113,22 @@ export function changeText(m: Model, c: Change): string {
   // 孔对应模型上哪一段，几样一起变，说一句就够
   if (x.bore === 0 && y.bore === 0) {
     for (const k of BORE) skip.add(k);
-    if (!same(x.at, y.at)) said.push('孔的位置改了，确认时和现在写的位置都认不出是哪个圆孔');
+    if (!same(x.at, y.at)) said.push(`孔的位置改了，${old ? '原来' : '确认时'}和现在写的位置都认不出是哪个圆孔`);
   } else if (x.bore === null || y.bore === null || y.bore === 0) {
     for (const k of BORE) skip.add(k);
-    if (y.bore !== null && BORE.some((k) => !same(x[k], y[k]))) said.push(x.bore === null ? '确认的时候这个零件读不了，指的是哪一段孔没人看过，要重新确认' : '现在写的位置认不出是哪个圆孔');
+    if (y.bore !== null && BORE.some((k) => !same(x[k], y[k]))) said.push(x.bore === null ? (old ? '原来那版的这个零件读不了，指的是不是同一段孔看不出来' : '确认的时候这个零件读不了，指的是哪一段孔没人看过，要重新确认') : '现在写的位置认不出是哪个圆孔');
   }
   // 多穿、少穿一个孔，「要穿过的孔」已经说了；两边都有的孔离销轴的远近变了才另说
   if (x.off_axis && y.off_axis && Object.keys(x.off_axis).every((h) => !(h in y.off_axis) || x.off_axis[h] === y.off_axis[h])) skip.add('off_axis');
   for (const k of new Set([...Object.keys(x), ...Object.keys(y)])) {
     if (skip.has(k) || same(x[k] ?? null, y[k] ?? null)) continue;
     const [name, show] = fields[k] ?? ['写法'];
+    if (k === 'installed' && Array.isArray(x[k]) && Array.isArray(y[k])) {
+      // 一串零件名，只说多了少了哪几个
+      const [more, less] = [y[k].filter((p: unknown) => !x[k].includes(p)), x[k].filter((p: unknown) => !y[k].includes(p))];
+      said.push([more.length && `多了${show!(more)}`, less.length && `少了${show!(less)}`].filter(Boolean).join('，'));
+      continue;
+    }
     const [from, to] = show ? [show(x[k]), show(y[k])] : ['', ''];
     said.push(from === to ? `${name}改了` : `${name}原来是${from}，现在是${to}`);
   }
@@ -128,11 +137,12 @@ export function changeText(m: Model, c: Change): string {
 
 const BORE = ['bore', 'reaches', 'ends', 'beyond', 'at'];
 
-function planText(x: unknown, y: unknown): string {
+function planText(x: unknown, y: unknown, versions: boolean): string {
   const [a, b] = [Array.isArray(x) ? x.length : 0, Array.isArray(y) ? y.length : 0];
-  if (!b) return `确认时有 ${a} 步，现在的说明里没有总表了`;
-  if (!a) return `确认时没写，现在写了 ${b} 步`;
-  return a === b ? '步骤或先后改了' : `确认时有 ${a} 步，现在有 ${b} 步`;
+  const [then, now] = versions ? ['原来', '新版'] : ['确认时', '现在'];
+  if (!b) return `${then}有 ${a} 步，${versions ? now : '现在的说明里'}没有总表了`;
+  if (!a) return `${then}没写，${now}写了 ${b} 步`;
+  return a === b ? '步骤或先后改了' : `${then}有 ${a} 步，${now}有 ${b} 步`;
 }
 
 const DIFFERS = '（现在的说明和这不一样）';
