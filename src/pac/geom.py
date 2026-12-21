@@ -274,9 +274,11 @@ def _ring_missing(part: bd.Shape, r0: float, r1: float, z0: float, z1: float, x:
                   window: float) -> tuple[float, float]:
     ring = cylinder_z(r1, z0, z1, x, y) - cylinder_z(r0, z0 - 1, z1 + 1, x, y)
     full = ring.volume
+    # booleans may disagree by a sliver, but never by more than 0.1 mm of wall however long the bore is
+    slack = min(0.005 * full, 0.1 * full / (z1 - z0))
     left = ring
     for s in part.solids():
-        left = _cut_checked(left, s, full)
+        left = _cut_checked(left, s, slack)
         if left is None:
             return 0.0, 0.0
     share = left.volume / full
@@ -291,7 +293,7 @@ def _ring_missing(part: bd.Shape, r0: float, r1: float, z0: float, z1: float, x:
         for k in range(first, last + 1):
             slab = bd.Pos(x, y, z0 + (k + 0.5) * GAP_BIN) * bd.Box(2 * r1 + 1, 2 * r1 + 1, GAP_BIN)
             gone[k] += sum(c.volume for c in _solids(g & slab))
-    if abs(sum(gone) - left.volume) > 0.01 * full:
+    if abs(sum(gone) - left.volume) > 2 * slack:
         raise ValueError("inconsistent boolean results while measuring a hole wall")
     n = math.ceil(window / GAP_BIN) + 1
     worst = max(sum(gone[k:k + n]) for k in range(bins))
@@ -302,14 +304,14 @@ def _solids(shape) -> list[bd.Solid]:
     return [] if shape is None else list(shape.solids())
 
 
-def _cut_checked(ring: bd.Shape, tool: bd.Solid, full: float) -> bd.Shape | None:
+def _cut_checked(ring: bd.Shape, tool: bd.Solid, slack: float) -> bd.Shape | None:
     """ring - tool, or None when nothing is left. The cut is checked against the separately computed
     intersection: a failed boolean that comes back empty or wrong must not read as "wall complete"."""
     if not _boxes_overlap(ring.bounding_box(), tool.bounding_box()):
         return ring
     left = _solids(ring - tool)
     rest, common = sum(s.volume for s in left), sum(s.volume for s in _solids(ring & tool))
-    if abs(ring.volume - rest - common) > 0.005 * full:
+    if abs(ring.volume - rest - common) > slack:
         raise ValueError("inconsistent boolean results while measuring a hole wall")
     return bd.Compound(left) if left else None
 

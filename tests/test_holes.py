@@ -137,12 +137,13 @@ def test_worst_millimetre_is_found_wherever_it_starts(bore, cuts):
     assert not m.ok and any("最差" in p for p in m.problems)
 
 
-def test_boolean_that_comes_back_empty_is_an_error_not_a_complete_wall(monkeypatch):
+@pytest.mark.parametrize("bore", [40, 1000])
+def test_boolean_that_comes_back_empty_is_an_error_not_a_complete_wall(monkeypatch, bore):
     from pac import geom
-    s = drilled(40) - bd.Pos(5, 0, 20) * bd.Box(10, 20, 1.0)
+    s = drilled(bore) - bd.Pos(5, 0, 20) * bd.Box(10, 20, 1.0)
     monkeypatch.setattr(geom, "_solids", lambda shape: [])
     with pytest.raises(ValueError, match="inconsistent"):
-        geom.wall_missing(s, 1.0, 0, 40)
+        geom.wall_missing(s, 1.0, 0, bore)
 
 
 def test_slightly_slanted_entry_is_accepted():
