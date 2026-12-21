@@ -1,6 +1,6 @@
 {
  "schema": "pac.report/2",
- "report_id": "r-7a364d40971a398e",
+ "report_id": "r-976ce8d9a1dfc85b",
  "versions": {
   "engine": "0.1.0",
   "rules": 1,
@@ -13,7 +13,7 @@
   "baseline": "48f7c9f84e7047da13d0c816daa855f9f23e22b5a5d1d2eb4ee9a217b71d35b1"
  },
  "run": {
-  "checked_at": "2026-12-21T06:24:56+00:00",
+  "checked_at": "2026-12-21T06:41:55+00:00",
   "via": "python",
   "client": null,
   "by": null
@@ -405,7 +405,7 @@
   "status": "locked",
   "fingerprint": "48f7c9f84e7047da13d0c816daa855f9f23e22b5a5d1d2eb4ee9a217b71d35b1",
   "accepted_by": "测试",
-  "accepted_at": "2026-12-21T06:24:47+00:00",
+  "accepted_at": "2026-12-21T06:41:41+00:00",
   "changes": []
  },
  "coverage": {

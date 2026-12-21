@@ -26,6 +26,7 @@ export function writeOut(a: RawAssembly): RawAssembly {
         title: `${s.title ?? '没写名称'}（${i + 1}/${all.length}）`,
         part: `${s.part}#${i + 1}`,
         through: s.through?.map((h) => `${h}#${i + 1}`),
+        ...(s.with && { with: s.with.map((p) => `${p}#${i + 1}`) }),
         axis: s.axis && { ...s.axis, point: moved(s.axis.point, by) },
       }));
     }

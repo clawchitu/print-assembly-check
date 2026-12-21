@@ -1,19 +1,19 @@
 {
  "schema": "pac.report/2",
- "report_id": "r-ff31061563e80a79",
+ "report_id": "r-4d38f1cc9216d0a2",
  "versions": {
   "engine": "0.1.0",
   "rules": 1,
   "assembly_schema": "pac.assembly/2"
  },
  "fingerprints": {
-  "assembly": "20dcd2aa5df907b41ad8ecbc09ae691dab38ad253d07fb4e92dbfe8ca1a073a1",
-  "package": "c08e5175759c632c5a572474eed6913d01ca792c9e7f0e54042d266c67e40d22",
+  "assembly": "cb080896cefd827cfec18aa8fdb0d2bb27b68ff8220597e32ec1761b715ca318",
+  "package": "a09fb4284e6986536278759c76b5af6f9f20ab198a73324a63434f9c95fce479",
   "requirements": "3b7a3d8df88febd822b751d6c72d659ce308a4b55f0756defff2f2c475a8002f",
   "baseline": null
  },
  "run": {
-  "checked_at": "2026-12-21T06:25:02+00:00",
+  "checked_at": "2026-12-21T06:42:05+00:00",
   "via": "python",
   "client": null,
   "by": null
@@ -38,8 +38,8 @@
    "file": "palm.step",
    "label": "手掌 v3",
    "kind": "printed",
-   "sha256_expected": "993e733838a1da593e890bb56de87caaeb764c1e7c81125d416d60389a972509",
-   "sha256": "993e733838a1da593e890bb56de87caaeb764c1e7c81125d416d60389a972509",
+   "sha256_expected": "45088b07964303c09fdab413cec7d63a22fe5356d145694dfb0501c70f758f68",
+   "sha256": "45088b07964303c09fdab413cec7d63a22fe5356d145694dfb0501c70f758f68",
    "usable": true,
    "problem": null
   },
@@ -101,8 +101,8 @@
    "file": "link_a_l.step",
    "label": "左内连杆",
    "kind": "printed",
-   "sha256_expected": "41ae75c4667d07b04c55c8945197af120dbc22e5c9f900adf5c0216ac916ad08",
-   "sha256": "41ae75c4667d07b04c55c8945197af120dbc22e5c9f900adf5c0216ac916ad08",
+   "sha256_expected": "6301b2b5bc98ba7b3d873b65300211a1e004881aa4bd40a1dddb1a3d67a19574",
+   "sha256": "6301b2b5bc98ba7b3d873b65300211a1e004881aa4bd40a1dddb1a3d67a19574",
    "usable": true,
    "problem": null
   },
@@ -119,8 +119,8 @@
    "file": "clip.step",
    "label": "线夹（对照题加的）",
    "kind": "printed",
-   "sha256_expected": "194b62e65f2018a3152bcaed1db9467c52de42c14d07ff76b403dd9a0619158a",
-   "sha256": "194b62e65f2018a3152bcaed1db9467c52de42c14d07ff76b403dd9a0619158a",
+   "sha256_expected": "4f52df1272a53e1aeef8db705fc81bedb931d3261dd22f9a16e6f9c1ac67bc3a",
+   "sha256": "4f52df1272a53e1aeef8db705fc81bedb931d3261dd22f9a16e6f9c1ac67bc3a",
    "usable": true,
    "problem": null
   }

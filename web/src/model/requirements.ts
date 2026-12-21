@@ -1,7 +1,7 @@
 // 要求：说明里引擎没法从模型核实、要人确认一次的内容（见 docs/report-format.md「要求和基准」）。
 // 这里只把报告写的换成人话，不自己判断变没变。
 import { fitName } from './detail';
-import { type Model, partLabel, whichOne } from './model';
+import { type Model, partLabel } from './model';
 import type { Change } from './types';
 import { SIZE_KEY, STEP_KEY, same, showSize } from './words';
 
@@ -39,9 +39,10 @@ function say(m: Model, ref: string, value: any, old?: Model): Said {
     return a.parts[p] ? quote(partLabel(m.bundle, p)) : was?.parts[p] ? quote(partLabel(old!.bundle, p)) : file ? `零件文件${quote(file)}` : '一个说明里没有的零件';
   };
   const hole = (h: string) => {
-    const from = [a, was].map((x) => Object.fromEntries((x?.holes ?? []).map((y) => [String(y.id), y]))).find((x) => Object.hasOwn(x, h));
-    // 成组的孔标签都一样；不成组的重名本来就要靠所在零件分，不编号
-    return from ? quote(from[h].label + (/#\d+$/.test(h) ? whichOne(from, h) : '')) : quote('说明里没有的孔');
+    const row = [...(a.holes ?? []), ...(was?.holes ?? [])].find((x) => String(x.id) === h);
+    // 成组的孔标签都一样，写明是这一组的第几个；不成组的重名靠所在零件分，不编号
+    const n = /#(\d+)$/.exec(h)?.[1];
+    return quote(row ? row.label + (n ? `（第 ${n} 个）` : '') : '说明里没有的孔');
   };
   const steps = [...a.steps, ...(was?.steps ?? [])];
   const step = steps.find((s) => s.id === id);
@@ -171,7 +172,13 @@ export function askedOf(m: Model, refs: string[]): string[] {
     const { what, fields } = say(m, ref, value);
     if (ref.startsWith('before.')) {
       const title = what.replace(/哪些件固定着$/, '');
-      return Object.keys(value).filter((p) => value[p] !== 'fixed').map((p) => `- ${title}${fields[p][0]}${value[p] === 'wobbly' ? '只被销或螺丝带着' : '还没固定'}（不要改写成已固定）${value[p] === now?.[p] ? '' : DIFFERS}`);
+      // 装到后面，没固定的件有几十个：说法一样的写成一行
+      const by = new Map<string, string[]>();
+      for (const p of Object.keys(value).filter((x) => value[x] !== 'fixed')) {
+        const end = `${value[p] === 'wobbly' ? '只被销或螺丝带着' : '还没固定'}（不要改写成已固定）${value[p] === now?.[p] ? '' : DIFFERS}`;
+        by.set(end, [...(by.get(end) ?? []), fields[p][0]]);
+      }
+      return [...by].map(([end, names]) => `- ${title}${names.join('、')}${end}`);
     }
     const said = Object.entries(fields).flatMap(([k, [name, show]]) => {
       const v = value[k];

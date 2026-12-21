@@ -1,19 +1,19 @@
 {
  "schema": "pac.report/2",
- "report_id": "r-7c0ffa15522192af",
+ "report_id": "r-e35a8e29f1eebf43",
  "versions": {
   "engine": "0.1.0",
   "rules": 1,
   "assembly_schema": "pac.assembly/2"
  },
  "fingerprints": {
-  "assembly": "bb8abcd83ba1517bdb2e80a532a2794e795ea437e679451049206bfaef02afdb",
-  "package": "bb8f9e24aad48fd0e93b4b7f2ae7cda19ff2cfc6ff03394c14d3bf0f9e51faca",
+  "assembly": "b90d9bc06c72900ec8433a79b4178d15375d552481b79db2d77240463ebe77fa",
+  "package": "c5c76ef5c7018182e43aac4c23df43be653a2259dd88d4f850c6f4fed6fcc641",
   "requirements": "d9f77c2295cc19077a50b01cec93706f131ad2c5637799c50d25da183b28fb29",
   "baseline": "48f7c9f84e7047da13d0c816daa855f9f23e22b5a5d1d2eb4ee9a217b71d35b1"
  },
  "run": {
-  "checked_at": "2026-12-21T06:25:10+00:00",
+  "checked_at": "2026-12-21T06:42:16+00:00",
   "via": "python",
   "client": null,
   "by": null
@@ -38,8 +38,8 @@
    "file": "palm.step",
    "label": "手掌 v3",
    "kind": "printed",
-   "sha256_expected": "16cd1931583aced6d7616e32701ffc87d8817ff13d8356ee1e2277080d0c750e",
-   "sha256": "16cd1931583aced6d7616e32701ffc87d8817ff13d8356ee1e2277080d0c750e",
+   "sha256_expected": "ae789b50462265ac3a1df68dbec1bd2dd88ffedc92080326654714d955969f0f",
+   "sha256": "ae789b50462265ac3a1df68dbec1bd2dd88ffedc92080326654714d955969f0f",
    "usable": true,
    "problem": null
   },
@@ -101,8 +101,8 @@
    "file": "link_a_l.step",
    "label": "左内连杆",
    "kind": "printed",
-   "sha256_expected": "aabe66dae34d5ecf3174477b93cdf36466fee96b871876a925e3db77272012ee",
-   "sha256": "aabe66dae34d5ecf3174477b93cdf36466fee96b871876a925e3db77272012ee",
+   "sha256_expected": "24a522f50c6cdd60da0090cfe5b6d84027e7d1f45e5aa8b964e654aa464d194b",
+   "sha256": "24a522f50c6cdd60da0090cfe5b6d84027e7d1f45e5aa8b964e654aa464d194b",
    "usable": true,
    "problem": null
   },
@@ -405,7 +405,7 @@
   "status": "changed",
   "fingerprint": "48f7c9f84e7047da13d0c816daa855f9f23e22b5a5d1d2eb4ee9a217b71d35b1",
   "accepted_by": "测试",
-  "accepted_at": "2026-12-21T06:24:54+00:00",
+  "accepted_at": "2026-12-21T06:41:52+00:00",
   "changes": [
    {
     "ref": "holes.palm.A_l.guard",

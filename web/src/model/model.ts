@@ -1,6 +1,7 @@
 // 报告 → 页面用的样子。页面和 3D 只认这里的类型，不直接碰引擎字段。
 import { interimPackageName } from './interim';
 import { writeOut } from './repeat';
+import { laterText } from './words';
 import type { Bundle, Change, PlanRow, RawAssembly, RawItem, RawStep } from './types';
 
 /** 引擎的四类，和它没归类的 */
@@ -189,7 +190,7 @@ const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** 引擎的整句里偶尔夹着内部编号（零件名、孔号、文件名、动作号），换成人看得懂的名称 */
 export function forHumans(b: Bundle, text: string, names?: Names): string {
-  return tidy(quoted(b, text.replace(/（[^（）]*\.(step|stp)[^（）]*）/gi, ''), names));
+  return tidy(quoted(b, laterText(text).replace(/（[^（）]*\.(step|stp)[^（）]*）/gi, ''), names));
 }
 
 /** 引擎写好的结论照抄，只把里面的编号换成页面上的叫法。步骤和动作先认：换完只剩数字，后面不会再碰 */

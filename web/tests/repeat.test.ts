@@ -7,7 +7,7 @@ import { buildModel, forHumans } from '../src/model/model';
 import { writeOut } from '../src/model/repeat';
 import { buildScene, labelsOf } from '../src/model/scene';
 import type { Bundle, RawAssembly } from '../src/model/types';
-import { changeText } from '../src/model/requirements';
+import { askedOf, changeText } from '../src/model/requirements';
 import { headline } from '../src/model/verdict';
 import { parseRoute, reportPath } from '../src/route';
 
@@ -54,6 +54,16 @@ describe('页面上', () => {
     const shown = [...four.issues.flatMap((i) => [i.summary, i.reason]), ...four.issues.map((i) => copyText(four, i).split('【编号】')[0]), four.firstLine, ...four.steps.map((s) => s.name + s.conclusion)];
     expect(shown.filter((t) => /[\w.]#\d/.test(t))).toEqual([]);
   });
+  it('一颗带一片垫片：垫片跟着自己那颗装上；引擎还不会查的写法，不露字段名', () => {
+    const b = load('four');
+    b.assembly.steps[1].with = ['w'];
+    for (let k = 1; k < 5; k++) { b.assembly.parts[`w#${k}`] = { ...b.assembly.parts['p#1'], label: '垫片' }; b.meshes[`w#${k}`] = { file: 'w.glb' }; }
+    const i = b.report.items.find((x) => x.id === '24c#2.path')!;
+    Object.assign(i, { status: 'unchecked', category: null, summary: '未查：用到了本版还不会查的写法：in、with、head_diameter、head_height、将来的', reason: '用到了本版还不会查的写法：in、with、head_diameter、head_height、whatever' });
+    const m = buildModel(b);
+    expect(buildScene(m, 24, 2, null).parts.map((p) => p.name)).toEqual(['top', 'low', 'p#1', 'w#1', 'p#2', 'w#2']);
+    expect(m.issues.find((x) => x.id === '24c#2.path')!.reason).toBe('用到了本版还不会查的写法：在哪一摊上装、跟着装上的垫片、螺丝头、垫片或插头的尺寸、一种新写法');
+  });
   it('没写名称、没写完整计划：步骤不叫「24c（1/4）」', () => {
     const m = buildModel(load('four_bare'));
     expect(m.steps.map((s) => s.name)).toEqual(['没写名称', '没写名称']);
@@ -92,6 +102,13 @@ describe('页面上', () => {
     expect(m.problems.map((p) => p.text)).toEqual(['Φ2 销（第 3 个）：缺文件']);
     expect(changeText(m, { ref: 'holes.a#3', kind: 'changed', before: { fit: 'slip' }, after: { fit: 'tight' } })).toMatch(/^「上板（第 3 个）」孔：/);
     expect(changeText(m, { ref: 'parts.p#3', kind: 'removed', before: {}, after: null })).toMatch(/^「Φ2 销（第 3 个）」：/);
+  });
+  it('没固定的件说法一样时写成一行', () => {
+    const b: any = load('four');
+    b.report.requirements.entries['before.24c#4'] = { top: 'fixed', low: 'wobbly', 'p#1': 'wobbly', 'p#2': 'loose' };
+    const m = buildModel(b);
+    const said = askedOf(m, ['before.24c#4']);
+    expect(said).toEqual(['- 做「四颗销（4/4）」之前，「下板」、「Φ2 销（第 1 个）」只被销或螺丝带着（不要改写成已固定）', '- 做「四颗销（4/4）」之前，「Φ2 销（第 2 个）」还没固定（不要改写成已固定）']);
   });
   it('人写的步骤名不改；孔的标签写成空的，用说明里的写法', () => {
     const b: any = load('four');

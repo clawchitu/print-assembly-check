@@ -35,7 +35,7 @@ const surelyClashes = (l: { fit?: string; fit_at_loosest?: string }) => l.fit ==
 
 const mm = (v: unknown, digits = 2) => (typeof v === 'number' ? `${v.toFixed(digits)} mm` : '没写');
 const cell = (text: string, tone?: Cell['tone']): Cell => ({ text, tone });
-const FIT: Record<string, string> = { tight: '紧配合', slip: '滑配合', loose: '松，间隙大', self_tap: '自攻', clash: '过盈太大，压不进' };
+const FIT: Record<string, string> = { tight: '紧配合', slip: '滑配合', loose: '松，间隙大', self_tap: '自攻', thread: '金属螺纹', heat_set: '热熔铜螺母', clash: '过盈太大，压不进' };
 export const fitName = (fit: unknown) => (typeof fit === 'string' ? (FIT[fit] ?? '不认识的配合') : '没写');
 /** 误差范围里最紧和最松不是一类时，两头都要写 */
 export const fitText = (l: any): string =>

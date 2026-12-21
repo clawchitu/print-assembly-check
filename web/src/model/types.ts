@@ -97,6 +97,8 @@ export interface RawStep {
   axis?: { point: Vec3; dir: Vec3 };
   approach_mm?: number;
   through?: string[];
+  /** 跟着一起装上的件，比如垫片 */
+  with?: string[];
   for_holes?: string[];
   /** 按 patterns 里哪一组重复 */
   repeat?: string;

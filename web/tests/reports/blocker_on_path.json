@@ -1,19 +1,19 @@
 {
  "schema": "pac.report/2",
- "report_id": "r-ffd7b0bfe7a2b5d4",
+ "report_id": "r-1cfc633759c4983f",
  "versions": {
   "engine": "0.1.0",
   "rules": 1,
   "assembly_schema": "pac.assembly/2"
  },
  "fingerprints": {
-  "assembly": "6beb866f37af7b293b7ad2189a0ee16dc0634529d6f2823f3b176cd1cf1a7f9c",
-  "package": "cd4e25776a7875bc5d2812723cf8ce95b11281b9e5def599e467235654f2a025",
+  "assembly": "6c648804e2c507ee15e4e45875783fb28dda63e21e6073328491b1f45bf4e998",
+  "package": "6c4c1566a0a686c97cd1f83c98dc2f89160a951abc67cddcee7ea9077411f7cb",
   "requirements": "bbada49cc169a9d7cd7594fcaa59501d667f1e8ff759bc3866a08ca491030060",
   "baseline": null
  },
  "run": {
-  "checked_at": "2026-12-21T06:24:51+00:00",
+  "checked_at": "2026-12-21T06:41:47+00:00",
   "via": "python",
   "client": null,
   "by": null
@@ -119,8 +119,8 @@
    "file": "clip.step",
    "label": "线夹（对照题加的）",
    "kind": "printed",
-   "sha256_expected": "7796b0df3e7c8d40b4a39ca7fbcd6fce1702f4e5c88dfe9192ff10f1ad4d7012",
-   "sha256": "7796b0df3e7c8d40b4a39ca7fbcd6fce1702f4e5c88dfe9192ff10f1ad4d7012",
+   "sha256_expected": "c71a5397ade7f331587aebb05e73df152932381524f34618761bed428ad6a9d2",
+   "sha256": "c71a5397ade7f331587aebb05e73df152932381524f34618761bed428ad6a9d2",
    "usable": true,
    "problem": null
   }

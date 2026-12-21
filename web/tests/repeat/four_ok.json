@@ -1,19 +1,19 @@
 {
  "schema": "pac.report/2",
- "report_id": "r-cce7ab5808150899",
+ "report_id": "r-4c2740d507198a0f",
  "versions": {
   "engine": "0.1.0",
   "rules": 1,
   "assembly_schema": "pac.assembly/2"
  },
  "fingerprints": {
-  "assembly": "85ab92054dfbb8fc052a2df8c28cd334bf7f2a7c773a093ba8e1fa7ae25afeed",
-  "package": "a1f54c138ca4fd2bccd46f82a81e25e3f07363c4975118da5fa786b0ea76561c",
+  "assembly": "28fb3b993214c7aca510727751e5d969efe351707b55bfddb2e142f8bb52b7b9",
+  "package": "866be3dea75d976ba0473f72c52dc9e46c2f18603a837d660c86654b35b3e5cd",
   "requirements": "04c59ed4c9fd716d35f42abaf9650ffc98d2f25a57869b4aa73946b7fa224612",
   "baseline": null
  },
  "run": {
-  "checked_at": "2026-12-21T06:24:28+00:00",
+  "checked_at": "2026-12-21T06:43:27+00:00",
   "via": "python",
   "client": null,
   "by": null
@@ -30,8 +30,8 @@
    "file": "top.step",
    "label": "上板",
    "kind": "printed",
-   "sha256_expected": "6300884139eb98d922b349ac042e10bc795ceab4243970a3a1822fdc2b5b90a8",
-   "sha256": "6300884139eb98d922b349ac042e10bc795ceab4243970a3a1822fdc2b5b90a8",
+   "sha256_expected": "4c42c97c6df2c926042961042e2829622120258ca266b5e8f648b4c63a78254a",
+   "sha256": "4c42c97c6df2c926042961042e2829622120258ca266b5e8f648b4c63a78254a",
    "usable": true,
    "problem": null
   },
@@ -39,8 +39,8 @@
    "file": "low.step",
    "label": "下板",
    "kind": "printed",
-   "sha256_expected": "121d37ee861fa7f8fd5ede77d638051f192eeacaf001e028ca9ab04d1f85009c",
-   "sha256": "121d37ee861fa7f8fd5ede77d638051f192eeacaf001e028ca9ab04d1f85009c",
+   "sha256_expected": "f9487c7ea29780e08145f09a89edd89891d9e8e2447d0506010bf3fcf2c8c123",
+   "sha256": "f9487c7ea29780e08145f09a89edd89891d9e8e2447d0506010bf3fcf2c8c123",
    "usable": true,
    "problem": null
   },
@@ -48,8 +48,8 @@
    "file": "p#1.step",
    "label": "Φ2 销",
    "kind": "printed",
-   "sha256_expected": "e0e81b8323812bf6e4561191c66bc8aae8fdbb63012dd46a13e5add0d9cafbb0",
-   "sha256": "e0e81b8323812bf6e4561191c66bc8aae8fdbb63012dd46a13e5add0d9cafbb0",
+   "sha256_expected": "adfd41020608cdbd205aa2a608c619f033e4dad4aabb02ead5786428ce674197",
+   "sha256": "adfd41020608cdbd205aa2a608c619f033e4dad4aabb02ead5786428ce674197",
    "usable": true,
    "problem": null
   },
@@ -57,8 +57,8 @@
    "file": "p#2.step",
    "label": "Φ2 销",
    "kind": "printed",
-   "sha256_expected": "0b83be5c0bb3c01e03a043d512a75d9dd5bcbb253109930f4f64f710174a56a5",
-   "sha256": "0b83be5c0bb3c01e03a043d512a75d9dd5bcbb253109930f4f64f710174a56a5",
+   "sha256_expected": "c6255a6bb694bfad7f587e08752ea12fef88a416ec4df026d3d3ab7c06ae8b9e",
+   "sha256": "c6255a6bb694bfad7f587e08752ea12fef88a416ec4df026d3d3ab7c06ae8b9e",
    "usable": true,
    "problem": null
   },
@@ -66,8 +66,8 @@
    "file": "p#3.step",
    "label": "Φ2 销",
    "kind": "printed",
-   "sha256_expected": "19fc48ec0a5dc60da7bfb4631740b5000960cbf9d02e0ad9310625b35d0e8040",
-   "sha256": "19fc48ec0a5dc60da7bfb4631740b5000960cbf9d02e0ad9310625b35d0e8040",
+   "sha256_expected": "f30cfdc372b97b0f473871fd37fbcc3370dba22b6eec5f98ae68526f1b0a5a7b",
+   "sha256": "f30cfdc372b97b0f473871fd37fbcc3370dba22b6eec5f98ae68526f1b0a5a7b",
    "usable": true,
    "problem": null
   },
@@ -75,8 +75,8 @@
    "file": "p#4.step",
    "label": "Φ2 销",
    "kind": "printed",
-   "sha256_expected": "601a3764ace368b9e1a5e2ff5800757d479be4aab358fa01693a3ef81bb09f27",
-   "sha256": "601a3764ace368b9e1a5e2ff5800757d479be4aab358fa01693a3ef81bb09f27",
+   "sha256_expected": "8ee84c9d967129976d6192393810ac289866f975c6463835e1214dc870886b62",
+   "sha256": "8ee84c9d967129976d6192393810ac289866f975c6463835e1214dc870886b62",
    "usable": true,
    "problem": null
   }

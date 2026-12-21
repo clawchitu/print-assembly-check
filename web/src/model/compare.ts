@@ -221,11 +221,11 @@ export function compareCoverage(left: Model, right: Model): string {
   const of = (m: Model) => m.steps.filter((s) => s.checked).map((s) => s.n);
   const [a, b] = [of(left), of(right)];
   const steps = [...new Set([...a, ...b])].sort((x, y) => x - y);
-  const list = (x: number[]) => (x.length ? `第 ${x.join('、')} 步` : '一步都没查');
+  const did = (x: number[]) => (x.length ? `查了第 ${x.join('、')} 步` : '一步都没查');
   // 步骤分法不一样时，同一个号可能不是同一步，各说各的
   const plan = (m: Model) => m.bundle.report.plan?.steps.map((s) => s.id);
   const aligned = same(plan(left), plan(right));
-  const seen = aligned && same(a, b) ? `两版都只查了${list(a)}` : `${spaced(versionName(left, 'left'))}查了${list(a)}，${spaced(versionName(right, 'right'))}查了${list(b)}`;
+  const seen = aligned && same(a, b) ? `两版${a.length ? '都只' : ''}${did(a)}` : `${spaced(versionName(left, 'left'))}${did(a)}，${spaced(versionName(right, 'right'))}${did(b)}`;
   // 一步里只查了几个动作的，也要说
   const holes = steps.flatMap((n) => {
     const [l, r] = [a.includes(n) ? unseenActions(left, n) : [], b.includes(n) ? unseenActions(right, n) : []];
@@ -238,6 +238,7 @@ export function compareCoverage(left: Model, right: Model): string {
   const rest = right.steps.filter((s) => !s.checked && !left.steps.find((x) => x.n === sameStep(right, left, s.n))?.checked).length;
   // 两版每一步、每个动作都查过，没有要提醒的。分法一样不一样都是
   if (!holes.length && [left, right].every((m) => m.steps.every((s) => s.checked))) return '';
-  return rest ? `${who}，其余 ${rest} 步未查` : who;
+  // 两版一步都没查时，「其余」就是全部，不再说一遍
+  return rest && steps.length ? `${who}，其余 ${rest} 步未查` : who;
 }
 

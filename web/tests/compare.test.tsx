@@ -187,6 +187,15 @@ describe('两版步骤分法不一样', () => {
     expect(said).toMatch(/，其余 1 步未查$/);
     expect(said).not.toContain('两版都');
   });
+  it('一步都没查的那版，直说一步都没查', () => {
+    const none = (ids: string[]) => {
+      const b: any = structuredClone(plan(ids).bundle);
+      for (const i of b.report.items) Object.assign(i, { status: 'unchecked', category: null, reason: '缺文件' });
+      return buildModel(b);
+    };
+    expect(compareCoverage(none(['prep', 'link']), none(['prep', 'link']))).toBe('两版一步都没查');
+    expect(compareCoverage(none(['prep', 'link']), plan(['link', 'prep']))).toMatch(/一步都没查，.*查了第 1、2 步$/);
+  });
   it('分法不一样，但两版每一步都查过：没有未查要提醒', () => {
     expect(compareCoverage(plan(['link', 'prep']), plan(['prep', 'link']))).toBe('');
   });

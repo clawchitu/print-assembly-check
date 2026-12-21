@@ -5,35 +5,35 @@
  "parts": {
   "top": {
    "file": "top.step",
-   "sha256": "394730b645ceb09ee3e9d21469efef40ec06d91cf9a97d48152b5c0929832c55",
+   "sha256": "2559d6a5e541fc83246378e0ffec87b05ee0a459ea4f1e2b5e4ba82f9cdbae38",
    "label": "上板"
   },
   "low": {
    "file": "low.step",
-   "sha256": "c4be94f48d3297c4ce88ce4039f5c86fc19ff837cc9a2c186825e244bc8782ce",
+   "sha256": "653b5f1d400f92b895076aeae18d80653a7e3b3da8f179e0a8c13fbda424519e",
    "label": "下板"
   },
   "p#1": {
    "file": "p#1.step",
-   "sha256": "dcddf3dea044674ff43f92c40c6fa27169839525feb706c0542a334ede8171b3",
+   "sha256": "da99dcbb1db11e1277712d928327a3bb07f2d94617fc06f0d72adecab51a0197",
    "spec": "pin",
    "label": "Φ2 销"
   },
   "p#2": {
    "file": "p#2.step",
-   "sha256": "a0e770519441db4f090d493c5911fb2b76017601dd11cd146e458ee59c645eb6",
+   "sha256": "aa36bbfa76e636565a22b142f41bc59a96e15a0ad0e46faeb9040b5947218e64",
    "spec": "pin",
    "label": "Φ2 销"
   },
   "p#3": {
    "file": "p#3.step",
-   "sha256": "1f16364b776e49a291ef84d797fe48ffebd011b0b5e6ac0951f8fc4906fa9e32",
+   "sha256": "1dfc75011118c6de9e096ca12719742f72eaaeae238fff80d88ed60388df5bb3",
    "spec": "pin",
    "label": "Φ2 销"
   },
   "p#4": {
    "file": "p#4.step",
-   "sha256": "28fc279d841f46db35a37ac72d35c5a6b27770faa5b34bf13f308a3eb7993ee9",
+   "sha256": "b4959570b034f9b540c8476871ceaa3e27e188083fecf1596c6503b52d0c3486",
    "spec": "pin",
    "label": "Φ2 销"
   }

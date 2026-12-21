@@ -1,19 +1,19 @@
 {
  "schema": "pac.report/2",
- "report_id": "r-02b7ba0a3f284e30",
+ "report_id": "r-ceeb37c97d366564",
  "versions": {
   "engine": "0.1.0",
   "rules": 1,
   "assembly_schema": "pac.assembly/2"
  },
  "fingerprints": {
-  "assembly": "fbd7c91071bea7a6515a841b90eb14d49243529519fdaadfd1f8f08a885fc477",
-  "package": "59cff19111d3d6701a1afec332deb87a01bf6240831bdecd4c04f5df117c64b6",
+  "assembly": "cb6df1c144d4d008c9dec894b50873683dc326bf584875784d0636170c272a34",
+  "package": "13b57850c491d6b59c8c44cba8aa6b29c9abd57f9239f89fa6b8ed9fbc98a0b6",
   "requirements": "48f7c9f84e7047da13d0c816daa855f9f23e22b5a5d1d2eb4ee9a217b71d35b1",
   "baseline": null
  },
  "run": {
-  "checked_at": "2026-12-21T06:24:44+00:00",
+  "checked_at": "2026-12-21T06:41:35+00:00",
   "via": "python",
   "client": null,
   "by": null
@@ -38,8 +38,8 @@
    "file": "palm.step",
    "label": "手掌 v3",
    "kind": "printed",
-   "sha256_expected": "e330c32cadcc82240eb28db0493c316955069025ebd66176d7d3aaecaf1d0de2",
-   "sha256": "e330c32cadcc82240eb28db0493c316955069025ebd66176d7d3aaecaf1d0de2",
+   "sha256_expected": "a537f51825a0d9be17d260485b85cbb3414decf516b36c3198d0ea6bc5a28cd3",
+   "sha256": "a537f51825a0d9be17d260485b85cbb3414decf516b36c3198d0ea6bc5a28cd3",
    "usable": true,
    "problem": null
   },
@@ -101,8 +101,8 @@
    "file": "link_a_l.step",
    "label": "左内连杆",
    "kind": "printed",
-   "sha256_expected": "c133335faac6cf28dc30344bc2e7483b7340a2004ffa84a299df4b6f26d8e06e",
-   "sha256": "c133335faac6cf28dc30344bc2e7483b7340a2004ffa84a299df4b6f26d8e06e",
+   "sha256_expected": "98a83f88e06ec222cc5baef58480853298f899f6a24d0f772ab1344b2ddaf2f1",
+   "sha256": "98a83f88e06ec222cc5baef58480853298f899f6a24d0f772ab1344b2ddaf2f1",
    "usable": true,
    "problem": null
   },
