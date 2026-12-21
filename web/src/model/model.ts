@@ -27,6 +27,7 @@ export interface Issue {
   reason: string;
   /** undefined：报告没有这个字段。空数组：引擎说没有办法 */
   suggestions?: Suggestion[];
+  unknowns: string[];
   raw: RawItem;
 }
 
@@ -128,13 +129,15 @@ export function forHumans(b: Bundle, text: string, actionNo?: Map<string, number
   });
 }
 
-/** 说明里允许简写：尺寸只写一个数就是「按模型」，孔可以不起名字。这里补全，后面不用再判断 */
+/** 说明里允许简写：尺寸只写一个数就是「按模型」，孔、零件、动作可以不起名字。这里补全，后面不用再判断 */
 function complete(a: RawAssembly): RawAssembly {
   const q = (v: unknown) => (typeof v === 'number' ? { value: v, source: 'model' } : v);
   const sizes = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, q(v)])) as T;
   const each = <T extends object>(t?: Record<string, T>) => t && Object.fromEntries(Object.entries(t).map(([k, v]) => [k, sizes(v)]));
   return {
     ...a,
+    parts: Object.fromEntries(Object.entries(a.parts).map(([k, p]) => [k, { ...p, label: p.label ?? '一个没写名字的零件' }])),
+    steps: a.steps.map((s) => ({ ...s, title: s.title ?? '没写名称' })),
     holes: a.holes?.map((h) => ({ ...h, name: h.label ?? h.id, label: h.label ?? '没写名字的孔', diameter: q(h.diameter) as typeof h.diameter })),
     ...(a.standard_parts && { standard_parts: each(a.standard_parts) }),
     ...(a.tools && { tools: each(a.tools) }),
@@ -176,6 +179,7 @@ export function buildModel(given: Bundle): Model {
       suggestions: item.suggestions
         ?.filter((s) => s.kind === 'no_reprint' || s.kind === 'change_model')
         .map((s) => ({ kind: s.kind as Suggestion['kind'], text: forHumans(bundle, s.text, actionNo), verified: s.verified })),
+      unknowns: (item.unknowns ?? []).map((t) => forHumans(bundle, t, actionNo)),
       raw: item,
     };
   });

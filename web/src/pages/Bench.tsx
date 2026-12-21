@@ -69,7 +69,7 @@ export function Bench({ model, issueId, samples, issueFooter }: BenchProps) {
   const info = model.steps.find((s) => s.n === p.step);
   const checked = !!info?.checked;
   const versions = samples.some((s) => s.id === model.id) ? samples : [];
-  const other = undefined as Sample | undefined; // 对比页在下一个 PR，先不露入口
+  const other = versions.find((s) => s.id !== model.id && s.id === versions.at(-1)?.id) ?? versions.find((s) => s.id !== model.id);
   const ready = r.width > 0 && h.height > 0;
 
   const title = (
