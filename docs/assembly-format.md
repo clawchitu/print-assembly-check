@@ -28,10 +28,10 @@
 | `patterns.<名>`（/2，可以不写） | 一组偏移 `[[x, y, z], …]`，至少两个。见「成组的螺丝」 |
 | `parts.<名>` | `file`、`sha256`（必须有，对不上就算版本不对）、`kind`（printed / bought / standard）、`label`（中文名）、`spec`（标准件规格名）、`model`（/2，模型画得准不准，见「不准的模型」） |
 | `standard_parts.<规格>` | 标准件尺寸：销要有 `diameter`、`length`（总长；螺丝连头一起算）。引擎会拿它核对 STEP。可以有 `tip_chamfer` |
-| `tools.<名>` | 工具：`diameter`（能伸进孔的最大直径）、`reach`（能伸多长）、`straight`（/2，是不是直杆；写 `false` 时用它顶销报未查） |
+| `tools.<名>` | 工具：`diameter`（能伸进孔的最大直径）、`reach`（能伸多长）、`straight`（/2，是不是直杆；写 `false` 时用它顶销报未查，没写 `true` 时「拧螺丝转不转得开」报未查）、`handle_diameter`（/2，手柄直径，写了就连手柄一起查） |
 | `holes[]` | 每一段孔一条：`id`（固定编号，改版后不变）、`part`、`label`、`from`/`to`（孔轴两端的坐标，`from` 是装入时先到的那头）、`diameter`、`fit`（设计意图：tight 紧 / slip 滑 / loose 松 / self_tap 自攻螺丝咬进去；/2 还有 thread 金属螺纹、heat_set 热熔铜螺母的孔，见「螺丝」）、`purpose`。**同一个零件、同一根轴上的两段孔要分成两条；两条写到同一段孔上会报不通过。** 螺丝头坐的沉孔不要写进来，配合是按进孔的那一段最粗处算的 |
 | `fit_rules` | 配合分类的界限（直径间隙，mm）：`tight_max_clearance` 默认 0.05、`slip_max_clearance` 默认 0.4；允许的过盈（直径，mm）：`tight_max_interference` 默认 0.1、`self_tap_max_interference` 默认 0.7、`heat_set_max_interference`（/2）默认 0.4，超过就算压不进 |
-| `rules`（/2） | 别的界限（mm）：`tip_min_gap` 螺丝尖沿轴往前离别的件至少多少，默认 1.0 |
+| `rules`（/2） | 别的界限（mm）：`head_recess_extra` 螺丝头那里的空，直径比头至少大多少，默认 1.5；`tip_min_gap` 螺丝尖沿轴往前离别的件至少多少，默认 1.0 |
 | `steps[]` | 装配步骤，按顺序，见下。`id` 会用在图片文件名里，只能有字母、数字、`.`、`_`、`-`，最长 64 个；只差大小写算重复 |
 | `notes[]` | 给人看的备注，原样进报告 |
 
@@ -42,7 +42,7 @@
 | `state` | 某一步结束时已经装好的件。列进来就算固定，能当挡块；会动的件不要列 | `installed: [零件名]` |
 | `place` | 把一个件放到位 | `part`，可以有 `secured_by`（写了靠什么固定，比如「卡扣」；不写就算会动的件，不当挡块：没有销或螺丝把它连到固定件上的，当它不存在；连着的，要靠它挡住时定位报未查。确实装牢的要写） |
 | `hold` | 扶住一个件、保持孔对位（几根销都靠它时，每根各算一遍，取最差的） | `part`、`for_holes: [孔 id]`（这个件在同一根销上的别的孔也会一起查） |
-| `insert` | 沿一根轴把销（或螺丝）压进去 | `part`、`axis: {point, dir}`（`dir` 是压入方向）、`through: [孔 id，按先后]`、`approach_mm`（从入口上方多远开始查，必须大于 0，默认 20）、`aligned_by`（靠哪一个 hold 步骤对位，可以写几个）、`removal_tool`（顶出用的工具名）、`with`（/2，跟着一起上的垫片，写了就算这一步装上）、`tool`（/2，拧它的工具，还不会查） |
+| `insert` | 沿一根轴把销（或螺丝）压进去 | `part`、`axis: {point, dir}`（`dir` 是压入方向）、`through: [孔 id，按先后]`、`approach_mm`（从入口上方多远开始查，必须大于 0，默认 20）、`aligned_by`（靠哪一个 hold 步骤对位，可以写几个）、`removal_tool`（顶出用的工具名）、`with`（/2，跟着一起上的垫片，写了就算这一步装上）、`tool`（/2，拧它的工具） |
 | `join`（/2） | 把另外装好的一摊并进来，见「分开装的几摊」。并进来的动作本身（放不放得进去）还不会查 | `sub`（哪一摊），可以有 `secured_by` |
 
 一个大步骤拆成几个动作时用同一个前缀：`14a`、`14b`、`14c`。检查时 `step="14"` 查这三个，`step="14c"` 只查一个。
@@ -70,6 +70,8 @@
 - `heat_set`：铜螺母熔进去的孔，铜螺母自己当一根销来写。孔要比铜螺母小，最多小 0.4。
 - 螺丝的过孔写 `loose`，间隙小一点（按界限算滑配合）也认。
 - `modelled: false`：这个孔模型里没画，按说明写的位置和深度当它有。引擎只看写的地方是不是在件的里面；「孔和说明对得上」这一项报未查。打印件不能写。
+- 螺丝头周围：标准件写了 `head_diameter`，就在头那一段高度量周围的空，直径比头大不到 `head_recess_extra` 报余量小。头径是估的又没写 `range`，报未查。
+- 工具：写了 `tool`，就看它能不能直着伸到螺丝头上（按 `reach` 最短的算）。被这一步已经装好的件挡住报难装。
 - `with` 里的垫片要套在螺丝上，在螺丝头和第一层孔之间，互相不重叠；开口的弹簧垫圈看不出套不套得住，报未查。放下去的路和螺丝一起查。
 
 ## 分开装的几摊
@@ -113,12 +115,11 @@
 
 这些字段 /2 已经认，写了不会被拒绝，但引擎还不会按它判。用到它们的动作整条报未查，写明用了哪一样；顶层的几张表没查也会写进「整套为什么不是通过」。以后哪个版本会查了，就从这里拿掉。
 
-- `rules` 里 `tip_min_gap` 以外的：`passage_min`、`head_recess_extra`、`min_gap`、`gear_min_depth_coef`、`gear_min_contact_ratio`、`axial_float_max`、`hands_max`。
+- `rules` 里 `tip_min_gap`、`head_recess_extra` 以外的：`passage_min`、`min_gap`、`gear_min_depth_coef`、`gear_min_contact_ratio`、`axial_float_max`、`hands_max`。
 - 顶层：`gears` 哪两件是一对齿轮、`stackups` 估的尺寸在范围两头时怎样。
 - 动作：`join` 并进来的路线和到位后碰不碰、`orient` 这一步怎么摆、`connect` 插插头。
 - 步骤：`path` 从哪边放、`located_by` 靠哪些件定位、`hold` 的 `mode`（`carry` 是托着重量），和新动作用的 `gravity`、`plug`、`to`、`port`。
 - 旁边有 `envelope` 或 `schematic` 的件时，`place` 到位后重不重叠。
-- `insert` 的 `tool`，写了不影响这个动作别的检查，工具这一项报未查。
 - 标准件的插头尺寸，和不是 `insert` 装上的标准件的头、垫片尺寸：没和模型核对。旁边的动作按画的模型判，报告写明是哪些件。
 
 例子见 `fixtures/walle_arm_new/`：一条机器人手臂，92 个件，28 步。

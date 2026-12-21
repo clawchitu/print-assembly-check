@@ -69,7 +69,21 @@ def _screw(root, parts, bottom=0):
     return check(build(root, parts, [hole("a", "top", 10, 7, 2.4, "loose"), hole("b", "low", 3, bottom, 1.5, "self_tap")]))["overrun"]
 
 
+def _head(root, **extra):
+    said = {"standard_parts": {"pin": {"head_diameter": 3.8}}, "tools": {"rod": {"straight": True}}}
+    build(root, {**SCREWED, **extra}, [hole("a", "top", 10, 7, 2.4, "loose"), hole("b", "low", 3, 0, 1.5, "self_tap")], pin=cyl(1.0, -1, 10) + cyl(1.9, 10, 11.4), insert={"tool": "rod"})
+    f = root / "assembly.json"
+    d = json.loads(f.read_text(encoding="utf-8")) | {"schema": "pac.assembly/2"}
+    for table, rows in said.items():
+        for n, row in rows.items():
+            d[table][n] |= row
+    f.write_text(json.dumps(d), encoding="utf-8")
+    return check(root)
+
+
 CASES = {
+    "head_room_small": lambda t: _head(t, wall=box(2.2, 3, -3, 3, 10, 11))["head"],
+    "tool_blocked": lambda t: _head(t, lid=box(-3, 3, -3, 3, 30, 31))["tool"],
     "overlap": lambda t: check(build(t, {**PARTS, "x": box(5, 9, -2, 2, 2, 8)}, HOLES, after=[{"id": "10", "action": "place", "part": "x"}]), "10")["final_clear"],
     "pin_mismatch": lambda t: check(build(t, PARTS, HOLES, length={"value": 8.0, "source": "drawing"}))["pin"],
     "clash": lambda t: check(build(t, {**PARTS, "low": plate(0, 3, 1.5)}, [HOLES[0], hole("b", "low", 3, 0, 1.5, "tight")]))["press"],
@@ -89,7 +103,7 @@ CASES = {
 def test_the_other_kinds(tmp_path, kind):
     i = CASES[kind](tmp_path)
     assert (i.status, i.failure) == (FAIL, kind)
-    assert [s["key"] for s in i.suggestions if s["kind"] == "no_reprint"] == {"tool_too_thick": ["thinner_tool"], "tip_too_close": ["shorter_screw"], "bottoms_out": ["shorter_screw"]}.get(kind, [])
+    assert [s["key"] for s in i.suggestions if s["kind"] == "no_reprint"] == {"tool_too_thick": ["thinner_tool"], "tip_too_close": ["shorter_screw"], "bottoms_out": ["shorter_screw"], "tool_blocked": ["other_tool"]}.get(kind, [])
 
 
 def test_way_out_the_engine_worked_out(tmp_path):

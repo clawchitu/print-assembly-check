@@ -62,7 +62,7 @@ def test_four_that_are_the_same_take_one_line_each_check(tmp_path):
     r = check_assembly(four(tmp_path))
     c = r["counts"]
     assert c["fail"] == 0 and c["pass"] % 4 == 0 and c["unchecked"] == 8
-    assert r["coverage"]["standing_unchecked"] == {"total": 8, "by_check": {"sight": 4, "print_fit": 4, "head": 0, "tool": 0}}
+    assert r["coverage"]["standing_unchecked"] == {"total": 8, "by_check": {"sight": 4, "print_fit": 4}}
     assert "未查 8（其中视线、打印后松紧 8）" in r["verdict"]["first_line"]
     assert r["headline"] == "已查的都通过；视线、打印后松紧没查" and r["overall"] == UNCHECKED
     text = r["summary_zh"]

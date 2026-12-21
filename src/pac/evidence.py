@@ -31,6 +31,10 @@ ENGINE = {
     "context.THREAD_PLAY": ("螺丝和螺纹的公称直径最多差", "mm", "guess", "自己推的：小螺丝相邻两种规格差 0.4 以上"),
     "context.THREAD_CORE": ("螺纹孔至少画到公称直径的", "%", "guess", "自己推的：M2 到 M3 粗牙的小径是公称的 80% 上下"),
     "overrun.TIP_REACH": ("螺丝尖前面往外多找这么远", "mm", "guess", "自己推的：更远的只写「以上」"),
+    "head.HEAD_REACH": ("螺丝头周围至少找到这么远", "mm", "guess", "自己推的：更远的只写「以上」"),
+    "head.HEAD_STEP": ("螺丝头周围的空量到多细", "mm", "guess", "自己推的：比界限小得多"),
+    "head.OFF_SEAT": ("螺丝头坐的面往上这么多才算旁边", "mm", "guess", "自己推的：座面本来就贴着头"),
+    "head.HANDLE": ("螺丝刀的手柄多长", "mm", "guess", "自己估的"),
     "locating.PLAY_LIMIT": ("会跑多远至少找到这么远", "mm", "guess", "自己推的：更远的只写「以上」"),
     "locating.PLAY_DIRS": ("找会跑多远时试多少个方向", "个", "guess", "自己推的：只影响算得多细"),
     "locating.MAX_DIPS": ("找会跑多远时追几处局部最小", "个", "guess", "自己推的：只影响算得多细"),
@@ -45,7 +49,8 @@ ENGINE = {
 }
 RULE_ZH = {"tight_max_clearance": "直径间隙不超过这个数算紧", "slip_max_clearance": "直径间隙不超过这个数算滑配合",
            "tight_max_interference": "紧配合最多过盈", "self_tap_max_interference": "自攻最多过盈", "heat_set_max_interference": "热熔铜螺母最多过盈"}
-DESIGN_ZH = {"tip_min_gap": ("螺丝尖沿轴往前，离别的件至少", "1 mm 是打印件项目常留的缝，未核实")}
+DESIGN_ZH = {"head_recess_extra": ("螺丝头那里的空，直径比头至少大", "1.5 是打印件项目常留的，批头和手指要进得去，未核实"),
+             "tip_min_gap": ("螺丝尖沿轴往前，离别的件至少", "1 mm 是打印件项目常留的缝，未核实")}
 DIM_BASIS = {"drawing": "standard", "measured": "project", "model": "geometry", "estimated": "guess"}
 
 

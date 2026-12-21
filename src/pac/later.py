@@ -7,11 +7,11 @@ takes it out of these tables; when they are empty this file goes.
 from __future__ import annotations
 
 TOP = {"gears", "stackups"}
-RULE_KEYS = {"passage_min", "head_recess_extra", "min_gap", "gear_min_depth_coef", "gear_min_contact_ratio", "axial_float_max", "hands_max"}
+RULE_KEYS = {"passage_min", "min_gap", "gear_min_depth_coef", "gear_min_contact_ratio", "axial_float_max", "hands_max"}
 ACTIONS = {"join", "orient", "connect"}
 STEP = {"path", "located_by", "mode", "gravity", "plug", "to", "port"}
 TABLE = {"standard_parts": {"head_diameter", "head_height", "outer_diameter", "inner_diameter", "thickness", "width", "height", "body_length", "bend_room"},
-         "tools": {"straight"}}
+         "tools": {"straight", "handle_diameter"}}
 
 
 def used(raw: dict, keys: set[str]) -> list[str]:

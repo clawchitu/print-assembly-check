@@ -32,6 +32,8 @@ FAILURES = {
     ("locating", "no_locator"): HARD,
     ("overrun", "bottoms_out"): CANNOT,
     ("overrun", "tip_too_close"): LOW,
+    ("head", "head_room_small"): LOW,
+    ("tool", "tool_blocked"): HARD,
     ("removal", "tool_too_thick"): STUCK,
     ("removal", "blocked_removable"): STUCK,
     ("removal", "blocked"): STUCK,
@@ -39,7 +41,7 @@ FAILURES = {
 # the checks that can find that it does not go together: of what is left open, these are called by name
 DECIDES_ASSEMBLY = {check for (check, _), c in FAILURES.items() if c == CANNOT}
 
-NOT_YET = {"sight": "视线", "print_fit": "打印后松紧", "head": "螺丝头周围的空", "tool": "拧螺丝的工具"}       # checks that are always unchecked so far
+NOT_YET = {"sight": "视线", "print_fit": "打印后松紧"}       # checks that are always unchecked so far
 
 
 @dataclass

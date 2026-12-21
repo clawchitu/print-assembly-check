@@ -19,7 +19,7 @@ from pac.package import load
 
 HERE = Path(__file__).resolve().parent
 EXAM = json.loads((HERE / "exam" / "walle_arm.expected.json").read_text(encoding="utf-8"))
-NOT_YET = {5, 6, 7, 8, 9, 10}
+NOT_YET = {6, 7, 8, 9, 10}
 
 
 @lru_cache
