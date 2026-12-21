@@ -7,6 +7,7 @@ import { sliceMesh } from '../src/three/lines';
 import { openEdges, parsePart } from '../src/three/loader';
 import { cutNormal } from '../src/ui/Viewer3D';
 import { beside } from '../src/ui/LabelLayer';
+import { titleClip } from '../src/ui/SectionImage';
 import { layoutLabels } from '../src/ui/labelLayout';
 import { sampleBundle, samples } from './fixtures';
 
@@ -64,7 +65,7 @@ it('切面过销轴、朝着相机', () => {
   expect(cutNormal([0, 0, -1])).toEqual([0, -1, 0]);
   expect(cutNormal([0, 1, 0])[1]).toBe(0);
   // 斜着的轴也要过轴
-  for (const d of [[0.6, 0.48, 0.64], [1, 1, 1], [3, -2, 0.5], [0.05, 0, 1]] as const) {
+  for (const d of [[0.6, 0.48, 0.64], [1, 1, 1], [3, -2, 0.5], [0.05, 0, 1], [0, 0.09, 0.996], [0, 0.05, 0]] as const) {
     const n = cutNormal([...d]);
     expect(Math.hypot(...n)).toBeCloseTo(1);
     expect(n[0] * d[0] + n[1] * d[1] + n[2] * d[2]).toBeCloseTo(0);
@@ -106,10 +107,27 @@ it('窄的地方标注牌不盖住它指的点', () => {
   expect(p.x + box.w).toBeLessThanOrEqual(382);
 });
 
-it('窄屏上三块牌一起也不盖住点', () => {
-  const boxes = [290, 322, 354].map((ay) => ({ ax: 200, ay, w: 200, h: 46 }));
+it.each([[[290, 322, 354]], [[150, 400]], [[200, 210]]])('窄屏上几块牌不盖住点：%j', (ys) => {
+  const boxes = ys.map((ay) => ({ ax: 200, ay, w: 200, h: 46 }));
   const p = layoutLabels(boxes, { w: 390, h: 844 }, { top: 130, right: 0, bottom: 338, left: 0 }, { left: 40, right: 360 });
   for (const q of p) for (const b of boxes) expect(b.ay < q.y || b.ay > q.y + 46).toBe(true);
+  p.forEach((a, i) => p.slice(0, i).forEach((b) => expect(a.y + 46 <= b.y || b.y + 46 <= a.y).toBe(true)));
+});
+
+describe('剖面图裁掉标题', () => {
+  // 画一张：总标题、左图标题、左图的框
+  const draw = (frame: number | null, w = 1560, h = 806) => {
+    const px = new Uint8Array(w * h * 4).fill(255);
+    const line = (x0: number, x1: number, y: number) => { for (let x = x0; x < x1; x++) px.fill(0, (y * w + x) * 4, (y * w + x) * 4 + 3); };
+    for (let x = 440; x < 1100; x += 24) line(x, x + 14, 26);
+    if (frame) {
+      for (let x = 240; x < 420; x += 24) line(x, x + 14, frame - 12);
+      line(110, 550, frame);
+    }
+    return titleClip(px, w, h);
+  };
+  it.each([61, 148])('图框在第 %d 行，就从那里裁', (y) => expect(draw(y)).toContain(`polygon(0 ${((100 * y) / 806).toFixed(2)}%`));
+  it('找不到图框就不给图', () => expect(draw(null)).toBeNull());
 });
 
 it('尺寸线横着竖着都和两点平行', () => {

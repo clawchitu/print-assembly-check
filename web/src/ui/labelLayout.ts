@@ -53,27 +53,25 @@ export function layoutLabels(boxes: Box[], size: { w: number; h: number }, inset
     const x = side === 'left' ? edge - b.w : edge;
     return { x: Math.max(lo, Math.min(x, hi - b.w)), y: y.get(i)! + shift, side };
   });
-  // 两侧都放不下，牌会盖住它要指的地方：改放到标注点的上面或下面，哪边宽放哪边
+  // 两侧都放不下，牌会盖住它要指的地方：改放到标注点的上面或下面
   const covers = boxes.some((b) => out.some((o, k) => b.ax > o.x - 6 && b.ax < o.x + boxes[k].w + 6 && b.ay > o.y - 6 && b.ay < o.y + boxes[k].h + 6));
   if (!covers) return out;
-  // 整组放不下就拆开：上面几块往上放，其余往下放，挑离点最远的拆法
-  const roomier = Math.min(...boxes.map((b) => b.ay)) - top > bottom - Math.max(...boxes.map((b) => b.ay));
-  const ks = order.map((_, k) => k).slice(1);
-  const heights = (ids: number[]) => ids.reduce((s, i) => s + boxes[i].h + GAP, -GAP);
-  const high = boxes[order[0]].ay;
-  const low = boxes[order[order.length - 1]].ay;
-  const space = (k: number) =>
-    Math.min(CLEAR, k ? high - top - heights(order.slice(0, k)) : CLEAR, k < order.length ? bottom - low - heights(order.slice(k)) : CLEAR);
-  const cut = [...(roomier ? [order.length, 0] : [0, order.length]), ...ks].reduce((a, k) => (space(k) > space(a) ? k : a));
-  const lay = (ids: number[], from: number, where: 'above' | 'below') => {
-    let at = from;
-    for (const i of ids) {
-      out[i] = { x: Math.max(lo, Math.min(boxes[i].ax - boxes[i].w / 2, hi - boxes[i].w)), y: at, side: where };
-      at += boxes[i].h + GAP;
+  // 每块牌自己找地方：离自己的点近，不压别的牌，也不盖住任何一个点
+  const placed: { y: number; h: number }[] = [];
+  for (const i of order) {
+    const { ax, ay, w, h } = boxes[i];
+    const x = Math.max(lo, Math.min(ax - w / 2, hi - w));
+    let best = { y: NaN, cost: Infinity };
+    for (let at = top; at <= bottom - h; at += 2) {
+      if (placed.some((p) => at < p.y + p.h + GAP && p.y < at + h + GAP)) continue;
+      if (boxes.some((b) => b.ax > x - 6 && b.ax < x + w + 6 && b.ay > at - 6 && b.ay < at + h + 6)) continue;
+      const cost = Math.abs((at > ay ? at - ay : ay - at - h) - CLEAR);
+      if (cost < best.cost) best = { y: at, cost };
     }
-  };
-  const [up, down] = [order.slice(0, cut), order.slice(cut)];
-  lay(up, Math.max(top, high - CLEAR - heights(up)), 'above');
-  lay(down, Math.max(top, Math.min(bottom - heights(down), low + CLEAR)), 'below');
+    if (Number.isFinite(best.y)) {
+      out[i] = { x, y: best.y, side: best.y > ay ? 'below' : 'above' };
+      placed.push({ y: best.y, h });
+    } else placed.push({ y: out[i].y, h });
+  }
   return out;
 }

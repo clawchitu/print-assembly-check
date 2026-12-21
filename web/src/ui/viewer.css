@@ -104,7 +104,14 @@
 .label.ink {
   border-color: var(--ink);
 }
-/* 引擎的剖面图顶上两行标题写着内部动作号，裁掉；引擎改了标题就删掉这条 */
-.viewer-note img {
-  clip-path: inset(7.6% 0 0);
+/* 换零件时旧的还在画面上：等久了才说，不闪 */
+.viewer-note.late {
+  place-items: start center;
+  pointer-events: none;
+  animation: late 0.2s 0.4s both;
+}
+@keyframes late {
+  from {
+    opacity: 0;
+  }
 }

@@ -4,6 +4,7 @@ import type { Vec3 } from '../model/types';
 import type { PartGeometry } from '../three/loader';
 import { type Insets, type View, Viewer, basis } from '../three/viewer';
 import { LabelLayer } from './LabelLayer';
+import { SectionImage } from './SectionImage';
 import './viewer.css';
 
 export interface Viewer3DProps {
@@ -160,26 +161,30 @@ export function Viewer3D(props: Viewer3DProps) {
   }, [viewer, loaded, size, viewKey, explode, insetKey, closeUp, still, playing && parts]);
 
   useEffect(() => {
-    if (!viewer || !loaded) return;
+    // 换了动作、新零件还没到：旧的停住，不能把旧动作播完当成新动作播完
+    if (viewer && !loaded) return viewer.pause();
+    if (!viewer) return;
     if (playback === 'play') viewer.play(scene.parts.some((p) => p.isNew && p.from) ? 1800 : 700, () => cb.current.onPlayed?.());
     else if (playback === 'pause') viewer.pause();
     else viewer.settle();
   }, [viewer, playback, loaded, shown]);
 
+  const [noImage, setNoImage] = useState<string | undefined>();
+  const image = props.fallback === noImage ? undefined : props.fallback;
   const noModel = !parts.length;
   const bad = lost || state === 'failed';
   return (
     <div className="viewer">
       <div className="viewer-host" ref={host} hidden={bad || noModel} />
       {viewer && loaded && !bad && !explode && !noModel && playback === null && <LabelLayer viewer={viewer} labels={scene.labels} />}
-      {(bad || state !== 'ready' || noModel) && (
-        <div className="viewer-note" style={{ top: insets.top, right: insets.right, bottom: insets.bottom, left: insets.left }}>
-          {noModel ? null : state === 'loading' ? (
+      {(bad || !loaded || noModel) && (
+        <div className={!bad && state === 'ready' ? 'viewer-note late' : 'viewer-note'} style={{ top: insets.top, right: insets.right, bottom: insets.bottom, left: insets.left }}>
+          {noModel ? null : !bad ? (
             <p className="muted">正在取模型…</p>
           ) : (
             <figure>
-              {props.fallback && <img src={props.fallback} alt={`${props.label}（剖面图）`} />}
-              <figcaption className="muted">3D 没能显示，{props.fallback ? '先看引擎画的剖面图。' : '文字结论不受影响。'}</figcaption>
+              {image && <SectionImage src={image} alt={`${props.label}（剖面图）`} onHide={() => setNoImage(image)} />}
+              <figcaption className="muted">3D 没能显示，{image ? '先看引擎画的剖面图。' : '文字结论不受影响。'}</figcaption>
             </figure>
           )}
         </div>

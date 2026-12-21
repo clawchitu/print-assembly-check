@@ -62,6 +62,7 @@ it('新零件没到之前，不把新标注画在旧零件上', async () => {
   r.rerender(<Viewer3D {...common} loadMesh={slow} scene={buildScene(B, 14, 3, blocked)} viewKey="b" />);
   await wait();
   expect(r.container.querySelector('.labels')?.textContent ?? '').toBe('');
+  expect(r.container.textContent).toContain('正在取模型');
 });
 
 it.each([
@@ -74,6 +75,18 @@ it.each([
   r.rerender(<Viewer3D {...common} playback={playback} scene={buildScene(m, 14, 3, playback ? null : blocked)} viewKey="b" />);
   await wait();
   expect(v.project([-6, 22.2, z]).y).toBeGreaterThanOrEqual(insets.top);
+});
+
+it('播放中换动作，新零件没到，旧动作不会播完', async () => {
+  let hold = false;
+  const slow = (f: string) => (hold ? new Promise<PartGeometry>(() => {}) : loadMesh(f));
+  const done = vi.fn();
+  const r = render(<Viewer3D {...common} loadMesh={slow} playback="play" onPlayed={done} scene={buildScene(sample('原样'), 14, 1, null)} viewKey="a" />);
+  await wait();
+  hold = true;
+  r.rerender(<Viewer3D {...common} loadMesh={slow} playback="play" onPlayed={done} scene={buildScene(B, 14, 3, null)} viewKey="b" />);
+  for (let i = 0; i < 4; i++) await wait();
+  expect(done).not.toHaveBeenCalled();
 });
 
 it('没人动时一帧不画', async () => {
