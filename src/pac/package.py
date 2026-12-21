@@ -164,22 +164,6 @@ class Package:
         return list(dict.fromkeys(self.installed_before(last.id) + last.installed +
                                   ([last.part] if last.action in ("place", "insert") else [])))
 
-    def loose_before(self, step_id: str) -> list[str]:
-        """Placed parts that nothing holds yet when `step_id` starts. A placed part stays loose until an
-        insert goes through one of its holes, or its place step says how it stays put (`secured_by`)."""
-        loose: list[str] = []
-        for s in self.steps:
-            if s.id == step_id:
-                return loose
-            if s.action == "place" and not s.raw.get("secured_by"):
-                loose.append(s.part)
-            elif s.action == "state":
-                loose = [n for n in loose if n not in s.installed]
-            elif s.action == "insert":
-                pinned = {self.holes[h].part for h in s.raw["through"]}
-                loose = [n for n in loose if n not in pinned]
-        raise KeyError(step_id)
-
     def spec_dim(self, table: dict[str, dict], key: str | None, field_: str, where: str) -> Dim | None:
         """A dimension from the standard-part or tool table, or None when it is missing."""
         if not key or key not in table or field_ not in table[key]:

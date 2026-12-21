@@ -15,7 +15,7 @@ from pathlib import Path
 import build123d as bd
 from OCP.BRepAdaptor import BRepAdaptor_Surface
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
-from OCP.GeomAbs import GeomAbs_Cone, GeomAbs_Cylinder
+from OCP.GeomAbs import GeomAbs_Cone, GeomAbs_Cylinder, GeomAbs_Plane
 
 # Intersections smaller than this are treated as numerical noise, not contact.
 VOLUME_EPS = 1e-4  # mm^3
@@ -211,6 +211,7 @@ class Cone:
     r_max: float
     z0: float
     z1: float
+    wide_up: bool = True       # the wide end is the upper one
 
 
 def cones(part: bd.Shape) -> list[Cone]:
@@ -226,14 +227,69 @@ def cones(part: bd.Shape) -> list[Cone]:
             continue
         p = ax.Location()
         bb = face.bounding_box()
-        rs = [math.hypot(v.X - p.X(), v.Y - p.Y()) for v in face.vertices()] or [0.0]
+        rs = [(math.hypot(v.X - p.X(), v.Y - p.Y()), v.Z) for v in face.vertices()] or [(0.0, bb.min.Z)]
         # sample the face boundary for radius range (vertices alone can be on one seam)
         for e in face.edges():
             for t in (0.0, 0.25, 0.5, 0.75, 1.0):
                 q = e.position_at(t)
-                rs.append(math.hypot(q.X - p.X(), q.Y - p.Y()))
-        out.append(Cone(p.X(), p.Y(), min(rs), max(rs), bb.min.Z, bb.max.Z))
+                rs.append((math.hypot(q.X - p.X(), q.Y - p.Y()), q.Z))
+        (r0, za), (r1, zb) = min(rs), max(rs)
+        out.append(Cone(p.X(), p.Y(), r0, r1, bb.min.Z, bb.max.Z, zb > za))
     return out
+
+
+def wall_tangents(part: bd.Shape, others: list[bd.Shape], near: float) -> set[float]:
+    """Directions (radians, 0..pi, in the XY plane) along the side walls of a part that are within
+    `near` of one of the others: along flat walls, and along the axis of round ones."""
+    out = set()
+    for face in part.faces():
+        surface = BRepAdaptor_Surface(face.wrapped, True)
+        kind = surface.GetType()
+        if kind == GeomAbs_Plane:
+            n = surface.Plane().Axis().Direction()
+            along = (-n.Y(), n.X())
+        elif kind in (GeomAbs_Cylinder, GeomAbs_Cone):
+            n = (surface.Cylinder() if kind == GeomAbs_Cylinder else surface.Cone()).Axis().Direction()
+            along = (n.X(), n.Y())
+        else:
+            continue
+        if math.hypot(*along) <= 1e-3:
+            continue
+        a = round(math.atan2(along[1], along[0]) % math.pi, 7)
+        if a not in out and any(face.distance_to(o) <= near for o in others):
+            out.add(a)
+    return out
+
+
+def plain_stack(part: bd.Shape, shafts_: list[Bore]) -> bool:
+    """True when no face of a part on the Z axis reaches further out than the full cylinder it touches,
+    e.g. a pin with chamfers. Whatever such a face would hit, that cylinder hits as well."""
+    tol = 0.01
+    on = [b for b in shafts_ if b.parallel and b.offset <= tol]
+    for face in part.faces():
+        surface = BRepAdaptor_Surface(face.wrapped, True)
+        if surface.GetType() == GeomAbs_Plane and abs(abs(surface.Plane().Axis().Direction().Z()) - 1) < 1e-6:
+            continue            # an end face reaches no further than the side faces around it
+        bb = face.bounding_box()
+        reach = max([abs(bb.min.X), abs(bb.max.X), abs(bb.min.Y), abs(bb.max.Y)] +
+                    [math.hypot(v.X, v.Y) for v in face.vertices()])
+        if not any(b.diameter / 2 + tol >= reach and b.z0 <= bb.max.Z + tol and b.z1 >= bb.min.Z - tol for b in on):
+            return False
+    return True
+
+
+def cut_solids(part: bd.Shape, ring: bd.Shape) -> bd.Compound:
+    """`part` without `ring`, solid by solid: overlapping solids in one part make a boolean on the whole
+    unreliable. The volume that went is compared with the common volume, so a boolean that quietly
+    returns nothing is an error instead of a part that is not there any more."""
+    out = []
+    for solid in part.solids():
+        left = [s for s in (solid - ring).solids()]
+        gone, want = solid.volume - sum(s.volume for s in left), common_volume(solid, ring)[0]
+        if abs(gone - want) > max(1e-3, 0.02 * want, 1e-6 * solid.volume):
+            raise ValueError(f"unreliable boolean: {gone:.4f} mm3 removed, {want:.4f} expected")
+        out += left
+    return bd.Compound(out)
 
 
 def open_bore(part: bd.Shape, radius: float, z0: float, z1: float, x: float = 0.0, y: float = 0.0) -> bool:
@@ -261,11 +317,24 @@ def wall_missing(part: bd.Shape, radius: float, z0: float, z1: float, x: float =
     The worst window is an upper bound: what is missing is added up in GAP_BIN steps and the window
     takes one step more than it needs, so no position of the window can be worse than the answer.
     """
-    ring = cylinder_z(radius + 0.025, z0, z1, x, y) - cylinder_z(radius + 0.005, z0 - 1, z1 + 1, x, y)
+    return _ring_missing(part, radius + 0.005, radius + 0.025, z0, z1, x, y, window)
+
+
+def shaft_missing(part: bd.Shape, radius: float, z0: float, z1: float, x: float = 0.0, y: float = 0.0,
+                  window: float = 1.0) -> tuple[float, float]:
+    """The same for a shaft: how much of its skin has been cut away (flats, grooves)."""
+    return _ring_missing(part, radius - 0.025, radius - 0.005, z0, z1, x, y, window)
+
+
+def _ring_missing(part: bd.Shape, r0: float, r1: float, z0: float, z1: float, x: float, y: float,
+                  window: float) -> tuple[float, float]:
+    ring = cylinder_z(r1, z0, z1, x, y) - cylinder_z(r0, z0 - 1, z1 + 1, x, y)
     full = ring.volume
+    # booleans may disagree by a sliver, but never by more than 0.1 mm of wall however long the bore is
+    slack = min(0.005 * full, 0.1 * full / (z1 - z0))
     left = ring
     for s in part.solids():
-        left = _cut_checked(left, s, full)
+        left = _cut_checked(left, s, slack)
         if left is None:
             return 0.0, 0.0
     share = left.volume / full
@@ -278,9 +347,9 @@ def wall_missing(part: bd.Shape, radius: float, z0: float, z1: float, x: float =
             gone[first] += g.volume
             continue
         for k in range(first, last + 1):
-            slab = bd.Pos(x, y, z0 + (k + 0.5) * GAP_BIN) * bd.Box(2 * radius + 1, 2 * radius + 1, GAP_BIN)
+            slab = bd.Pos(x, y, z0 + (k + 0.5) * GAP_BIN) * bd.Box(2 * r1 + 1, 2 * r1 + 1, GAP_BIN)
             gone[k] += sum(c.volume for c in _solids(g & slab))
-    if abs(sum(gone) - left.volume) > 0.01 * full:
+    if abs(sum(gone) - left.volume) > 2 * slack:
         raise ValueError("inconsistent boolean results while measuring a hole wall")
     n = math.ceil(window / GAP_BIN) + 1
     worst = max(sum(gone[k:k + n]) for k in range(bins))
@@ -291,14 +360,14 @@ def _solids(shape) -> list[bd.Solid]:
     return [] if shape is None else list(shape.solids())
 
 
-def _cut_checked(ring: bd.Shape, tool: bd.Solid, full: float) -> bd.Shape | None:
+def _cut_checked(ring: bd.Shape, tool: bd.Solid, slack: float) -> bd.Shape | None:
     """ring - tool, or None when nothing is left. The cut is checked against the separately computed
     intersection: a failed boolean that comes back empty or wrong must not read as "wall complete"."""
     if not _boxes_overlap(ring.bounding_box(), tool.bounding_box()):
         return ring
     left = _solids(ring - tool)
     rest, common = sum(s.volume for s in left), sum(s.volume for s in _solids(ring & tool))
-    if abs(ring.volume - rest - common) > 0.005 * full:
+    if abs(ring.volume - rest - common) > slack:
         raise ValueError("inconsistent boolean results while measuring a hole wall")
     return bd.Compound(left) if left else None
 
