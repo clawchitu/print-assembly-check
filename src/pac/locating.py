@@ -6,7 +6,7 @@ import math
 import build123d as bd
 
 from . import geom
-from .context import ENGAGE_MIN, StepContext
+from .context import StepContext
 from .core import FAIL, PASS, UNCHECKED, Item, _bad_parts, guarded, unchecked
 from .holes import HoleMatch
 from .package import Dim, Hole, Package, Step
@@ -149,21 +149,6 @@ def _probe_hint(pkg: Package, ins: Step) -> str:
     return f"先用 {tool} 探孔再换销" if tool else "先用比孔细的杆探孔再换销"
 
 
-def _slack(start: set[str], links: list[dict[str, float]]) -> dict[str, float]:
-    """How far each part can shift against the parts in `start`, along its shortest chain of pins.
-    A link is one pin: {part: radial play of the pin in that part}."""
-    out = dict.fromkeys(start, 0.0)
-    changed = True
-    while changed:
-        changed = False
-        for link in links:
-            pin = min((out[n] + play for n, play in link.items() if n in out), default=math.inf)
-            for n, play in link.items():
-                if pin + play < out.get(n, math.inf) - 1e-9:
-                    out[n], changed = pin + play, True
-    return out
-
-
 class Session:
     """Caches per-step results that other steps reuse (e.g. locating play feeds the insert checks)."""
 
@@ -171,55 +156,23 @@ class Session:
         self.pkg = pkg
         self._play: dict[tuple[str, str, bool], dict] = {}
         self._ctx: dict[str, StepContext] = {}
-        self._held: dict[tuple[str, str], tuple] = {}
+        self._held: dict[str, dict[str, str]] = {}
 
     def ctx(self, step: Step) -> StepContext:
         if step.id not in self._ctx:
             self._ctx[step.id] = StepContext(self.pkg, step)
         return self._ctx[step.id]
 
-    def _grips(self, ins: Step, along: Step) -> dict[str, float]:
-        """Parts the pin of `ins` sits in, with its radial play there, measured: a sound pin whose
-        shank is in a sound bore. What the description calls the fit is not enough. A pin that is not
-        parallel to the pin of `along` stops nothing sideways to it that could slide along the pin."""
-        pkg = self.pkg
-        ctx, pin = self.ctx(ins), _pin_diameter(pkg, ins)
-        parallel = abs(ctx.plane.z_dir.dot(self.ctx(along).plane.z_dir)) > 1 - 1e-6
-        if (not parallel or not pkg.parts[ins.part].usable or pin is None or not pin.trusted or ctx.pin_problems or
-                len(ctx.pin.solids()) != 1):
-            return {}
-        shank = ctx.shank_faces(pin)
-        out: dict[str, float] = {}
-        for h in ctx.through:
-            m = ctx.matches.get(h.id)
-            if (m and m.ok and h.diameter.trusted and
-                    any(min(b.z1, m.z1) - max(b.z0, m.z0) >= ENGAGE_MIN for b in shank)):
-                play = max(0.0, _hole_range(h, m)[1] - min(pin.lo, pin.value)) / 2
-                out[h.part] = min(play, out.get(h.part, math.inf))
-        return {**out, ins.part: 0.0} if out else {}
+    def not_fixed(self, step_id: str, how: tuple[str, ...] = ("loose", "wobbly")) -> set[str]:
+        """Parts in place when `step_id` starts that the description does not declare fixed.
 
-    def slack(self, step_id: str, along: Step) -> dict[str, float]:
-        """How far each part in place when `step_id` starts can shift sideways to the pin of `along`,
-        for parts that pins tie to fixed ones; parts that nothing measurable ties down are left out.
-        Fixed (0) means the description says so: listed in a `state` step or placed with `secured_by`."""
-        return self._holding(step_id, along)[0]
-
-    def not_fixed(self, step_id: str, along: Step, how: tuple[str, ...] = ("loose", "wobbly")) -> set[str]:
-        """Parts that can move sideways to the pin of `along` by more than a tight fit allows.
-
-        Wobbly: tied to a fixed part by a pin or screw, but with more play than that, or in a way that
-        is not measured. That includes a part clamped under a screw head: whether the head really
-        presses on it is not checked, so it is not taken for granted. Loose: tied to nothing fixed."""
-        slack, tied, seen = self._holding(step_id, along)
-        limit = self.pkg.fit_rules["tight_max_clearance"]
-        return {n for n in seen if slack.get(n, math.inf) > limit + 1e-9 and ("wobbly" if n in tied else "loose") in how}
-
-    def _holding(self, step_id: str, along: Step) -> tuple[dict[str, float], set[str], list[str]]:
-        key = (step_id, along.id)
-        if key not in self._held:
+        Fixed means listed in a `state` step or placed with `secured_by`. Everything else may move:
+        wobbly when a pin or screw ties it to a fixed part, loose when nothing does. How far a pinned
+        part can move is not worked out, so it is never taken for a stop, however tight the pin."""
+        if step_id not in self._held:
             fixed: set[str] = set()
             seen: list[str] = []
-            pins = []
+            pins: list[set[str]] = []
             for s in self.pkg.steps:
                 if s.id == step_id:
                     break
@@ -231,16 +184,19 @@ class Session:
                         fixed.add(s.part)
                 elif s.action == "insert":
                     seen.append(s.part)
-                    pins.append(s)
-            open_ = not fixed >= set(seen)       # nothing to work out when everything is declared fixed
-            slack = _slack(fixed, [self._grips(s, along) for s in pins] if open_ else [])
-            links = [{s.part: 0.0, **{self.pkg.holes[h].part: 0.0 for h in s.raw["through"]}} for s in pins]
-            self._held[key] = slack, set(_slack(fixed, links)), seen
-        return self._held[key]
+                    pins.append({s.part} | {self.pkg.holes[h].part for h in s.raw["through"]})
+            tied, before = set(fixed), None
+            while tied != before:
+                before = set(tied)
+                for p in pins:
+                    if p & tied:
+                        tied |= p
+            self._held[step_id] = {n: "wobbly" if n in tied else "loose" for n in seen if n not in fixed}
+        return {n for n, h in self._held[step_id].items() if h in how}
 
     def play(self, hold: Step, ins: Step, wobbly_stops: bool = False) -> dict | None:
         """How far the held part can wander, sideways to the pin of `ins`. With `wobbly_stops`, parts
-        tied down with some play count as a stop too, as if they stood exactly where they are drawn."""
+        held by a pin or screw count as a stop too, as if they stood exactly where they are drawn."""
         pkg = self.pkg
         deps = [hold.part] + [n for n in pkg.installed_before(hold.id) if n != hold.part]
         if _bad_parts(pkg, deps):
@@ -253,7 +209,7 @@ class Session:
                        if m.found] if pin else []
             self._play[key] = lateral_play(pkg, hold, hold.part, ctx.plane,
                                            max([PLAY_LIMIT] + [a + 0.5 for a in allowed]),
-                                           self.not_fixed(hold.id, ins, ("loose",) if wobbly_stops else ("loose", "wobbly")))
+                                           self.not_fixed(hold.id, ("loose",) if wobbly_stops else ("loose", "wobbly")))
         return self._play[key]
 
 
@@ -292,21 +248,17 @@ def _locating_item(sess: Session, step: Step, ins: Step, iid: str, title: str, d
     if why:
         return unchecked(iid, step.id, title, why, deps)
 
-    def margins(play: dict, still: bool = False) -> dict:
-        """The hole with the least room left. What stops the part may shift a little itself,
-        unless it is taken to stand `still`."""
+    def margins(play: dict) -> dict:
+        """The hole with the least room left."""
         rows.clear()
-        give = 0.0 if still else max((slack.get(n, 0.0) for n in play["stopped_by"]), default=0.0)
         for h in holes:
             m = ctx.matches[h.id]
             allowed = _allowed_offset(_hole_range(h, m)[0], pin, m.entry_chamfer)
             rows.append({"hole": h.id, "allowed_mm": round(allowed, 3), "hole_offset_mm": round(m.offset, 3),
-                         "stop_play_mm": round(give, 3),
-                         "margin_mm": round(allowed - play["max_free_mm"] - m.offset - give, 3)})
+                         "margin_mm": round(allowed - play["max_free_mm"] - m.offset, 3)})
         return min(rows, key=lambda x: x["margin_mm"])
 
     rows: list[dict] = []
-    slack = sess.slack(step.id, ins)
     for h in holes:
         m = ctx.matches.get(h.id)
         if m is None or not m.found:
@@ -322,14 +274,14 @@ def _locating_item(sess: Session, step: Step, ins: Step, iid: str, title: str, d
         return Item(iid, step.id, title, PASS,
                     f"{label} 最多能横着跑 {free_s} mm，不超过孔容许的 {worst['allowed_mm']:.2f} mm："
                     "放上去孔就基本对正（只算平移，转动没查）", details, deps)
-    wobbly = sess.not_fixed(step.id, ins, ("wobbly",))
+    wobbly = sess.not_fixed(step.id, ("wobbly",))
     if wobbly:
         second = sess.play(step, ins, wobbly_stops=True)
         if second is None or "error" in second:
-            return unchecked(iid, step.id, title, "它要靠会晃的件挡住，能晃多少算不出：" + (second or {}).get("error", "有件不能用"), deps)
-        if not second["unbounded"] and margins(second, still=True)["margin_mm"] >= 0:
+            return unchecked(iid, step.id, title, "它要靠销或螺丝带着的件挡住，能晃多少算不出：" + (second or {}).get("error", "有件不能用"), deps)
+        if not second["unbounded"] and margins(second)["margin_mm"] >= 0:
             return unchecked(iid, step.id, title, "要靠 " + "、".join(pkg.parts[n].label for n in ([n for n in second["stopped_by"] if n in wobbly] or sorted(wobbly))) +
-                             " 挡住，可它自己没有紧固在固定件上（销有间隙，或者只靠螺丝头压着），会不会一起动没算", deps)
+                             " 挡住，可它只是被销或螺丝带着，说明里没写固定，会不会一起动没算；确实装牢的，在它的 place 里写 secured_by", deps)
         margins(play)
     lead = pkg.spec_dim(pkg.standard, pkg.parts[ins.part].spec, "tip_chamfer", f"standard_parts.{pkg.parts[ins.part].spec}")
     if not play["unbounded"] and worst["margin_mm"] + (lead.lo if lead else LEAD_GUESS) >= 0:

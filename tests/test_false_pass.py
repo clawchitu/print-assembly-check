@@ -258,7 +258,7 @@ def framed(tmp_path, frame_d, fits, base=True):
 
 
 def test_a_stop_that_can_move_itself_is_not_a_stop(tmp_path):
-    assert framed(tmp_path / "tight", 2.0, ("tight", "tight")).status == PASS
+    assert framed(tmp_path / "tight", 2.0, ("tight", "tight")).status == UNCHECKED
     r = framed(tmp_path / "clearance", 4.0, ("loose", "tight"))
     assert r.status == UNCHECKED and "frame" in r.summary
     assert framed(tmp_path / "alone", 2.0, ("tight",), base=False).status == FAIL
@@ -291,7 +291,7 @@ def test_peg_with_clearance_is_not_a_stop(tmp_path):
                      through=["a", "m", "b"], insert={"aligned_by": "3"})
         return check(root, "3")["locating"]
     assert held("clearance", 3.0, "loose").status == UNCHECKED
-    assert held("tight", 2.0, "tight").status == PASS
+    assert held("tight", 2.0, "tight").status == UNCHECKED
 
 
 @pytest.mark.parametrize("turn", [0, 41])
@@ -357,101 +357,23 @@ def test_wall_relief_that_returns_nothing_is_an_error(monkeypatch):
         geom.cut_solids(box(0, 1, 0, 1, 0, 1), box(5, 6, 5, 6, 5, 6))
 
 
-def held_by(root):
-    """{part: fixed / wobbly / loose} when step 10 starts, seen along the default pin."""
+@pytest.mark.parametrize("fits, secured, want", [
+    (("tight", "tight"), None, "wobbly"),
+    (("loose", "self_tap"), None, "wobbly"),
+    (("tight", "tight"), "卡扣", "fixed"),
+    (None, None, "loose"),                   # the pin goes through the base only
+])
+def test_only_the_description_makes_a_part_fixed(tmp_path, fits, secured, want):
     from pac.locating import Session
     from pac.package import load
-    pkg = load(root)
-    sess, along = Session(pkg), next(s for s in pkg.steps if s.id == "9")
-    wobbly, loose = (sess.not_fixed("10", along, (k,)) for k in ("wobbly", "loose"))
-    seen = [s.part for s in pkg.steps if s.action in ("place", "insert")]
-    return {n: "wobbly" if n in wobbly else "loose" if n in loose else "fixed" for n in seen}
-
-
-@pytest.mark.parametrize("name, d, fit, want", [
-    ("grip", (2.0, 2.0), ("tight", "tight"), "fixed"),
-    ("tap", (1.6, 1.6), ("self_tap", "self_tap"), "fixed"),
-    ("slip", (2.2, 2.0), ("slip", "tight"), "wobbly"),
-    ("slip in the base", (2.0, 2.2), ("tight", "slip"), "wobbly"),
-    ("under a head", (2.4, 1.6), ("loose", "self_tap"), "wobbly"),
-    ("only called tight", (3.0, 2.0), ("tight", "tight"), "wobbly"),
-])
-def test_what_holds_a_part_is_measured(tmp_path, name, d, fit, want):
-    parts = {"one": plate(4, 6, d[0]), "base": plate(0, 3, d[1])}
-    root = build(tmp_path, parts, [hole("p", "one", 6, 4, d[0], fit[0]), hole("q", "base", 3, 0, d[1], fit[1])],
-                 before=[{"id": "2", "action": "place", "part": "one"}], installed=["base"],
+    place = {"id": "2", "action": "place", "part": "one", **({"secured_by": secured} if secured else {})}
+    f = fits or ("slip", "tight")
+    parts = {"one": plate(4, 6, 2.4 if f[0] == "loose" else 2.0), "base": plate(0, 3, 1.6 if f[1] == "self_tap" else 2.0)}
+    holes = [hole("p", "one", 6, 4, 2.4 if f[0] == "loose" else 2.0, f[0]), hole("q", "base", 3, 0, 1.6 if f[1] == "self_tap" else 2.0, f[1])]
+    root = build(tmp_path, parts, holes, before=[place], installed=["base"], through=["p", "q"] if fits else ["q"],
                  after=[{"id": "10", "action": "hold", "part": "one", "for_holes": ["p"]}])
-    assert held_by(root)["one"] == want
-
-
-def test_part_between_two_threads_is_not_clamped(tmp_path):
-    base = plate(7, 10, 1.6) + plate(0, 3, 1.6)
-    parts = {"base": base + box(-12, -10, -10, 10, 0, 10), "frame": plate(4, 6, 4.0)}
-    holes = [hole("g", "base", 10, 7, 1.6, "self_tap"), hole("f", "frame", 6, 4, 4.0, "loose"), hole("d", "base", 3, 0, 1.6, "self_tap")]
-    root = build(tmp_path, parts, holes, before=[{"id": "2", "action": "place", "part": "frame"}], installed=["base"],
-                 after=[{"id": "10", "action": "hold", "part": "frame", "for_holes": ["f"]}])
-    assert held_by(root) == {"frame": "wobbly", "pin": "fixed"}
-
-
-@pytest.mark.parametrize("wrong", ["file", "range", "position"])
-def test_grip_that_cannot_be_measured_holds_nothing_firmly(tmp_path, wrong):
-    dim = {"range": [1.95, 2.15]} if wrong == "range" else {}
-    pin = cyl(1.0, 3.5, 11) if wrong == "position" else None      # does not reach the base
-    root = build(tmp_path, {"one": plate(4, 6, 2.0), "base": plate(0, 3, 2.0)},
-                 [hole("p", "one", 6, 4, 2.0, "tight"), hole("q", "base", 3, 0, 2.0, "tight", **dim)], pin=pin,
-                 before=[{"id": "2", "action": "place", "part": "one"}], installed=["base"],
-                 after=[{"id": "10", "action": "hold", "part": "one", "for_holes": ["p"]}])
-    if wrong == "file":
-        (root / "pin.step").write_text((root / "one.step").read_text())
-    assert held_by(root)["one"] == "wobbly"
-
-
-def pocketed(tmp_path, d=2.0, peg=None, chain=1, lay=False, gap=0.03):
-    """A link in the pocket of a frame that pegs hold: straight to the base, or through a second part."""
-    peg = peg if peg is not None else cyl(1.0, -1, 6.5, 6)
-    frame = box(-9, 9, -3, 3, 4, 6) - box(-2 - gap, 2 + gap, -2 - gap, 2 + gap, 3, 7) - cyl(d / 2, 3, 7, 6)
-    parts = {**GOOD, "low": plate(0, 3) - cyl(d / 2, -1, 4, 6), "link": box(-2, 2, -2, 2, 4, 6) - cyl(1.1, 3, 7),
-             "frame": frame, "peg": peg}
-
-    def at(h, x):
-        return {**h, "from": [x, 0, h["from"][2]], "to": [x, 0, h["to"][2]]}
-    holes = [*HOLES, hole("m", "link", 6, 4), at(hole("f", "frame", 6, 4, d, "tight"), 6), at(hole("g", "low", 3, 0, d, "tight"), 6)]
-    before = [{"id": "1a", "action": "place", "part": "frame"},
-              {"id": "1b", "action": "insert", "part": "peg", "axis": {"point": [6, 0, 6], "dir": [0, 0, -1]}, "through": ["f", "g"]}]
-    if chain == 2:       # base - peg - arm - peg2 - frame
-        parts["low"] = plate(0, 3) - cyl(d / 2, -1, 4, 20)
-        parts["low"] = parts["low"] + (box(9, 24, -3, 3, 0, 3) - cyl(d / 2, -1, 4, 20))
-        parts["arm"] = box(3, 24, -3, 3, 6.2, 9) - cyl(d / 2, 6, 10, 20) - cyl(d / 2, 6, 10, 6)
-        parts["top"] = plate(12, 15)
-        parts["peg"], parts["peg2"] = cyl(1.0, -1, 9, 20), cyl(1.0, 4, 9, 6)
-        holes = [hole("a", "top", 15, 12), *holes[1:4], at(hole("g", "low", 3, 0, d, "tight"), 20),
-                 at(hole("h", "arm", 9, 6.2, d, "tight"), 20), at(hole("k", "arm", 9, 6.2, d, "tight"), 6)]
-        before = [{"id": "0a", "action": "place", "part": "arm"},
-                  {"id": "0b", "action": "insert", "part": "peg", "axis": {"point": [20, 0, 9], "dir": [0, 0, -1]}, "through": ["h", "g"]},
-                  {"id": "1a", "action": "place", "part": "frame"},
-                  {"id": "1b", "action": "insert", "part": "peg2", "axis": {"point": [6, 0, 9], "dir": [0, 0, -1]}, "through": ["k", "f"]}]
-    root = build(tmp_path, parts, holes, before=[*before, {"id": "2", "action": "place", "part": "link"}, HOLD],
-                 through=["a", "m", "b"], insert={"aligned_by": "3"})
-    return check(root, "3")["locating"]
-
-
-def test_play_of_the_stop_itself_counts(tmp_path):
-    assert pocketed(tmp_path / "exact").status == PASS
-    assert pocketed(tmp_path / "room", 2.05).details["holes"][0]["stop_play_mm"] == 0.05
-    assert pocketed(tmp_path / "used up", 2.05, gap=0.06).status != PASS
-
-
-def test_play_adds_up_along_a_chain_of_pins(tmp_path):
-    assert pocketed(tmp_path / "exact", chain=2).status == PASS
-    assert pocketed(tmp_path / "play", 2.05, chain=2).status == UNCHECKED
-
-
-@pytest.mark.parametrize("name", ["cone in the frame", "short", "two pieces"])
-def test_peg_whose_shank_is_not_in_both_bores_is_no_grip(tmp_path, name):
-    peg = {"cone in the frame": cyl(1.0, -1, 4.05, 6) + bd.Pos(6, 0, 5.05) * bd.Cone(1.0, 0.3, 2),
-           "short": cyl(1.0, -1, 4.02, 6),
-           "two pieces": bd.Compound([cyl(1.0, -1, 3.4, 6), cyl(1.0, 3.6, 6.5, 6)])}[name]
-    assert pocketed(tmp_path, peg=peg).status != PASS
+    sess = Session(load(root))
+    assert [k for k in ("wobbly", "loose") if "one" in sess.not_fixed("10", (k,))] == ([] if want == "fixed" else [want])
 
 
 def test_peg_across_the_axis_does_not_stop_sliding_along_it(tmp_path):
@@ -484,6 +406,63 @@ def test_part_already_held_by_a_screw_is_not_called_unlocated(tmp_path):
               {"id": "2b", "action": "insert", "part": "screw", "axis": {"point": [6, 0, 10], "dir": [0, 0, -1]}, "through": ["g", "t"]}, HOLD]
     root = build(tmp_path, parts, holes, before=before, through=["a", "m", "b"], insert={"aligned_by": "3"})
     assert check(root, "3")["locating"].status == UNCHECKED
+
+
+# --- found by the closing check of PR 4: a stop on a pin with a little play gives way -----------------------
+LINK = box(-2, 2, -2, 2, 4, 6) - cyl(1.1, 3, 7)
+
+
+def at(h, x, y=0):
+    return {**h, "from": [x, y, h["from"][2]], "to": [x, y, h["to"][2]]}
+
+
+def pegged(name, part, x, y, holes, secured):
+    return [{"id": "p" + part, "action": "place", "part": part, **({"secured_by": "胶水"} if secured else {})},
+            {"id": "i" + part, "action": "insert", "part": name, "axis": {"point": [x, y, 6], "dir": [0, 0, -1]}, "through": holes}]
+
+
+def clear(parts, shifts):
+    """Nothing overlaps once the named parts are moved."""
+    from pac import geom
+    moved = [bd.Pos(*shifts.get(n, (0, 0, 0))) * p for n, p in parts.items()]
+    return all(geom.common_volume(p, q)[0] == 0 for i, p in enumerate(moved) for q in moved[i + 1:])
+
+
+def stop_with_an_offset_hole():
+    frame = box(-9, 9, -3, 3, 4, 6) - box(-2.03, 2.03, -2.03, 2.03, 3, 7) - cyl(1.05, 3, 7, 6.045)
+    parts = {"top": plate(7, 10), "low": plate(0, 3) - cyl(1, -1, 4, 6), "link": LINK, "frame": frame, "peg": cyl(1, 0, 6, 6)}
+    holes = [at(hole("f", "frame", 6, 4, 2.1), 6), at(hole("g", "low", 3, 0, 2.0, "tight"), 6)]
+    return parts, {"frame": (-0.094, 0, 0), "link": (-0.123, 0, 0)}, holes, [("peg", "frame", 6, 0, ["f", "g"])]
+
+
+def stop_that_moves_out_of_the_way():
+    low = (plate(0, 3) + box(-8, 2, 2.01, 3, 3, 6) + box(-8, 8, -3, -2.01, 3, 6) + box(-8, -2.01, -3, 3, 3, 6) - cyl(1, -1, 4, 6, 6))
+    stop = box(2.01, 8, 1.97, 8, 4, 6) - cyl(1.05, 3, 7, 6, 6)
+    parts = {"top": plate(7, 10), "low": low, "link": LINK, "stop": stop, "peg": cyl(1, 0, 6, 6, 6)}
+    holes = [at(hole("f", "stop", 6, 4, 2.1), 6, 6), at(hole("g", "low", 3, 0, 2.0, "tight"), 6, 6)]
+    return parts, {"stop": (0, 0.045, 0), "link": (2, -0.005, 0)}, holes, [("peg", "stop", 6, 6, ["f", "g"])]
+
+
+def two_stops_that_move_independently():
+    low = (plate(0, 3) + box(-8, -2.025, -8, 3, 3, 6) + box(-3, 8, -8, -2.025, 3, 6) - cyl(1, -1, 4, 6) - cyl(1, -1, 4, 0, 6))
+    sx, sy = box(2.025, 8, -1.5, 1.5, 4, 6) - cyl(1.05, 3, 7, 6), box(-1.5, 1.5, 2.025, 8, 4, 6) - cyl(1.05, 3, 7, 0, 6)
+    parts = {"top": plate(7, 10), "low": low, "link": LINK, "sx": sx, "sy": sy, "px": cyl(1, 0, 6, 6), "py": cyl(1, 0, 6, 0, 6)}
+    holes = [at(hole("fx", "sx", 6, 4, 2.1), 6), at(hole("gx", "low", 3, 0, 2.0, "tight"), 6),
+             at(hole("fy", "sy", 6, 4, 2.1), 0, 6), at(hole("gy", "low", 3, 0, 2.0, "tight"), 0, 6)]
+    return (parts, {"sx": (0.049, 0, 0), "sy": (0, 0.049, 0), "link": (0.073, 0.073, 0)}, holes,
+            [("px", "sx", 6, 0, ["fx", "gx"]), ("py", "sy", 0, 6, ["fy", "gy"])])
+
+
+@pytest.mark.parametrize("case", [stop_with_an_offset_hole, stop_that_moves_out_of_the_way, two_stops_that_move_independently])
+@pytest.mark.parametrize("secured, want", [(False, UNCHECKED), (True, PASS)])
+def test_stop_on_a_pin_counts_only_when_declared_fixed(tmp_path, case, secured, want):
+    parts, shifts, holes, pegs = case()
+    assert clear(parts, shifts)          # the stop and the link really can move like this
+    before = [s for p in pegs for s in pegged(*p, secured)] + [{"id": "2", "action": "place", "part": "link"}, HOLD]
+    root = build(tmp_path, parts, [HOLES[0], hole("m", "link", 6, 4), HOLES[1], *holes], before=before,
+                 through=["a", "m", "b"], insert={"aligned_by": "3"})
+    r = check(root, "3")["locating"]
+    assert r.status == want and (secured or "secured_by" in r.summary)
 
 
 @pytest.mark.parametrize("rear", ["square", "taper"])
