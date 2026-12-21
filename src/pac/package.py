@@ -13,7 +13,7 @@ import math
 import shutil
 import tempfile
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any
 
 import build123d as bd
@@ -331,7 +331,8 @@ def _parse(root: Path, data: dict) -> Package:
         if not isinstance(p, dict) or "file" not in p:
             raise PackageError(f"parts.{name}: needs a file")
         _known_keys(p, {"file", "sha256", "kind", "label", "spec"}, f"parts.{name}")
-        if Path(p["file"]).is_absolute() or ".." in Path(p["file"]).parts:     # it goes into the report as written
+        win = PureWindowsPath(p["file"])        # knows both kinds of slash
+        if Path(p["file"]).is_absolute() or win.anchor or ".." in win.parts:    # it goes into the report as written
             raise PackageError(f"parts.{name}: file must be written relative to the package folder, without '..'")
         if not (root / p["file"]).resolve().is_relative_to(root.resolve()):
             raise PackageError(f"parts.{name}: file must be inside the package folder")

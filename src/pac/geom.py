@@ -35,10 +35,10 @@ def load_step(path: Path) -> bd.Shape:
     shape = bd.import_step(str(path))
     solids = shape.solids()
     if not solids or any(not 0 < s.volume < math.inf for s in solids):
-        raise ValueError(f"no valid solids")
+        raise ValueError("no valid solids")
     if len(shape.faces()) > sum(len(s.faces()) for s in solids):
         # a surface has no volume, so every collision test would silently see through it
-        raise ValueError(f"has surfaces that do not belong to a solid")
+        raise ValueError("has surfaces that do not belong to a solid")
     return shape
 
 

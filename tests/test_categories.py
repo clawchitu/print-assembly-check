@@ -1,0 +1,239 @@
+"""Every failure has a category, and the conclusions say no more than what was checked."""
+import ast
+import json
+from pathlib import Path
+
+import pytest
+from synth import box, build, check, cyl, hole, plate
+
+from pac.core import CATEGORY_ZH, FAIL, FAILURES, PASS, UNCHECKED, Item, failed
+from pac.engine import check_assembly, run_checks
+from pac.package import load
+from pac.report import conclusion, headline, plan_step
+from variants import VARIANTS
+
+SRC = Path(__file__).resolve().parents[1] / "src" / "pac"
+PARTS = {"top": plate(7, 10), "low": plate(0, 3)}
+HOLES = [hole("a", "top", 10, 7), hole("b", "low", 3, 0)]
+TIGHT = [hole("a", "top", 10, 7, 2.0, "tight"), hole("b", "low", 3, 0, 2.0, "tight")]
+BOTH_TIGHT = {"top": plate(7, 10, 2.0), "low": plate(0, 3, 2.0)}
+HOLD = {"before": [{"id": "8", "action": "place", "part": "low"}, {"id": "8b", "action": "hold", "part": "low", "for_holes": ["b"]}],
+        "insert": {"aligned_by": "8b"}}
+
+
+def test_every_failure_in_the_code_is_in_the_table_and_the_other_way_round():
+    """Nothing but `failed` makes a failure, and what it is given is a kind the table knows."""
+    named = set()
+    for f in SRC.glob("*.py"):
+        for node in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
+            if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Name) or f.name == "core.py":
+                continue
+            if node.func.id == "Item":
+                assert "FAIL" not in {a.id for a in ast.walk(node) if isinstance(a, ast.Name)}, (f.name, node.lineno)
+            if node.func.id == "failed" and isinstance(node.args[3], ast.Constant):
+                named.add(node.args[3].value)
+    named |= {"hole_missing", "fixed_offset", "loose_part"}         # picked from a list in _entry_item
+    assert named == {kind for _, kind in FAILURES}
+
+
+def test_failure_the_table_does_not_know_is_refused():
+    with pytest.raises(ValueError):
+        failed("9.press", "9", "", "new_kind", "", {}, [])
+    with pytest.raises(ValueError):
+        Item("9.press", "9", "", FAIL, "")
+    with pytest.raises(ValueError):
+        Item("9.press", "9", "", PASS, "", failure="clash")
+
+
+@pytest.mark.parametrize("name, want", [
+    ("original", {"14b.locating": ("hard_to_assemble", "no_locator"), "14c.press": ("hard_to_assemble", "double_tight"),
+                  "14c.entry": ("hard_to_assemble", "loose_part"), "14c.removal": ("cannot_remove", "blocked_removable")}),
+    ("deck_offset", {"14c.holes": ("cannot_assemble", "hole_mismatch"), "14c.path": ("cannot_assemble", "blocked")}),
+    ("blocker_on_path", {"14c.path": ("cannot_assemble", "blocked")}),
+])
+def test_categories_of_step_14(tmp_path, name, want):
+    items = {i.id: i for i in run_checks(load(VARIANTS[name](tmp_path / "p")), "14")}
+    assert {k: (items[k].category, items[k].failure) for k in want} == want
+    for i in items.values():
+        assert (i.category is not None) == (i.status == FAIL)
+        assert i.status == FAIL or not i.suggestions and not i.unknowns
+        assert "建议" not in i.summary
+
+
+CASES = {
+    "overlap": lambda t: check(build(t, {**PARTS, "x": box(5, 9, -2, 2, 2, 8)}, HOLES, after=[{"id": "10", "action": "place", "part": "x"}]), "10")["final_clear"],
+    "pin_mismatch": lambda t: check(build(t, PARTS, HOLES, length={"value": 8.0, "source": "drawing"}))["pin"],
+    "clash": lambda t: check(build(t, {**PARTS, "low": plate(0, 3, 1.5)}, [HOLES[0], hole("b", "low", 3, 0, 1.5, "tight")]))["press"],
+    "fit_mismatch": lambda t: check(build(t, PARTS, [HOLES[0], hole("b", "low", 3, 0, fit="tight")]))["fits"],
+    "not_reached": lambda t: check(build(t, PARTS, HOLES, pin=cyl(1.0, 4, 11)))["path"],
+    "not_engaged": lambda t: check(build(t, PARTS, HOLES, pin=cyl(1.0, 4, 11)))["fits"],
+    "hole_missing": lambda t: check(build(t, {**PARTS, "low": box(-10, 10, -10, 10, 0, 3)}, HOLES))["fits"],
+    "tool_too_thick": lambda t: check(build(t, {**PARTS, "low": plate(0, 3, 1.6)}, [HOLES[0], hole("b", "low", 3, 0, 1.6, "tight")]))["removal"],
+    "blocked": lambda t: check(build(t, {"cup": box(-10, 10, -10, 10, -5, 10) - cyl(1.1, -1, 11)}, [hole("a", "cup", 10, -1)], pin=cyl(1.0, -1, 10)))["removal"],
+    "fixed_offset": lambda t: check(build(t, {**PARTS, "low": plate(0, 3, x=0.3)}, HOLES))["entry"],
+}
+
+
+@pytest.mark.parametrize("kind", CASES)
+def test_the_other_kinds(tmp_path, kind):
+    i = CASES[kind](tmp_path)
+    assert (i.status, i.failure) == (FAIL, kind)
+    assert [s["key"] for s in i.suggestions if s["kind"] == "no_reprint"] == (["thinner_tool"] if kind == "tool_too_thick" else [])
+
+
+def test_way_out_the_engine_worked_out(tmp_path):
+    r = check(build(tmp_path, {**PARTS, "stop": box(-3, 3, -3, 3, -4, -1.2)}, HOLES))["removal"]
+    first, second = r.suggestions
+    assert first["key"] == "remove_first" and first["verified"] and first["kind"] == "no_reprint" and "stop" in first["text"]
+    assert [a["removed_first"] for a in r.details["after_removing"] if a["ok"]]
+    assert second["key"] == "tool_channel" and not second["verified"] and "0.20 mm" in second["text"]
+
+
+def test_way_out_with_doubts_is_not_called_verified(tmp_path):
+    pin = cyl(1.0, -1, 11) - cyl(0.9, -2, 10)       # the tool would slide into it from below
+    r = check(build(tmp_path, {**PARTS, "stop": box(-3, 3, -3, 3, -4, -1.2), "lid": box(-3, 3, -3, 3, 12, 13)}, HOLES, pin=pin))["removal"]
+    ways = {s["key"]: s for s in r.suggestions}
+    good = [a for a in r.details["after_removing"] if a["ok"]]
+    assert r.status == FAIL and good
+    assert ways["remove_first"]["verified"] == any(not a["doubts"] for a in good)
+
+
+def test_directions_are_told_from_the_mouth_of_the_hole(tmp_path):
+    """Pressed in upwards, "from below" would send the tool to the wrong end."""
+    up = {"axis": {"point": [0, 0, 0], "dir": [0, 0, 1]}}
+    holes = [hole("b", "low", 0, 3), hole("a", "top", 7, 10)]
+    r = check(build(tmp_path, {**PARTS, "stop": box(-3, 3, -3, 3, 11.2, 14)}, holes, insert=up))["removal"]
+    assert r.suggestions[0]["text"] == "先拆 stop，再从另一头往入口那头顶" and r.suggestions[0]["verified"]
+    assert not [w for w in ("上面", "下面", "往上", "往下") if w in r.summary + str(r.suggestions)]
+
+
+def test_channel_names_the_nearest_part_and_the_short_tool(tmp_path):
+    lids = {"far": box(-3, 3, -3, 3, -9, -8), "near": box(-3, 3, -3, 3, -4, -2)}
+    r = check(build(tmp_path, {**PARTS, **lids}, HOLES, tool_reach=15.0))["removal"]
+    text = {s["key"]: s["text"] for s in r.suggestions}["tool_channel"]
+    assert "1.00 mm 就是 near" in text and "far" not in text and "15 mm" in text
+
+
+def test_no_channel_is_suggested_when_the_hole_itself_is_wrong(tmp_path):
+    items = {i.id: i for i in run_checks(load(VARIANTS["deck_offset"](tmp_path / "p")))}
+    assert items["14c.removal"].status == FAIL and not items["14c.removal"].suggestions
+
+
+def test_thick_tool_is_not_used_to_feel_for_the_hole(tmp_path):
+    root = build(tmp_path, PARTS, HOLES, **HOLD)
+    f = root / "assembly.json"
+    f.write_text(f.read_text(encoding="utf-8").replace("1.7", "2.5"), encoding="utf-8")
+    for step, k in (("8b", "locating"), ("9", "entry")):
+        assert "比孔细的杆" in check(root, step)[k].suggestions[0]["text"]
+
+
+THREE = {"h1": plate(7, 10, 2.0), "h2": plate(4, 6, 2.0), "h3": plate(0, 3, 2.0)}
+THREE_HOLES = [hole("h1", "h1", 10, 7, 2.0, "tight"), hole("h2", "h2", 6, 4, 2.0, "tight"), hole("h3", "h3", 3, 0, 2.0, "tight")]
+
+
+def test_reaming_leaves_one_tight_hole_in_all(tmp_path):
+    r = check(build(tmp_path, THREE, THREE_HOLES, pin=cyl(1.0, 1, 8)))["press"]
+    assert r.failure == "double_tight" and "h1、h2、h3 里的 2 处孔" in r.suggestions[0]["text"]
+
+
+@pytest.mark.parametrize("bought, want", [(["low"], "把 a 的孔"), (["low", "top"], None)])
+def test_bought_parts_are_not_reamed(tmp_path, bought, want):
+    root = build(tmp_path, BOTH_TIGHT, TIGHT)
+    d = json.loads((root / "assembly.json").read_text(encoding="utf-8"))
+    for n in bought:
+        d["parts"][n]["kind"] = "bought"
+    (root / "assembly.json").write_text(json.dumps(d), encoding="utf-8")
+    ways = check(root)["press"].suggestions
+    assert want in ways[0]["text"] if want else ways == []
+
+
+def test_thread_is_not_reamed(tmp_path):
+    screw = [TIGHT[0], hole("b", "low", 3, 0, 2.0, "self_tap")]
+    r = check(build(tmp_path, BOTH_TIGHT, screw))["press"]
+    assert r.status != FAIL or [s["key"] for s in r.suggestions] == ["fix_description"]
+
+
+def test_reaming_says_the_limits_of_this_package(tmp_path):
+    root = build(tmp_path, BOTH_TIGHT, TIGHT)
+    f = root / "assembly.json"
+    f.write_text(f.read_text(encoding="utf-8").replace('"holes"', '"fit_rules": {"tight_max_clearance": 0.08}, "holes"', 1), encoding="utf-8")
+    r = check(root)["press"]
+    assert "0.08–" in r.suggestions[0]["text"] and r.suggestions[0]["key"] == "ream_one"
+
+
+def _items(**status):
+    """{check: "pass" / "unchecked" / a kind of failure} as items of step 9"""
+    return [Item(f"9.{c}", "9", "", s, "") if s in (PASS, UNCHECKED) else failed(f"9.{c}", "9", "", s, "", {}, []) for c, s in status.items()]
+
+
+@pytest.mark.parametrize("status, want", [
+    ({"path": PASS, "press": PASS}, "通过"),
+    ({"path": PASS, "sight": UNCHECKED}, "已查的都通过；还有 1 项未查"),
+    ({"path": UNCHECKED, "sight": UNCHECKED}, "未查"),
+    ({"path": PASS, "press": PASS, "removal": "blocked"}, "能装上，但装上拆不出"),
+    ({"path": PASS, "press": PASS, "removal": "blocked", "sight": UNCHECKED}, "能装上，但装上拆不出；还有 1 项未查"),
+    # with two tight holes to count, whether one of them may be too tight at its smallest is not looked at any more
+    ({"path": PASS, "press": "double_tight"}, "查过的没发现装不上，但难装"),
+    ({"path": UNCHECKED, "press": "double_tight", "removal": "blocked"}, "查过的没发现装不上，但难装，装上拆不出；还有 1 项未查"),
+    ({"path": "blocked", "press": "double_tight", "removal": "blocked"}, "装不上；另外难装、拆不出"),
+    ({"path": "blocked"}, "装不上"),
+])
+def test_conclusion_of_a_step(status, want):
+    assert conclusion(_items(**status)) == want
+
+
+def test_step_that_only_holds_a_part_does_not_say_it_goes_together(tmp_path):
+    root = build(tmp_path, PARTS, HOLES, insert={"aligned_by": "8"},
+                 before=[{"id": "7", "action": "place", "part": "low"}, {"id": "8", "action": "hold", "part": "low", "for_holes": ["b"]}])
+    pkg = load(root)
+    assert headline(pkg, run_checks(pkg, "8")) == "第 8 步：查过的没发现装不上，但难装"
+
+
+def test_part_of_a_step_is_never_called_good():
+    assert conclusion(_items(path=PASS), ["9"]) == "已查的都通过（只查了动作 9）"
+    assert conclusion(_items(path=PASS, removal="blocked"), ["9"]).startswith("查过的没发现装不上")
+
+
+def test_headline(tmp_path):
+    pkg = load(VARIANTS["original"](tmp_path / "p"))
+    assert headline(pkg, run_checks(pkg)) == "第 14 步：查过的没发现装不上，但难装，装上拆不出；还有 3 项未查"
+    assert headline(pkg, run_checks(pkg, "14b")) == "第 14 步：查过的没发现装不上，但难装（只查了动作 14b）"
+
+
+def test_headline_of_many_steps_keeps_the_worst(tmp_path):
+    pkg = load(build(tmp_path, PARTS, HOLES))
+    many = [failed(f"{n}.press", str(n), "", "clash" if n == 7 else "double_tight", "", {}, []) for n in range(1, 8)]
+    many.append(failed("6.removal", "6", "", "blocked", "", {}, []))        # hard and stuck is worse than hard
+    text = headline(pkg, many + [Item("8.sight", "8", "", UNCHECKED, "")])
+    assert "第 7 步：装不上" in text and "第 6 步" in text and "第 3 步" in text and "第 4 步" not in text
+    assert text.endswith("另有 2 步有不通过；其他步骤还有 1 项未查")
+    assert headline(pkg, [Item("8.sight", "8", "", UNCHECKED, "")]) == "什么都没查成，1 项未查"
+    assert headline(pkg, [Item("8.path", "8", "", PASS, "")]) == "已查的都通过"
+
+
+@pytest.mark.parametrize("action, step", [("14a", "14"), ("14", "14"), ("3.2b", "3.2"), ("base", "base"), ("9ab", "9")])
+def test_step_of_an_action(action, step):
+    assert plan_step(action) == step
+
+
+def test_report_and_summary_carry_it(tmp_path):
+    r = check_assembly(build(tmp_path, PARTS, HOLES, **HOLD), images=False)
+    assert set(r["counts_by_category"]) == set(CATEGORY_ZH) and sum(r["counts_by_category"].values()) == r["counts"]["fail"] > 0
+    loc = next(i for i in r["items"] if i["id"] == "8b.locating")
+    assert loc["category_zh"] == "难装" and [s["key"] for s in loc["suggestions"]] == ["hold_and_probe", "add_locator"]
+    assert r["headline"] in r["summary_zh"] and "❌ 难装" in r["summary_zh"]
+    for s in loc["suggestions"]:
+        assert s["text"] in r["summary_zh"]
+
+
+def test_other_pins_on_the_same_hold_are_dependencies(tmp_path):
+    two = {"top": plate(7, 10) - cyl(1.1, 6, 11, 5), "low": plate(0, 3) - cyl(1.1, -1, 4, 5), "pin2": cyl(1.0, -1, 11, 5)}
+    more = [hole(i, p, a, b) for i, p, a, b in (("t2", "top", 10, 7), ("c", "low", 3, 0))]
+    for h in more:
+        h["from"][0] = h["to"][0] = 5
+    root = build(tmp_path, two, HOLES + more, through=["a", "b"], insert=HOLD["insert"],
+                 before=[HOLD["before"][0], {**HOLD["before"][1], "for_holes": ["b", "c"]}],
+                 after=[{"id": "10", "action": "insert", "part": "pin2", "axis": {"point": [5, 0, 10], "dir": [0, 0, -1]},
+                         "approach_mm": 10, "through": ["t2", "c"], "aligned_by": "8b", "removal_tool": "rod"}])
+    entry = next(i for i in check_assembly(root, images=False)["items"] if i["id"] == "9.entry")
+    assert "steps.10" in entry["depends_on"]

@@ -9,10 +9,11 @@ import datetime as _dt
 import hashlib
 import json
 import math
+import re
 from pathlib import Path
 
 from . import __version__
-from .core import FAIL, PASS, STATUS_ZH, UNCHECKED, Item
+from .core import CATEGORY_ZH, DECIDES_ASSEMBLY, FAIL, HARD, LOW, PASS, STATUS_ZH, STUCK, UNCHECKED, CANNOT, Item
 from .package import Package, Step
 from .text import one_line
 
@@ -80,6 +81,64 @@ def overall(items: list[Item]) -> str:
     return PASS
 
 
+def plan_step(step_id: str) -> str:
+    """The step of the plan an action belongs to: 14a, 14b and 14c are all step 14."""
+    m = re.fullmatch(r"(.*[0-9])[A-Za-z]+", step_id)
+    return m.group(1) if m else step_id
+
+
+def conclusion(items: list[Item], only: list[str] = ()) -> str:
+    """One step in one sentence. `only`: the actions that were checked, when that was not all of them."""
+    seen = [i for i in items if i.status != UNCHECKED]
+    note = f"（只查了动作 {'、'.join(only)}）" if only else ""
+    if not seen:
+        return "未查" + note
+    left = len(items) - len(seen)
+    bad = {i.category for i in seen if i.status == FAIL}
+    if CANNOT in bad:
+        rest = [zh for c, zh in CATEGORY_ZH.items() if c in bad and c != CANNOT]
+        text = "装不上" + (f"；另外{'、'.join(rest)}" if rest else "")
+    elif bad:
+        decide = [i.status for i in items if i.check in DECIDES_ASSEMBLY]       # none at all for a step that only holds a part
+        sure = not only and decide and set(decide) == {PASS}
+        text = ("能装上" if sure else "查过的没发现装不上") + "，但" + "，".join(
+            zh for c, zh in ((HARD, "难装"), (STUCK, "装上拆不出"), (LOW, "余量小")) if c in bad)
+    else:
+        text = "已查的都通过" if left or only else "通过"
+    return text + (f"；还有 {left} 项未查" if left else "") + note
+
+
+def conclusions(pkg: Package, items: list[Item]) -> dict[str, str]:
+    """{step of the plan: its conclusion}, for the steps that have items."""
+    out = {}
+    for n in dict.fromkeys(plan_step(i.step) for i in items):
+        mine = [i for i in items if plan_step(i.step) == n]
+        done = list(dict.fromkeys(i.step for i in mine))
+        there = [s.id for s in pkg.steps if s.action != "state" and plan_step(s.id) == n]
+        out[n] = conclusion(mine, done if len(done) < len(there) else [])
+    return out
+
+
+def headline(pkg: Package, items: list[Item]) -> str:
+    """The whole report in one sentence: every step with a problem, the worst five when there are more."""
+    left = [i for i in items if i.status == UNCHECKED]
+    bad: dict[str, list[int]] = {}         # {step: how many failures of each category, worst category first}
+    for i in items:
+        if i.status == FAIL:
+            bad.setdefault(plan_step(i.step), [0] * len(CATEGORY_ZH))[list(CATEGORY_ZH).index(i.category)] += 1
+    if not bad:
+        if len(left) == len(items):
+            return f"什么都没查成，{len(left)} 项未查"
+        return "已查的都通过" + (f"，还有 {len(left)} 项未查" if left else "")
+    says = conclusions(pkg, items)
+    worst = sorted(bad, key=lambda n: bad[n], reverse=True)[:5]
+    text = "；".join(f"第 {n} 步：{says[n]}" for n in says if n in worst)
+    if len(bad) > 5:
+        text += f"；另有 {len(bad) - 5} 步有不通过"
+    other = sum(1 for i in left if plan_step(i.step) not in bad)
+    return text + (f"；其他步骤还有 {other} 项未查" if other else "")
+
+
 def run_info(via: str = "python", client: str | None = None, by: str | None = None) -> dict:
     """When and through what it was run. `client` and `by` are what the caller says, nothing is looked up."""
     def said(text):
@@ -91,7 +150,8 @@ def run_info(via: str = "python", client: str | None = None, by: str | None = No
 def _references(pkg: Package, step: Step, item: Item) -> list[str]:
     """What an item depends on, as references into the description: `parts.<name>`, `standard_parts.<spec>`,
     `tools.<name>`, `steps.<id>`, `holes.<id>`, `limits`, and `before.<id>`: which parts are in place
-    when that step starts and which of them are held fixed, by whatever order of steps. Rather one too many than one too few: a problem that
+    when that step starts and whether each is fixed, tied to a fixed one by a pin, or
+    neither, as the order of the steps makes it. Rather one too many than one too few: a problem that
     goes away while something here changed is not taken for solved."""
     out, specs = [], []
     for d in item.depends_on:
@@ -108,6 +168,8 @@ def _references(pkg: Package, step: Step, item: Item) -> list[str]:
         out += [f"holes.{h}" for h in step.raw["through"]]
         if item.check == "entry":
             out += [f"{t}.{s}" for s in step.aligned_by for t in ("steps", "before")]
+            # how the held part is judged also looks at the other pins that rely on the same hold
+            out += [f"steps.{s.id}" for s in pkg.steps if s.action == "insert" and set(s.aligned_by) & set(step.aligned_by)]
         if item.check not in ("pin", "holes"):
             out.append("limits")                    # also decides how much the wall of a tight bore gives way
     elif step.action == "hold":
@@ -128,8 +190,10 @@ def _subject(step: Step) -> dict:
 def _entry(pkg: Package, item: Item) -> dict:
     step = next(s for s in pkg.steps if s.id == item.step)
     return {"id": item.id, "check": item.check, "step": item.step, "title": item.title, "status": item.status,
-            "status_zh": STATUS_ZH[item.status], "summary": item.summary, "reason": item.reason,
-            "subject": _subject(step), "depends_on": _references(pkg, step, item), "details": item.details}
+            "status_zh": STATUS_ZH[item.status], "category": item.category, "category_zh": CATEGORY_ZH.get(item.category),
+            "summary": item.summary, "reason": item.reason,
+            "suggestions": item.suggestions, "unknowns": item.unknowns, "subject": _subject(step),
+            "depends_on": _references(pkg, step, item), "details": item.details}
 
 
 def build_report(pkg: Package, items: list[Item], step: str | None, run: dict | None = None) -> dict:
@@ -146,9 +210,11 @@ def build_report(pkg: Package, items: list[Item], step: str | None, run: dict | 
         "step_filter": step,
         "inputs": {n: {"file": p.file, "label": p.label, "kind": p.kind, "sha256_expected": p.sha256,
                        "sha256": p.sha256_found, "usable": p.usable, "problem": p.problem} for n, p in pkg.parts.items()},
+        "headline": headline(pkg, items),
         "overall": overall(items),
         "overall_zh": STATUS_ZH[overall(items)],
         "counts": {k: sum(1 for i in items if i.status == k) for k in (PASS, FAIL, UNCHECKED)},
+        "counts_by_category": {c: sum(1 for i in items if i.category == c) for c in CATEGORY_ZH},
         "items": _tidy([_entry(pkg, i) for i in items]),
         "notes": pkg.notes,
         "images": [], "image_problems": [], "image_sha256": {},

@@ -28,13 +28,17 @@ def test_blocking_parts_are_taken_off_layer_by_layer(tmp_path):
 def test_the_part_that_holds_the_pin_is_never_suggested_for_removal(tmp_path):
     cup = {"cup": box(-10, 10, -10, 10, -5, 10) - cyl(1.1, -1, 11)}
     r = check(build(tmp_path, cup, [hole("a", "cup", 10, -1)], pin=cyl(1.0, -1, 10)))["removal"]
-    assert r.status == FAIL and "先拆" not in r.summary
+    assert r.status == FAIL and r.failure == "blocked" and "remove_first" not in ways(r)
 
 
 def test_parts_added_later_are_named(tmp_path):
     lid = {"lid": box(-5, 5, -5, 5, 12, 13)}
     r = check(build(tmp_path, {**GOOD, **lid}, HOLES, after=[{"id": "10", "action": "place", "part": "lid"}]))["removal"]
     assert r.status == PASS and "lid" in r.summary and r.details["installed_later"] == ["lid"]
+
+
+def ways(r):
+    return {s["key"]: s["text"] for s in r.suggestions}
 
 
 def removal(tmp_path, parts, holes=None, **kw):
@@ -84,7 +88,7 @@ def test_tool_against_the_hole_and_its_range(tmp_path, d, dim, want):
 
 def test_a_part_the_pin_runs_through_is_not_taken_off_first(tmp_path):
     r = removal(tmp_path, {**GOOD, "mid": plate(4, 6, 1.9)})
-    assert r.status == FAIL and "先拆 mid" not in r.summary
+    assert r.status == FAIL and "mid" not in ways(r).get("remove_first", "")
 
 
 def test_tool_slides_through_a_hollow_pin(tmp_path):
@@ -112,7 +116,7 @@ def test_guessed_hole_size_is_not_used_for_the_tool(tmp_path):
 
 def test_part_that_makes_the_tool_too_short_is_taken_off(tmp_path):
     r = removal(tmp_path, {**GOOD, "wall": box(5, 7, -3, 3, -60, 60)}, tool_reach=30.0)
-    assert r.status == FAIL and "先拆 wall" in r.summary and "：；" not in r.summary
+    assert r.status == FAIL and "先拆 wall" in ways(r)["remove_first"] and "，，" not in r.summary
 
 
 def test_two_bores_above_the_pin(tmp_path):

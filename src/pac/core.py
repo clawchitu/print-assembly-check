@@ -9,6 +9,33 @@ from .package import Package
 PASS, FAIL, UNCHECKED = "pass", "fail", "unchecked"
 STATUS_ZH = {PASS: "通过", FAIL: "不通过", UNCHECKED: "未查"}
 
+# what a failure means for the one who assembles it, worst first
+CANNOT, HARD, STUCK, LOW = "cannot_assemble", "hard_to_assemble", "cannot_remove", "low_margin"
+CATEGORY_ZH = {CANNOT: "装不上", HARD: "难装", STUCK: "拆不出", LOW: "余量小"}
+# (check, kind of failure) -> category. As drawn it collides, does not go in or is not what the description says:
+# it cannot be assembled. It goes, but only by feel, with force in several places or an extra hand: hard.
+FAILURES = {
+    ("final_clear", "overlap"): CANNOT,
+    ("pin", "pin_mismatch"): CANNOT,
+    ("holes", "hole_mismatch"): CANNOT,
+    ("path", "not_reached"): CANNOT,
+    ("path", "blocked"): CANNOT,
+    ("fits", "hole_missing"): CANNOT,
+    ("fits", "not_engaged"): CANNOT,
+    ("fits", "fit_mismatch"): CANNOT,
+    ("press", "clash"): CANNOT,
+    ("press", "double_tight"): HARD,
+    ("entry", "hole_missing"): CANNOT,
+    ("entry", "fixed_offset"): CANNOT,
+    ("entry", "loose_part"): HARD,
+    ("locating", "no_locator"): HARD,
+    ("removal", "tool_too_thick"): STUCK,
+    ("removal", "blocked_removable"): STUCK,
+    ("removal", "blocked"): STUCK,
+}
+# "it goes together" may only be said when every one of these passed
+DECIDES_ASSEMBLY = {check for (check, _), c in FAILURES.items() if c == CANNOT}
+
 
 @dataclass
 class Item:
@@ -19,6 +46,17 @@ class Item:
     summary: str
     details: dict[str, Any] = field(default_factory=dict)
     depends_on: list[str] = field(default_factory=list)
+    failure: str | None = None                                  # kind of failure, a key of FAILURES
+    suggestions: list[dict] = field(default_factory=list)       # see `advice`
+    unknowns: list[str] = field(default_factory=list)           # what is still open about a failure
+
+    def __post_init__(self):
+        if (self.status == FAIL) != (self.failure is not None) or self.failure and (self.check, self.failure) not in FAILURES:
+            raise ValueError(f"{self.id}: {self.status} with failure {self.failure!r}, which FAILURES does not have")
+
+    @property
+    def category(self) -> str | None:
+        return FAILURES[self.check, self.failure] if self.failure else None
 
     @property
     def check(self) -> str:
@@ -33,6 +71,20 @@ class Item:
 
 def unchecked(id_: str, step: str, title: str, why: str, deps: list[str]) -> Item:
     return Item(id_, step, title, UNCHECKED, f"未查：{why}", {"reason": why}, deps)
+
+
+def failed(id_: str, step: str, title: str, kind: str, summary: str, details: dict, deps: list[str],
+           suggestions: list[dict] = (), unknowns: list[str] = ()) -> Item:
+    """`summary` says why, and nothing else: what to do about it goes into `suggestions`."""
+    return Item(id_, step, title, FAIL, summary, details, deps, kind, list(suggestions), list(unknowns))
+
+
+def advice(key: str, text: str, reprint: bool = True, verified: bool = False) -> dict:
+    """A way out. `reprint`: the model has to be changed. `verified`: worked out by the engine, not just known to help."""
+    return {"kind": "change_model" if reprint else "no_reprint", "key": key, "text": text, "verified": verified}
+
+
+FIX_DESCRIPTION = advice("fix_description", "核对说明和模型，看哪个是对的，把错的改过来")
 
 
 def guarded(id_: str, step: str, title: str, deps: list[str], fn) -> Item:

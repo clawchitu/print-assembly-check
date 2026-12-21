@@ -7,7 +7,7 @@ import build123d as bd
 
 from . import geom
 from .context import StepContext, _undeclared_text
-from .core import FAIL, PASS, UNCHECKED, Item, _bad_parts, guarded, unchecked
+from .core import FIX_DESCRIPTION, PASS, UNCHECKED, Item, _bad_parts, failed, guarded, unchecked
 from .fits import _entry_item, _fits_item, _layers, _press_item
 from .locating import Session
 from .package import Package, Step
@@ -35,9 +35,9 @@ def _final_clear_item(pkg: Package, step: Step, iid: str, title: str, deps: list
         if vol > 0:
             hits.append({"part": n, "volume_mm3": round(vol, 4)})
     if hits:
-        return Item(iid, step.id, title, FAIL,
-                    "到位后和 " + "、".join(pkg.parts[h["part"]].label for h in hits) + " 重叠",
-                    {"overlaps": hits}, deps)
+        return failed(iid, step.id, title, "overlap",
+                      "到位后和 " + "、".join(pkg.parts[h["part"]].label for h in hits) + " 重叠",
+                      {"overlaps": hits}, deps)
     return Item(iid, step.id, title, PASS, f"{pkg.parts[step.part].label} 放到位后不和已装件重叠", {}, deps)
 
 
@@ -86,7 +86,7 @@ def _pin_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: str, 
     if ctx.pin_problems and not ctx.pin_mismatch:
         return unchecked(iid, step.id, title, "；".join(ctx.pin_problems), deps)
     if ctx.pin_problems:
-        return Item(iid, step.id, title, FAIL, "；".join(ctx.pin_problems), {"problems": ctx.pin_problems}, deps)
+        return failed(iid, step.id, title, "pin_mismatch", "；".join(ctx.pin_problems), {"problems": ctx.pin_problems}, deps, [FIX_DESCRIPTION])
     spec = pkg.parts[step.part].spec
     guess = [zh for k, zh in (("diameter", "直径"), ("length", "长度"))
              if (d := pkg.spec_dim(pkg.standard, spec, k, f"standard_parts.{spec}")) and not d.trusted]
@@ -112,7 +112,7 @@ def _holes_item(pkg: Package, ctx: StepContext, hole_parts: list[str], iid: str,
                      "open": m.is_open, "entry_chamfer_mm": round(m.entry_chamfer, 3), "problems": m.problems})
     probs = [f"{r['label']}（{r['hole']}）{'；'.join(r['problems'])}" for r in rows if r["problems"]]
     if probs:
-        return Item(iid, sid, title, FAIL, "；".join(probs), {"holes": rows}, deps)
+        return failed(iid, sid, title, "hole_mismatch", "；".join(probs), {"holes": rows}, deps, [FIX_DESCRIPTION])
     others = _bad_parts(pkg, ctx.installed + [ctx.moving])
     unseen = _bad_parts(pkg, ctx.installed)
     if unseen:     # a bore nobody listed could be in the unusable part
@@ -145,9 +145,9 @@ def _path_item(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[
     if ctx.pin_problems:
         return unchecked(iid, ctx.step.id, title, "销的模型和说明对不上，拿它试插没有意义", deps)
     if ctx.not_reached:
-        return Item(iid, ctx.step.id, title, FAIL, "按模型里装好的位置，销没有进到 " +
-                    "、".join(f"{h.label}（{h.id}）" for h in ctx.not_reached) + "：销的位置或孔的位置写错了，或者销太短",
-                    {"not_reached": [h.id for h in ctx.not_reached]}, deps)
+        return failed(iid, ctx.step.id, title, "not_reached", "按模型里装好的位置，销没有进到 " +
+                      "、".join(f"{h.label}（{h.id}）" for h in ctx.not_reached) + "：销的位置或孔的位置写错了，或者销太短",
+                      {"not_reached": [h.id for h in ctx.not_reached]}, deps)
     tops = [max(ctx.hole_local(h)[1]) for h in ctx.through]
     pin_bottom = ctx.pin_box.min.Z
     S = max(tops) + ctx.approach - pin_bottom
@@ -176,6 +176,6 @@ def _path_item(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[
     tail = "（到位的地方本身不碰，是半路被挡）" if final is None else "（到位后也重叠）"
     depth = f"入口下 {deep:.2f} mm" if deep >= 0 else f"入口上方 {-deep:.2f} mm"
     at = "" if touch == where else f"（碰在{touch}）"
-    return Item(iid, ctx.step.id, title, FAIL,
-                f"直插受阻：销尖到{depth}（{where}，坐标 {tip_w.X:.2f}, {tip_w.Y:.2f}, {tip_w.Z:.2f}）时碰到 "
-                f"{pkg.parts[who].label}{at}，离装到位还差 {s_left:.2f} mm{tail}", details, deps)
+    return failed(iid, ctx.step.id, title, "blocked",
+                  f"直插受阻：销尖到{depth}（{where}，坐标 {tip_w.X:.2f}, {tip_w.Y:.2f}, {tip_w.Z:.2f}）时碰到 "
+                  f"{pkg.parts[who].label}{at}，离装到位还差 {s_left:.2f} mm{tail}", details, deps)
