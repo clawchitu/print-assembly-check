@@ -78,10 +78,10 @@ export const worst = (marks: Mark[]): Mark =>
 const CATEGORIES = new Set<string>(['cannot_assemble', 'hard', 'cannot_remove', 'low_margin']);
 const ENGINE_ALIAS: Record<string, Category> = { hard_to_assemble: 'hard' };
 
-function categoryOf(item: RawItem): Category {
+function categoryOf(item: RawItem, all: RawItem[]): Category {
   const c = item.category;
   if (typeof c === 'string') return CATEGORIES.has(c) ? (c as Category) : (ENGINE_ALIAS[c] ?? 'other');
-  return interimCategory(item);
+  return interimCategory(item, all);
 }
 
 function toStatus(s: string): Status {
@@ -136,7 +136,7 @@ export function buildModel(bundle: Bundle): Model {
       id: item.id,
       check: checkOf(item.id),
       status,
-      category: status === 'fail' ? categoryOf(item) : null,
+      category: status === 'fail' ? categoryOf(item, report.items) : null,
       step: parseStep(item.step),
       action: actionNo.get(item.step) ?? 0,
       title: item.title,
@@ -194,3 +194,8 @@ export function buildModel(bundle: Bundle): Model {
 export const issuesOf = (m: Model, step: number) =>
   m.issues.filter((i) => i.step === step).sort((a, b) => severity(markOf(a)) - severity(markOf(b)));
 export const uncheckedSteps = (m: Model) => m.steps.filter((s) => !s.checked).length;
+
+/** 打开报告先看哪一步：最重的那条在哪就去哪 */
+export function firstIssue(m: Model): Issue | null {
+  return [...m.issues].sort((a, b) => severity(markOf(a)) - severity(markOf(b)))[0] ?? null;
+}

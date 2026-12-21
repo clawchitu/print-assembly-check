@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { Logger, NodeIO } from '@gltf-transform/core';
+import { Logger, NodeIO, getBounds } from '@gltf-transform/core';
 import { EXTMeshoptCompression, KHRMeshQuantization } from '@gltf-transform/extensions';
 import { meshopt } from '@gltf-transform/functions';
 import { MeshoptEncoder } from 'meshoptimizer';
@@ -51,13 +51,14 @@ for (const [part, p] of Object.entries(assembly.parts)) {
   const file = path.join(src, 'meshes', `${hash}.glb`);
   if (report.inputs?.[part]?.usable === false || !hash || !fs.existsSync(file)) continue;
   const doc = await io.read(file);
+  const { min, max } = getBounds(doc.getRoot().listScenes()[0]); // 装好后的外框，毫米
   // 位置量化到 16 位：100 mm 的零件误差约 0.001 mm，不影响看间隙
   await doc.transform(meshopt({ encoder: MeshoptEncoder, level: 'medium', quantizePosition: 16 }));
   const bytes = Buffer.from(await io.writeBinary(doc));
   // 文件名跟着内容走：同一个零件两版共用一个文件，网格重做过就是新名字
   const out = `${createHash('sha256').update(bytes).digest('hex').slice(0, 12)}.glb`;
   fs.writeFileSync(path.join(PUBLIC, 'meshes', out), bytes);
-  meshes[part] = { file: out, step: hash };
+  meshes[part] = { file: out, step: hash, box: [min, max].map((p) => p.map((v) => Number(v.toFixed(3)))) };
 }
 report.images = (report.images ?? []).filter((img) => fs.existsSync(path.join(src, img)));
 for (const img of report.images) fs.copyFileSync(path.join(src, img), path.join(dir, img));

@@ -17,7 +17,10 @@ describe('报告编号', () => {
   });
   it('还有本机路径就报错，不放行', () => {
     expect(() => sanitize({ notes: ['见 /Users/someone/a.step'] })).toThrow('本机路径');
-    expect(() => sanitize({ notes: ['C:\\work\\a.step'] })).toThrow('本机路径');
+    for (const p of ['C:\\work\\a.step', 'D:/cad/a.step', '/Volumes/work/a.step', '/opt/x/a', '/mnt/a', '~/cad/a.step', '（/home/x/a.step）']) {
+      expect(() => sanitize({ notes: [p] }), p).toThrow('本机路径');
+    }
+    expect(() => sanitize({ notes: ['https://github.com/a/home/b', '1/2', '护板/顶板'] })).not.toThrow();
   });
   it('公开样例的编号对得上内容，文件里没有本机路径', () => {
     for (const s of samples) {

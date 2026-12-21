@@ -1,4 +1,4 @@
-// 临时表：引擎还没给的字段，先在这里补。引擎给了哪个，就删掉哪一段（normalize.ts 里已经优先用报告自己的）。
+// 临时表：引擎还没给的字段，先在这里补。引擎给了哪个，就删掉哪一段（model.ts 里已经优先用报告自己的）。
 import type { PlanStep, RawItem } from './types';
 
 export type Category = 'cannot_assemble' | 'hard' | 'cannot_remove' | 'low_margin' | 'other';
@@ -14,7 +14,11 @@ const CATEGORY_BY_CHECK: Record<string, Category> = {
   press: 'hard',
   removal: 'cannot_remove',
 };
-export const interimCategory = (item: RawItem): Category => CATEGORY_BY_CHECK[checkOf(item.id)] ?? 'other';
+export const interimCategory = (item: RawItem, all: RawItem[]): Category =>
+  // 「过盈太大，压不进」也记在配合、压不压得动这两项里，但那是装不上，不是难装
+  (checkOf(item.id) === 'press' || checkOf(item.id) === 'fits') && clashes(item, all) ? 'cannot_assemble' : (CATEGORY_BY_CHECK[checkOf(item.id)] ?? 'other');
+const clashes = (item: RawItem, all: RawItem[]) =>
+  all.some((i) => i.step === item.step && checkOf(i.id) === 'fits' && i.details?.layers?.some((l: { fit?: string }) => l.fit === 'clash'));
 export const checkOf = (id: string) => id.split('.').pop() ?? id;
 
 /** 界面上叫什么。报告里的包名只写了第 14 步，整套的名字没有字段。 */

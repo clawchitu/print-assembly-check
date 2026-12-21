@@ -1,8 +1,10 @@
 // 一句话结论和按类拆开的数。
-import { type Mark, type Model, issuesOf, markOf, partLabel, severity } from './model';
+import { type Issue, type Mark, type Model, issuesOf, markOf, partLabel, severity } from './model';
 
-/** 哪几项都通过了才敢说「能装上」 */
-const canAssembleChecks = new Set(['final_clear', 'path', 'holes', 'pin']);
+/** 这几项都通过了才敢说「能装上」 */
+const MUST_PASS = new Set(['final_clear', 'path', 'holes', 'pin', 'fits']);
+/** 压不压得动：不通过只是难装（压不进的另归「装不上」），但没查就不知道能不能装上 */
+const provesAssembly = (i: Issue) => (i.check === 'press' ? i.status !== 'unchecked' : i.status === 'pass');
 
 export interface Tally {
   mark: Mark;
@@ -44,8 +46,8 @@ export function headline(m: Model, step: number): string {
     has('cannot_remove') && '装上拆不出',
     has('low_margin') && '余量小',
   ].filter(Boolean) as string[];
-  const gate = own.filter((i) => canAssembleChecks.has(i.check));
-  const sure = gate.length > 0 && gate.every((i) => i.status === 'pass');
+  const gate = own.filter((i) => MUST_PASS.has(i.check) || i.check === 'press');
+  const sure = gate.length > 0 && gate.every(provesAssembly);
   // 有一项没查，就不能说「能装上」
   if (!bad.length) return unchecked ? '查过的没发现问题，还有没查的' : '查过的都通过';
   return sure ? `能装上，但${bad.join('，')}` : `${bad.join('，')}；能不能装上还没查全`;

@@ -4,7 +4,9 @@
 // 引擎给了 report_id 以后直接用它的。
 import { createHash } from 'node:crypto';
 
-const LOCAL_PATH = /(\/(Users|home|private|tmp|var|root)\/|[A-Za-z]:\\\\?)/;
+// 绝对路径、家目录、Windows 盘符。前面是字母或冒号的不算（https:// 这类网址）
+const LOCAL_PATH = /(?<![\w:/.])(\/(Users|home|private|tmp|var|root|Volumes|opt|mnt|media|etc|srv|usr)\/|~\/|[A-Za-z]:[\\/])/;
+const strings = (v) => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(strings) : []);
 
 /** 去掉只在出报告那台机器上有意义的内容。 */
 export function sanitize(report) {
@@ -16,9 +18,8 @@ export function sanitize(report) {
     if (out.package.source) delete out.package.source.exported_by;
   }
   if (Array.isArray(out.images)) out.images = out.images.map((p) => String(p).split(/[\\/]/).pop());
-  const text = JSON.stringify(out);
-  const hit = text.match(LOCAL_PATH);
-  if (hit) throw new Error(`报告里还有本机路径：…${text.slice(Math.max(0, hit.index - 40), hit.index + 40)}…`);
+  const leak = strings(out).find((t) => LOCAL_PATH.test(t));
+  if (leak) throw new Error(`报告里还有本机路径：${leak.slice(0, 120)}`);
   return out;
 }
 

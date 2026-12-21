@@ -1,6 +1,6 @@
 // 选中一个动作、展开一条问题以后，3D 里摆哪些件、什么颜色、标哪里。
-import { type Issue, type Model, partLabel } from './model';
-import { playText } from './detail';
+import { type Issue, type Model, forHumans, partLabel } from './model';
+import { entryLayer, fitText, playText } from './detail';
 import { type Finish, INTERIM_EXPLODE, INTERIM_FINISH } from './interim';
 import type { RawStep, Vec3 } from './types';
 
@@ -47,7 +47,8 @@ export function buildScene(m: Model, step: number, actionN: number, focus: Issue
   const { assembly, meshes } = m.bundle;
   const actions = m.actions.filter((a) => a.step === step);
   const action = actions.find((a) => a.n === actionN) ?? actions[0];
-  const axis = actions.find((a) => a.raw.axis)?.raw.axis ?? null;
+  // 切面过当前动作的轴；这个动作没有轴，就用后面最近要压的那根
+  const axis = (action?.raw.axis ?? actions.find((a) => a.n > actionN && a.raw.axis)?.raw.axis ?? actions.findLast((a) => a.raw.axis)?.raw.axis) ?? null;
   if (!action) return { parts: [], labels: [], axis: null, missing: [] };
 
   // 到这个动作为止装上了哪些件
@@ -121,7 +122,7 @@ export function labelsOf(m: Model, issue: Issue): Label[] {
   if (issue.raw.anchors?.length) return issue.raw.anchors.map((a) => ({ at: a.at, lines: [a.text], tone }));
 
   const d = issue.raw.details ?? {};
-  const { assembly } = m.bundle;
+  const { assembly, meshes } = m.bundle;
   const step = assembly.steps.find((s) => s.id === issue.raw.step);
   const hole = (id: string) => assembly.holes?.find((h) => h.id === id);
 
@@ -137,16 +138,16 @@ export function labelsOf(m: Model, issue: Issue): Label[] {
   }
 
   if (issue.check === 'entry') {
-    const play = m.issues.find((i) => i.check === 'locating')?.raw.details?.play;
     return (d.layers ?? []).flatMap((l: any): Label[] => {
       const h = hole(l.hole);
       if (!h) return [];
       const name = `${h.label}孔入口`;
-      if (l.expected_offset_mm === null) return [{ at: h.from, lines: [name, '看得见'], tone: 'ink' }];
+      const { seen, off, why } = entryLayer(m, l);
+      if (seen) return [{ at: h.from, lines: [name, '看得见'], tone: 'ink' }];
       const bad = l.status === 'fail';
-      const off = String(l.source ?? '').startsWith('活动件') ? playText(play) : `${Number(l.expected_offset_mm).toFixed(2)} mm`;
-      const seen = l.guide ? '看不见，没有导向' : '看不见';
-      return [{ at: h.from, lines: [name, bad ? `${seen}，会偏 ${off}` : seen], tone: bad ? 'bad' : 'ink' }];
+      if (off === null) return [{ at: h.from, lines: [name, why], tone: bad ? 'bad' : 'ink' }];
+      const blind = l.guide ? '看不见，没有导向' : '看不见';
+      return [{ at: h.from, lines: [name, bad ? `${blind}，会偏 ${off}` : blind], tone: bad ? 'bad' : 'ink' }];
     });
   }
 
@@ -163,7 +164,10 @@ export function labelsOf(m: Model, issue: Issue): Label[] {
       const h = hole(l.hole);
       if (!h) return [];
       const bad = !!l.problems?.length;
-      const text = issue.check === 'fits' ? `${h.label}孔 Ø${Number(l.diameter).toFixed(2)}，${l.fit === 'tight' ? '紧' : l.fit === 'slip' ? '滑' : '没写'}` : bad ? `${h.label}孔偏 ${Number(l.offset_mm).toFixed(2)} mm` : `${h.label}孔`;
+      const text =
+        issue.check === 'fits' ? `${h.label}孔 Ø${Number(l.diameter).toFixed(2)}，${fitText(l.fit)}`
+        : bad && l.offset_mm > 0.01 ? `${h.label}孔偏 ${Number(l.offset_mm).toFixed(2)} mm`
+        : bad ? `${h.label}孔：${forHumans(m.bundle, l.problems[0])}` : `${h.label}孔`;
       return [{ at: mid(h.from, h.to), lines: [text], tone: bad ? 'bad' : 'ink' }];
     });
   }
@@ -176,11 +180,10 @@ export function labelsOf(m: Model, issue: Issue): Label[] {
   }
 
   if (issue.check === 'removal' && step?.axis) {
-    const spec = step.part ? assembly.parts[step.part]?.spec : undefined;
-    const len = spec ? assembly.standard_parts?.[spec]?.length?.value : undefined;
-    if (typeof len !== 'number') return [];
-    const { point, dir } = step.axis;
-    const far = add(point, dir, len);
+    const ends = step.part ? endsOf(meshes[step.part]?.box, step.axis) : null;
+    if (!ends) return [];
+    const { dir } = step.axis;
+    const { near, far } = ends;
     const out: Label[] = [];
     const done = new Set<string>();
     for (const side of d.direct ?? []) {
@@ -188,7 +191,7 @@ export function labelsOf(m: Model, issue: Issue): Label[] {
       for (const b of side.blocked_by ?? []) {
         if (done.has(b.part) || typeof b.distance_from_pin_end_mm !== 'number') continue;
         done.add(b.part);
-        const end = fromFar ? far : point;
+        const end = fromFar ? far : near;
         const at = add(end, dir, fromFar ? b.distance_from_pin_end_mm : -b.distance_from_pin_end_mm);
         out.push({ at: end, to: at, lines: [`${b.distance_from_pin_end_mm.toFixed(2)} mm`], tone: 'ink' });
         out.push({ at, lines: [partLabel(m.bundle, b.part)], tone: 'bad' });
@@ -199,3 +202,11 @@ export function labelsOf(m: Model, issue: Issue): Label[] {
   return [];
 }
 
+
+/** 销装到位以后两头在哪。说明里的 axis.point 可以是轴上任意一点，所以从模型的外框量；斜着的轴量不准，不标。 */
+function endsOf(box: [Vec3, Vec3] | undefined, { point, dir }: { point: Vec3; dir: Vec3 }): { near: Vec3; far: Vec3 } | null {
+  const k = dir.findIndex((v) => Math.abs(v) > 0.999);
+  if (!box || k < 0) return null;
+  const at = (v: number): Vec3 => point.map((p, i) => (i === k ? v : p)) as Vec3;
+  return dir[k] > 0 ? { near: at(box[0][k]), far: at(box[1][k]) } : { near: at(box[1][k]), far: at(box[0][k]) };
+}

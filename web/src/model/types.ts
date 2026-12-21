@@ -62,7 +62,7 @@ export interface RawStep {
 }
 
 /** 零件名 → 网格文件。没有的零件不画。 */
-export type MeshMap = Record<string, { file: string; step?: string; closed?: boolean }>;
+export type MeshMap = Record<string, { file: string; step?: string; closed?: boolean; box?: [Vec3, Vec3] }>;
 
 export interface Bundle {
   id: string;

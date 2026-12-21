@@ -1,6 +1,6 @@
 // 一条问题展开以后写什么：正文、办法、还不知道的、证据。
 // 只搬报告里的数和话；没有的不写，不替引擎下结论。
-import { type Issue, type Model, partLabel } from './model';
+import { type Issue, type Model, forHumans, partLabel } from './model';
 
 export interface Cell {
   text: string;
@@ -29,7 +29,8 @@ export interface Detail {
 
 const mm = (v: unknown, digits = 2) => (typeof v === 'number' ? `${v.toFixed(digits)} mm` : '没写');
 const cell = (text: string, tone?: Cell['tone']): Cell => ({ text, tone });
-const FIT: Record<string, string> = { tight: '紧配合', slip: '滑配合', thread: '自攻' };
+const FIT: Record<string, string> = { tight: '紧配合', slip: '滑配合', loose: '松，间隙大', self_tap: '自攻', clash: '过盈太大，压不进' };
+export const fitText = (fit: unknown) => (typeof fit === 'string' ? (FIT[fit] ?? '不认识的配合') : '没写');
 const signed = (v: number) => `${v < 0 ? '-' : '+'}${Math.abs(v).toFixed(3)}`;
 
 export function holeLabel(m: Model, id: string): string {
@@ -40,6 +41,20 @@ export function holeLabel(m: Model, id: string): string {
 export function playText(play: any): string {
   if (typeof play?.max_free_mm !== 'number') return '没写';
   return play.unbounded ? `${play.max_free_mm.toFixed(1)} mm 以上` : `${play.max_free_mm.toFixed(2)} mm`;
+}
+
+/** 「找孔」里的一层：是手送对孔的第一层、有数、还是算不出（要照登原因，不能当成看得见） */
+export function entryLayer(m: Model, l: any): { seen: boolean; moving: boolean; off: string | null; why: string } {
+  const source = String(l.source ?? '');
+  const seen = source.startsWith('第一层');
+  const why = forHumans(m.bundle, String(l.why ?? source)) || '引擎没写原因';
+  if (typeof l.expected_offset_mm !== 'number') return { seen, moving: false, off: null, why };
+  // 活动件的偏差来自定位那一项。认准它写的是哪一步，「以上」要跟着带过来
+  const from = /靠第 (\S+) 步定位/.exec(source)?.[1];
+  const play = from ? m.issues.find((i) => i.check === 'locating' && i.raw.step === from)?.raw.details?.play : undefined;
+  const moving = source.startsWith('活动件');
+  const off = moving && play?.max_free_mm === l.expected_offset_mm ? playText(play) : mm(l.expected_offset_mm);
+  return { seen, moving, off, why };
 }
 
 export const sameStepItem = (m: Model, issue: Issue, check: string) =>
@@ -70,14 +85,13 @@ function entryBody(m: Model, d: any): Detail['body'] | null {
   const bad = (d.layers ?? []).filter((l: any) => l.status === 'fail');
   if (!bad.length) return null;
   const blind = (d.layers ?? []).filter((l: any) => l.guide).map((l: any) => holeLabel(m, l.hole));
-  const locating = m.issues.find((i) => i.check === 'locating' && i.status === 'fail');
+  // 有一层没有数，就整句照登
+  if (bad.some((l: any) => entryLayer(m, l).off === null || typeof l.allowed_mm !== 'number')) return null;
   const text = bad.map((l: any) => {
-    const free = locating?.raw.details?.play;
-    // 活动件的偏差来自定位那一项，「以上」要跟着带过来
-    const moving = String(l.source ?? '').startsWith('活动件') && free?.max_free_mm === l.expected_offset_mm;
+    const { moving, off } = entryLayer(m, l);
     return moving
-      ? `${holeLabel(m, l.hole)}是活动件，不扶能偏 ${playText(free)}，孔只容许偏 ${mm(l.allowed_mm)}。`
-      : `${holeLabel(m, l.hole)}偏 ${mm(l.expected_offset_mm)}，只容许 ${mm(l.allowed_mm)}。`;
+      ? `${holeLabel(m, l.hole)}是活动件，不扶能偏 ${off}，孔只容许偏 ${mm(l.allowed_mm)}。`
+      : `${holeLabel(m, l.hole)}偏 ${off}，只容许 ${mm(l.allowed_mm)}。`;
   });
   if (blind.length) text.push(`${blind.join('和')}的孔口看不见，也没有导向（没有倒角或喇叭口）。`);
   return [{ text: text.join('') }];
@@ -90,18 +104,22 @@ function blockText(m: Model, b: any): string {
   return `${who}：${b.what ?? '挡住'}`;
 }
 
+const sideTrouble = (m: Model, side: any): string[] => [...(side.blocked_by ?? []).map((b: any) => blockText(m, b)), side.tool_too_short].filter(Boolean);
+
 function removal(m: Model, issue: Issue, d: any): Partial<Detail> {
   const direct: any[] = d.direct ?? [];
   // 「还要先拆哪些件没查」只写在整句里。取不到这句就整句照登，不能让办法看着像已经验证过
   const unknown = /拆 [^；。]*还要拆哪些件本轮未查/.exec(issue.summary)?.[0];
   const doubtful = [...direct, ...(d.after_removing ?? [])].some((x) => x.doubts?.length);
   if (issue.status !== 'fail' || !direct.length || !unknown || doubtful) return {};
+  // 不止一种拆法就不替引擎挑，整句照登
+  const ok = (d.after_removing ?? []).filter((x: any) => x.ok === true && x.removed_first?.length);
+  if (ok.length > 1) return {};
   const body: Detail['body'] = [{ lead: '不能直接顶出。', text: '' }];
   for (const side of direct) {
-    const why = [...(side.blocked_by ?? []).map((b: any) => blockText(m, b)), side.tool_too_short].filter(Boolean);
+    const why = sideTrouble(m, side);
     body.push({ lead: `${stripParen(side.side)}：`, text: why.length ? `${why.join('；')}。` : '这一侧能顶出。' });
   }
-  const ok = (d.after_removing ?? []).filter((x: any) => x.ok === true && x.removed_first?.length);
   const remedies: Remedy[] =
     ok.length === 1
       ? [{ kind: 'no_reprint', text: `先拆${ok[0].removed_first.map((p: string) => partLabel(m.bundle, p)).join('、')}，再${stripParen(ok[0].side)}。` }]
@@ -125,7 +143,7 @@ export function evidenceOf(m: Model, issue: Issue): Evidence | null {
     case 'removal':
       return removalTable(m, d);
     case 'holes':
-      return holesTable(d);
+      return holesTable(m, d);
     case 'path':
       return pathTable(m, d);
     default:
@@ -142,7 +160,7 @@ function fitsTable(d: any): Evidence | null {
       cell(l.label ?? '没写'),
       cell(typeof l.diameter === 'number' ? `Ø${l.diameter.toFixed(2)}` : '没写'),
       cell(mm(l.length_mm)),
-      cell(FIT[l.fit] ?? '没写'),
+      cell(fitText(l.fit), l.fit === 'clash' ? 'bad' : undefined),
       // 报告里是直径间隙，界面写单边
       cell(Array.isArray(l.clearance_mm) ? `${signed(l.clearance_mm[0] / 2)}～${signed(l.clearance_mm[1] / 2)}` : '没写'),
     ]),
@@ -152,16 +170,14 @@ function fitsTable(d: any): Evidence | null {
 
 function entryTable(m: Model, d: any): Evidence | null {
   if (!d.layers?.length) return null;
-  const play = m.issues.find((i) => i.check === 'locating')?.raw.details?.play;
   return {
     title: '每一层孔口，会偏多少、容许多少',
     head: ['哪一层', '会偏', '容许', '孔口', '结果'],
     rows: d.layers.map((l: any) => {
-      const seen = l.expected_offset_mm === null;
-      const moving = String(l.source ?? '').startsWith('活动件') && play?.max_free_mm === l.expected_offset_mm;
+      const { seen, off, why } = entryLayer(m, l);
       return [
         cell(holeLabel(m, l.hole)),
-        cell(seen ? '手送销对孔' : moving ? playText(play) : mm(l.expected_offset_mm)),
+        seen ? cell('手送销对孔') : off ? cell(off) : cell(`算不出：${why}`, 'muted'),
         cell(seen ? '不适用' : mm(l.allowed_mm)),
         cell(seen ? '看得见' : l.guide ? '没有导向' : '没写'),
         l.status === 'fail' ? cell('不通过', 'bad') : l.status === 'pass' ? cell('通过') : cell('未查', 'muted'),
@@ -207,17 +223,17 @@ function removalTable(m: Model, d: any): Evidence | null {
   if (!d.direct?.length) return null;
   return {
     title: '两头各试了一次',
-    head: ['从哪边顶', '工具要伸', '挡着的'],
+    head: ['从哪边顶', '工具要伸', '不行的原因'],
     rows: d.direct.map((s: any) => [
       cell(stripParen(s.side)),
       cell(typeof s.tool_length_needed_mm === 'number' ? `${s.tool_length_needed_mm} mm` : '没写'),
-      s.blocked_by?.length ? cell(s.blocked_by.map((b: any) => blockText(m, b)).join('；'), 'bad') : cell('没有'),
+      sideTrouble(m, s).length ? cell(sideTrouble(m, s).join('；'), 'bad') : cell('没有'),
     ]),
     foot: d.tool ? [`工具：${d.tool}${typeof d.tool_diameter_mm === 'number' ? `，直径 ${d.tool_diameter_mm} mm` : ''}`] : [],
   };
 }
 
-function holesTable(d: any): Evidence | null {
+function holesTable(m: Model, d: any): Evidence | null {
   if (!d.holes?.length) return null;
   return {
     title: '每一段孔，和说明对了一遍',
@@ -226,7 +242,7 @@ function holesTable(d: any): Evidence | null {
       cell(h.label ?? '没写'),
       cell(typeof h.diameter === 'number' ? `Ø${h.diameter.toFixed(2)}` : '没写'),
       cell(mm(h.offset_mm)),
-      h.found && !h.problems?.length ? cell('对得上') : cell(h.problems?.join('；') || '没找到', 'bad'),
+      h.found && !h.problems?.length ? cell('对得上') : cell(forHumans(m.bundle, h.problems?.join('；') ?? '') || '没找到', 'bad'),
     ]),
     foot: [],
   };
