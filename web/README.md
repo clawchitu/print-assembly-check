@@ -32,7 +32,29 @@ npm run add-report -- <文件夹> --name 试改C --note 说明  # 同时列进�
 
 ## 部署
 
-地址是 `/r/<编号>`、`/r/<编号>#<问题号>`、`/r/<编号>..<编号>`。静态托管要把找不到的路径都回退到 `index.html`。
+纯静态，放到任何静态托管都行，不要后端、数据库和环境变量。
+
+1. `npm ci && npm run build`，得到 `dist/`。上传整个文件夹：`index.html`、`assets/`、`meshes/`、`reports/`。
+2. 找不到的路径回退到 `index.html`，状态码 200。报告的地址是 `/r/<编号>`、`/r/<编号>#<问题号>`、`/r/<编号>..<编号>`，磁盘上没有这些文件。
+3. 缓存：`assets/`、`meshes/` 的文件名跟着内容走，可以缓存一年（`immutable`）；`index.html` 和 `reports/` 每次都要问一下有没有新的（`no-cache`）。
+4. 开压缩（gzip 或 brotli）。`.glb` 已经压过，不用再压。类型给 `model/gltf-binary`，没有的话 `application/octet-stream` 也行。
+5. 不放在域名根下时，打包用 `npm run build -- --base=/子路径/`。
+
+nginx 的例子：
+
+```nginx
+root /path/to/dist;
+gzip on;
+gzip_types text/css application/javascript application/json;
+location /assets/ { add_header Cache-Control "public, max-age=31536000, immutable"; try_files $uri =404; }
+location /meshes/ { add_header Cache-Control "public, max-age=31536000, immutable"; try_files $uri =404; }
+location /reports/ { add_header Cache-Control "no-cache"; try_files $uri =404; }
+location / { add_header Cache-Control "no-cache"; try_files $uri /index.html; }
+```
+
+放好以后看三处：打开 `/`；直接打开 `/r/<样例编号>` 并刷新；打开一个不存在的编号，页面要说没找到。
+
+页面不连外网，不带统计。「最近打开过的」只存在看的人自己的浏览器里。
 
 ## 代码怎么放
 

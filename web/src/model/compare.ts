@@ -1,6 +1,6 @@
 // 两份报告按检查项对齐，和两版要求的差别。
 import { detailOf, fitName, playText } from './detail';
-import { type Issue, type Model, issuesOf } from './model';
+import { type Issue, type Model, issuesOf, spaced } from './model';
 import type { Quantity, RawAssembly } from './types';
 
 export type Group = 'changed' | 'appeared' | 'remains' | 'solved' | 'unchecked' | 'always_pass';
@@ -38,14 +38,12 @@ export function comparePairs(left: Model, right: Model, step: number): Pair[] {
     const mine = changes.filter((c) => affects(c, right, show) || affects(c, left, show));
     if (!mine.length) return { id, group, left: l, right: r, show, note: '' };
     const what = mine.map((c) => c.short).join('；');
-    // 零件一点没动，只改了要求就过了：不是修好
-    if (group === 'solved' && sameFiles(left, right, show)) {
-      return { id, group: 'changed', left: l, right: r, show, note: `不算修好：零件没改，这条是要求改了才过的（${what}）。` };
+    // 要求也改了的，不算解决（和引擎的对比同一条规矩）：是零件修好了还是要求放松了，从两份报告分不出来
+    if (group === 'solved') {
+      const why = sameFiles(left, right, show) ? '零件没改，这条是要求改了才过的' : '零件和要求都改了，用新要求把原来那版也查一遍，才知道算不算修好';
+      return { id, group: 'changed', left: l, right: r, show, note: `不算解决：${why}（${what}）。` };
     }
-    const note =
-      group === 'solved' ? `这一处的要求也改了：${what}。这个改动有人认可，才算真解决。`
-      : group === 'appeared' && sameFiles(left, right, show) ? `要求改了以后才有：${what}。`
-      : `这一处的要求也改了：${what}。`;
+    const note = group === 'appeared' && sameFiles(left, right, show) ? `要求改了以后才有：${what}。` : `这一处的要求也改了：${what}。`;
     return { id, group, left: l, right: r, show, note };
   });
 }
@@ -129,11 +127,11 @@ const actions = (x: RawAssembly) => x.steps.filter((s) => s.action !== 'state').
 
 const actionOf = (m: Model, i: Issue) => m.actions.find((x) => x.raw.id === i.raw.step)?.raw;
 
-/** 孔的配合只管「每层配合」和「压不压得动」；用途、来源也归到这两项 */
+/** 孔的要求改了，用到这根销的配合、压入、找孔都算受影响。宁可多标 */
 function affects(c: Requirement, m: Model, i: Issue): boolean {
   if (i.status === 'unchecked') return false;
   if (c.hole === null) return true;
-  return (i.check === 'press' || i.check === 'fits') && !!actionOf(m, i)?.through?.includes(c.hole);
+  return (i.check === 'press' || i.check === 'fits' || i.check === 'entry') && !!actionOf(m, i)?.through?.includes(c.hole);
 }
 
 /** 这个动作牵涉到的零件，两版是不是同一个文件 */
@@ -180,8 +178,6 @@ export function pairText(p: Pair, left: Model, right: Model): string {
 
 /** 没写版本名时按位置叫，不把编号当名字 */
 export const versionName = (m: Model, side: 'left' | 'right') => (m.versionKnown ? m.version : side === 'left' ? '左边那版' : '右边那版');
-/** 后面紧跟汉字时，字母数字结尾的名字要空一格 */
-export const spaced = (name: string) => (/[\w)]$/.test(name) ? `${name} ` : name);
 
 /** 哪些步骤两版都查了、有没有只查了一边的 */
 export function compareCoverage(left: Model, right: Model): { steps: number[]; text: string } {

@@ -1,6 +1,6 @@
 import { type ReactNode, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { GROUPS, GROUP_LABEL, type Pair, compareCoverage, comparePairs, incomparable, pairText, requirementChanges, requirementNotice, spaced, versionName } from '../model/compare';
-import { CATEGORY_LABEL, type Issue, type Mark, type Model, markOf, worst } from '../model/model';
+import { GROUPS, GROUP_LABEL, type Pair, compareCoverage, comparePairs, incomparable, pairText, requirementChanges, requirementNotice, versionName } from '../model/compare';
+import { CATEGORY_LABEL, type Issue, type Mark, type Model, markOf, spaced, worst } from '../model/model';
 import { buildScene } from '../model/scene';
 import { headline, tally } from '../model/verdict';
 import { comparePath, go, reportPath } from '../route';
@@ -277,7 +277,7 @@ function PairRows({ pairs, left, right, open, onPick, footer }: RowsProps) {
         const on = p.id === open;
         // 未查组里有一边不通过的，那边的类别和记号要露出来
         const bad = [p.right, p.left].find((i) => i?.status === 'fail');
-        const mark = p.group === 'unchecked' ? 'unchecked' : p.group === 'solved' || p.group === 'always_pass' ? 'pass' : markOf(p.show);
+        const mark = p.group === 'unchecked' ? 'unchecked' : p.group === 'solved' || p.group === 'always_pass' ? 'pass' : p.group === 'changed' ? 'unchecked' : markOf(p.show);
         return (
           <li key={p.id} className={on ? 'pair on' : 'pair'} data-pair={p.id}>
             <button aria-pressed={on} onClick={() => onPick(p)}>
@@ -285,7 +285,7 @@ function PairRows({ pairs, left, right, open, onPick, footer }: RowsProps) {
               <span className="pair-main">
                 <span>
                   {bad?.category && (
-                    p.group === 'solved' ? <span className="muted">原来{CATEGORY_LABEL[bad.category]}　</span>
+                    p.group === 'solved' || p.group === 'changed' ? <span className="muted">原来{CATEGORY_LABEL[bad.category]}　</span>
                     : p.group === 'unchecked' ? null
                     : <b className="issue-cat">{CATEGORY_LABEL[bad.category]}</b>
                   )}

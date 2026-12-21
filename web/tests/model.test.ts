@@ -186,14 +186,14 @@ describe('对比', () => {
   const count = (pairs: ReturnType<typeof comparePairs>) => {
     const n: Record<Group, number> = { changed: 0, appeared: 0, remains: 0, solved: 0, unchecked: 0, always_pass: 0 };
     for (const p of pairs) n[p.group]++;
-    return Object.values(n).slice(1);
+    return Object.values(n);
   };
-  it('设计稿：原样对试改 B 是 1、1、3、2、3', () => {
-    expect(count(comparePairs(design('original'), design('fix_slip_boss_clip'), 14))).toEqual([1, 1, 3, 2, 3]);
+  it('设计时的报告：原来算解决的 3 条里，2 条的要求也改了，单列', () => {
+    expect(count(comparePairs(design('original'), design('fix_slip_boss_clip'), 14))).toEqual([2, 1, 1, 1, 2, 3]);
   });
   it('公开样例（新一版引擎）：两条从不通过变成未查，不算解决', () => {
     const pairs = comparePairs(sample('原样'), sample('试改 B'), 14);
-    expect(count(pairs)).toEqual([1, 1, 1, 5, 4]);
+    expect(count(pairs)).toEqual([0, 1, 1, 1, 5, 4]);
     expect(pairs.filter((p) => p.left?.status === 'fail' && p.right?.status === 'unchecked').every((p) => p.group === 'unchecked')).toBe(true);
   });
 });

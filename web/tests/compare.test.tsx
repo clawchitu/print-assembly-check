@@ -30,14 +30,18 @@ describe('要求变了', () => {
     });
     const p = comparePairs(A, now, 14).find((x) => x.id === '14c.press')!;
     expect(p.group).toBe('changed');
-    expect(p.note).toContain('不算修好');
+    expect(p.note).toContain('不算解决：零件没改');
   });
 
-  it('零件也改了的留在「解决了」，但注明要求改过', () => {
+  it('零件和要求都改了，也不算解决', () => {
     const p = comparePairs(A, sample('试改 A'), 14).find((x) => x.id === '14c.press')!;
-    expect(p.group).toBe('solved');
+    expect(p.group).toBe('changed');
     expect(p.note).toContain('护板孔从紧配合改成滑配合');
-    expect(p.note).toContain('有人认可，才算真解决');
+    expect(p.note).toContain('把原来那版也查一遍');
+    const { container } = render(<Compare left={A} right={sample('试改 A')} issueId={null} />);
+    // 记号不能是勾
+    expect(container.querySelector('[data-pair="14c.press"] svg')!.outerHTML).toContain('stroke-dasharray');
+    expect(container.querySelector('.pair-solved')!.textContent).not.toContain('压不压得动');
   });
 
   it('要求改了才多出来的问题，注明来源', () => {
