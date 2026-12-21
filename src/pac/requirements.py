@@ -19,7 +19,7 @@ from pathlib import Path
 import build123d as bd
 
 from . import __version__
-from . import geom
+from . import geom, later
 from .holes import POSITION_TOL, _chamfer
 from .locating import Session
 from .package import APPROACH, Hole, Package, parse_dim
@@ -60,20 +60,23 @@ def requirements(pkg: Package) -> dict[str, dict | list | None]:
                     "direction": [round(v / size, 6) + 0.0 for v in (x, y, z)],
                     "off_axis": {n: _beside(pkg.holes[n], r["axis"]) for n in r["through"]}}
             fixed.setdefault(s.part, "inserted")
-        out[f"steps.{s.id}"] = row
+        for n in s.brings:
+            fixed.setdefault(n, f"with {s.part}")
+        out[f"steps.{s.id}"] = row | {k: r[k] for k in later.used(r, later.STEP)}
         if s.action != "state":         # what is in place by then, and what of it may move: depends on the order too
             wobbly, loose = sess.not_fixed(s.id, ("wobbly",)), sess.not_fixed(s.id, ("loose",))
             out[f"before.{s.id}"] = {n: "wobbly" if n in wobbly else "loose" if n in loose else "fixed" for n in pkg.installed_before(s.id)}
     for n, p in pkg.parts.items():
         out[f"parts.{n}"] = {"file": p.file, "kind": p.kind, "spec": p.spec, "fixed": fixed.get(n)} | (
-            {} if p.kind == "printed" else {"sha256": p.sha256})
+            {} if p.kind == "printed" else {"sha256": p.sha256}) | {k: pkg.data["parts"][n][k] for k in later.used(pkg.data["parts"][n], later.PART)}
     for h in pkg.holes.values():
         d = {"source": h.diameter.source, "range": list(h.diameter.range) if h.diameter.range else None}
         out[f"holes.{h.id}"] = {"part": h.part, "fit": h.fit, "purpose": h.purpose,
-                                "diameter": d if d["source"] == "model" else {"value": h.diameter.value, **d}, **_bore(pkg, h)}
+                                "diameter": d if d["source"] == "model" else {"value": h.diameter.value, **d}, **_bore(pkg, h), **({} if h.modelled else {"modelled": False})}
     for table, rows in (("standard_parts", pkg.standard), ("tools", pkg.tools)):
         for n, row in rows.items():
-            out[f"{table}.{n}"] = {k: _dim(v, f"{table}.{n}.{k}") for k, v in row.items() if k not in ("label", "note")}
+            out[f"{table}.{n}"] = {k: v if isinstance(v, bool) else _dim(v, f"{table}.{n}.{k}") for k, v in row.items() if k not in ("label", "note")}
+    out |= {k: pkg.data[k] for k in later.used(pkg.data, later.TOP)}
     return tidy(out)
 
 
@@ -117,14 +120,15 @@ def _bore(pkg: Package, h: Hole) -> dict:
         return nothing
     _, _, n, (top, bottom, d) = max(mine, key=lambda m: (m[1], m[0], m[2]))
 
-    def end(z: float, side: int, past: bool) -> str:
-        probe = geom.cylinder_z(0.4 * d, *sorted((z + side * POSITION_TOL, z + side * 3 * POSITION_TOL)))
+    def end(z: float, side: int, goes_on: float) -> str:
+        past = goes_on > POSITION_TOL
+        probe = geom.cylinder_z(0.4 * d, *sorted((z + side * POSITION_TOL, z + side * max(3 * POSITION_TOL, goes_on))))
         return "closed" if geom.common_volume(shape, probe)[0] > 0 else "goes_on" if past else "open"
     more = [top, -size - bottom]
     for k, (z, side) in enumerate(((top, 1), (bottom, -1))):
         # the opening ends where its chamfer does; said without the chamfer, the hole goes on, and nobody looks in there
         more[k] += side * (_chamfer(shape, off.X / 2, off.Y / 2, d / 2, z, side)[1] - z)
-    return {"bore": -n, "reaches": sorted(-m[2] for m in mine), "at": at, "ends": [end(0.0, 1, more[0] > POSITION_TOL), end(-size, -1, more[1] > POSITION_TOL)],
+    return {"bore": -n, "reaches": sorted(-m[2] for m in mine), "at": at, "ends": [end(0.0, 1, more[0]), end(-size, -1, more[1])],
             "beyond": [round(m, 2) if abs(m) > POSITION_TOL else 0.0 for m in more]}
 
 

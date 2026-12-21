@@ -16,6 +16,7 @@ from pathlib import Path
 
 from . import __version__
 from .core import CATEGORY_ZH, DECIDES_ASSEMBLY, FAIL, NOT_YET, HARD, LOW, PASS, STATUS_ZH, STUCK, UNCHECKED, CANNOT, Item
+from .later import TOP, used
 from .package import Package, Step, nth
 from .requirements import compare, dropped_steps, fingerprint, read, requirements
 from .text import canonical, deeper, no_twins, one_line, tidy
@@ -241,24 +242,27 @@ def verdict(pkg: Package, items: list[Item], cover: dict, base: dict | None = No
     parts = [n for n in dict.fromkeys(pkg.plan_step(i.step) for i in items)
              if _partly(pkg, n, items)]
     given = _only_said(pkg)
+    not_yet, unused = [i for i in items if i.check == "not_yet"], used(pkg.data, TOP)
     why = [text for bad, text in (
         (c[FAIL], f"有 {c[FAIL]} 条不通过"), (c[UNCHECKED], f"有 {c[UNCHECKED]} 条未查"), (not items, "什么都没查"),
         (cover["total_steps"] is None, "总步数未知"), (cover["unchecked_steps"], f"其余 {cover['unchecked_steps']} 步未查"),
         (parts, f"第 {'、'.join(parts)} 步只查了一部分"),
+        (not_yet, f"有 {len(not_yet)} 个动作用到了本版还不会查的写法"), (unused, f"说明里的 {'、'.join(unused)} 本版没有查"),
         (given, f"有 {len(given)} 个件只写了装完的状态，怎么装上的没查"), (not_agreed, not_agreed)) if bad]
     whole = FAIL if c[FAIL] else UNCHECKED if why else PASS
     line = [cover["text"], f"不通过 {c[FAIL]}" + (f"（{'、'.join(kinds)}）" if kinds else ""), f"未查 {c[UNCHECKED]}{_of_which(items)}", f"通过 {c[PASS]}", end]
     return {"checked": overall(items), "whole": whole, "whole_zh": STATUS_ZH[whole], "why_not_pass": why, "first_line": "｜".join(line)}
 
 
-def headline(pkg: Package, items: list[Item], whole: str = UNCHECKED) -> str:
+def headline(pkg: Package, items: list[Item], whole: str = UNCHECKED, not_done: int | None = None) -> str:
     """The whole report in one sentence: the conclusion of its only step, or every step with a problem,
-    the worst five when there are more."""
+    the worst five when there are more. `not_done`: steps nobody looked at, as the first line counts them."""
     says = {r["id"]: r["conclusion"] for r in plan_rows(pkg, items) if any(pkg.plan_step(i.step) == r["id"] for i in items)}
     if len(says) <= 1:
         return next(iter(says.values()), "什么都没查")
     left = [i for i in items if i.status == UNCHECKED]
-    not_done = sum(not r["checked"] for r in plan_rows(pkg, items)) if pkg.plan else 0
+    if not_done is None:
+        not_done = sum(not r["checked"] for r in plan_rows(pkg, items)) if pkg.plan else 0
     rest = f"；其余 {not_done} 步未查" if not_done else ""
     bad: dict[str, list[int]] = {}         # {step: how many failures of each category, worst category first}
     for i in items:
@@ -271,14 +275,14 @@ def headline(pkg: Package, items: list[Item], whole: str = UNCHECKED) -> str:
             first = next((i for i in left if i.check in DECIDES_ASSEMBLY), None)
             at = f"第 {pkg.plan_step(first.step)} 步的" if first else ""
             text = f"还不能下结论：{at}{_left_open(pkg, left, False)}"
-            return text if len(text.replace(" ", "")) <= LONGEST else f"还不能下结论：{at}{_left_open(pkg, left, True)}"
+            return (text if len(text.replace(" ", "")) <= LONGEST else f"还不能下结论：{at}{_left_open(pkg, left, True)}") + rest
         return "全部通过" if whole == PASS else "已查的都通过" + rest
     worst = sorted(bad, key=lambda n: bad[n], reverse=True)[:5]
     text = "；".join(f"第 {n} 步：{says[n]}" for n in says if n in worst)
     if len(bad) > 5:
         text += f"；另有 {len(bad) - 5} 步有不通过"
     other = [i for i in left if pkg.plan_step(i.step) not in worst]
-    return text + (f"；其他步骤还有 {len(other)} 项没查{_of_which(other)}" if other else "")
+    return text + (f"；其他步骤还有 {len(other)} 项没查{_of_which(other)}" if other else "") + rest
 
 
 def run_info(via: str = "python", client: str | None = None, by: str | None = None) -> dict:
@@ -373,7 +377,7 @@ def build_report(pkg: Package, items: list[Item], step: str | None, run: dict | 
         "plan": {"known": pkg.plan is not None, "steps": rows},
         "actions": {s.id: {"title": s.title, "action": s.action, "part": s.part, "repeat_of": s.id.partition("#")[0] if "#" in s.id else None}
                     for s in pkg.steps},
-        "headline": headline(pkg, items, says["whole"]),
+        "headline": headline(pkg, items, says["whole"], cover["unchecked_steps"]),
         "verdict": says,
         "overall": overall(items),
         "overall_zh": STATUS_ZH[overall(items)],
@@ -459,6 +463,9 @@ def _alike(items: list[dict], check, shared: set[str]) -> list[list[dict]]:
     out: dict = {}
     for i in items:
         text = re.sub(r"\d+\.\d+", lambda m: f"{float(m[0]):.2f}", "\n".join(_item_lines(i)))
+        own = i["step"].partition("#")[2]
+        if own:         # a hole named by its id: each has its own
+            text = re.sub(rf"#{own}(?!\d)", "#", text)
         out.setdefault(check(i), {}).setdefault((text, _meant(i, shared)), []).append(i)
     return [same for texts in out.values() for same in texts.values()]
 
@@ -478,7 +485,7 @@ def _meant(item: dict, shared: set[str]) -> frozenset[str]:
         elif isinstance(x, str) and x in shared:
             found.add(x.removesuffix(own) if len(own) > 1 else x)
     look([item["where"], item["details"]])
-    return frozenset(found)
+    return frozenset(found) | frozenset(h.removesuffix(own) if len(own) > 1 else h for h in (item["where"] or {}).get("holes", []))
 
 
 def _everywhere(items: list[dict], shared: set[str]) -> list[list[dict]]:

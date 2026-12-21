@@ -196,11 +196,11 @@ class Session:
                 if s.action == "state":
                     fixed |= set(s.installed)
                 elif s.action == "place":
-                    seen.append(s.part)
+                    seen += s.brings
                     if s.raw.get("secured_by"):
                         fixed.add(s.part)
                 elif s.action == "insert":
-                    seen.append(s.part)
+                    seen += s.brings
                     pins.append({s.part} | {self.pkg.holes[h].part for h in s.raw["through"]})
             tied, before = set(fixed), None
             while tied != before:

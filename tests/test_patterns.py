@@ -107,6 +107,13 @@ def test_parts_with_the_same_label_are_not_taken_for_one(tmp_path):
     assert [("24c#1" in line, "24c#3" in line) for line in lines] == [(True, False), (False, True)]
 
 
+def test_same_trouble_in_the_same_hole_of_each_is_said_once(tmp_path):
+    """Every item names its own hole, b#1, b#2: that is no difference. Holes that are only called the same are."""
+    lines = [x for x in check_assembly(four(tmp_path / "a", change=lambda d: d["holes"][1].update(diameter={"value": 2.5, "source": "model"})), images=False)["summary_zh"].splitlines()
+             if "孔和说明对得上" in x]
+    assert len(lines) == 1 and "装不上" in lines[0]
+
+
 def _told(summaries, **more):
     rows = [{"id": f"9#{k}.fits", "step": f"9#{k}", "status": "pass", "status_zh": "通过", "category_zh": None, "title": "t", "summary": s,
              "suggestions": [], "unknowns": [], "where": None, "details": {}} | {n: v[k - 1] for n, v in more.items()} for k, s in enumerate(summaries, 1)]

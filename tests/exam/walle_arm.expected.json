@@ -1,0 +1,416 @@
+{
+ "about": "小布右手臂两版的 10 道考题。数字来自直接量 CAD 的独立脚本和现场记录，不来自引擎。number 是 details 里的位置；several 取最小值。",
+ "tolerance_mm": 0.02,
+ "problems": [
+  {
+   "n": 1,
+   "what": "左内连杆没有定位，销对不准孔",
+   "how": "左内连杆放到位、不扶，横着平移到碰上别的件为止。2.0 是引擎的搜索上限：量到的比它大，只要求不小于它",
+   "step": {
+    "old": "14",
+    "new": "14"
+   },
+   "old": [
+    {
+     "items": [
+      "14b.locating"
+     ],
+     "status": "fail",
+     "number": "play.max_free_mm",
+     "at_least": 2.0
+    },
+    {
+     "items": [
+      "14c.entry"
+     ],
+     "status": "fail"
+    }
+   ],
+   "new": [
+    {
+     "items": [
+      "14b.locating"
+     ],
+     "status": "fail",
+     "number": "play.max_free_mm",
+     "at_least": 2.0
+    },
+    {
+     "items": [
+      "14c.entry"
+     ],
+     "status": "fail"
+    }
+   ]
+  },
+  {
+   "n": 2,
+   "what": "5 根销要同时压过两处紧孔，压不动也退不出",
+   "how": "每根销穿过的孔，数孔径比销径小的有几处；两处以上就是一根销同时压两处",
+   "step": {
+    "old": [
+     "14",
+     "15",
+     "16",
+     "19"
+    ],
+    "new": [
+     "14",
+     "15",
+     "16",
+     "19"
+    ]
+   },
+   "old": [
+    {
+     "items": [
+      "14c.press",
+      "15c.press",
+      "15f.press",
+      "16c.press",
+      "16h.press"
+     ],
+     "status": "fail"
+    },
+    {
+     "items": [
+      "16d.press",
+      "16e.press",
+      "16i.press",
+      "16j.press",
+      "19c.press",
+      "19d.press"
+     ],
+     "status": "pass"
+    },
+    {
+     "items": [
+      "14c.removal"
+     ],
+     "status": "fail"
+    }
+   ],
+   "new": [
+    {
+     "items": [
+      "14c.press",
+      "15c.press",
+      "15f.press",
+      "16c.press",
+      "16h.press"
+     ],
+     "status": "fail"
+    },
+    {
+     "items": [
+      "16d.press",
+      "16e.press",
+      "16i.press",
+      "16j.press",
+      "19c.press",
+      "19d.press"
+     ],
+     "status": "pass"
+    },
+    {
+     "items": [
+      "14c.removal"
+     ],
+     "status": "fail"
+    }
+   ]
+  },
+  {
+   "n": 3,
+   "what": "肩 M3×30 太长，顶到肩舵机",
+   "how": "螺丝尖沿螺丝轴往前，到第一个件的距离（不是最短距离），每颗单独量",
+   "step": {
+    "old": "26",
+    "new": "24"
+   },
+   "old": [
+    {
+     "items": [
+      "26d#4.overrun"
+     ],
+     "status": "fail",
+     "number": "room_mm",
+     "min": 0.0
+    },
+    {
+     "items": [
+      "26d#1.overrun",
+      "26d#2.overrun",
+      "26d#3.overrun"
+     ],
+     "status": "pass",
+     "number": "room_mm",
+     "min": 1.5
+    }
+   ],
+   "new": [
+    {
+     "items": [
+      "24b#1.overrun",
+      "24b#2.overrun",
+      "24b#3.overrun",
+      "24b#4.overrun"
+     ],
+     "status": "pass",
+     "number": "room_mm",
+     "min": 1.6
+    }
+   ]
+  },
+  {
+   "n": 4,
+   "what": "肘 M3×20 离肘舵机太近",
+   "how": "螺丝尖沿螺丝轴往前，到第一个件的距离（不是最短距离），每颗单独量",
+   "step": {
+    "old": "7",
+    "new": "7"
+   },
+   "old": [
+    {
+     "items": [
+      "7b#2.overrun"
+     ],
+     "status": "fail",
+     "number": "room_mm",
+     "min": 0.5
+    },
+    {
+     "items": [
+      "7b#1.overrun",
+      "7b#3.overrun",
+      "7b#4.overrun"
+     ],
+     "status": "pass",
+     "number": "room_mm",
+     "min": 2.0
+    }
+   ],
+   "new": [
+    {
+     "items": [
+      "7b#1.overrun",
+      "7b#2.overrun",
+      "7b#3.overrun",
+      "7b#4.overrun"
+     ],
+     "status": "pass",
+     "number": "room_mm",
+     "min": 1.3
+    }
+   ]
+  },
+  {
+   "n": 5,
+   "what": "肩模块 4 颗 M3×8 的沉孔只比螺丝头大一点",
+   "how": "沉孔直径减螺丝头直径",
+   "step": {
+    "old": "24",
+    "new": "26"
+   },
+   "old": [
+    {
+     "items": [
+      "24b#1.head",
+      "24b#2.head",
+      "24b#3.head",
+      "24b#4.head"
+     ],
+     "status": "fail",
+     "number": "room_diameter_mm",
+     "min": 0.5
+    }
+   ],
+   "new": [
+    {
+     "items": [
+      "26b#1.head",
+      "26b#2.head",
+      "26b#3.head",
+      "26b#4.head"
+     ],
+     "status": "pass",
+     "number": "room_diameter_mm",
+     "min": 1.7
+    }
+   ]
+  },
+  {
+   "n": 6,
+   "what": "肩模块过支架开口，每边只有 0.3",
+   "how": "整个肩模块沿放入方向走，离支架开口最近时一边的空隙",
+   "step": {
+    "old": "24",
+    "new": "26"
+   },
+   "old": [
+    {
+     "items": [
+      "24a.passage"
+     ],
+     "status": "fail",
+     "number": "gap_mm",
+     "min": 0.3
+    }
+   ],
+   "new": [
+    {
+     "items": [
+      "26a.passage"
+     ],
+     "status": "pass",
+     "number": "gap_mm",
+     "min": 1.0
+    }
+   ]
+  },
+  {
+   "n": 7,
+   "what": "两根连杆的齿咬得浅，左边那根能上下窜",
+   "how": "咬深：两根连杆齿顶圆半径之和减轴距。窜动：左内连杆沿销轴往上、往下能走的距离之和",
+   "step": {
+    "old": null,
+    "new": null
+   },
+   "old": [
+    {
+     "items": [
+      "gear.grip.mesh"
+     ],
+     "status": "fail",
+     "number": "depth_mm",
+     "min": 1.7
+    },
+    {
+     "items": [
+      "gear.grip.float"
+     ],
+     "status": "fail",
+     "number": "float_mm",
+     "min": 1.45
+    }
+   ],
+   "new": [
+    {
+     "items": [
+      "gear.grip.mesh"
+     ],
+     "status": "fail",
+     "number": "depth_mm",
+     "min": 1.7
+    },
+    {
+     "items": [
+      "gear.grip.float"
+     ],
+     "status": "fail",
+     "number": "float_mm",
+     "min": 1.45
+    }
+   ]
+  },
+  {
+   "n": 8,
+   "what": "转接板的 USB-C 口对着筋，插头放不下",
+   "how": "口的外沿沿插头拔出的方向，到前面第一个件（筋）的距离，就是插头连同线能用的地方。插头要的长度在装配说明里，比它长就放不下",
+   "step": {
+    "old": "27",
+    "new": "27"
+   },
+   "old": [
+    {
+     "items": [
+      "27c.plug"
+     ],
+     "status": "fail",
+     "number": "room_mm",
+     "min": 8.5
+    }
+   ],
+   "new": [
+    {
+     "items": [
+      "27c.plug"
+     ],
+     "status": "fail",
+     "number": "room_mm",
+     "min": 8.5
+    }
+   ]
+  },
+  {
+   "n": 9,
+   "what": "夹爪舵盘高度是估的，走到头会顶到旁边的件",
+   "how": "舵盘高度取范围的两头，跟着动的几个件和旁边的件之间，不重叠的那些对里最小的空隙。重叠的单独列：旧版低的那一头连杆压进手掌顶板，已经是不通过；0.12 是高的那一头离护板",
+   "step": {
+    "old": null,
+    "new": null
+   },
+   "old": [
+    {
+     "items": [
+      "stackup.sc09_horn_top"
+     ],
+     "status": "fail",
+     "number": "worst_gap_mm",
+     "min": 0.12
+    }
+   ],
+   "new": [
+    {
+     "items": [
+      "stackup.sc09_horn_top"
+     ],
+     "status": "fail",
+     "number": "worst_gap_mm",
+     "min": 0.9
+    }
+   ]
+  },
+  {
+   "n": 10,
+   "what": "手从前面平推，会顶住小臂",
+   "how": "手沿说明写的方向推进去，第一次碰到小臂这一摊（小臂和装在上面的件，旧版碰到的是手腕舵盘）时离到位还差多少",
+   "step": {
+    "old": "18",
+    "new": "18"
+   },
+   "old": [
+    {
+     "items": [
+      "18a.path"
+     ],
+     "status": "fail",
+     "number": "first_contact.remaining_mm",
+     "min": 11.5,
+     "tolerance": 0.5
+    }
+   ],
+   "new": [
+    {
+     "items": [
+      "18a.path"
+     ],
+     "status": "pass"
+    }
+   ]
+  }
+ ],
+ "not_scored": [
+  {
+   "what": "一手托着整条手臂一手拧（按说明写的手数）",
+   "old": [
+    "26d#1.hands",
+    "fail"
+   ],
+   "new": [
+    "24b#1.hands",
+    "pass"
+   ]
+  }
+ ]
+}
