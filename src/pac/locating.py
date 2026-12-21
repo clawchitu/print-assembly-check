@@ -13,6 +13,7 @@ from .package import Dim, Hole, Package, Step
 
 PLAY_LIMIT = 2.0        # mm: lateral play is searched at least up to here; more is reported as "≥"
 PLAY_DIRS = 48          # directions tested on every ring of the lateral play search, besides those along flat walls
+MAX_DIPS = 6            # local minima of the overlap that are followed up on a ring that looks blocked
 LEAD_GUESS = 0.05       # mm, estimated: lead-in of a pin tip when the description gives none; only ever leads to "unchecked"
 
 
@@ -56,14 +57,16 @@ def lateral_play(pkg: Package, step: Step, part: str, axis_plane: bd.Plane, limi
         mb = moved.bounding_box()
         return sum(geom.common_volume(o, moved)[0] for n, o in others.items() if geom.boxes_overlap(mb, boxes[n]))
 
-    def squeeze(r, a):
-        """Last try at a ring that looks blocked: turn from `a`, the direction with the least overlap,
-        to where the overlap is smallest (golden section), for a gap between curved walls that lies
-        between the tested directions."""
+    def squeeze(r, a, around):
+        """Last try at a ring that looks blocked: turn from `a`, a direction with less overlap than its
+        neighbours, to where the overlap is smallest (golden section), for a narrow gap that lies
+        between the tested directions. `around` is the larger overlap next to `a`: when what is left is
+        too much to vanish within the remaining angle at twice that slope, the gap is not here."""
+        slope = 2 * around / (2 * math.pi / PLAY_DIRS)
         g, lo_, hi_ = (math.sqrt(5) - 1) / 2, a - 2 * math.pi / PLAY_DIRS, a + 2 * math.pi / PLAY_DIRS
         m0, m1 = hi_ - g * (hi_ - lo_), lo_ + g * (hi_ - lo_)
         v0, v1 = overlap(r, m0), overlap(r, m1)
-        while min(v0, v1) > 0 and hi_ - lo_ > 5e-4:
+        while 0 < min(v0, v1) <= slope * (hi_ - lo_) and hi_ - lo_ > 5e-4:
             if v0 < v1:
                 hi_, m1, v1 = m1, m0, v0
                 m0 = hi_ - g * (hi_ - lo_)
@@ -78,17 +81,19 @@ def lateral_play(pkg: Package, step: Step, part: str, axis_plane: bd.Plane, limi
         """A direction in which the part is free at distance r, or None. Tries near `last` first, so a
         narrow slot at an odd angle is followed outwards instead of slipping between the directions."""
         near = [last + math.radians(d) for d in (0, 1, -1, 2, -2, 3, -3, 5, -5)] if last is not None else []
-        by, least = set(), None
+        by, vols = set(), {}
         for a in near + dirs:
             who = blocked(r, a)
             if who is None:
                 return a
             by.add(who[0])
-            if least is None or who[1] < least[1]:
-                least = (a, who[1])
-        a = squeeze(r, least[0])
-        if a is not None:
-            return a
+            vols[a] = who[1]
+        even = [vols[a] for a in dirs[-PLAY_DIRS:]]
+        dips = [k for k in range(PLAY_DIRS) if even[k] <= even[k - 1] and even[k] <= even[(k + 1) % PLAY_DIRS]]
+        for k in sorted(dips, key=even.__getitem__)[:MAX_DIPS]:
+            a = squeeze(r, dirs[k - PLAY_DIRS], max(even[k - 1], even[(k + 1) % PLAY_DIRS]))
+            if a is not None:
+                return a
         stops.clear()
         stops.update(by)
         return None
@@ -241,7 +246,7 @@ def _locating_item(sess: Session, step: Step, iid: str, title: str, deps: list[s
     if wobbly:
         second = sess.play(step, wobbly_stops=True)
         if second and "error" not in second and not second["unbounded"] and margins(second)["margin_mm"] >= 0:
-            return unchecked(iid, step.id, title, "要靠 " + "、".join(pkg.parts[n].label for n in wobbly) +
+            return unchecked(iid, step.id, title, "要靠 " + "、".join(pkg.parts[n].label for n in ([n for n in second["stopped_by"] if n in wobbly] or wobbly)) +
                              " 挡住，可它自己也只是被有间隙的销带着，会一起动，这份间隙还没算", deps)
         margins(play)
     lead = pkg.spec_dim(pkg.standard, pkg.parts[ins.part].spec, "tip_chamfer", f"standard_parts.{pkg.parts[ins.part].spec}")

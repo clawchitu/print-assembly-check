@@ -121,13 +121,34 @@ class StepContext:
         out = list(self.pin_mismatch)
         spec = self.pkg.parts[self.moving].spec
         d = self.pkg.spec_dim(self.pkg.standard, spec, "diameter", f"standard_parts.{spec}")
-        if d is not None and self.shank(d) is not None:
-            z0, z1 = self.shank(d)
-            b = self.shank_faces(d)[0]
+        # without a described diameter the longest cylinder stands in: a flat pin is no rounder for it
+        on = [b for b in self.pin_shafts if b.offset <= POSITION_TOL]
+        same = self.shank_faces(d) if d is not None else [
+            b for b in on if abs(b.diameter - max(on, key=lambda q: q.z1 - q.z0).diameter) <= SPEC_TOL]
+        if same:
+            b, z0, z1 = same[0], min(q.z0 for q in same), max(q.z1 for q in same)
             gone, worst = geom.shaft_missing(self.pin, b.diameter / 2, z0, z1, b.x, b.y)
             if gone > WALL_MISSING_MAX or worst > WALL_SLICE_MAX:
                 out.append(f"销不是整根圆的，外皮缺 {gone:.0%}、最差的 1 mm 缺 {worst:.0%}（削扁、开了槽），按圆销算不准")
+            # what sits in the holes has to be the shank itself, or a hole too small for it goes unnoticed
+            # (a head or a collar is thicker, and shows up as a collision)
+            d0 = b.diameter
+            for h in self.through:
+                lo, hi = sorted(self.hole_local(h)[1])
+                other = [q.diameter for q in on if q.diameter < d0 - SPEC_TOL and min(q.z1, hi) - max(q.z0, lo) >= ENGAGE_MIN]
+                below = min(z0, hi) - max(self.pin_box.min.Z, lo)      # a point or a chamfer, no cylinder
+                if other:
+                    out.append(f"销在{h.label}（{h.id}）里的那段是 {min(other):.2f}，不是 {d0:.2f}")
+                elif below > d0:
+                    out.append(f"销在{h.label}（{h.id}）里有 {below:.1f} mm 不是圆柱")
         return out
+
+    @cached_property
+    def passed(self) -> list[Hole]:
+        """Declared holes the pin went through on its way and is no longer in once it is home."""
+        on = [b for b in self.pin_shafts if b.offset <= POSITION_TOL]
+        spans = [(h, sorted(self.hole_local(h)[1])) for h in self.through if h not in self.not_reached]
+        return [h for h, (lo, hi) in spans if all(min(b.z1, hi) - max(b.z0, lo) < ENGAGE_MIN for b in on)]
 
     @cached_property
     def not_reached(self) -> list[Hole]:
@@ -177,9 +198,7 @@ class StepContext:
                 r, z0, z1 = m.diameter / 2, m.z0 - give, m.z1 + give
                 ring = (geom.cylinder_z(r + give, z0, z1, m.x, m.y) -
                         geom.cylinder_z(max(r - 0.005, 1e-3), z0 - 1, z1 + 1, m.x, m.y))
-                # solid by solid: overlapping solids in one part make a boolean on the whole unreliable
-                cut = [q for solid in shape.solids() for q in (solid - ring).solids()]
-                shape = bd.Compound(cut)
+                shape = geom.cut_solids(shape, ring)
             self._relieved[name] = shape
         return self._relieved[name]
 

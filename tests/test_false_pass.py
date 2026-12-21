@@ -1,4 +1,6 @@
 """Situations that must never come out as "pass": each one did in an early version of the engine."""
+import json
+
 import build123d as bd
 import pytest
 from synth import box, build, check, cyl, hole, plate
@@ -48,6 +50,17 @@ def test_pin_with_a_flat_is_not_a_round_pin(tmp_path):
     flat = cyl(1.0, -1, 11) - box(0.5, 2, -2, 2, 0, 11)
     r = check(build(tmp_path, GOOD, HOLES, pin=flat))
     assert r["pin"].status == UNCHECKED and r["path"].status == UNCHECKED
+
+
+def test_pin_with_a_flat_is_noticed_without_a_described_diameter(tmp_path):
+    flat = cyl(1.0, -1, 11) - box(0.5, 2, -2, 2, 0, 11)
+    for name, pin, want in (("flat", flat, UNCHECKED), ("round", cyl(1.0, -1, 11), PASS)):
+        root = build(tmp_path / name, GOOD, HOLES, pin=pin)
+        data = json.loads((root / "assembly.json").read_text())
+        del data["standard_parts"]["pin"]["diameter"]
+        (root / "assembly.json").write_text(json.dumps(data))
+        r = check(root)
+        assert r["pin"].status == UNCHECKED and r["path"].status == want
 
 
 def test_several_screws_in_one_file_are_not_checked_as_one(tmp_path):
@@ -211,7 +224,6 @@ def test_close_fitting_rail_at_any_angle_is_not_a_locator(tmp_path, gap, turn):
 def test_every_hole_of_the_held_part_counts(tmp_path):
     body = cyl(1.6, 5, 7) + cyl(1.02, 3, 5)
     root = located(tmp_path, d=3.2, gap=0.3, extra=body)
-    import json
     data = json.loads((root / "assembly.json").read_text())
     data["holes"][1]["to"][2] = 5
     data["holes"].append(hole("m2", "link", 5, 4, 2.04))
@@ -264,3 +276,82 @@ def test_pin_with_a_handle_is_tried_as_it_is(tmp_path):
     assert check(build(tmp_path / "free", GOOD, HOLES, pin=key))["path"].status == PASS
     wall = {**GOOD, "wall": box(5, 6, -3, 3, 10, 20)}
     assert check(build(tmp_path / "wall", wall, HOLES, pin=key))["path"].status == FAIL
+
+
+# --- found by the review of PR 4, round 1 ------------------------------------------------------------------
+def test_peg_with_clearance_is_not_a_stop(tmp_path):
+    link_ = box(-3, 8, -3, 3, 4, 6) - cyl(1.1, 3, 7) - cyl(1.02, 3, 7, 6)
+
+    def held(where, d, fit):
+        parts = {"top": plate(7, 10), "low": plate(0, 3) - cyl(d / 2, -1, 4, 6), "peg": cyl(1, 0, 6, 6), "link": link_}
+        g = {**hole("g", "low", 3, 0, d, fit), "from": [6, 0, 3], "to": [6, 0, 0]}
+        peg = {"id": "1b", "action": "insert", "part": "peg", "axis": {"point": [6, 0, 3], "dir": [0, 0, -1]}, "through": ["g"]}
+        root = build(tmp_path / where, parts, [HOLES[0], hole("m", "link", 6, 4), HOLES[1], g],
+                     before=[peg, {"id": "2", "action": "place", "part": "link"}, HOLD],
+                     through=["a", "m", "b"], insert={"aligned_by": "3"})
+        return check(root, "3")["locating"]
+    assert held("clearance", 3.0, "loose").status == UNCHECKED
+    assert held("tight", 2.0, "tight").status == PASS
+
+
+@pytest.mark.parametrize("turn", [0, 41])
+def test_round_rod_in_a_round_channel(tmp_path, turn):
+    rot = bd.Rot(0, 0, turn)
+
+    def rod(r, n, x=0):
+        return bd.Pos(x, 0, 5) * bd.Rot(0, 90, 0) * bd.Cylinder(r, n)
+    parts = {"body": rot * (box(-10, 10, -10, 10, -1, 11) - rod(4.001, 40) - cyl(1.1, -2, 12)),
+             "link": rot * (rod(4, 20) - cyl(1.1, -2, 12)), "stop": rot * rod(0.3, 1, 10.5)}
+    root = build(tmp_path, parts, [hole("a", "body", 11, 9.1), hole("m", "link", 8.8, 1.2), hole("b", "body", 0.9, -1)],
+                 before=[{"id": "2", "action": "place", "part": "link"}, HOLD],
+                 insert={"aligned_by": "3", "axis": {"point": [0, 0, 11], "dir": [0, 0, -1]}})
+    assert check(root, "3")["locating"].status == FAIL
+
+
+def test_shaft_thinner_than_described(tmp_path):
+    parts = {"top": plate(7, 10, 1.6), "low": plate(0, 3, 1.6)}
+    holes = [hole("a", "top", 10, 7, 1.6), hole("b", "low", 3, 0, 1.6)]
+    r = check(build(tmp_path / "step", parts, holes, pin=cyl(0.75, -1, 10) + cyl(1.0, 10, 11)))
+    assert r["pin"].status == r["path"].status == UNCHECKED and "1.50" in r["pin"].summary
+    taper = bd.Pos(0, 0, 4.5) * bd.Cone(0.5, 1.0, 11) + cyl(1.0, 10, 11)
+    r = check(build(tmp_path / "taper", GOOD, HOLES, pin=taper))
+    assert r["pin"].status == r["path"].status == UNCHECKED
+
+
+def test_blocked_layer_when_two_parts_touch(tmp_path):
+    parts = {"top": plate(5, 10), "low": plate(0, 5, x=0.3)}
+    r = check(build(tmp_path, parts, [hole("a", "top", 10, 5), hole("b", "low", 5, 0)]))
+    fc = r["path"].details["first_contact"]
+    assert fc["part"] == "low" and fc["layer"].startswith("b")
+
+
+@pytest.mark.parametrize("z", [0, 10, 30])
+def test_depth_is_from_the_entry_wherever_the_axis_point_is(tmp_path, z):
+    parts = {"top": plate(7, 10), "low": plate(0, 3, x=0.3)}
+    r = check(build(tmp_path, parts, [HOLES[0], HOLES[1]], insert={"axis": {"point": [0, 0, z], "dir": [0, 0, -1]}}))["path"]
+    assert abs(r.details["first_contact"]["tip_depth_mm"] - 7) < 0.02 and "入口下 7.0" in r.summary
+
+
+def test_head_that_hits_names_the_layer_it_hits(tmp_path):
+    screw = cyl(1.0, 1, 11) + cyl(1.9, 9.5, 11)
+    fc = check(build(tmp_path, GOOD, HOLES, pin=screw))["path"].details["first_contact"]
+    assert fc["layer"].startswith("b") and fc["contact_layer"].startswith("a")
+
+
+def test_hole_the_pin_has_left_is_mentioned(tmp_path):
+    r = check(build(tmp_path, GOOD, HOLES, pin=cyl(1.0, -8, 3)))["path"]
+    assert r.status == PASS and r.details["passed_through"] == ["a"] and "路过" in r.summary
+
+
+def test_wall_relief_that_goes_wrong_is_an_error():
+    from pac import geom
+    part, ring = plate(0, 3, 1.95), cyl(1.05, -1, 4) - cyl(0.97, -2, 5)
+    left = geom.cut_solids(part, ring).volume
+    assert abs(part.volume - left - geom.common_volume(part, ring)[0]) < 1e-3
+
+
+def test_wall_relief_that_returns_nothing_is_an_error(monkeypatch):
+    from pac import geom
+    monkeypatch.setattr(bd.Solid, "__sub__", lambda self, other: bd.Compound([]))
+    with pytest.raises(ValueError):
+        geom.cut_solids(box(0, 1, 0, 1, 0, 1), box(5, 6, 5, 6, 5, 6))

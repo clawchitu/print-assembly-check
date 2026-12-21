@@ -239,17 +239,23 @@ def cones(part: bd.Shape) -> list[Cone]:
 
 
 def wall_tangents(part: bd.Shape, others: list[bd.Shape], near: float) -> set[float]:
-    """Directions (radians, 0..pi, in the XY plane) along the flat side walls of a part that are
-    within `near` of one of the others."""
+    """Directions (radians, 0..pi, in the XY plane) along the side walls of a part that are within
+    `near` of one of the others: along flat walls, and along the axis of round ones."""
     out = set()
     for face in part.faces():
         surface = BRepAdaptor_Surface(face.wrapped, True)
-        if surface.GetType() != GeomAbs_Plane:
+        kind = surface.GetType()
+        if kind == GeomAbs_Plane:
+            n = surface.Plane().Axis().Direction()
+            along = (-n.Y(), n.X())
+        elif kind in (GeomAbs_Cylinder, GeomAbs_Cone):
+            n = (surface.Cylinder() if kind == GeomAbs_Cylinder else surface.Cone()).Axis().Direction()
+            along = (n.X(), n.Y())
+        else:
             continue
-        n = surface.Plane().Axis().Direction()
-        if math.hypot(n.X(), n.Y()) <= 1e-3:
+        if math.hypot(*along) <= 1e-3:
             continue
-        a = round(math.atan2(n.X(), -n.Y()) % math.pi, 7)
+        a = round(math.atan2(along[1], along[0]) % math.pi, 7)
         if a not in out and any(face.distance_to(o) <= near for o in others):
             out.add(a)
     return out
@@ -270,6 +276,20 @@ def plain_stack(part: bd.Shape, shafts_: list[Bore]) -> bool:
         if not any(b.diameter / 2 + tol >= reach and b.z0 <= bb.max.Z + tol and b.z1 >= bb.min.Z - tol for b in on):
             return False
     return True
+
+
+def cut_solids(part: bd.Shape, ring: bd.Shape) -> bd.Compound:
+    """`part` without `ring`, solid by solid: overlapping solids in one part make a boolean on the whole
+    unreliable. The volume that went is compared with the common volume, so a boolean that quietly
+    returns nothing is an error instead of a part that is not there any more."""
+    out = []
+    for solid in part.solids():
+        left = [s for s in (solid - ring).solids()]
+        gone, want = solid.volume - sum(s.volume for s in left), common_volume(solid, ring)[0]
+        if abs(gone - want) > max(1e-3, 0.02 * want, 1e-6 * solid.volume):
+            raise ValueError(f"unreliable boolean: {gone:.4f} mm3 removed, {want:.4f} expected")
+        out += left
+    return bd.Compound(out)
 
 
 def open_bore(part: bd.Shape, radius: float, z0: float, z1: float, x: float = 0.0, y: float = 0.0) -> bool:

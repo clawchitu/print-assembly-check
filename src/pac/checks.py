@@ -123,13 +123,15 @@ def _holes_item(pkg: Package, ctx: StepContext, hole_parts: list[str], iid: str,
     return Item(iid, sid, title, PASS, f"{len(rows)} 段孔都在销轴上找到了，孔径和位置和说明一致", {"holes": rows}, deps)
 
 
-def _layer_at(ctx: StepContext, z: float) -> str:
+def _layer_at(ctx: StepContext, z: float, part: str) -> str:
+    """The declared hole at height `z`. Where two layers touch, the one of `part` (what was hit) comes first."""
+    near = []
     for h in ctx.through:
-        _, zz = ctx.hole_local(h)
-        lo, hi = min(zz), max(zz)
-        if lo - 0.05 <= z <= hi + 0.05:
-            return f"{h.label}（{h.id}）"
-    return "不在任何一层孔里（途中）"
+        lo, hi = sorted(ctx.hole_local(h)[1])
+        off = max(lo - z, z - hi, 0.0)
+        if off <= 0.05:
+            near.append((h.part != part, off, f"{h.label}（{h.id}）"))
+    return min(near)[2] if near else "不在任何一层孔里（途中）"
 
 
 def _path_item(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[str]) -> Item:
@@ -149,22 +151,27 @@ def _path_item(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[
     res = ctx.sweep(bd.Pos(0, 0, S) * ctx.pin, ctx.installed, -1.0, S)
     final = ctx.hit(ctx.pin, ctx.installed)
     details = {"travel_mm": round(S, 3), "approach_mm": ctx.approach, "sample_step_mm": ctx.sweep_step,
-               "final_position_clear": final is None}
+               "final_position_clear": final is None, "passed_through": [h.id for h in ctx.passed]}
+    passed = ("；装好以后销不在 " + "、".join(f"{h.label}（{h.id}）" for h in ctx.passed) + " 里，只是路过") if ctx.passed else ""
     if res is None:
         return Item(iid, title=title, step=ctx.step.id, status=PASS,
-                    summary=f"按模型尺寸，从入口上方 {ctx.approach:g} mm 一路压到底，沿途和到位后都不碰（说明写了紧配合、自攻的孔壁除外）",
+                    summary=f"按模型尺寸，从入口上方 {ctx.approach:g} mm 一路压到底，沿途和到位后都不碰（说明写了紧配合、自攻的孔壁除外）{passed}",
                     details=details, depends_on=deps)
     t, who, vol, box = res
     s_left = S - t                       # distance still to go when it first touches
-    tip_z = pin_bottom + s_left          # local: 0 = entry face of the axis point, negative = deeper
-    where = _layer_at(ctx, tip_z)
+    tip_z = pin_bottom + s_left          # local height; the axis point can be anywhere on the axis
+    deep = max(tops) - tip_z             # below the first hole's mouth
+    where = _layer_at(ctx, tip_z, who)
+    touch = _layer_at(ctx, (box.min.Z + box.max.Z) / 2, who)
     tip_w = ctx.plane.from_local_coords(bd.Vector(0, 0, tip_z))
-    details.update(first_contact={"part": who, "remaining_mm": round(s_left, 3), "tip_depth_mm": round(-tip_z, 3),
+    details.update(first_contact={"part": who, "remaining_mm": round(s_left, 3), "tip_depth_mm": round(deep, 3),
                                   "tip_world": [round(tip_w.X, 3), round(tip_w.Y, 3), round(tip_w.Z, 3)],
-                                  "layer": where, "contact_depth_mm": [round(-box.max.Z, 3), round(-box.min.Z, 3)],
+                                  "layer": where, "contact_layer": touch,
+                                  "contact_depth_mm": [round(max(tops) - box.max.Z, 3), round(max(tops) - box.min.Z, 3)],
                                   "volume_mm3": round(vol, 5)})
     tail = "（到位的地方本身不碰，是半路被挡）" if final is None else "（到位后也重叠）"
-    depth = f"入口下 {-tip_z:.2f} mm" if tip_z <= 0 else f"入口上方 {tip_z:.2f} mm"
+    depth = f"入口下 {deep:.2f} mm" if deep >= 0 else f"入口上方 {-deep:.2f} mm"
+    at = "" if touch == where else f"（碰在{touch}）"
     return Item(iid, ctx.step.id, title, FAIL,
                 f"直插受阻：销尖到{depth}（{where}，坐标 {tip_w.X:.2f}, {tip_w.Y:.2f}, {tip_w.Z:.2f}）时碰到 "
-                f"{pkg.parts[who].label}，离装到位还差 {s_left:.2f} mm{tail}", details, deps)
+                f"{pkg.parts[who].label}{at}，离装到位还差 {s_left:.2f} mm{tail}", details, deps)
