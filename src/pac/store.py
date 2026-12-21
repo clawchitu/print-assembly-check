@@ -66,6 +66,10 @@ def pictures(report: dict, folder: Path) -> list[Path]:
 def _read(folder: Path) -> dict:
     """A report that fits its id. The names of its pictures do not count for that: only those that are there are left."""
     report = read_report(folder)
+    try:
+        brief(report)
+    except (AttributeError, KeyError, TypeError) as exc:
+        raise ReportError("report.json 的内容不全或坏了；重新查一遍") from exc
     names = [p.name for p in pictures(report, folder)]
     gone = [n for n in report["images"] if PICTURE.fullmatch(n) and n not in names]
     if gone:

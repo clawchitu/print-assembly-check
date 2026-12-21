@@ -8,7 +8,7 @@ from synth import build, hole, plate
 from pac import engine, store
 from pac.cli import main
 from pac.engine import check_assembly
-from pac.report import KEYS, ReportError
+from pac.report import KEYS, ReportError, report_id
 
 PARTS = {"top": plate(7, 10), "low": plate(0, 3)}
 HOLES = [hole("a", "top", 10, 7), hole("b", "low", 3, 0)]
@@ -103,6 +103,20 @@ def test_report_with_a_broken_part_that_is_not_in_its_id_is_refused(tmp_path, ch
     f = tmp_path / "p" / "report" / "report.json"
     d = json.loads(f.read_text(encoding="utf-8"))
     change(d)
+    f.write_text(json.dumps(d), encoding="utf-8")
+    with pytest.raises(ReportError, match="重新查一遍"):
+        store.find(str(f))
+
+
+@pytest.mark.parametrize("change", [
+    lambda d: d.update(baseline={}), lambda d: d.update(baseline=None), lambda d: d.update(counts=[]), lambda d: d["items"][0].pop("status"),
+    lambda d: d.update(plan={"steps": [1]})])
+def test_made_up_report_is_refused_and_does_not_crash(tmp_path, change):
+    made(tmp_path)
+    f = tmp_path / "p" / "report" / "report.json"
+    d = json.loads(f.read_text(encoding="utf-8"))
+    change(d)
+    d["report_id"] = report_id(d)
     f.write_text(json.dumps(d), encoding="utf-8")
     with pytest.raises(ReportError, match="重新查一遍"):
         store.find(str(f))

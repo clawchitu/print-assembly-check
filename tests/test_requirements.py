@@ -133,8 +133,36 @@ def test_ends_of_a_hole(tmp_path, low, ends):
     assert req.requirements(load(build(tmp_path, {**PARTS, "low": low}, HOLES)))["holes.b"]["ends"] == ends
 
 
+TWO = plate(0, 3) + plate(-8, -5) + box(-10, -8, -10, 10, -5, 0)       # two bores on one axis, the pin only comes to the upper one
+
+
+@pytest.mark.parametrize("low, pin, then, now, unreadable", [
+    (TWO, None, ([0, 0, -5], [0, 0, -8]), ([0, 0, 3], [0.01, 0, 0]), False),            # the new line is a little slanted
+    (TWO, None, ([0, 0, -5], [0, 0, -8]), ([0, 0, 3], [0.049, 0, 0]), False),
+    (TWO, None, ([0, 0, -5], [0, 0, -8]), ([0, 0, 3], [0, 0, 0]), True),                # the part could not be read when it was agreed on
+    (TWO, None, ([0, 0, -1], [0, 0, -4]), ([0, 0, 3], [0, 0, 0]), False),               # there was no bore then
+    (plate(-4, 3), cyl(1, 1, 12), ([0, 0, 0], [0, 0, -2]), ([0, 0, 2.5], [0, 0, 1.5]), False),      # another piece of a long one
+])
+def test_easier_hole_is_not_what_was_agreed_on(tmp_path, low, pin, then, now, unreadable):
+    root = build(tmp_path, {"top": plate(7, 10), "low": low}, [HOLES[0], hole("c", "low", 0, -1)], pin=pin)
+    edit(root, lambda d: d["holes"][1].update({"from": then[0], "to": then[1]}))
+    if unreadable:
+        (root / "low.step").rename(root / "away")
+    agreed(root)
+    assert base(root)[0]["status"] == "locked"
+    if unreadable:
+        (root / "away").rename(root / "low.step")
+    assert check_assembly(root, images=False)["overall"] == FAIL
+    r = check_assembly(edit(root, lambda d: d["holes"][1].update({"from": now[0], "to": now[1]})), images=False)
+    assert [c["ref"] for c in r["baseline"]["changes"]] == ["holes.c"]
+
+
+def test_line_a_little_off_the_bore_is_the_same_bore(root):
+    assert base(edit(root, lambda d: hole_b(d).update({"from": [0.01, 0, 3], "to": [0, 0.02, 0]})))[0]["status"] == "locked"
+
+
 def test_what_is_in_the_way_above_a_hole_is_seen_however_the_hole_is_declared(tmp_path):
-    roof = box(-3, 3, -3, 3, 33, 35)
+    roof = box(-3, 3, -3, 3, 42, 44)             # only a pin that starts above the real mouth, 15, meets it
     parts, axis = {"top": plate(7, 15), "low": plate(0, 3), "roof": roof}, {"axis": {"point": [0, 0, 15], "dir": [0, 0, -1]}, "approach_mm": 20}
     for n, z in (("whole", 15), ("piece", 8)):
         r = check_assembly(build(tmp_path / n, parts, [hole("a", "top", z, 7), hole("b", "low", 3, 0)], insert=axis), images=False)
@@ -197,6 +225,7 @@ def test_step_that_was_dropped_stays_in_the_count(tmp_path):
     lambda t: t.replace('"accepted_by": "', '"accepted_by": "", "x": "'), lambda t: t.replace('"note": ""', '"note": "", "note": "1"'),
     lambda t: "[" * 100_000,
     lambda t: json.dumps((d := json.loads(t)) | {"requirements": (q := {**d["requirements"], "plan": [["x"]]}), "fingerprint": req.fingerprint(q)}),
+    lambda t: json.dumps((d := json.loads(t)) | {"requirements": (q := {**d["requirements"], "limits": json.loads("[" * 300 + "]" * 300)}), "fingerprint": req.fingerprint(q)}),
 ])
 def test_baseline_that_was_changed_by_hand_counts_as_none(root, spoil):
     f = root / req.NAME

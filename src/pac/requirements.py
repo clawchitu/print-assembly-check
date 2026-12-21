@@ -27,6 +27,7 @@ from .text import canonical, no_twins, one_line, tidy
 
 SCHEMA = "pac.baseline/1"
 NAME = "baseline.json"
+_BORE = ("bore", "ends", "beyond")
 KEYS = ("schema", "package_name", "accepted_by", "accepted_at", "accepted_with", "requirements", "fingerprint")
 
 
@@ -76,14 +77,19 @@ def requirements(pkg: Package) -> dict[str, dict | list | None]:
 
 
 def _bore(pkg: Package, h: Hole) -> dict:
-    """Which bore of its part a declared hole is, counted from where the pin comes in, and what is at its two
-    ends: `open`, `closed`, or `goes_on` when only a piece of the bore was declared. None: cannot be told."""
+    """Which bore of its part a declared hole is, counted from where the pin comes in, what is at its two ends
+    (`open`, `closed`, or `goes_on` when only a piece of the bore was declared), and how far the bore goes on there.
+    Bore 0: there is none where the description says. None: the part cannot be read."""
     part = pkg.parts[h.part]
     a, b = bd.Vector(*h.start), bd.Vector(*h.end)
-    if not part.usable or (b - a).length < 1e-6:
-        return {"bore": None, "ends": None}
-    shape = bd.Plane(origin=a, z_dir=a - b).to_local_coords(part.shape)         # comes in at z 0, runs down
-    size = (b - a).length
+    if not part.usable:
+        return {"bore": None, "ends": None, "beyond": None}
+    nothing = {"bore": 0, "ends": None, "beyond": None}
+    if (b - a).length < 1e-6:
+        return nothing
+    way = _along(part.shape, a, b)
+    shape = bd.Plane(origin=a, z_dir=way).to_local_coords(part.shape)         # comes in at z 0, runs down
+    size = (a - b).dot(way)
     walls = sorted(((x.z1, x.z0, round(x.diameter, 3)) for x in geom.bores(shape) if x.parallel and math.hypot(x.x, x.y) <= POSITION_TOL), reverse=True)
     segments: list[list[float]] = []
     for z1, z0, d in walls:                 # the wall of one bore can be in several faces
@@ -95,13 +101,30 @@ def _bore(pkg: Package, h: Hole) -> dict:
     mine = [(min(0.0, s[0]) - max(-size, s[1]), -abs(s[2] - h.diameter.value), -n, s) for n, s in enumerate(segments, 1)]
     mine = [m for m in mine if m[0] >= min(0.1, 0.3 * size)]
     if not mine:
-        return {"bore": None, "ends": None}
+        return nothing
     _, _, n, (top, bottom, d) = max(mine, key=lambda m: (m[1], m[0], m[2]))
 
     def end(z: float, side: int, past: bool) -> str:
         probe = geom.cylinder_z(0.4 * d, *sorted((z + side * POSITION_TOL, z + side * 3 * POSITION_TOL)))
         return "goes_on" if past else "closed" if geom.common_volume(shape, probe)[0] > 0 else "open"
-    return {"bore": -n, "ends": [end(0.0, 1, top > POSITION_TOL), end(-size, -1, bottom < -size - POSITION_TOL)]}
+    more = [top, -size - bottom]
+    return {"bore": -n, "ends": [end(0.0, 1, more[0] > POSITION_TOL), end(-size, -1, more[1] > POSITION_TOL)],
+            "beyond": [round(m, 2) if m > POSITION_TOL else 0.0 for m in more]}
+
+
+def _along(shape: bd.Shape, a: bd.Vector, b: bd.Vector) -> bd.Vector:
+    """The way out of a hole declared from a to b: along the bore that is modelled there when the two points are a
+    little off it, as the checks allow. Else a slanted line would find no bore, and nobody would see which one is meant."""
+    said, best = (a - b).normalized(), None
+    for face in shape.faces():
+        if face.geom_type != bd.GeomType.CYLINDER:
+            continue
+        axis = face.axis_of_rotation
+        d = axis.direction if axis.direction.dot(said) > 0 else -axis.direction
+        off = max((p - axis.position).cross(d).length for p in (a, b))
+        if off <= 2 * POSITION_TOL and (best is None or off < best[0]):
+            best = (off, d)
+    return best[1] if best else said
 
 
 def fingerprint(entries: dict) -> str:
@@ -109,10 +132,12 @@ def fingerprint(entries: dict) -> str:
 
 
 def differences(before: dict, after: dict) -> list[dict]:
-    """[{ref, kind, before, after}], in the order of `after`, what was removed last."""
+    """What is not as it was agreed on: [{ref, kind, before, after}], in the order of `after`, what was removed last.
+    A part that cannot be read now is no difference, nothing passes with it. One that could not be read when it
+    was agreed on is one as soon as it can: nobody has seen which bore was meant."""
     def same(a, b):
-        if isinstance(a, dict) and isinstance(b, dict) and any(x.get("bore", 0) is None for x in (a, b)):
-            a, b = ({k: v for k, v in x.items() if k not in ("bore", "ends")} for x in (a, b))     # a part that cannot be read
+        if isinstance(a, dict) and isinstance(b, dict) and b.get("bore", 0) is None:
+            a, b = ({k: v for k, v in x.items() if k not in _BORE} for x in (a, b))
         return canonical(a) == canonical(b)
     out = [{"ref": k, "kind": "modified" if k in before else "added", "before": before.get(k), "after": v}
            for k, v in after.items() if k not in before or not same(before[k], v)]
@@ -120,7 +145,11 @@ def differences(before: dict, after: dict) -> list[dict]:
 
 
 def _as_written(entries: dict) -> bool:
-    plan = entries.get("plan")
+    plan, level = entries.get("plan"), [entries]
+    for _ in range(8):                  # nothing written by `accept` is as deep as this
+        level = [v for x in level for v in (x.values() if isinstance(x, dict) else x) if isinstance(v, (dict, list))]
+    if level:
+        return False
     return plan is None or isinstance(plan, list) and all(isinstance(s, str) for s in plan)
 
 

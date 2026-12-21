@@ -20,7 +20,7 @@ from .text import canonical, no_twins, one_line, tidy
 
 SCHEMA = "pac.report/2"
 TITLE = "# 装配检查："
-RULES = 1               # goes up with every change that gives the same input another status, category or number
+RULES = 1               # goes up with every change that gives the same input another status, category or number, from the first release on
 NOT_THE_RESULT = ("report_id", "run", "images", "image_problems", "image_sha256", "meshes")
 
 
@@ -62,6 +62,10 @@ def read_report(path: Path | str) -> dict:
     if not (isinstance(report["run"], dict) and isinstance(report["image_sha256"], dict)
             and all(isinstance(x, list) and all(isinstance(n, str) for n in x) for x in names)):
         raise ReportError(f"{path.name} 里图片或调用记录的内容坏了；重新查一遍")
+    try:
+        summary_zh(report)
+    except (AttributeError, IndexError, KeyError, TypeError, ValueError) as exc:        # somebody made up a report and its id
+        raise ReportError(f"{path.name} 的内容不全或坏了；重新查一遍") from exc
     return report
 
 
