@@ -15,24 +15,21 @@ from pathlib import Path
 from . import __version__
 from .core import CATEGORY_ZH, DECIDES_ASSEMBLY, FAIL, NOT_YET, HARD, LOW, PASS, STATUS_ZH, STUCK, UNCHECKED, CANNOT, Item
 from .package import Package, Step
-from .text import one_line
+from .requirements import compare, dropped_steps, fingerprint, read, requirements
+from .text import canonical, deeper, no_twins, one_line, tidy
 
 SCHEMA = "pac.report/2"
 TITLE = "# 装配检查："
-RULES = 1               # goes up with every change that gives the same input another status, category or number
+RULES = 1               # goes up with every change that gives the same input another status, category or number, from the first release on
 NOT_THE_RESULT = ("report_id", "run", "images", "image_problems", "image_sha256", "meshes")
 
 
-KEYS = ("versions", "fingerprints", "run", "package", "step_filter", "inputs", "coverage", "plan", "actions", "headline", "verdict",
+KEYS = ("versions", "fingerprints", "run", "package", "step_filter", "inputs", "requirements", "baseline", "coverage", "plan", "actions", "headline", "verdict",
         "overall", "overall_zh", "counts", "counts_by_category", "items", "notes", "images", "image_problems", "image_sha256")
 
 
 class ReportError(ValueError):
     """This is not a report, or not the one it says it is."""
-
-
-def canonical(data) -> bytes:
-    return json.dumps(data, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
 
 def report_id(report: dict) -> str:
@@ -48,14 +45,14 @@ def read_report(path: Path | str) -> dict:
     path = Path(path)
     path = path / "report.json" if path.is_dir() else path
     try:
-        report = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_no_twins)
+        report = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=no_twins)
     except (OSError, ValueError, RecursionError) as exc:
         raise ReportError(f"读不了报告 {path.name}：{getattr(exc, 'strerror', None) or exc}") from exc
-    if not isinstance(report, dict) or report.get("schema") != SCHEMA:
+    if not isinstance(report, dict) or report.get("schema") != SCHEMA or deeper(report, 40):
         raise ReportError(f"{path.name} 不是 {SCHEMA} 的报告；旧报告要重新查一遍")
     try:
         same = report_id(report) == report.get("report_id")
-    except (AttributeError, KeyError, ValueError, RecursionError):      # no package, half a character ("\ud800")
+    except (AttributeError, KeyError, TypeError, ValueError, RecursionError):      # no package, half a character ("\ud800")
         same = False
     if not same:
         raise ReportError(f"{path.name} 的内容和报告号对不上：报告被改过")
@@ -65,23 +62,11 @@ def read_report(path: Path | str) -> dict:
     if not (isinstance(report["run"], dict) and isinstance(report["image_sha256"], dict)
             and all(isinstance(x, list) and all(isinstance(n, str) for n in x) for x in names)):
         raise ReportError(f"{path.name} 里图片或调用记录的内容坏了；重新查一遍")
+    try:
+        summary_zh(report)
+    except (AttributeError, IndexError, KeyError, TypeError, ValueError) as exc:        # somebody made up a report and its id
+        raise ReportError(f"{path.name} 的内容不全或坏了；重新查一遍") from exc
     return report
-
-
-def _no_twins(pairs: list) -> dict:
-    """A key written twice shows a reader one value and a program the other."""
-    if len(dict(pairs)) != len(pairs):
-        raise ValueError("同一个键写了两遍")
-    return dict(pairs)
-
-
-def _tidy(x):
-    """Numbers as they go into the report: the last digits differ from one machine to the next."""
-    if isinstance(x, float) and math.isfinite(x):
-        return round(x, 6) + 0.0        # + 0.0: no -0.0
-    if isinstance(x, dict):
-        return {k: _tidy(v) for k, v in x.items()}
-    return [_tidy(v) for v in x] if isinstance(x, (list, tuple)) else x
 
 
 def overall(items: list[Item]) -> str:
@@ -218,9 +203,19 @@ def coverage(pkg: Package, rows: list[dict], items: list[Item]) -> dict:
             "text": text, "unchecked_kinds": [zh for k, zh in NOT_YET.items() if any(i.check == k and i.status == UNCHECKED for i in items)]}
 
 
-def verdict(pkg: Package, items: list[Item], cover: dict, baseline: str = "none") -> dict:
+def _agreed(base: dict) -> tuple[str, str]:
+    """What is to be said about the requirements: (why this cannot be a pass, the end of the first line)."""
+    n = len(base["changes"])
+    return {"none": ("基准未确认", "基准未确认，结果只供探索"),
+            "locked": ("", f"按 {base.get('accepted_by')} {str(base.get('accepted_at'))[:10]} 确认的基准查的"),
+            "changed": (f"要求和确认过的基准有 {n} 处不同", f"要求和确认过的基准有 {n} 处不同，结果只供探索，要人确认"),
+            "invalid": ("基准文件坏了或被改过", "基准文件坏了或被改过，结果只供探索")}[base["status"]]
+
+
+def verdict(pkg: Package, items: list[Item], cover: dict, base: dict | None = None) -> dict:
     """What can be said of the whole assembly. It only passes when nothing is left open: every step of a
     known plan was checked in full, everything passed, and the requirements are the ones that were agreed on."""
+    not_agreed, end = _agreed(base or {"status": "none", "changes": []})
     found = _count(items)
     c, kinds = found["counts"], [f"{CATEGORY_ZH[k]} {n}" for k, n in found["counts_by_category"].items() if n]
     parts = [n for n in dict.fromkeys(pkg.plan_step(i.step) for i in items)
@@ -230,11 +225,11 @@ def verdict(pkg: Package, items: list[Item], cover: dict, baseline: str = "none"
         (c[FAIL], f"有 {c[FAIL]} 条不通过"), (c[UNCHECKED], f"有 {c[UNCHECKED]} 条未查"), (not items, "什么都没查"),
         (cover["total_steps"] is None, "总步数未知"), (cover["unchecked_steps"], f"其余 {cover['unchecked_steps']} 步未查"),
         (parts, f"第 {'、'.join(parts)} 步只查了一部分"),
-        (given, f"有 {len(given)} 个件只写了装完的状态，怎么装上的没查"), (baseline != "locked", "基准未确认")) if bad]
+        (given, f"有 {len(given)} 个件只写了装完的状态，怎么装上的没查"), (not_agreed, not_agreed)) if bad]
     whole = FAIL if c[FAIL] else UNCHECKED if why else PASS
     line = [cover["text"], f"不通过 {c[FAIL]}" + (f"（{'、'.join(kinds)}）" if kinds else ""), f"未查 {c[UNCHECKED]}", f"通过 {c[PASS]}"]
     line += [f"{'、'.join(cover['unchecked_kinds'])}没查"] if cover["unchecked_kinds"] else []
-    line += ["基准未确认，结果只供探索"] if baseline != "locked" else []
+    line.append(end)
     return {"checked": overall(items), "whole": whole, "whole_zh": STATUS_ZH[whole], "why_not_pass": why, "first_line": "｜".join(line)}
 
 
@@ -330,20 +325,28 @@ def _entry(pkg: Package, item: Item) -> dict:
 def build_report(pkg: Package, items: list[Item], step: str | None, run: dict | None = None) -> dict:
     """The whole report but for the pictures; `report_id` does not depend on those."""
     files = {p.file: p.sha256_found for p in pkg.parts.values()}
+    asked = requirements(pkg)
+    base = compare(pkg.root, asked)
     rows = plan_rows(pkg, items, step)
+    if base["status"] == "changed":         # a step that was agreed on does not leave the count by leaving the description
+        rows += [{"n": None, "id": n, "name": "", "desc": "", "actions": [], "checked": False, "status": UNCHECKED, "worst_category": None,
+                  **_count([]), "conclusion": "未查", "reason": "基准里有，这次的说明里没有"} for n in dropped_steps(read(pkg.root)["requirements"], pkg)]
     cover = coverage(pkg, rows, items)
-    says = verdict(pkg, items, cover)
+    says = verdict(pkg, items, cover, base)
     report = {
         "schema": SCHEMA,
         "versions": {"engine": __version__, "rules": RULES, "assembly_schema": pkg.data["schema"]},
         "fingerprints": {"assembly": pkg.sha256,
-                         "package": hashlib.sha256(canonical({"assembly": pkg.sha256, "files": files})).hexdigest()},
+                         "package": hashlib.sha256(canonical({"assembly": pkg.sha256, "files": files})).hexdigest(),
+                         "requirements": fingerprint(asked), "baseline": base["fingerprint"]},
         "run": run or run_info(),
         "package": {"name": pkg.name, "folder": pkg.root.resolve().name, "version": pkg.data.get("version"), "frame": pkg.data.get("frame"),
                     "source": pkg.data.get("source")},
         "step_filter": step,
         "inputs": {n: {"file": p.file, "label": p.label, "kind": p.kind, "sha256_expected": p.sha256,
                        "sha256": p.sha256_found, "usable": p.usable, "problem": p.problem} for n, p in pkg.parts.items()},
+        "requirements": {"entries": asked},
+        "baseline": base,
         "coverage": cover,
         "plan": {"known": pkg.plan is not None, "steps": rows},
         "actions": {s.id: {"title": s.title, "action": s.action, "part": s.part} for s in pkg.steps},
@@ -352,15 +355,15 @@ def build_report(pkg: Package, items: list[Item], step: str | None, run: dict | 
         "overall": overall(items),
         "overall_zh": STATUS_ZH[overall(items)],
         **_count(items),
-        "items": _tidy([_entry(pkg, i) for i in items]),
+        "items": tidy([_entry(pkg, i) for i in items]),
         "notes": pkg.notes,
         "images": [], "image_problems": [], "image_sha256": {},
     }
     return {"schema": SCHEMA, "report_id": report_id(report), **report}
 
 
-def summary_zh(report: dict) -> str:
-    """summary.md, from nothing but the report."""
+def summary_zh(report: dict, passed: bool = True) -> str:
+    """summary.md, from nothing but the report. `passed`: with a line for every item that passed."""
     c, kinds = report["counts"], [f"{CATEGORY_ZH[k]} {n}" for k, n in report["counts_by_category"].items() if n]
     plan = {s["id"]: s for s in report["plan"]["steps"] if s["checked"]}
     lines = [TITLE + f"{_md(report['package']['name'])}",
@@ -378,6 +381,8 @@ def summary_zh(report: dict) -> str:
         lines += ["输入有问题（受影响的项标了未查）：", *bad_inputs, ""]
     cur = group = None
     for it in report["items"]:
+        if it["status"] == PASS and not passed:
+            continue
         if it["step"] != cur:
             cur = it["step"]
             if it["plan_step"] != group:
@@ -390,6 +395,8 @@ def summary_zh(report: dict) -> str:
         lines += [f"  - {_way(s)}：{_md(s['text'])}" for s in it["suggestions"]]
         lines += [f"  - 还不知道：{_md(u)}" for u in it["unknowns"]]
     lines.append("")
+    if not passed and c[PASS]:
+        lines += [f"通过的 {c[PASS]} 条没列在这里。", ""]
     if report.get("images"):
         lines += ["剖面图：", *[f"- {p}" for p in report["images"]], ""]
     if report["image_problems"]:
@@ -402,7 +409,7 @@ def summary_zh(report: dict) -> str:
 
 def _md(text) -> str:
     """Text from a package where a "*" or a "[" of its own would change what the page looks like, or a "#" at the start of a line."""
-    text = re.sub(r"([\\*`<\[])", r"\\\1", one_line(text))
+    text = re.sub(r"[\\*`<\[]|(?<!\w)_+|_+(?!\w)", lambda m: "".join("\\" + c for c in m[0]), one_line(text))
     return re.sub(r"^([#>+~-]|\d+(?=[.)](\s|$)))", lambda m: m[1] + "\\" if m[1].isdigit() else "\\" + m[1], text)
 
 

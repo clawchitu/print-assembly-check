@@ -11,7 +11,7 @@ import build123d as bd
 from . import geom
 from .evidence import Fault, middle
 from .holes import POSITION_TOL, SEARCH_RADIUS, WALL_MISSING_MAX, WALL_SLICE_MAX, HoleMatch, match
-from .package import Dim, Hole, Package, Step
+from .package import APPROACH, Dim, Hole, Package, Step
 
 SWEEP_STEP = 0.5        # mm between sampled positions; thinner moving parts are sampled more finely
 FINE_STEP = 0.1         # mm, for a moving part that is not a stack of cylinders: nothing thicker than this is missed
@@ -45,7 +45,7 @@ class StepContext:
         self.moving = step.part
         self.installed = [n for n in pkg.installed_before(step.id) if n != self.moving]
         self.through = [pkg.holes[h] for h in step.raw["through"]]
-        self.approach = float(step.raw.get("approach_mm", 20.0))
+        self.approach = float(step.raw.get("approach_mm", APPROACH))
 
     def local(self, name: str) -> bd.Shape:
         return self._local[name]
@@ -71,6 +71,13 @@ class StepContext:
                 cache[h.part] = geom.bores(shape)
             xy, z = self.hole_local(h)
             out[h.id] = match(h.id, shape, xy, z, h.diameter.value, cache[h.part])
+        for i, a in enumerate(self.through):        # one bore must not pass for two
+            for b in self.through[:i]:
+                m, n = out.get(a.id), out.get(b.id)
+                if m and n and m.found and n.found and a.part == b.part and math.dist((m.x, m.y, m.z0, m.z1), (n.x, n.y, n.z0, n.z1)) < 1e-3:
+                    for one, other in ((m, b), (n, a)):
+                        one.faults.append(Fault(f"和 {other.label}（{other.id}）对上的是同一段孔", "same_bore", "对上同一段孔的说明", 2,
+                                                ("<=", 1, "说明里每条对着自己的一段孔"), "条"))
         return out
 
     # --- the moving pin -------------------------------------------------------------------------

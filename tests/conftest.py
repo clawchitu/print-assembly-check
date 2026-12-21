@@ -28,3 +28,13 @@ def results(tmp_path_factory):
             out[name] = {i.id: i for i in run_checks(pkg, "14")}
         return out[name]
     return get
+
+
+def pytest_collection_modifyitems(config, items):
+    """PAC_TEST_PART=2/4: only the second quarter of the tests. CI runs all the quarters, each on its own machine."""
+    part = os.environ.get("PAC_TEST_PART")
+    if part:
+        k, n = map(int, part.split("/"))
+        assert 1 <= k <= n
+        config.hook.pytest_deselected(items=[i for at, i in enumerate(items) if at % n != k - 1])
+        items[:] = [i for at, i in enumerate(items) if at % n == k - 1]
