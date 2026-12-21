@@ -4,7 +4,7 @@ from __future__ import annotations
 from .context import _undeclared_text
 from .core import FAIL, PASS, UNCHECKED, Item, _bad_parts, unchecked
 from .holes import POSITION_TOL
-from .locating import Session, _allowed_offset, _hole_range, _pin_diameter, _untrusted
+from .locating import Session, _allowed_offset, _hole_range, _pin_diameter, _untrusted, check_hold
 from .package import Dim, Step
 
 
@@ -38,7 +38,8 @@ def _layers(sess: Session, step: Step) -> tuple[list[dict], str | None, Dim | No
                     "fit": _fit_class(c_lo, h.fit, pkg.fit_rules), "fit_at_loosest": _fit_class(c_hi, h.fit, pkg.fit_rules),
                     "declared_fit": h.fit, "entry_chamfer_mm": round(m.entry_chamfer, 3),
                     "allowed_offset_mm": round(_allowed_offset(d_lo, pin, m.entry_chamfer), 3),
-                    "offset_mm": round(m.offset, 3), "z": [round(m.z0, 3), round(m.z1, 3)]})
+                    "offset_mm": round(m.offset, 3), "open": m.is_open,
+                    "reached": None if engaged is None else h not in ctx.not_reached, "z": [round(m.z0, 3), round(m.z1, 3)]})
     return out, None, pin
 
 
@@ -66,7 +67,8 @@ def _no_pin(sess: Session, step: Step) -> str:
 def _layer_text(L: dict) -> str:
     if L["fit"] is None:
         return f"{L['label']}：没找到孔"
-    size = "插入深度未查" if L["length_mm"] is None else f"插入 {L['length_mm']:.2f}"
+    size = ("插入深度未查" if L["length_mm"] is None else
+            "只是路过" if L["reached"] and L["length_mm"] < 0.05 else f"插入 {L['length_mm']:.2f}")
     kind = FIT_ZH[L["fit"]] + ("" if L["fit"] == L["fit_at_loosest"] else f"到{FIT_ZH[L['fit_at_loosest']]}之间")
     return (f"{L['label']} Ø{L['diameter']:.2f} {size}：{kind}"
             f"（单边 {L['clearance_mm'][0] / 2:+.3f}～{L['clearance_mm'][1] / 2:+.3f}）")
@@ -80,7 +82,7 @@ def _fits_item(sess, step, iid, title, deps, layers, why, pin) -> Item:
     details = {"layers": layers, "pin_diameter": pin.describe()}
     if any(L["fit"] is None for L in layers):
         return Item(iid, sid, title, FAIL, "有孔没找到：" + text, details, deps)
-    out = [L["label"] for L in layers if L["length_mm"] is not None and L["length_mm"] < 0.05]
+    out = [L["label"] for L in layers if L["reached"] is False]
     if out:
         return Item(iid, sid, title, FAIL, f"销到位后没插进 {'、'.join(out)}。" + text, details, deps)
     # wrong only if no size in the range gives the fit that was asked for
@@ -107,8 +109,8 @@ def _press_item(sess, step, iid, title, deps, layers, why, pin) -> Item:
     if any(L["length_mm"] is None for L in layers):
         return unchecked(iid, sid, title, _no_pin(sess, step), deps)
     ctx = sess.ctx(step)
-    real = [L for L in layers if L["length_mm"] >= 0.05]
-    maybe = [L for L in real if L["fit"] in ("tight", "clash")]
+    # a tight ring the pin only passes on its way still has to be pressed through
+    maybe = [L for L in layers if L["reached"] and L["fit"] in ("tight", "clash")]
     tight = [L for L in maybe if L["fit_at_loosest"] in ("tight", "clash")]
     details = {"tight_layers": [L["hole"] for L in tight], "maybe_tight_layers": [L["hole"] for L in maybe],
                "tight_length_mm": round(sum(L["length_mm"] for L in tight), 3),
@@ -138,7 +140,7 @@ def _entry_item(sess: Session, step: Step, iid, title, deps, layers, why, pin) -
         return unchecked(iid, sid, title, why, deps)
     pkg, ctx = sess.pkg, sess.ctx(step)
     holds = [s for s in pkg.steps if s.id in step.aligned_by]
-    loose = pkg.loose_before(sid)
+    loose = set(pkg.loose_before(sid)) | set(pkg.wobbly_before(sid))
     rows, fails, unknown = [], [], []
     for i, L in enumerate(layers):
         if L["fit"] is None:
@@ -147,7 +149,10 @@ def _entry_item(sess: Session, step: Step, iid, title, deps, layers, why, pin) -
             continue
         allowed = L["allowed_offset_mm"]
         row = {"hole": L["hole"], "allowed_mm": allowed, "guide_chamfer_mm": L["entry_chamfer_mm"]}
-        if i == 0:
+        if not L["open"]:
+            row.update(source="孔里有料，找孔没有意义", expected_offset_mm=None, status=UNCHECKED)
+            unknown.append(L["label"])
+        elif i == 0:
             row.update(source="第一层：手送销对孔（看得见），不算盲装", expected_offset_mm=None, status=PASS)
         elif L["part"] not in loose:
             off = L["offset_mm"]
@@ -162,14 +167,16 @@ def _entry_item(sess: Session, step: Step, iid, title, deps, layers, why, pin) -
             hold = next((h for h in holds if h.part == L["part"]), None)
             play = sess.play(hold) if hold else None
             if not play or "error" in play:
-                row.update(source="活动件，没有写怎么对位，或算不出它能跑多远", expected_offset_mm=None, status=UNCHECKED)
+                row.update(source="会动的件，没有写怎么对位，或算不出它能跑多远", expected_offset_mm=None, status=UNCHECKED)
                 unknown.append(L["label"])
             else:
-                off = play["max_free_mm"]
-                ok = off <= allowed and not play["unbounded"]
+                off = round(play["max_free_mm"] + L["offset_mm"], 3)
+                state = check_hold(sess, hold)[0].status      # the same verdict as the hold step itself
                 row.update(source=f"活动件 {pkg.parts[L['part']].label}，靠第 {hold.id} 步定位", expected_offset_mm=off,
-                           status=PASS if ok else FAIL)
-                if not ok:
+                           status=state)
+                if state == UNCHECKED:
+                    unknown.append(L["label"])
+                elif state == FAIL:
                     free = f"≥{off:.1f}" if play["unbounded"] else f"{off:.2f}"
                     fails.append(f"{L['label']} 是活动件，不扶能偏 {free} mm，只容许 {allowed:.2f} mm")
         if L["entry_chamfer_mm"] <= 0 and i > 0:

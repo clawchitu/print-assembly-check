@@ -73,3 +73,34 @@ def test_holding_the_fixed_part_does_not_align_the_loose_one(tmp_path):
                  before=[{"id": "2", "action": "place", "part": "link"},
                          {"id": "3", "action": "hold", "part": "top", "for_holes": ["a"]}])
     assert check(root)["entry"].status == UNCHECKED
+
+
+def test_wide_pin_and_narrow_hole_at_the_ends_of_their_ranges(tmp_path):
+    parts = {"top": plate(7, 10, 2.1), "low": plate(0, 3, 2.1)}
+    holes = [hole("a", "top", 10, 7, 2.1), hole("b", "low", 3, 0, 2.1)]
+    r = check(build(tmp_path, parts, holes, diameter={"value": 2.0, "source": "measured", "range": [2.0, 2.18]}))
+    assert r["fits"].status == UNCHECKED and r["press"].status != PASS
+
+
+def test_ring_on_the_way_is_passed_but_counts_when_tight(tmp_path):
+    def ring(where, d, fit):
+        return check(build(tmp_path / where, {**GOOD, "ring": plate(14, 15, d), "low": plate(0, 3, 2.0)},
+                           [hole("r", "ring", 15, 14, d, fit), HOLES[0], hole("b", "low", 3, 0, 2.0, "tight")]))
+    r = ring("slip", 2.2, "slip")
+    assert r["fits"].status == r["press"].status == PASS and "路过" in r["fits"].summary
+    assert ring("tight", 2.0, "tight")["press"].status == FAIL
+
+
+def linked(tmp_path, x):
+    """A loose link in a close pocket, its hole `x` off the pin axis."""
+    walls = box(-3, 3, -3, 3, 4, 6) - box(-2.04, 2.04, -2.04, 2.04, 3, 7)
+    parts = {**GOOD, "link": box(-2, 2, -2, 2, 4, 6) - cyl(1.1, 3, 7, x), "walls": walls}
+    return build(tmp_path, parts, [HOLES[0], hole("m", "link", 6, 4), HOLES[1]], insert={"aligned_by": "3"},
+                 before=[{"id": "2", "action": "place", "part": "link"},
+                         {"id": "3", "action": "hold", "part": "link", "for_holes": ["m"]}])
+
+
+def test_entry_agrees_with_the_hold_step(tmp_path):
+    for x, want in ((0.0, PASS), (0.049, UNCHECKED)):
+        root = linked(tmp_path / str(x), x)
+        assert check(root, "3")["locating"].status == check(root)["entry"].status == want
