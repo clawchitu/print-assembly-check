@@ -19,6 +19,7 @@ from OCP.GeomAbs import GeomAbs_Cone, GeomAbs_Cylinder
 
 # Intersections smaller than this are treated as numerical noise, not contact.
 VOLUME_EPS = 1e-4  # mm^3
+GAP_BIN = 0.1       # mm: resolution at which gaps in a hole wall are added up
 
 
 def digest(path: Path) -> str:
@@ -247,24 +248,59 @@ def open_bore(part: bd.Shape, radius: float, z0: float, z1: float, x: float = 0.
     return vol == 0.0
 
 
-def wall_missing(part: bd.Shape, radius: float, z0: float, z1: float, x: float = 0.0,
-                 y: float = 0.0) -> tuple[float, list[tuple[float, float]]]:
-    """Share (0..1) of a bore's wall that has no material behind it (slots, cut-away sides, cross
-    holes), and the heights (z0, z1) of every gap.
+def wall_missing(part: bd.Shape, radius: float, z0: float, z1: float, x: float = 0.0, y: float = 0.0,
+                 window: float = 1.0) -> tuple[float, float]:
+    """How much of a bore's wall has no material behind it (slots, cut-away sides, cross holes):
+    the share (0..1) over the whole length, and the share over the worst `window` mm.
 
     A cylindrical face can span the full circle at one height and be cut away at the others, so the
     faces alone do not say whether there is a wall. This takes a thin ring just outside the bore and
     measures what is left of it once the part is cut out. It replaces the wall-area comparison in
     verify_geometry._hole_match.
+
+    The worst window is an upper bound: what is missing is added up in GAP_BIN steps and the window
+    takes one step more than it needs, so no position of the window can be worse than the answer.
     """
     ring = cylinder_z(radius + 0.025, z0, z1, x, y) - cylinder_z(radius + 0.005, z0 - 1, z1 + 1, x, y)
     full = ring.volume
+    left = ring
     for s in part.solids():
-        ring = ring - s
-        if not ring.solids():
-            return 0.0, []
-    boxes = [s.bounding_box() for s in ring.solids()]
-    return sum(s.volume for s in ring.solids()) / full, [(b.min.Z, b.max.Z) for b in boxes]
+        left = _cut_checked(left, s, full)
+        if left is None:
+            return 0.0, 0.0
+    share = left.volume / full
+    bins = max(1, math.ceil((z1 - z0) / GAP_BIN))
+    gone = [0.0] * bins
+    for g in left.solids():
+        b = g.bounding_box()
+        first, last = max(0, int((b.min.Z - z0) / GAP_BIN - 1e-6)), min(bins - 1, int((b.max.Z - z0) / GAP_BIN + 1e-6))
+        if first == last:
+            gone[first] += g.volume
+            continue
+        for k in range(first, last + 1):
+            slab = bd.Pos(x, y, z0 + (k + 0.5) * GAP_BIN) * bd.Box(2 * radius + 1, 2 * radius + 1, GAP_BIN)
+            gone[k] += sum(c.volume for c in _solids(g & slab))
+    if abs(sum(gone) - left.volume) > 0.01 * full:
+        raise ValueError("inconsistent boolean results while measuring a hole wall")
+    n = math.ceil(window / GAP_BIN) + 1
+    worst = max(sum(gone[k:k + n]) for k in range(bins))
+    return share, min(1.0, worst / (full * min(1.0, window / (z1 - z0))))
+
+
+def _solids(shape) -> list[bd.Solid]:
+    return [] if shape is None else list(shape.solids())
+
+
+def _cut_checked(ring: bd.Shape, tool: bd.Solid, full: float) -> bd.Shape | None:
+    """ring - tool, or None when nothing is left. The cut is checked against the separately computed
+    intersection: a failed boolean that comes back empty or wrong must not read as "wall complete"."""
+    if not _boxes_overlap(ring.bounding_box(), tool.bounding_box()):
+        return ring
+    left = _solids(ring - tool)
+    rest, common = sum(s.volume for s in left), sum(s.volume for s in _solids(ring & tool))
+    if abs(ring.volume - rest - common) > 0.005 * full:
+        raise ValueError("inconsistent boolean results while measuring a hole wall")
+    return bd.Compound(left) if left else None
 
 
 def cylinder_z(r: float, z0: float, z1: float, x: float = 0.0, y: float = 0.0) -> bd.Solid:

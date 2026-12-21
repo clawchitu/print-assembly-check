@@ -119,6 +119,32 @@ def test_wall_rule_against_the_same_rule_worked_out_by_hand(bore, gap, at, span)
     assert m.ok is not bad, m.problems
 
 
+def sector(a0, width, z0, z1):
+    """A wedge of `width` degrees from angle a0, cut out of the wall between z0 and z1."""
+    cut = bd.Cylinder(4, z1 - z0, arc_size=width, align=(bd.Align.NONE, bd.Align.NONE, bd.Align.MIN))
+    return bd.Pos(0, 0, z0) * bd.Rot(0, 0, a0) * cut
+
+
+@pytest.mark.parametrize("bore, cuts", [
+    (60, [(0, 10, 10, 16), (10, 145, 12.25, 13.25)]),       # a slot beside a wide gap
+    (40, [(0, 40, 10, 10.6), (180, 200, 10.6, 11.2)]),      # two gaps that share the worst millimetre
+])
+def test_worst_millimetre_is_found_wherever_it_starts(bore, cuts):
+    s = drilled(bore)
+    for c in cuts:
+        s -= sector(*c)
+    m = match("a", s, (0, 0), (bore, 0), 2.0)
+    assert not m.ok and any("最差" in p for p in m.problems)
+
+
+def test_boolean_that_comes_back_empty_is_an_error_not_a_complete_wall(monkeypatch):
+    from pac import geom
+    s = drilled(40) - bd.Pos(5, 0, 20) * bd.Box(10, 20, 1.0)
+    monkeypatch.setattr(geom, "_solids", lambda shape: [])
+    with pytest.raises(ValueError, match="inconsistent"):
+        geom.wall_missing(s, 1.0, 0, 40)
+
+
 def test_slightly_slanted_entry_is_accepted():
     s = drilled(8) - bd.Pos(0, 0, 13) * bd.Rot(5, 0, 0) * bd.Box(20, 20, 10.4)
     assert match("a", s, (0, 0), (7.8, 0), 2.0).ok
