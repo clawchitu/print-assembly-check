@@ -23,11 +23,11 @@ from . import geom
 from .holes import POSITION_TOL
 from .locating import Session
 from .package import APPROACH, Hole, Package, parse_dim
-from .text import canonical, no_twins, one_line, tidy
+from .text import canonical, deeper, no_twins, one_line, tidy
 
 SCHEMA = "pac.baseline/1"
 NAME = "baseline.json"
-_BORE = ("bore", "ends", "beyond")
+_BORE = ("bore", "reaches", "ends", "beyond", "at")
 KEYS = ("schema", "package_name", "accepted_by", "accepted_at", "accepted_with", "requirements", "fingerprint")
 
 
@@ -77,20 +77,21 @@ def requirements(pkg: Package) -> dict[str, dict | list | None]:
 
 
 def _bore(pkg: Package, h: Hole) -> dict:
-    """Which bore of its part a declared hole is, counted from where the pin comes in, what is at its two ends
-    (`open`, `closed`, or `goes_on` when only a piece of the bore was declared), and how far the bore goes on there.
-    Bore 0: there is none where the description says. None: the part cannot be read."""
+    """Which bore of its part a declared hole is, counted from where the pin comes in, all the bores it reaches
+    into, what is at its two ends (`open`, `closed`, or `goes_on` when only a piece of the bore was declared), and
+    how far the bore goes on there. Bore 0: none can be made out where the description says, so the place itself is
+    what is agreed on (`at`). None: the part cannot be read."""
     part = pkg.parts[h.part]
     a, b = bd.Vector(*h.start), bd.Vector(*h.end)
     if not part.usable:
-        return {"bore": None, "ends": None, "beyond": None}
-    nothing = {"bore": 0, "ends": None, "beyond": None}
+        return {"bore": None, "reaches": None, "ends": None, "beyond": None, "at": None}
+    nothing = {"bore": 0, "reaches": [], "ends": None, "beyond": None, "at": [list(h.start), list(h.end)]}
     if (b - a).length < 1e-6:
         return nothing
     way = _along(part.shape, a, b)
     shape = bd.Plane(origin=a, z_dir=way).to_local_coords(part.shape)         # comes in at z 0, runs down
-    size = (a - b).dot(way)
-    walls = sorted(((x.z1, x.z0, round(x.diameter, 3)) for x in geom.bores(shape) if x.parallel and math.hypot(x.x, x.y) <= POSITION_TOL), reverse=True)
+    size, off = (a - b).dot(way), bd.Plane(origin=a, z_dir=way).to_local_coords(b)
+    walls = sorted(((x.z1, x.z0, round(x.diameter, 3)) for x in geom.bores(shape) if x.parallel and math.hypot(x.x - off.X / 2, x.y - off.Y / 2) <= POSITION_TOL), reverse=True)       # half way down, as the checks do
     segments: list[list[float]] = []
     for z1, z0, d in walls:                 # the wall of one bore can be in several faces
         last = next((s for s in segments if s[2] == d and z1 >= s[1] - POSITION_TOL), None)
@@ -108,7 +109,7 @@ def _bore(pkg: Package, h: Hole) -> dict:
         probe = geom.cylinder_z(0.4 * d, *sorted((z + side * POSITION_TOL, z + side * 3 * POSITION_TOL)))
         return "goes_on" if past else "closed" if geom.common_volume(shape, probe)[0] > 0 else "open"
     more = [top, -size - bottom]
-    return {"bore": -n, "ends": [end(0.0, 1, more[0] > POSITION_TOL), end(-size, -1, more[1] > POSITION_TOL)],
+    return {"bore": -n, "reaches": sorted(-m[2] for m in mine), "at": None, "ends": [end(0.0, 1, more[0] > POSITION_TOL), end(-size, -1, more[1] > POSITION_TOL)],
             "beyond": [round(m, 2) if m > POSITION_TOL else 0.0 for m in more]}
 
 
@@ -145,12 +146,8 @@ def differences(before: dict, after: dict) -> list[dict]:
 
 
 def _as_written(entries: dict) -> bool:
-    plan, level = entries.get("plan"), [entries]
-    for _ in range(8):                  # nothing written by `accept` is as deep as this
-        level = [v for x in level for v in (x.values() if isinstance(x, dict) else x) if isinstance(v, (dict, list))]
-    if level:
-        return False
-    return plan is None or isinstance(plan, list) and all(isinstance(s, str) for s in plan)
+    plan = entries.get("plan")
+    return not deeper(entries, 8) and (plan is None or isinstance(plan, list) and all(isinstance(s, str) for s in plan))
 
 
 def read(folder: Path) -> dict | None:

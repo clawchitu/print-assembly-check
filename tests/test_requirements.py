@@ -142,6 +142,10 @@ TWO = plate(0, 3) + plate(-8, -5) + box(-10, -8, -10, 10, -5, 0)       # two bor
     (TWO, None, ([0, 0, -5], [0, 0, -8]), ([0, 0, 3], [0, 0, 0]), True),                # the part could not be read when it was agreed on
     (TWO, None, ([0, 0, -1], [0, 0, -4]), ([0, 0, 3], [0, 0, 0]), False),               # there was no bore then
     (plate(-4, 3), cyl(1, 1, 12), ([0, 0, 0], [0, 0, -2]), ([0, 0, 2.5], [0, 0, 1.5]), False),      # another piece of a long one
+    (TWO, None, ([0.06, 0, -5], [0.02, 0, -8]), ([0.06, 0, 3], [0.02, 0, 0]), False),   # beside the bore at one end, both times
+    (TWO, None, ([0.2, 0, -5], [0.2, 0, -8]), ([0.07, 0, 3], [0.02, 0, 0]), False),
+    (TWO, None, ([0, 0, -1], [0, 0, -4]), ([0.07, 0, 3], [0.02, 0, 0]), False),         # there was none, and now it is written beside it
+    (TWO, None, ([0, 0, 3], [0, 0, -8]), ([0, 0, 3], [0, 0, 0]), False),                # both bores in one, and now only the first
 ])
 def test_easier_hole_is_not_what_was_agreed_on(tmp_path, low, pin, then, now, unreadable):
     root = build(tmp_path, {"top": plate(7, 10), "low": low}, [HOLES[0], hole("c", "low", 0, -1)], pin=pin)
@@ -155,6 +159,13 @@ def test_easier_hole_is_not_what_was_agreed_on(tmp_path, low, pin, then, now, un
     assert check_assembly(root, images=False)["overall"] == FAIL
     r = check_assembly(edit(root, lambda d: d["holes"][1].update({"from": now[0], "to": now[1]})), images=False)
     assert [c["ref"] for c in r["baseline"]["changes"]] == ["holes.c"]
+
+
+def test_place_without_a_bore_is_agreed_on_as_it_is_written(root):
+    agreed(edit(root, lambda d: hole_b(d).update({"from": [5, 0, 3], "to": [5, 0, 0]})))
+    b = req.requirements(load(root))["holes.b"]
+    assert (b["bore"], b["at"]) == (0, [[5.0, 0.0, 3.0], [5.0, 0.0, 0.0]]) and base(root)[0]["status"] == "locked"
+    assert base(edit(root, lambda d: hole_b(d).update({"from": [5.01, 0, 3], "to": [5, 0, 0]})))[0]["status"] == "changed"
 
 
 def test_line_a_little_off_the_bore_is_the_same_bore(root):

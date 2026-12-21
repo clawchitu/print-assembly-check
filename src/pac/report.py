@@ -16,7 +16,7 @@ from . import __version__
 from .core import CATEGORY_ZH, DECIDES_ASSEMBLY, FAIL, NOT_YET, HARD, LOW, PASS, STATUS_ZH, STUCK, UNCHECKED, CANNOT, Item
 from .package import Package, Step
 from .requirements import compare, dropped_steps, fingerprint, read, requirements
-from .text import canonical, no_twins, one_line, tidy
+from .text import canonical, deeper, no_twins, one_line, tidy
 
 SCHEMA = "pac.report/2"
 TITLE = "# 装配检查："
@@ -48,7 +48,7 @@ def read_report(path: Path | str) -> dict:
         report = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=no_twins)
     except (OSError, ValueError, RecursionError) as exc:
         raise ReportError(f"读不了报告 {path.name}：{getattr(exc, 'strerror', None) or exc}") from exc
-    if not isinstance(report, dict) or report.get("schema") != SCHEMA:
+    if not isinstance(report, dict) or report.get("schema") != SCHEMA or deeper(report, 40):
         raise ReportError(f"{path.name} 不是 {SCHEMA} 的报告；旧报告要重新查一遍")
     try:
         same = report_id(report) == report.get("report_id")

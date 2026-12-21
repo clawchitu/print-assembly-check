@@ -110,7 +110,7 @@ def test_report_with_a_broken_part_that_is_not_in_its_id_is_refused(tmp_path, ch
 
 @pytest.mark.parametrize("change", [
     lambda d: d.update(baseline={}), lambda d: d.update(baseline=None), lambda d: d.update(counts=[]), lambda d: d["items"][0].pop("status"),
-    lambda d: d.update(plan={"steps": [1]})])
+    lambda d: d.update(plan={"steps": [1]}), lambda d: d.update(more=json.loads("[" * 300 + "]" * 300))])
 def test_made_up_report_is_refused_and_does_not_crash(tmp_path, change):
     made(tmp_path)
     f = tmp_path / "p" / "report" / "report.json"
@@ -118,7 +118,7 @@ def test_made_up_report_is_refused_and_does_not_crash(tmp_path, change):
     change(d)
     d["report_id"] = report_id(d)
     f.write_text(json.dumps(d), encoding="utf-8")
-    with pytest.raises(ReportError, match="重新查一遍"):
+    with pytest.raises(ReportError, match="重新查"):
         store.find(str(f))
 
 

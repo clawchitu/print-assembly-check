@@ -29,6 +29,14 @@ def canonical(data) -> bytes:
     return json.dumps(data, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
 
+def deeper(data, levels: int) -> bool:
+    """Whether lists and objects are nested deeper than this. Nothing written here is, and too deep a file crashes a program."""
+    rows = [data]
+    for _ in range(levels):
+        rows = [v for x in rows for v in (x.values() if isinstance(x, dict) else x) if isinstance(v, (dict, list))]
+    return bool(rows)
+
+
 def no_twins(pairs: list) -> dict:
     """A key written twice shows a reader one value and a program the other."""
     if len(dict(pairs)) != len(pairs):
