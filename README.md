@@ -27,7 +27,7 @@
 ```bash
 uv sync
 uv run pac check fixtures/walle_step14 --step 14          # 中文摘要 + report/ 下的 report.json、剖面图
-uv run pytest -q                                          # 对照题、反例、假通过的回归测试都在这里
+uv run pytest -q -n 4                                       # 对照题、反例、假通过的回归测试都在这里
 ```
 
 ### 接到 AI（MCP）
