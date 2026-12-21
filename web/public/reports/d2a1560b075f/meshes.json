@@ -1,0 +1,42 @@
+{
+ "palm": {
+  "file": "aa696ba61c94.glb",
+  "step": "8a2b931c4ece"
+ },
+ "servo_gr": {
+  "file": "4c87a9310ac5.glb",
+  "step": "5d9578b06c04"
+ },
+ "horn_gr": {
+  "file": "09e068830bd1.glb",
+  "step": "ceeb6c0f19ba"
+ },
+ "horn_gr_screw": {
+  "file": "4f7fa65cab87.glb",
+  "step": "6edd2a644b1e"
+ },
+ "gr_screws": {
+  "file": "d0056937cf4a.glb",
+  "step": "eb6ce8ca697c"
+ },
+ "link_a_r": {
+  "file": "2226bd633548.glb",
+  "step": "d80ebbde277b"
+ },
+ "la_screws": {
+  "file": "fb240d4dfe8a.glb",
+  "step": "4d51955430a1"
+ },
+ "link_a_l": {
+  "file": "c5eaf2aa569a.glb",
+  "step": "0fdf1892f977"
+ },
+ "pin_al": {
+  "file": "b132472ac00d.glb",
+  "step": "848edf188818"
+ },
+ "clip": {
+  "file": "50ab49ff3ec5.glb",
+  "step": "c70e71a04e63"
+ }
+}

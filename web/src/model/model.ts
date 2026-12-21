@@ -1,0 +1,196 @@
+// 报告 → 页面用的样子。页面和 3D 只认这里的类型，不直接碰引擎字段。
+import { type Category, checkOf, interimCategory, interimPackageName, interimPlan } from './interim';
+import type { Bundle, PlanStep, RawItem, RawStep } from './types';
+
+export type Status = 'pass' | 'fail' | 'unchecked';
+
+export interface Suggestion {
+  kind: 'no_reprint' | 'change_model';
+  text: string;
+  verified?: boolean;
+}
+
+export interface Issue {
+  id: string;
+  check: string;
+  status: Status;
+  /** 只有不通过的才有类别 */
+  category: Category | null;
+  step: number;
+  /** 这一步里的第几个动作，从 1 数；报告没写就是 0 */
+  action: number;
+  title: string;
+  heading: string;
+  sub: string;
+  summary: string;
+  /** 未查的原因 */
+  reason: string;
+  /** undefined：报告没有这个字段。空数组：引擎说没有办法 */
+  suggestions?: Suggestion[];
+  raw: RawItem;
+}
+
+export interface Action {
+  n: number;
+  step: number;
+  raw: RawStep;
+  status: Status;
+}
+
+export interface Step extends PlanStep {
+  checked: boolean;
+  /** 这一步最重的一类；没查过是 'unchecked' */
+  mark: Mark;
+}
+
+export type Mark = Category | Status;
+
+export interface Model {
+  id: string;
+  name: string;
+  version: string;
+  versionNote: string;
+  issues: Issue[];
+  actions: Action[];
+  steps: Step[];
+  /** 装配包写没写全部步骤。没写就不能说「其余 N 步」 */
+  planKnown: boolean;
+  problems: { part: string; text: string }[];
+  notes: string[];
+  bundle: Bundle;
+}
+
+export const CATEGORY_LABEL: Record<Category, string> = {
+  cannot_assemble: '装不上',
+  hard: '难装',
+  cannot_remove: '拆不出',
+  low_margin: '余量小',
+  other: '不通过',
+};
+export const MARK_LABEL: Record<Mark, string> = { ...CATEGORY_LABEL, fail: '不通过', unchecked: '未查', pass: '通过' };
+
+const ORDER: Mark[] = ['cannot_assemble', 'other', 'fail', 'hard', 'cannot_remove', 'low_margin', 'unchecked', 'pass'];
+export const severity = (m: Mark) => ORDER.indexOf(m);
+export const markOf = (i: Issue): Mark => i.category ?? i.status;
+export const worst = (marks: Mark[]): Mark =>
+  marks.reduce<Mark>((a, b) => (severity(b) < severity(a) ? b : a), marks.length ? 'pass' : 'unchecked');
+
+const CATEGORIES = new Set<string>(['cannot_assemble', 'hard', 'cannot_remove', 'low_margin']);
+const ENGINE_ALIAS: Record<string, Category> = { hard_to_assemble: 'hard' };
+
+function categoryOf(item: RawItem): Category {
+  const c = item.category;
+  if (typeof c === 'string') return CATEGORIES.has(c) ? (c as Category) : (ENGINE_ALIAS[c] ?? 'other');
+  return interimCategory(item);
+}
+
+function toStatus(s: string): Status {
+  // 不认识的一律当未查，绝不当通过
+  return s === 'pass' || s === 'fail' ? s : 'unchecked';
+}
+
+export function parseStep(id: string): number {
+  const m = /^(\d+)/.exec(id);
+  return m ? Number(m[1]) : 0;
+}
+
+export function shortLabel(label: string): string {
+  return label.replace(/（.*?）/g, '').trim();
+}
+
+export function partLabel(b: Bundle, part: string): string {
+  const label = b.assembly.parts[part]?.label;
+  return label ? shortLabel(label) : '一个没写名字的零件';
+}
+
+/** 引擎的整句里偶尔夹着内部编号（零件名、孔号、文件名、动作号），换成人看得懂的名称 */
+export function forHumans(b: Bundle, text: string, actionNo?: Map<string, number>): string {
+  let out = text.replace(/（[^（）]*\.(step|stp)[^（）]*）/gi, '');
+  for (const h of b.assembly.holes ?? []) out = out.replaceAll(`（${h.id}）`, '').replaceAll(h.id, h.label);
+  for (const name of Object.keys(b.assembly.parts).sort((x, y) => y.length - x.length)) {
+    out = out.replace(new RegExp(`(?<![\\w.])${name}(?![\\w.])`, 'g'), partLabel(b, name));
+  }
+  return out.replace(/第? ?(\d+[a-z]) ?步?/g, (all, id) => {
+    const n = actionNo?.get(id);
+    return n ? `第 ${parseStep(id)} 步动作 ${n}` : all;
+  });
+}
+
+export function buildModel(bundle: Bundle): Model {
+  const { report, assembly } = bundle;
+  const seen = new Map<number, number>();
+  const actionNo = new Map<string, number>();
+  const actionSteps = assembly.steps.filter((s) => s.action !== 'state');
+  for (const s of actionSteps) {
+    const step = parseStep(s.id);
+    const n = (seen.get(step) ?? 0) + 1;
+    seen.set(step, n);
+    actionNo.set(s.id, n);
+  }
+
+  const issues = report.items.map((item): Issue => {
+    const status = toStatus(item.status);
+    const [heading, ...rest] = item.title.split('：');
+    const known = item.status === 'pass' || item.status === 'fail' || item.status === 'unchecked';
+    return {
+      id: item.id,
+      check: checkOf(item.id),
+      status,
+      category: status === 'fail' ? categoryOf(item) : null,
+      step: parseStep(item.step),
+      action: actionNo.get(item.step) ?? 0,
+      title: item.title,
+      heading,
+      sub: rest.join('：'),
+      summary: forHumans(bundle, item.summary, actionNo),
+      reason:
+        status !== 'unchecked' ? ''
+        : !known ? '引擎给了一个这个页面不认识的结果，按未查算'
+        : forHumans(bundle, String(item.details?.reason ?? item.summary.replace(/^未查：/, '')), actionNo) || '引擎没写原因',
+      suggestions: item.suggestions
+        ?.filter((s) => s.kind === 'no_reprint' || s.kind === 'change_model')
+        .map((s) => ({ kind: s.kind as Suggestion['kind'], text: forHumans(bundle, s.text, actionNo), verified: s.verified })),
+      raw: item,
+    };
+  });
+
+  const actions = actionSteps.map((raw): Action => {
+    const own = issues.filter((i) => i.raw.step === raw.id).map((i) => i.status);
+    return {
+      n: actionNo.get(raw.id)!,
+      step: parseStep(raw.id),
+      raw,
+      status: own.includes('fail') ? 'fail' : own.length === 0 || own.includes('unchecked') ? 'unchecked' : 'pass',
+    };
+  });
+
+  const plan = report.plan?.steps?.length ? report.plan.steps : interimPlan(report.package.name);
+  const checked = new Set(issues.map((i) => i.step));
+  const base: PlanStep[] = plan ?? [...checked].sort((a, b) => a - b).map((n) => ({ n, name: '', desc: '' }));
+  const steps = base.map((s): Step => {
+    const own = issues.filter((i) => i.step === s.n);
+    // 一步里只要有没查的，就不能标成通过：worst() 里未查排在通过前面
+    return { ...s, checked: own.length > 0, mark: worst(own.map(markOf)) };
+  });
+
+  const version = report.package.version ?? bundle.version;
+  return {
+    id: bundle.id,
+    name: interimPackageName(report.package.name),
+    version: version?.name ?? '没写版本名',
+    versionNote: version?.note ?? '',
+    issues,
+    actions,
+    steps,
+    planKnown: !!plan,
+    problems: Object.entries(report.inputs ?? {})
+      .filter(([, v]) => v.problem)
+      .map(([part, v]) => ({ part, text: `${partLabel(bundle, part)}：${forHumans(bundle, v.problem!)}` })),
+    notes: report.notes ?? [],
+    bundle,
+  };
+}
+
+export const issuesOf = (m: Model, step: number) =>
+  m.issues.filter((i) => i.step === step).sort((a, b) => severity(markOf(a)) - severity(markOf(b)));
+export const uncheckedSteps = (m: Model) => m.steps.filter((s) => !s.checked).length;
