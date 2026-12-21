@@ -4,7 +4,7 @@ import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 
 // 只替换 WebGL 那一层，网格、报告、组件都是真的
-const gl = vi.hoisted(() => ({ broken: false }));
+const gl = vi.hoisted(() => ({ broken: false, drawn: [] as unknown[] }));
 vi.mock('three', async (orig) => ({
   ...(await orig<typeof import('three')>()),
   WebGLRenderer: class {
@@ -17,7 +17,12 @@ vi.mock('three', async (orig) => ({
     getPixelRatio() { return 1; }
     setSize() {}
     getDrawingBufferSize(v: any) { return v.set(1440, 900); }
-    render(s: any) { s.updateMatrixWorld(); }
+    autoClear = true;
+    render(s: any) {
+      s.updateMatrixWorld();
+      gl.drawn.push({ s, clear: this.autoClear });
+    }
+    clearDepth() { gl.drawn.push('清深度'); }
     dispose() {}
     forceContextLoss() {}
   },
@@ -131,4 +136,43 @@ it('窗口变小，镜头跟着重新取景；人转过就不抢', async () => {
   act(() => v.onUserInput());
   await resize(1440);
   expect(v.view.mmPerPx).toBe(now);
+});
+
+it('开剖面：被切掉的那半先画、画在最底下；关掉就没有', async () => {
+  const scene = buildScene(sample('原样'), 14, 2, null);
+  const draw = async (props: object) => {
+    r.rerender(<Viewer3D {...common} scene={scene} viewKey="a" {...props} />);
+    await wait();
+    gl.drawn = [];
+    act(() => (v as any).draw());
+    return gl.drawn as any[];
+  };
+  const r = render(<Viewer3D {...common} scene={scene} viewKey="a" />);
+  const { nodes, under, scene: main } = (await wait(), v as any);
+
+  expect(await draw({ section: false })).toEqual([{ s: main, clear: true }]);
+  // 影子画完只清深度，正常零件盖在上面，不能把影子一起擦掉
+  expect(await draw({ section: true })).toEqual([{ s: under, clear: true }, '清深度', { s: main, clear: false }]);
+  for (const cutAt of [0, 2]) {
+    await draw({ section: true, cutAt });
+    for (const n of nodes.values()) {
+      const [keep] = n.solid.material.clippingPlanes;
+      expect(n.ghost.group.visible).toBe(true);
+      expect(n.ghost.group.position).toEqual(n.group.position);
+      // 正好是切掉的那一侧：两边合起来是整件，不重不漏
+      for (const m of [n.ghost.fill, n.ghost.line]) {
+        const [cut] = m.material.clippingPlanes;
+        expect(cut.normal.dot(keep.normal)).toBeCloseTo(-1);
+        expect(cut.constant).toBeCloseTo(-keep.constant);
+      }
+    }
+  }
+  // 拆开看时影子跟着自己的件走
+  await draw({ section: true, explode: true });
+  for (const n of nodes.values()) expect(n.ghost.group.position).toEqual(n.group.position);
+  expect(await draw({ section: false })).toEqual([{ s: main, clear: true }]);
+  // 换掉的零件，影子也一起拿走
+  r.rerender(<Viewer3D {...common} section scene={buildScene(B, 14, 3, null)} viewKey="a" />);
+  await wait();
+  expect(under.children).toHaveLength(nodes.size);
 });
