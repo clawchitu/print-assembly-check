@@ -1,0 +1,94 @@
+.rail {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+.rail-strip {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  padding: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  position: relative;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.rail-strip li {
+  flex: none;
+}
+.cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 28px;
+  height: 52px;
+  border-radius: var(--r);
+  line-height: 1;
+}
+.cell-n {
+  color: var(--muted);
+}
+.cell.on {
+  flex-direction: row;
+  gap: 10px;
+  padding: 0 12px;
+  border: 2px solid var(--accent);
+  line-height: 1.35;
+}
+.cell-text {
+  display: flex;
+  flex-direction: column;
+  white-space: nowrap;
+}
+.cell-text b {
+  font-weight: 600;
+}
+.cell .bad {
+  color: var(--bad);
+}
+@media (hover: hover) {
+  .cell:not(.on):hover {
+    background: var(--bg);
+  }
+}
+.rail-sum .tallies {
+  flex-direction: column;
+  gap: 4px;
+}
+.rail-sum .tally:not(.muted) {
+  font-weight: 600;
+}
+.rail-end {
+  flex: none;
+}
+.rail-tip {
+  position: fixed;
+  z-index: 20;
+  transform: translate(-50%, -100%);
+  padding: 6px 10px;
+  border-radius: var(--r);
+  background: var(--ink);
+  color: var(--surface);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.rail.compact {
+  gap: 4px;
+}
+.rail.compact .cell {
+  min-width: 44px;
+}
+.rail.compact .cell.on {
+  min-width: 124px;
+}
+.rail.compact .cell-text b {
+  font-size: 14px;
+}

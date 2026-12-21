@@ -1,0 +1,267 @@
+import { type ReactNode, Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { CATEGORY_LABEL, type Issue, type Model, markOf } from '../model/model';
+import { comparePath, go, homePath, reportPath } from '../route';
+import { ActionNote } from '../ui/ActionNote';
+import { ActionTabs } from '../ui/ActionTabs';
+import { AllSteps } from '../ui/AllSteps';
+import { IssueBody } from '../ui/IssueCard';
+import { IssueList } from '../ui/IssueList';
+import { Menu } from '../ui/Menu';
+import { type Stop, Sheet } from '../ui/Sheet';
+import { StatusMark } from '../ui/StatusMark';
+import { StepRail } from '../ui/StepRail';
+import { Switch } from '../ui/Switch';
+import { Verdict } from '../ui/Verdict';
+import { Icon } from '../ui/icons';
+import { type Sample, imageUrl } from './source';
+import { useNarrow, useOnce, useRect } from './useLayout';
+import { type Player, usePlayer } from './usePlayer';
+import '../ui/controls.css';
+import './bench.css';
+
+const Stage = lazy(() => import('./Stage'));
+
+export interface BenchProps {
+  model: Model;
+  issueId: string | null;
+  samples: Sample[];
+  issueFooter?: (i: Issue) => ReactNode;
+}
+
+export function Bench({ model, issueId, samples, issueFooter }: BenchProps) {
+  const narrow = useNarrow();
+  const p = usePlayer(model, issueId);
+  const [section, setSection] = useState(true);
+  const [explode, setExplode] = useState(false);
+  const [cut, setCut] = useState(0);
+  const [steps, setSteps] = useState(false);
+  const held = useOnce('held-step');
+
+  // 地址跟着展开的问题走，复制出去别人打开就是这一条
+  useEffect(() => {
+    go(reportPath(model.id, p.issue?.id), true);
+  }, [model.id, p.issue?.id]);
+
+  const head = useRef<HTMLElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLElement>(null);
+  const h = useRect(head);
+  const b = useRect(bar);
+  const r = useRect(root);
+
+  const stops = useMemo(() => {
+    const low = 104;
+    // 3D 不能小于屏高的 40%
+    return { low, half: Math.max(low, Math.min(Math.round(r.height * 0.4), Math.round(r.height * 0.6) - Math.round(h.height))), full: Math.round(r.height - 56) };
+  }, [r.height, h.height]);
+  const [stop, setStop] = useState<Stop>('half');
+
+  const insets = narrow
+    ? { top: h.height + 16, right: 8, bottom: stop === 'low' ? stops.low : stops.half, left: 8 }
+    : { top: h.height + 24, right: 420, bottom: b.height + 28, left: 24 };
+
+  const info = model.steps.find((s) => s.n === p.step);
+  const checked = !!info?.checked;
+  const versions = samples.some((s) => s.id === model.id) ? samples : [];
+  const other = undefined as Sample | undefined; // 对比页在下一个 PR，先不露入口
+  const ready = r.width > 0 && h.height > 0;
+
+  const title = (
+    <>
+      <div className="bench-name">
+        <a className="icon-btn home" href={homePath()} aria-label="回入口" onClick={(e) => { e.preventDefault(); go(homePath()); }}>
+          <Icon name="back" size={20} />
+        </a>
+        <h1>{model.name}</h1>
+        {versions.length > 1 ? (
+          <Menu
+            label={<><span className="muted">版本</span> {model.version}</>}
+            value={model.id}
+            items={versions}
+            onPick={(id) => go(reportPath(id))}
+          />
+        ) : (
+          <span className="muted">{model.version}</span>
+        )}
+        {narrow && other && (
+          <button className="icon-btn" aria-label="对比两版" onClick={() => go(comparePath(versions[0].id === model.id ? model.id : versions[0].id, versions[0].id === model.id ? other.id : model.id))}>
+            <Icon name="compare" size={20} />
+          </button>
+        )}
+      </div>
+      <Verdict model={model} step={p.step} size={narrow ? 18 : 20} />
+    </>
+  );
+
+  const stage = ready && (
+    <Suspense fallback={null}>
+      <Stage
+        scene={p.scene}
+        section={section}
+        cutAt={cut}
+        explode={explode}
+        insets={insets}
+        playback={p.playback}
+        onPlayed={p.played}
+        onTouch={p.stop}
+        viewKey={p.viewKey}
+        closeUp={narrow ? 1.9 : 1}
+        fallback={model.bundle.report.images?.[0] && checked ? imageUrl(model.id, model.bundle.report.images[0]) : undefined}
+        label={`第 ${p.step} 步的 3D 画面${section ? '，沿销轴剖开' : ''}`}
+      />
+    </Suspense>
+  );
+  const empty = !p.scene.parts.length && (
+    <div className="stage-empty muted" style={{ top: insets.top, right: insets.right, bottom: insets.bottom, left: insets.left }}>
+      <p>{checked ? '模型和这份报告对不上，或者没有带模型，所以不画 3D。文字结论不受影响。' : '这一步还没查，这版没有它的模型。'}</p>
+    </div>
+  );
+  const missing = p.scene.parts.length > 0 && p.scene.missing.length > 0 && (
+    <p className="stage-missing small" style={{ left: insets.left, bottom: insets.bottom + 8 }}>
+      没画：{p.scene.missing.join('、')}（没有能用的模型）
+    </p>
+  );
+  const all = steps && <AllSteps model={model} step={p.step} onStep={p.goStep} onClose={() => setSteps(false)} />;
+  const note = <ActionNote model={model} step={p.step} action={p.action} />;
+  const list = <IssueList model={model} step={p.step} openId={p.issue?.id ?? null} onOpen={p.open} footer={issueFooter} />;
+  const tabs = <ActionTabs actions={model.actions.filter((a) => a.step === p.step)} value={p.action} onPick={p.pickAction} />;
+  const stepHead = (
+    <div className="step-head">
+      <h2>第 {p.step} 步　{info?.name}</h2>
+      {info?.desc && <p className="small muted">{info.desc}</p>}
+    </div>
+  );
+
+  if (narrow) {
+    return (
+      <main className="bench narrow" ref={root}>
+        {stage}
+        {empty}
+        {missing}
+        <header className="bench-head card" ref={head}>{title}</header>
+        <Sheet
+          label={`第 ${p.step} 步的问题`}
+          stop={stop} onStop={setStop} stops={stops}
+          head={
+            <div className="sheet-tools">
+              <PlayButton p={p} disabled={!checked} compact />
+              <Switch on={section} onChange={setSection}>剖面</Switch>
+              <StepRail model={model} step={p.step} onStep={p.goStep} onHold={held.done} compact />
+              <button className="btn icon-only" aria-label="全部步骤" onClick={() => setSteps(true)}>
+                <Icon name="list" size={20} />
+              </button>
+            </div>
+          }
+        >
+          {stop === 'full' ? (
+            <>
+              {stepHead}
+              <div className="pad">{tabs}</div>
+              <div className="narrow-tools pad">
+                <button className="btn" disabled={p.atStart} onClick={() => p.move(-1)}><Icon name="prev" />上一步</button>
+                <button className="btn" disabled={p.atEnd} onClick={() => p.move(1)}>下一步<Icon name="next" /></button>
+                <Switch on={explode} onChange={setExplode}>拆开看</Switch>
+              </div>
+              {explode && <p className="pad small muted">拆开的距离只是为了看清。</p>}
+              {note}
+              {list}
+            </>
+          ) : (
+            <Glance model={model} p={p} onMore={() => setStop('full')} hint={!held.used} />
+          )}
+        </Sheet>
+        {all}
+      </main>
+    );
+  }
+
+  return (
+    <main className="bench" ref={root}>
+      {stage}
+      {empty}
+      {missing}
+      <header className="bench-head card" ref={head}>{title}</header>
+      {other && (
+        <button className="btn bench-compare" onClick={() => {
+          const first = versions[0].id;
+          go(first === model.id ? comparePath(first, other.id) : comparePath(first, model.id));
+        }}>
+          <Icon name="compare" />对比两版
+        </button>
+      )}
+      <aside className="bench-side card" aria-label={`第 ${p.step} 步的问题`}>
+        {stepHead}
+        <div className="pad">{tabs}</div>
+        {note}
+        {list}
+      </aside>
+      <div className="bench-bar card" ref={bar}>
+        <div className="bar-row">
+          <button className="btn" disabled={p.atStart} onClick={() => p.move(-1)}><Icon name="prev" />上一步</button>
+          <PlayButton p={p} disabled={!checked} />
+          <button className="btn" disabled={p.atEnd} onClick={() => p.move(1)}>下一步<Icon name="next" /></button>
+          <span className="small muted">第 {p.step} 步{checked && `　动作 ${p.action}`}</span>
+          <div className="bar-right">
+            {explode && <span className="small muted">拆开的距离只是为了看清</span>}
+            {section && checked && (
+              <label className="cut small muted">
+                切面位置
+                <input type="range" min={-12} max={12} step={0.1} value={cut} aria-valuetext={`离销轴 ${cut.toFixed(1)} 毫米`} onChange={(e) => setCut(Math.abs(Number(e.target.value)) < 0.4 ? 0 : Number(e.target.value))} />
+              </label>
+            )}
+            <Switch on={section} onChange={setSection}>剖面</Switch>
+            <Switch on={explode} onChange={setExplode}>拆开看</Switch>
+          </div>
+        </div>
+        <div className="bar-row rail-row">
+          <button className="btn tall" onClick={() => setSteps(true)}><Icon name="list" />全部步骤</button>
+          <StepRail model={model} step={p.step} onStep={p.goStep} />
+        </div>
+      </div>
+      {all}
+    </main>
+  );
+}
+
+function PlayButton({ p, disabled, compact }: { p: Player; disabled: boolean; compact?: boolean }) {
+  const text = p.playback === 'play' ? '暂停' : p.playback === 'pause' ? '接着播' : '播放这一步';
+  return (
+    <button className={compact ? 'btn accent icon-only' : 'btn accent play'} disabled={disabled} aria-label={text} onClick={p.toggle}>
+      <Icon name={p.playback === 'play' ? 'pause' : 'play'} size={compact ? 20 : 16} />
+      {!compact && text}
+    </button>
+  );
+}
+
+/** 抽屉半开时：不用滚就看到标题、一句原因、不用重打的办法 */
+function Glance({ model, p, onMore, hint }: { model: Model; p: Player; onMore: () => void; hint: boolean }) {
+  const i = p.issue;
+  const step = model.steps.find((s) => s.n === p.step);
+  return (
+    <div className="glance">
+      {i ? (
+        <section className={i.status === 'fail' ? 'issue bad' : 'issue'}>
+          <h3>
+            <button className="issue-head" onClick={onMore}>
+              <StatusMark mark={markOf(i)} />
+              <span className="issue-title">
+                {i.category && <b className="issue-cat">{CATEGORY_LABEL[i.category]}</b>}
+                <span className="on">{i.heading}</span>
+              </span>
+              {i.action > 0 && <span className="small muted">动作 {i.action}</span>}
+              <Icon name="up" />
+            </button>
+          </h3>
+          <IssueBody model={model} issue={i} brief />
+        </section>
+      ) : (
+        <div className="step-head">
+          <h2>第 {p.step} 步　{step?.name}</h2>
+          <p className="small muted">{step?.checked ? `动作 ${p.action}：${model.actions.find((a) => a.step === p.step && a.n === p.action)?.raw.title ?? ''}` : step?.desc}</p>
+        </div>
+      )}
+      <button className="glance-more link" onClick={onMore}>展开看全部<Icon name="up" /></button>
+      {hint && <p className="glance-hint small muted">长按格子，看那一步是哪一类。</p>}
+    </div>
+  );
+}

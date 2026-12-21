@@ -35,6 +35,8 @@ export interface Action {
   step: number;
   raw: RawStep;
   status: Status;
+  /** 这个动作最重的一类；有没查的就不会是通过 */
+  mark: Mark;
 }
 
 export interface Step extends PlanStep {
@@ -50,6 +52,7 @@ export interface Model {
   name: string;
   version: string;
   versionNote: string;
+  versionKnown: boolean;
   issues: Issue[];
   actions: Action[];
   steps: Step[];
@@ -155,11 +158,13 @@ export function buildModel(bundle: Bundle): Model {
   });
 
   const actions = actionSteps.map((raw): Action => {
-    const own = issues.filter((i) => i.raw.step === raw.id).map((i) => i.status);
+    const mine = issues.filter((i) => i.raw.step === raw.id);
+    const own = mine.map((i) => i.status);
     return {
       n: actionNo.get(raw.id)!,
       step: parseStep(raw.id),
       raw,
+      mark: worst(mine.map(markOf)),
       status: own.includes('fail') ? 'fail' : own.length === 0 || own.includes('unchecked') ? 'unchecked' : 'pass',
     };
   });
@@ -182,6 +187,7 @@ export function buildModel(bundle: Bundle): Model {
     name: interimPackageName(report.package.name),
     version: version?.name ?? '没写版本名',
     versionNote: version?.note ?? '',
+    versionKnown: !!version?.name,
     issues,
     actions,
     steps,

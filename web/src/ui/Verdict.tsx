@@ -27,7 +27,7 @@ export function Verdict({ model, step, size = 20, showStep = true }: { model: Mo
       </p>
       <Tallies list={tally(model, step)} size={size} />
       <OtherSteps model={model} step={step} size={size} />
-      <Coverage model={model} size={size} />
+      <Coverage model={model} step={step} size={size} />
       {model.problems.map((p) => (
         <p key={p.part} className="verdict-problem">
           {p.text}。用到它的几项没有查。
@@ -53,13 +53,15 @@ export function OtherSteps({ model, step, size = 20 }: { model: Model; step: num
   );
 }
 
-export function Coverage({ model, size = 20 }: { model: Model; size?: number }) {
+export function Coverage({ model, step, size = 20 }: { model: Model; step: number; size?: number }) {
   const rest = uncheckedSteps(model);
+  // 正看着的这一步也没查时，「其余」就不对了
+  const here = model.steps.some((s) => s.n === step && !s.checked);
   if (model.planKnown && !rest) return null;
   return (
     <p className="verdict-rest">
       <StatusMark mark="unchecked" size={size} />
-      {model.planKnown ? `其余 ${rest} 步未查` : '一共几步没写，报告里没有的步骤都没查'}
+      {model.planKnown ? here ? `连这一步，一共 ${rest} 步未查` : `其余 ${rest} 步未查` : '一共几步没写，报告里没有的步骤都没查'}
     </p>
   );
 }

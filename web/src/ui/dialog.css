@@ -1,0 +1,59 @@
+.dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-width: none;
+  max-height: min(720px, calc(100dvh - 64px));
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.dialog::backdrop {
+  background: rgb(28 31 35 / 28%);
+}
+.dialog-box {
+  display: flex;
+  flex-direction: column;
+  max-height: inherit;
+}
+.dialog header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 8px 8px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.dialog h2 {
+  font-size: var(--fs-title);
+  font-weight: 600;
+}
+.dialog-main {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.dialog footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px calc(12px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+}
+.icon-btn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r);
+  color: var(--muted);
+}
+@media (max-width: 760px) {
+  .dialog {
+    width: 100vw;
+    max-height: calc(100dvh - 48px);
+    margin: auto 0 0;
+    border-radius: var(--r-card) var(--r-card) 0 0;
+    border-width: 1px 0 0;
+  }
+}

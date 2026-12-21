@@ -21,6 +21,8 @@ export interface Remedy {
 }
 export interface Detail {
   body: { lead?: string; text: string }[];
+  /** 地方小的时候只写这一句 */
+  short: string;
   remedies: Remedy[];
   /** 引擎明确说没有的那几类办法 */
   noRemedy: Remedy['kind'][];
@@ -31,7 +33,7 @@ export interface Detail {
 const mm = (v: unknown, digits = 2) => (typeof v === 'number' ? `${v.toFixed(digits)} mm` : '没写');
 const cell = (text: string, tone?: Cell['tone']): Cell => ({ text, tone });
 const FIT: Record<string, string> = { tight: '紧配合', slip: '滑配合', loose: '松，间隙大', self_tap: '自攻', clash: '过盈太大，压不进' };
-const fitName = (fit: unknown) => (typeof fit === 'string' ? (FIT[fit] ?? '不认识的配合') : '没写');
+export const fitName = (fit: unknown) => (typeof fit === 'string' ? (FIT[fit] ?? '不认识的配合') : '没写');
 /** 误差范围里最紧和最松不是一类时，两头都要写 */
 export const fitText = (l: any): string =>
   l.fit === null ? '没找到孔'
@@ -77,13 +79,16 @@ export const sameStepItem = (m: Model, issue: Issue, check: string) =>
 
 export function detailOf(m: Model, issue: Issue): Detail {
   const d = issue.raw.details ?? {};
-  const out: Detail = { body: [{ text: issue.summary }], remedies: [], noRemedy: [], unknown: '', evidence: evidenceOf(m, issue) };
+  const out: Detail = { body: [{ text: issue.summary }], short: '', remedies: [], noRemedy: [], unknown: '', evidence: evidenceOf(m, issue) };
   if (issue.status === 'unchecked') {
     out.body = [{ lead: '没查的原因：', text: issue.reason }];
+    out.short = `没查的原因：${issue.reason}`;
     return out;
   }
   if (issue.check === 'entry' && issue.status === 'fail') out.body = entryBody(m, d) ?? out.body;
   if (issue.check === 'removal') Object.assign(out, removal(m, issue, d));
+
+  out.short ||= out.body[0].text;
 
   if (issue.suggestions) {
     out.remedies = issue.suggestions;
@@ -139,7 +144,9 @@ function removal(m: Model, issue: Issue, d: any): Partial<Detail> {
     ok.length === 1
       ? [{ kind: 'no_reprint', text: `先拆${ok[0].removed_first.map((p: string) => partLabel(m.bundle, p)).join('、')}，再${stripParen(ok[0].side)}。` }]
       : [];
-  return { body, remedies, unknown: `${unknown.replace(/（.*?）/g, '').replace('本轮未查', '，本轮未查')}。` };
+  const who = [...new Set(direct.flatMap((x) => (x.blocked_by ?? []).map((b: any) => partLabel(m.bundle, b.part))))];
+  const short = who.length ? `不能直接顶出：${who.join('、')} 挡着。` : '';
+  return { body, short, remedies, unknown: `${unknown.replace(/（.*?）/g, '').replace('本轮未查', '，本轮未查')}。` };
 }
 const stripParen = (s: string) => String(s ?? '').replace(/（.*?）/g, '');
 
