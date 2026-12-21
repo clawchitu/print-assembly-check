@@ -53,7 +53,7 @@ export async function loadBundle(id: string): Promise<Bundle> {
     getJson<MeshMap>(`${dir}/meshes.json`).catch((): MeshMap => ({})),
     loadSamples().catch((): Sample[] => []),
   ]);
-  if (!Array.isArray(report?.items) || !report.package || !Array.isArray(assembly?.steps) || !assembly.parts) throw new LoadError('broken');
+  if (!Array.isArray(report?.items) || !report.package || !Array.isArray(assembly?.steps) || !assembly.parts || report.report_id !== id) throw new LoadError('broken');
   return { id, report, assembly, meshes: matching(report, meshes), version: list.find((s) => s.id === id) };
 }
 

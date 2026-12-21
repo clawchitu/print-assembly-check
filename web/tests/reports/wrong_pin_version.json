@@ -26,7 +26,7 @@
    "project": "小布同学 xiaobu-robot（https://github.com/clawchitu/xiaobu-robot）",
    "walle_commit": "cf47a27",
    "palm_version": "手掌 v3（2026-12-13，盘 8c）",
-   "grip_mm": 30,
+   "grip_mm": 30.0,
    "exported_by": "tools/export_walle_step14.py"
   }
  },
@@ -952,7 +952,7 @@
     {
      "key": "free_play",
      "label": "左内连杆 不扶时能横着跑",
-     "value": 2,
+     "value": 2.0,
      "unit": "mm",
      "source": "geometry",
      "at_least": true
@@ -960,7 +960,7 @@
     {
      "key": "pin_diameter",
      "label": "销径",
-     "value": 2,
+     "value": 2.0,
      "unit": "mm",
      "source": "drawing",
      "ref": "standard_parts.pin_d2x12.diameter",
@@ -988,7 +988,7 @@
    "anchors": [
     {
      "at": [
-      -6,
+      -6.0,
       22.2,
       20.95
      ],
@@ -1017,11 +1017,11 @@
    ],
    "details": {
     "play": {
-     "max_free_mm": 2,
+     "max_free_mm": 2.0,
      "unbounded": true,
-     "direction_deg": 190,
+     "direction_deg": 190.0,
      "stopped_by": [],
-     "searched_to_mm": 2,
+     "searched_to_mm": 2.0,
      "not_a_stop": [],
      "rotation": "未查"
     },
@@ -1029,7 +1029,7 @@
      {
       "hole": "link_a_l.A",
       "allowed_mm": 0.096,
-      "hole_offset_mm": 0,
+      "hole_offset_mm": 0.0,
       "margin_mm": -1.904
      }
     ]
@@ -1127,14 +1127,14 @@
       "hole": "palm.A_l.guard",
       "label": "护板",
       "found": true,
-      "diameter": 2,
+      "diameter": 2.0,
       "z": [
-       -3,
-       0
+       -3.0,
+       0.0
       ],
-      "offset_mm": 0,
+      "offset_mm": 0.0,
       "open": true,
-      "entry_chamfer_mm": 0,
+      "entry_chamfer_mm": 0.0,
       "problems": []
      },
      {
@@ -1146,23 +1146,23 @@
        -8.65,
        -4.25
       ],
-      "offset_mm": 0,
+      "offset_mm": 0.0,
       "open": true,
-      "entry_chamfer_mm": 0,
+      "entry_chamfer_mm": 0.0,
       "problems": []
      },
      {
       "hole": "palm.A_l.deck",
       "label": "顶板",
       "found": true,
-      "diameter": 2,
+      "diameter": 2.0,
       "z": [
        -11.7,
        -8.85
       ],
-      "offset_mm": 0,
+      "offset_mm": 0.0,
       "open": true,
-      "entry_chamfer_mm": 0,
+      "entry_chamfer_mm": 0.0,
       "problems": []
      }
     ]
@@ -1270,9 +1270,9 @@
       "hole": "palm.A_l.guard",
       "label": "护板",
       "part": "palm",
-      "diameter": 2,
-      "diameter_max": 2,
-      "hole_length_mm": 3,
+      "diameter": 2.0,
+      "diameter_max": 2.0,
+      "hole_length_mm": 3.0,
       "length_mm": null,
       "clearance_mm": [
        -0.008,
@@ -1281,21 +1281,21 @@
       "fit": "tight",
       "fit_at_loosest": "tight",
       "declared_fit": "tight",
-      "entry_chamfer_mm": 0,
+      "entry_chamfer_mm": 0.0,
       "allowed_offset_mm": -0.004,
-      "offset_mm": 0,
+      "offset_mm": 0.0,
       "open": true,
-      "thicker_mm": 0,
+      "thicker_mm": 0.0,
       "short_mm": null,
       "measured": true,
       "tight_parts": [],
       "surely_tight_parts": [],
       "reached": null,
       "z": [
-       -3,
-       0
+       -3.0,
+       0.0
       ],
-      "mouth": 0
+      "mouth": 0.0
      },
      {
       "hole": "link_a_l.A",
@@ -1312,11 +1312,11 @@
       "fit": "slip",
       "fit_at_loosest": "slip",
       "declared_fit": "slip",
-      "entry_chamfer_mm": 0,
+      "entry_chamfer_mm": 0.0,
       "allowed_offset_mm": 0.096,
-      "offset_mm": 0,
+      "offset_mm": 0.0,
       "open": true,
-      "thicker_mm": 0,
+      "thicker_mm": 0.0,
       "short_mm": null,
       "measured": true,
       "tight_parts": [],
@@ -1332,8 +1332,8 @@
       "hole": "palm.A_l.deck",
       "label": "顶板",
       "part": "palm",
-      "diameter": 2,
-      "diameter_max": 2,
+      "diameter": 2.0,
+      "diameter_max": 2.0,
       "hole_length_mm": 2.85,
       "length_mm": null,
       "clearance_mm": [
@@ -1343,11 +1343,11 @@
       "fit": "tight",
       "fit_at_loosest": "tight",
       "declared_fit": "tight",
-      "entry_chamfer_mm": 0,
+      "entry_chamfer_mm": 0.0,
       "allowed_offset_mm": -0.004,
-      "offset_mm": 0,
+      "offset_mm": 0.0,
       "open": true,
-      "thicker_mm": 0,
+      "thicker_mm": 0.0,
       "short_mm": null,
       "measured": true,
       "tight_parts": [],
@@ -1467,7 +1467,7 @@
     {
      "key": "offset.link_a_l.A",
      "label": "左内连杆 入口会偏",
-     "value": 2,
+     "value": 2.0,
      "unit": "mm",
      "source": "geometry",
      "ref": "holes.link_a_l.A",
@@ -1476,7 +1476,7 @@
     {
      "key": "offset.palm.A_l.deck",
      "label": "顶板 入口会偏",
-     "value": 0,
+     "value": 0.0,
      "unit": "mm",
      "source": "geometry",
      "ref": "holes.palm.A_l.deck"
@@ -1484,7 +1484,7 @@
     {
      "key": "pin_diameter",
      "label": "销径",
-     "value": 2,
+     "value": 2.0,
      "unit": "mm",
      "source": "drawing",
      "ref": "standard_parts.pin_d2x12.diameter",
@@ -1524,7 +1524,7 @@
    "anchors": [
     {
      "at": [
-      -6,
+      -6.0,
       22.2,
       20.95
      ],
@@ -1534,7 +1534,7 @@
     },
     {
      "at": [
-      -6,
+      -6.0,
       22.2,
       16.35
      ],
@@ -1570,7 +1570,7 @@
       "hole": "palm.A_l.guard",
       "kind": "hand",
       "allowed_mm": -0.004,
-      "guide_chamfer_mm": 0,
+      "guide_chamfer_mm": 0.0,
       "source": "第一层：手送销对孔（看得见），不算盲装",
       "expected_offset_mm": null,
       "status": "pass"
@@ -1579,9 +1579,9 @@
       "hole": "link_a_l.A",
       "kind": "moving",
       "allowed_mm": 0.096,
-      "guide_chamfer_mm": 0,
+      "guide_chamfer_mm": 0.0,
       "source": "活动件 左内连杆，靠第 14b 步定位",
-      "expected_offset_mm": 2,
+      "expected_offset_mm": 2.0,
       "status": "fail",
       "at_least": true,
       "guide": "孔口无导向（没有倒角或喇叭口）"
@@ -1590,9 +1590,9 @@
       "hole": "palm.A_l.deck",
       "kind": "fixed",
       "allowed_mm": 0.05,
-      "guide_chamfer_mm": 0,
+      "guide_chamfer_mm": 0.0,
       "source": "固定件上的孔，按模型里离销轴多远算",
-      "expected_offset_mm": 0,
+      "expected_offset_mm": 0.0,
       "status": "pass",
       "guide": "孔口无导向（没有倒角或喇叭口）"
      }

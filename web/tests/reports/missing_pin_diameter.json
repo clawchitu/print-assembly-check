@@ -26,7 +26,7 @@
    "project": "小布同学 xiaobu-robot（https://github.com/clawchitu/xiaobu-robot）",
    "walle_commit": "cf47a27",
    "palm_version": "手掌 v3（2026-12-13，盘 8c）",
-   "grip_mm": 30,
+   "grip_mm": 30.0,
    "exported_by": "tools/export_walle_step14.py"
   }
  },
@@ -1051,14 +1051,14 @@
       "hole": "palm.A_l.guard",
       "label": "护板",
       "found": true,
-      "diameter": 2,
+      "diameter": 2.0,
       "z": [
-       -3,
-       0
+       -3.0,
+       0.0
       ],
-      "offset_mm": 0,
+      "offset_mm": 0.0,
       "open": true,
-      "entry_chamfer_mm": 0,
+      "entry_chamfer_mm": 0.0,
       "problems": []
      },
      {
@@ -1070,23 +1070,23 @@
        -8.65,
        -4.25
       ],
-      "offset_mm": 0,
+      "offset_mm": 0.0,
       "open": true,
-      "entry_chamfer_mm": 0,
+      "entry_chamfer_mm": 0.0,
       "problems": []
      },
      {
       "hole": "palm.A_l.deck",
       "label": "顶板",
       "found": true,
-      "diameter": 2,
+      "diameter": 2.0,
       "z": [
        -11.7,
        -8.85
       ],
-      "offset_mm": 0,
+      "offset_mm": 0.0,
       "open": true,
-      "entry_chamfer_mm": 0,
+      "entry_chamfer_mm": 0.0,
       "problems": []
      }
     ]
@@ -1141,8 +1141,8 @@
     "standard_parts.pin_d2x12"
    ],
    "details": {
-    "travel_mm": 32,
-    "approach_mm": 20,
+    "travel_mm": 32.0,
+    "approach_mm": 20.0,
     "sample_step_mm": 0.5,
     "final_position_clear": true,
     "passed_through": []
@@ -1375,13 +1375,13 @@
     {
      "key": "tool_reach",
      "label": "1.5 内六角扳手 能伸",
-     "value": 40,
+     "value": 40.0,
      "unit": "mm",
      "source": "estimated",
      "ref": "tools.hex_1p5.reach",
      "range": [
-      30,
-      50
+      30.0,
+      50.0
      ]
     }
    ],
@@ -1425,7 +1425,7 @@
      "key": "tool_reach_min",
      "label": "1.5 内六角扳手 最短能伸",
      "op": "<=",
-     "value": 30,
+     "value": 30.0,
      "unit": "mm",
      "source": "package",
      "ref": "tools.hex_1p5.reach",
@@ -1437,7 +1437,7 @@
      "key": "hand_room",
      "label": "工具周围这么近的料算挡手",
      "op": "<=",
-     "value": 10,
+     "value": 10.0,
      "unit": "mm",
      "source": "engine",
      "ref": "engine:removal.HAND_ROOM",
@@ -1448,7 +1448,7 @@
      "key": "start_out",
      "label": "工具至少从最外面的件再往外这么远开始伸",
      "op": ">=",
-     "value": 1,
+     "value": 1.0,
      "unit": "mm",
      "source": "engine",
      "ref": "engine:removal.START_OUT",
@@ -1471,13 +1471,13 @@
    "anchors": [
     {
      "at": [
-      -6,
+      -6.0,
       22.2,
       13.2
      ],
      "text": "销的另一头到 夹爪舵机 SC09 3.65 mm，工具进不去",
      "to": [
-      -6,
+      -6.0,
       22.2,
       9.55
      ],
@@ -1537,7 +1537,7 @@
       "from": "entry",
       "side": "从入口那头往里顶（销从另一头穿出去）",
       "stroke_mm": 12.2,
-      "tool_way_in_mm": 0,
+      "tool_way_in_mm": 0.0,
       "tool_length_needed_mm": 13.2,
       "blocked_by": [
        {
@@ -1545,7 +1545,7 @@
         "what": "销退出的路被挡",
         "pin_can_move_mm": 3.656,
         "contact_world": [
-         -6,
+         -6.0,
          22.2,
          9.547
         ]
@@ -1577,7 +1577,7 @@
       "from": "entry",
       "side": "从入口那头往里顶（销从另一头穿出去）",
       "stroke_mm": 12.2,
-      "tool_way_in_mm": 0,
+      "tool_way_in_mm": 0.0,
       "tool_length_needed_mm": 13.2,
       "blocked_by": [],
       "doubts": [],

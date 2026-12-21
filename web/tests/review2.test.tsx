@@ -30,6 +30,7 @@ describe('报告里不止一步', () => {
     ];
     vi.stubGlobal('fetch', async (u: string) =>
       Response.json(u.includes('assembly') ? b.assembly : u.includes('meshes') ? {} : u.includes('samples') ? [] : b.report));
+    b.report.report_id = 'r-00000000000000af';
     history.replaceState(null, '', '/r/r-00000000000000af');
     const { container } = render(<App />);
     await waitFor(() => expect(container.querySelector('.verdict')).toBeTruthy());

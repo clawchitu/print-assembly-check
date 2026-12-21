@@ -41,7 +41,7 @@ describe('报告里的每一条都在页面的某一步里', () => {
   });
   it('总表外的步骤不通过，页面上看得到', async () => {
     const b = copy();
-    b.id = 'r-00000000000000a1';
+    b.id = b.report.report_id = 'r-00000000000000a1';
     b.report.items = [
       { id: '14c.path', step: '14c', title: '甲', status: 'pass', summary: '好' },
       { id: '29.path', step: '29', title: '乙', status: 'fail', category: 'cannot_assemble', summary: '被挡住' },
@@ -50,7 +50,7 @@ describe('报告里的每一条都在页面的某一步里', () => {
   });
   it('一条结果都没有时说出来', async () => {
     const b = copy();
-    b.id = 'r-00000000000000a2';
+    b.id = b.report.report_id = 'r-00000000000000a2';
     b.report.items = [];
     expect(await show(b)).toContain('没有检查结果');
   });
