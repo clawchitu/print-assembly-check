@@ -242,7 +242,7 @@ def test_tight_wheel_on_a_pin(tmp_path, written, seat, status):
         if written == "axis":
             d["gears"][0]["b"] = ON_AXIS
     i = pair(tmp_path, apart=11.95, bore=2.0, change=change)["gear.g.mesh"]
-    assert i.status == status and (status != UNCHECKED or "都是松的" in i.reason) and (status != PASS or "按不晃算" in i.summary)
+    assert i.status == status and (status != UNCHECKED or "有松的地方" in i.reason) and (status != PASS or "按不晃算" in i.summary)
 
 
 def test_pin_through_a_wheel_that_is_not_said_to_be_on_it(tmp_path):
@@ -290,7 +290,7 @@ def test_stop_that_only_slips_on_the_pin(tmp_path):
         d["steps"][-1]["axis"]["point"][2] = 12.3
         d["steps"][-1]["through"] = ["lh", "turn", "seat"]
     i = pair(tmp_path, change=change)["gear.g.float"]
-    assert i.status == UNCHECKED and "lid 没写怎么和它的轴固定" in i.reason
+    assert i.status == UNCHECKED and "axle 在 lid 里是松的，在 floor 里是紧的" in i.reason
 
 
 def test_head_of_a_pin_that_nothing_holds(tmp_path):
@@ -304,10 +304,10 @@ def test_head_of_a_pin_that_nothing_holds(tmp_path):
 
 def test_thin_stop(tmp_path):
     """Thinner than any step: found all the same, at the right place."""
-    tooth, stop = (motion.Part(box(-1, 1, -1, 1, *z)) for z in ((0, 0.1), (0.21, 0.23)))
-    far, by, doubt = _travel({"tooth": tooth}, {"stop": stop}, 1, 3)
-    assert by == "stop" and not doubt and far == pytest.approx(0.11, abs=0.006)
-    assert _travel({"tooth": tooth}, {"stop": stop}, -1, 3) == (3, None, "")
+    shapes = {n: motion.Part(box(-1, 1, -1, 1, *z)) for n, z in (("tooth", (0, 0.1)), ("stop", (0.21, 0.23)))}
+    far, by, doubt = _travel([("tooth", "stop")], shapes, 1, 3)
+    assert by == ("tooth", "stop") and not doubt and far == pytest.approx(0.11, abs=0.006)
+    assert _travel([("tooth", "stop")], shapes, -1, 3) == (3, None, ())
 
 
 def test_teeth_that_barely_share_a_height(tmp_path):
@@ -341,3 +341,93 @@ def test_flange_screwed_to_the_wheel(tmp_path):
         d["steps"].append({"id": "21", "action": "insert", "part": "s", "axis": {"point": [X + 14, 0, 9], "dir": [0, 0, -1]}, "through": ["slid", "stwo"]})
     i = pair(tmp_path, change=change)["gear.g.float"]
     assert i.status == FAIL and i.details["at_least"]
+
+
+def add(root, d, n, shape, **more):
+    bd.export_step(shape, str(root / f"{n}.step"))
+    d["parts"][n] = {"file": f"{n}.step", "sha256": digest(root / f"{n}.step"), "kind": "printed", **more}
+
+
+def screw(root, d, n, x, z, top, bottom):
+    """A screw of 0.8 from `top` (part, from, to) into `bottom`."""
+    add(root, d, n, cyl(0.4, z[0], z[1], x, 0), kind="standard", spec="s")
+    d["standard_parts"]["s"] = {"diameter": {"value": 0.8, "source": "drawing"}, "length": {"value": z[1] - z[0], "source": "drawing"}}
+    d["holes"] += [{"id": f"{n}{p}", "part": p, "label": "s", "from": [x, 0, a], "to": [x, 0, b], "diameter": 0.8, "fit": fit} for (p, a, b), fit in ((top, "slip"), (bottom, "self_tap"))]
+    d["steps"].append({"id": n, "action": "insert", "part": n, "axis": {"point": [x, 0, z[1]], "dir": [0, 0, -1]}, "through": [f"{n}{top[0]}", f"{n}{bottom[0]}"]})
+
+
+@pytest.mark.parametrize("written, screwed, bore, status", [("axis_hole", False, 2.4, UNCHECKED), ("axis", False, 2.4, UNCHECKED), ("axis_hole", True, 2.4, PASS), ("axis", True, 2.4, PASS), ("axis_hole", False, 2.05, PASS)])
+def test_collar_on_a_loose_shaft(tmp_path, written, screwed, bore, status):
+    """Tight in a collar the shaft is held only when the collar is held, too."""
+    x = X + 11.95
+
+    def change(d):
+        fits(d, {"fit": "tight", "diameter": 2.0}, {"fit": "slip", "diameter": bore})
+        if written == "axis":
+            d["gears"][0]["b"] = ON_AXIS
+        add(tmp_path, d, "collar", box(x - 3, x + 12, -3, 3, 8, 8.1) - cyl(1.0, 5, 20, x, 0))
+        put(tmp_path, d, "axle", cyl(1.0, -1.9, 8.1, x, 0))
+        d["steps"][0]["installed"].append("collar")
+        d["holes"].append({"id": "c", "part": "collar", "label": "c", "from": [x, 0, 8.1], "to": [x, 0, 8], "diameter": 2.0, "fit": "tight"})
+        d["steps"][-1]["axis"]["point"][2] = 8.1
+        d["steps"][-1]["through"] = ["c", "turn", "seat"]
+        if screwed:
+            screw(tmp_path, d, "s1", x + 10, (0, 8.1), ("collar", 8.1, 8), ("floor", 3.7, -4))
+    r = pair(tmp_path, apart=11.95, bore=2.0, change=change)
+    assert r["gear.g.mesh"].status == status, r["gear.g.mesh"].summary
+    assert r["gear.g.float"].status == UNCHECKED
+
+
+@pytest.mark.parametrize("above, model, status", [(1.3, "exact", PASS), (1.3, "envelope", UNCHECKED), (1.3, "schematic", UNCHECKED), (2.0, "exact", FAIL), (2.0, "envelope", FAIL), (2.0, "schematic", UNCHECKED)])
+def test_flange_that_goes_along(tmp_path, above, model, status):
+    """A flange 1 thick on the wheel: only as sure as its model is."""
+    def change(d):
+        put(tmp_path, d, "lid", box(X + 5.5, X + 30, -15, 15, 8 + above, 12 + above) - cyl(1.5, 5, 20, X + 12, 0))
+        add(tmp_path, d, "fl", cyl(3, 8, 9, X + 12, 0) - cyl(1.5, 5, 20, X + 12, 0), kind="bought", model=model)
+        d["steps"][0]["installed"].append("fl")
+        screw(tmp_path, d, "s", X + 14, (6, 8.5), ("fl", 8.5, 8), ("two", 8, 4))
+    i = pair(tmp_path, change=change)["gear.g.float"]
+    assert i.status == status and i.details["float_mm"] == pytest.approx(above - 0.7, abs=0.01)
+
+
+def test_wheel_screwed_to_what_holds_its_pin(tmp_path):
+    def change(d):
+        put(tmp_path, d, "lid", box(X - 20, X - 15, -15, 15, 8.3, 12.3))
+        screw(tmp_path, d, "s1", X + 15, (0, 8), ("two", 8, 4), ("floor", 4, -4))
+    i = pair(tmp_path, below=0, change=change)["gear.g.float"]
+    assert i.status == UNCHECKED and "没有哪个齿轮" in i.reason
+
+
+@pytest.mark.parametrize("r", [5.5, 6.5])
+def test_flange_beside_the_teeth(tmp_path, r):
+    """Wider than the pitch circle or not: the teeth are as wide as they are."""
+    def change(d):
+        put(tmp_path, d, "one", wheel(X, 7, 4, 8.1, 1.25, 0) + cyl(r, 8.1, 9, X, 0) - cyl(1.25, 0, 10, X, 0))
+        put(tmp_path, d, "lid", box(X + 7.5, X + 30, -15, 15, 8.3, 12.3) - cyl(1.5, 5, 20, X + 11.9, 0))
+    i = pair(tmp_path, apart=11.9, change=change)
+    assert i["gear.g.mesh"].details["both_toothed_mm"] == pytest.approx(4, abs=0.01) and i["gear.g.float"].status == PASS
+
+
+@pytest.mark.parametrize("far, status", [(30, PASS), (0.5, UNCHECKED)])
+def test_loose_pin_further_along_the_same_line(tmp_path, far, status):
+    """An idler on the other side of the joint has nothing to do with the wheel, unless it is right at it."""
+    def change(d):
+        z = 8 + far
+        put(tmp_path, d, "lid", box(X + 5.5, X + 30, -15, 15, 8.3, 12.3) - cyl(1.5, 5, 20, X + 11.9, 0))
+        add(tmp_path, d, "idler", cyl(1, z, z + 5, X, 0), kind="standard", spec="axle")
+        add(tmp_path, d, "arm", box(X - 9, X + 5, -5, 5, z + 1, z + 4) - cyl(1.2, 0, 99, X, 0))
+        d["steps"][0]["installed"].append("arm")
+        d["holes"].append({"id": "i", "part": "arm", "label": "i", "from": [X, 0, z + 4], "to": [X, 0, z + 1], "diameter": 2.4, "fit": "slip"})
+        d["steps"].append({"id": "25", "action": "insert", "part": "idler", "axis": {"point": [X, 0, z + 5], "dir": [0, 0, -1]}, "through": ["i"]})
+    assert pair(tmp_path, apart=11.9, change=change)["gear.g.mesh"].status == status
+
+
+def test_trimmed_tooth_at_the_edge(tmp_path):
+    """Two teeth away it does not mesh; next to the one that does it counts."""
+    def change(at):
+        def do(d):
+            cut = bd.Pos(X, 0, 0) * bd.Rot(0, 0, at) * box(6.4, 8, -0.6, 0.6, 3, 9)
+            put(tmp_path, d, "one", wheel(X, 7, 4, 8, 1.25, 0) - cut)
+        return do
+    assert pair(tmp_path, apart=11.9, change=change(60))["gear.g.mesh"].status == PASS
+    assert pair(tmp_path, apart=11.9, change=change(30))["gear.g.mesh"].status == UNCHECKED

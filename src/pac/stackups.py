@@ -50,16 +50,17 @@ def grown(start: set[str], ties: list[set[str]]) -> set[str]:
     return out
 
 
-def _tie(pkg: Package, step: Step, bodies: dict[str, geom.Body]) -> tuple[set[str], list[tuple[str, str]]]:
+def _tie(pkg: Package, step: Step, bodies: dict[str, geom.Body] | None) -> tuple[set[str], list[tuple[str, str]]]:
     """(what an insert ties together, what only turns or slides on it)."""
     fits = [(pkg.holes[h].part, pkg.holes[h].fit) for h in step.raw["through"]]
     clamps = any(f in CLAMPS for _, f in fits)
-    held = {n for n, f in fits if clamps or f in GRIPS} | (pressed(pkg, step, bodies) if clamps else set())
+    held = {n for n, f in fits if clamps or f in GRIPS} | (pressed(pkg, step, bodies) if clamps and bodies else set())
     return held | set(step.brings), [(step.part, n) for n, _ in fits if n not in held]
 
 
-def tied(pkg: Package, bodies: dict[str, geom.Body]) -> tuple[list[set[str]], list[set[str]]]:
-    """(what was there together from the start, what screws and tight pins tie together)."""
+def tied(pkg: Package, bodies: dict[str, geom.Body] | None = None) -> tuple[list[set[str]], list[set[str]]]:
+    """(what was there together from the start, what screws and tight pins tie together). Without bodies only what the
+    description says counts, not what a head happens to sit on."""
     return [set(s.installed) for s in pkg.steps if s.action == "state"], [_tie(pkg, s, bodies)[0] for s in pkg.steps if s.action == "insert"]
 
 
