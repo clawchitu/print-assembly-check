@@ -1,0 +1,250 @@
+{
+ "schema": "pac.assembly/1",
+ "name": "小布右手 第 14 步：左内连杆 + 左 A 销",
+ "units": "mm",
+ "frame": "walle cad/stage1/arm.py 手部设计坐标：X 夹爪张开方向（0 是夹爪中线），Y 往前，Z 沿手腕轴（手背朝上）",
+ "source": {
+  "project": "小布同学 xiaobu-robot（https://github.com/clawchitu/xiaobu-robot）",
+  "walle_commit": "cf47a27",
+  "palm_version": "手掌 v3（2026-12-13，盘 8c）",
+  "grip_mm": 30,
+  "exported_by": "tools/export_walle_step14.py"
+ },
+ "parts": {
+  "palm": {
+   "file": "palm.step",
+   "kind": "printed",
+   "label": "手掌 v3",
+   "sha256": "075dd876ed32ba53e4624870f78193b11d171c9610fc80abd9a77f0a9ce21e3d"
+  },
+  "servo_gr": {
+   "file": "servo_gr.step",
+   "kind": "bought",
+   "label": "夹爪舵机 SC09",
+   "sha256": "5d9578b06c040e582fa1f00c376fe52976f989c9d8d02598ffe095facf3222ba"
+  },
+  "horn_gr": {
+   "file": "horn_gr.step",
+   "kind": "bought",
+   "label": "夹爪舵盘（短单臂，不剪）",
+   "sha256": "ceeb6c0f19bada1bba799a11a0d8a580f5ad21a5b8f3aa39d1c1fe377b450c4f"
+  },
+  "horn_gr_screw": {
+   "file": "horn_gr_screw.step",
+   "kind": "bought",
+   "label": "舵盘中心螺丝",
+   "sha256": "6edd2a644b1efb6f82ab9ed8e219008540bf78c8ee4e78647ad0df6281016999"
+  },
+  "gr_screws": {
+   "file": "gr_screws.step",
+   "kind": "bought",
+   "label": "舵机耳朵 M2×8 自攻 ×2",
+   "sha256": "eb6ce8ca697c56ff7598484dde18ccb19a8ef1ec8ca2241c72f0273c90c7bb87"
+  },
+  "link_a_r": {
+   "file": "link_a_r.step",
+   "kind": "printed",
+   "label": "右内连杆 v2",
+   "sha256": "d80ebbde277bfbf10b2d93ab6b498405627b99ec76504f95ea04ec088d51a3d7"
+  },
+  "la_screws": {
+   "file": "la_screws.step",
+   "kind": "bought",
+   "label": "右内连杆舵盘螺丝 ×2（带垫圈）",
+   "sha256": "4d51955430a1682f188b172cecc38e786854593a0152efb25e95effa62783ca5"
+  },
+  "link_a_l": {
+   "file": "link_a_l.step",
+   "kind": "printed",
+   "label": "左内连杆",
+   "sha256": "1cfdfc2359717b24518211f3b1640a1cb8b1d5a4e322b2126ac7b17d58ac6d41"
+  },
+  "pin_al": {
+   "file": "pin_al.step",
+   "kind": "standard",
+   "label": "左 A 销 Φ2×12",
+   "spec": "pin_d2x12",
+   "sha256": "848edf18881824b3d6c5f9690cba6d6b40f3ef4490a68228cc199f7d7fc3f0be"
+  }
+ },
+ "standard_parts": {
+  "pin_d2x12": {
+   "label": "Φ2×12 钢销",
+   "diameter": {
+    "value": 2,
+    "source": "drawing",
+    "range": [
+     2.002,
+     2.008
+    ],
+    "note": "按 GB/T 119.1 m6 公差带；这一批实测偏紧，但没量出数"
+   },
+   "length": {
+    "value": 12,
+    "source": "drawing",
+    "range": [
+     11.8,
+     12
+    ]
+   },
+   "tip_chamfer": {
+    "value": 0.24,
+    "source": "estimated",
+    "note": "模型里的倒角是示意，不是实测，不当导向用"
+   }
+  }
+ },
+ "tools": {
+  "hex_1p5": {
+   "label": "1.5 内六角扳手",
+   "diameter": {
+    "value": 1.73,
+    "source": "drawing",
+    "range": [
+     1.7,
+     1.73
+    ],
+    "note": "对角约 1.73（walle README 6.12）"
+   },
+   "reach": {
+    "value": 40,
+    "source": "estimated",
+    "range": [
+     30,
+     50
+    ],
+    "note": "短边长度，按常见 L 形扳手估"
+   }
+  }
+ },
+ "holes": [
+  {
+   "id": "palm.A_l.guard",
+   "part": "palm",
+   "label": "护板",
+   "from": [
+    -6,
+    22.2,
+    25.2
+   ],
+   "to": [
+    -6,
+    22.2,
+    22.2
+   ],
+   "diameter": {
+    "value": 2.2,
+    "source": "model"
+   },
+   "fit": "slip",
+   "purpose": "左 A 销上端压紧"
+  },
+  {
+   "id": "link_a_l.A",
+   "part": "link_a_l",
+   "label": "左内连杆",
+   "from": [
+    -6,
+    22.2,
+    20.95
+   ],
+   "to": [
+    -6,
+    22.2,
+    17.55
+   ],
+   "diameter": {
+    "value": 2.2,
+    "source": "model"
+   },
+   "fit": "slip",
+   "purpose": "左内连杆绕销转"
+  },
+  {
+   "id": "palm.A_l.deck",
+   "part": "palm",
+   "label": "顶板",
+   "from": [
+    -6,
+    22.2,
+    17.35
+   ],
+   "to": [
+    -6,
+    22.2,
+    13.5
+   ],
+   "diameter": {
+    "value": 2,
+    "source": "model"
+   },
+   "fit": "tight",
+   "purpose": "左 A 销下端压紧"
+  }
+ ],
+ "fit_rules": {
+  "tight_max_clearance": 0.05,
+  "slip_max_clearance": 0.4
+ },
+ "steps": [
+  {
+   "id": "13",
+   "action": "state",
+   "title": "第 13 步装完：右内连杆已用 2 颗舵盘螺丝装在舵盘上",
+   "installed": [
+    "palm",
+    "servo_gr",
+    "horn_gr",
+    "horn_gr_screw",
+    "gr_screws",
+    "link_a_r",
+    "la_screws"
+   ]
+  },
+  {
+   "id": "14a",
+   "action": "place",
+   "part": "link_a_l",
+   "title": "放左内连杆，齿咬上右内连杆"
+  },
+  {
+   "id": "14b",
+   "action": "hold",
+   "part": "link_a_l",
+   "title": "扶住左内连杆，保持孔对位",
+   "for_holes": [
+    "link_a_l.A"
+   ]
+  },
+  {
+   "id": "14c",
+   "action": "insert",
+   "part": "pin_al",
+   "title": "Φ2×12 销从护板上面压下去，穿过护板、左内连杆、顶板",
+   "axis": {
+    "point": [
+     -6,
+     22.2,
+     25.2
+    ],
+    "dir": [
+     0,
+     0,
+     -1
+    ]
+   },
+   "approach_mm": 20,
+   "through": [
+    "palm.A_l.guard",
+    "link_a_l.A",
+    "palm.A_l.deck"
+   ],
+   "aligned_by": "14b",
+   "removal_tool": "hex_1p5"
+  }
+ ],
+ "notes": [
+  "walle README 6.12 写「销下端到舵机壳顶 1.85 mm」；按 arm.py 复算是 3.65 mm（护板顶 25.20 − 销长 12 = 13.20，舵机壳顶 9.55）。以模型为准，README 那条待更正。",
+  "教程图里零件的偏移只是画图用，不是装入路线；装入方向以本说明的 axis 为准。"
+ ]
+}

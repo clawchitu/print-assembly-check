@@ -1,0 +1,56 @@
+// 地址：/ 入口，/r/<编号>[#问题号] 一份报告，/r/<编号>..<编号>[#问题号] 对比两版。
+// 地址里只有编号，没有路径和零件名。
+import { useSyncExternalStore } from 'react';
+
+export type Route =
+  | { page: 'home' }
+  | { page: 'report'; id: string; issue: string | null }
+  | { page: 'compare'; left: string; right: string; issue: string | null }
+  | { page: 'unknown' };
+
+const BASE = import.meta.env.BASE_URL;
+
+export function parseRoute(pathname: string, hash = ''): Route {
+  const path = pathname.startsWith(BASE) ? pathname.slice(BASE.length) : pathname;
+  if (path === '' || path === 'index.html') return { page: 'home' };
+  const m = /^r\/([^/]+)\/?$/.exec(path);
+  if (!m) return { page: 'unknown' };
+  const issue = decode(hash.replace(/^#/, '')) || null;
+  const [left, right, more] = decode(m[1]).split('..');
+  if (more !== undefined || !left || right === '') return { page: 'unknown' };
+  return right ? { page: 'compare', left, right, issue } : { page: 'report', id: left, issue };
+}
+function decode(s: string) {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return '';
+  }
+}
+
+export const reportPath = (id: string, issue?: string | null) => `${BASE}r/${id}${issue ? `#${encodeURIComponent(issue)}` : ''}`;
+export const comparePath = (left: string, right: string, issue?: string | null) => reportPath(`${left}..${right}`, issue);
+export const homePath = () => BASE;
+
+export function go(path: string, replace = false) {
+  if (path === location.pathname + location.hash) return;
+  history[replace ? 'replaceState' : 'pushState'](null, '', path);
+  dispatchEvent(new PopStateEvent('popstate'));
+}
+
+const subscribe = (fn: () => void) => {
+  addEventListener('popstate', fn);
+  addEventListener('hashchange', fn);
+  return () => {
+    removeEventListener('popstate', fn);
+    removeEventListener('hashchange', fn);
+  };
+};
+let last: { key: string; route: Route } | null = null;
+export function useRoute(): Route {
+  return useSyncExternalStore(subscribe, () => {
+    const key = location.pathname + location.hash;
+    if (last?.key !== key) last = { key, route: parseRoute(location.pathname, location.hash) };
+    return last.route;
+  });
+}

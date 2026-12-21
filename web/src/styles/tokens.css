@@ -1,0 +1,30 @@
+/* 颜色和字号只在这里定。以后配深色，换这一组变量就行。 */
+:root {
+  --bg: #f1f2f3;
+  --surface: #ffffff;
+  --ink: #1c1f23;
+  --muted: #5b6168;
+  --line: #d9dce0;
+  --track: #c4c8cd;
+  --accent: #2457d6;
+  --bad: #c8281e;
+  --good: #17794a;
+  --on-solid: #ffffff;
+
+  --fs-small: 13px;
+  --fs-body: 15px;
+  --fs-title: 17px;
+  --fs-verdict: 22px;
+  --fs-page: 28px;
+
+  --r: 8px;
+  --r-card: 12px;
+  --shadow: 0 1px 2px rgb(28 31 35 / 6%), 0 6px 16px rgb(28 31 35 / 7%);
+  --font: 'PingFang SC', 'Noto Sans SC', 'Source Han Sans SC', 'Noto Sans CJK SC', 'Microsoft YaHei', system-ui, sans-serif;
+}
+@media (max-width: 760px) {
+  :root {
+    --fs-body: 16px;
+    --fs-verdict: 17px;
+  }
+}
