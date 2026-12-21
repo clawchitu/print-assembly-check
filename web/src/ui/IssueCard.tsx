@@ -66,9 +66,9 @@ export function IssueBody({ model, issue, brief, footer }: { model: Model; issue
         </div>
       ))}
       {!brief &&
-        d.noRemedy.map((k) => (
-          <p key={k} className="muted">
-            引擎没给{REMEDY_LABEL[k]}的办法
+        (d.noRemedy.length === 2 ? ['办法'] : d.noRemedy.map((k) => `${REMEDY_LABEL[k]}的办法`)).map((t) => (
+          <p key={t} className="muted">
+            引擎没给{t}
           </p>
         ))}
       {d.unknown && (!brief || quick.length > 0) && (

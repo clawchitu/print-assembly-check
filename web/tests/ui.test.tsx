@@ -29,15 +29,16 @@ describe('结论和问题卡', () => {
     const t = container.textContent!;
     expect(t).toContain(`未查 ${m.bundle.report.counts!.unchecked}`);
     expect(t).toContain(`通过 ${m.bundle.report.counts!.pass}`);
-    expect(t).toContain('其余 27 步未查');
+    expect(t).toContain(name === 'legacy_v1' ? '一共几步没写' : '其余 27 步未查');
+    expect(t).toContain('零件尺寸和要求还没确认，结果只供参考，不算通过');
     expect(t).not.toContain('全部通过');
     expect(t).not.toMatch(/link_a|palm|servo_gr|pin_al|14[abc]|\.step|undefined|NaN/);
   });
 
-  it('缺销径那份：6 条未查各有原因，画出来的勾只有「通过」那一组的', () => {
+  it('缺销径那份：8 条未查各有原因，画出来的勾只有「通过」那一组的', () => {
     const { container } = render(<IssueList model={design('missing_pin_diameter')} step={14} openId={null} onOpen={() => {}} />);
     const rows = container.querySelectorAll('.unchecked-row');
-    expect(rows).toHaveLength(6);
+    expect(rows).toHaveLength(8);
     for (const r of rows) {
       expect(r.querySelector('[data-mark="unchecked"]')).toBeTruthy();
       expect(r.textContent).toContain('没查的原因：');

@@ -9,7 +9,7 @@ import { IssueBody } from '../ui/IssueCard';
 import { type Stop, Sheet } from '../ui/Sheet';
 import { StatusMark } from '../ui/StatusMark';
 import { Switch } from '../ui/Switch';
-import { Tallies } from '../ui/Verdict';
+import { Tallies, UNCONFIRMED } from '../ui/Verdict';
 import { Icon } from '../ui/icons';
 import { Notice } from './Notice';
 import { Stage3D } from './Stage3D';
@@ -25,6 +25,11 @@ const SIDE_W = 380;
 
 export function Compare({ left, right, issueId, issueFooter }: { left: Model; right: Model; issueId: string | null; issueFooter?: (m: Model, i: Issue) => ReactNode }) {
   const why = incomparable(left, right);
+  // 两份报告写的是同一个版本名时，名字分不出谁是谁，改按左右叫
+  const named = useMemo(() => {
+    const twins = left.version === right.version;
+    return { left: twins ? { ...left, versionKnown: false } : left, right: twins ? { ...right, versionKnown: false } : right };
+  }, [left, right]);
   if (why) {
     return (
       <Notice title="这两版不能对比">
@@ -38,7 +43,7 @@ export function Compare({ left, right, issueId, issueFooter }: { left: Model; ri
       </Notice>
     );
   }
-  return <Both left={left} right={right} issueId={issueId} issueFooter={issueFooter} />;
+  return <Both {...named} issueId={issueId} issueFooter={issueFooter} />;
 }
 
 function Both({ left, right, issueId, issueFooter }: { left: Model; right: Model; issueId: string | null; issueFooter?: (m: Model, i: Issue) => ReactNode }) {
@@ -142,7 +147,7 @@ function Both({ left, right, issueId, issueFooter }: { left: Model; right: Model
           <details className="req" open={!narrow}>
             <summary className="group-head"><Icon name="warn" size={20} />{GROUP_LABEL.changed} {changes.length}<span className="small link group-more">看哪里<Icon name="down" /></span></summary>
             <p className="req-notice small">{notice}</p>
-            <ul className="changes">{changes.map((c) => <li key={c.text}>{c.text}</li>)}</ul>
+            <ul className="changes">{changes.map((c, i) => <li key={i}>{c.text}</li>)}</ul>
           </details>
           <PairRows pairs={pairs.filter((p) => p.group === 'changed')} left={left} right={right} open={pair?.id} onPick={pick} footer={issueFooter} />
         </section>
@@ -172,7 +177,8 @@ function Both({ left, right, issueId, issueFooter }: { left: Model; right: Model
       ))}
     </div>
   );
-  const coverage = cover.text && <p className="compare-cover"><StatusMark mark="unchecked" size={narrow ? 16 : 20} /><b>{cover.text}</b></p>;
+  const confirmed = left.confirmed && right.confirmed;
+  const coverage = (cover.text || !confirmed) && <p className="compare-cover"><StatusMark mark="unchecked" size={narrow ? 16 : 20} /><span>{cover.text && <b>{cover.text}</b>}{!confirmed && <span className="muted">{cover.text && '。'}{UNCONFIRMED}</span>}</span></p>;
   const mini = (s: Side, name = true) => (
     <>
       {name && <p><b>{versionName(model(s), s)}</b>　<span className="small muted">{model(s).versionNote}</span></p>}

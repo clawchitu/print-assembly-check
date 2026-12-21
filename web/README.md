@@ -28,7 +28,7 @@ npm run add-report -- <文件夹> --name 试改C --note 说明  # 同时列进�
 
 文件夹里要有 `report.json`、`assembly.json`；有 `meshes/<STEP 文件 sha256 前 12 位>.glb` 才有 3D。脚本会去掉报告里的本机路径，还有残留就报错不放行。
 
-报告编号现在是内容的 sha256 前 12 位（`tools/report-id.mjs`）。引擎给了 `report_id` 以后直接用引擎的。
+只收 `pac.report/2`（格式见 [docs/report-format.md](../docs/report-format.md)）。编号就是报告里的 `report_id`，由引擎按内容算，脚本不改算进编号的任何内容。
 
 ## 部署
 
@@ -66,9 +66,9 @@ location / { add_header Cache-Control "no-cache"; try_files $uri /index.html; }
 | `src/three/` | 3D：读模型、剖面封口、描边、镜头。没人动时不画 |
 | `src/pages/` | 页面和取数据 |
 | `public/reports/`、`public/meshes/` | 公开样例 |
-| `tests/reports/` | 设计定稿时的 9 份真报告，验收数字以它们为准 |
+| `tests/reports/` | 10 份真报告：第 14 步原样、8 种改法和没写完整计划的旧写法 |
 
-样例由 `tools/export_samples.py` 用真引擎跑出来，再用 `add-report` 放进来。
+样例和 `tests/reports/` 由 `tools/export_samples.py` 用真引擎跑出来，样例再用 `add-report` 放进来。改过的零件每次导出文件里带时间，重跑一遍编号会变。
 
 ## 许可
 

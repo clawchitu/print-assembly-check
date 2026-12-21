@@ -23,7 +23,9 @@
   gap: 6px;
   white-space: nowrap;
 }
-.verdict-rest {
+.verdict-rest,
+.verdict-names,
+.verdict-base {
   flex-basis: 100%;
 }
 .verdict-problem {
