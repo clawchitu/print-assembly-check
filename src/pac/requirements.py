@@ -144,14 +144,16 @@ def fingerprint(entries: dict) -> str:
     return hashlib.sha256(canonical(entries)).hexdigest()
 
 
+def same(then, now) -> bool:
+    """A part that cannot be read now is no difference, nothing passes with it. One that could not be read then is
+    one as soon as it can: nobody has seen which bore was meant."""
+    if isinstance(then, dict) and isinstance(now, dict) and now.get("bore", 0) is None:
+        then, now = ({k: v for k, v in x.items() if k not in _BORE} for x in (then, now))
+    return canonical(then) == canonical(now)
+
+
 def differences(before: dict, after: dict) -> list[dict]:
-    """What is not as it was agreed on: [{ref, kind, before, after}], in the order of `after`, what was removed last.
-    A part that cannot be read now is no difference, nothing passes with it. One that could not be read when it
-    was agreed on is one as soon as it can: nobody has seen which bore was meant."""
-    def same(a, b):
-        if isinstance(a, dict) and isinstance(b, dict) and b.get("bore", 0) is None:
-            a, b = ({k: v for k, v in x.items() if k not in _BORE} for x in (a, b))
-        return canonical(a) == canonical(b)
+    """What is not as it was agreed on: [{ref, kind, before, after}], in the order of `after`, what was removed last."""
     out = [{"ref": k, "kind": "modified" if k in before else "added", "before": before.get(k), "after": v}
            for k, v in after.items() if k not in before or not same(before[k], v)]
     return out + [{"ref": k, "kind": "removed", "before": v, "after": None} for k, v in before.items() if k not in after]
