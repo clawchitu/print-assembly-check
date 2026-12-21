@@ -56,8 +56,10 @@ export function playText(play: any): string {
 
 /** 「找孔」里的一层：是手送对孔的第一层、有数、还是算不出（要照登原因，不能当成看得见） */
 export function entryLayer(m: Model, l: any): { seen: boolean; moving: boolean; off: string | null; why: string } {
-  const seen = l.kind === 'hand';
-  const why = forHumans(m.bundle, String(l.why ?? l.source ?? '')) || '引擎没写原因';
+  // 第一层都写 hand，没找到孔、孔里有料、孔偏了也是。通过了才算手送得进、看得见
+  const seen = l.kind === 'hand' && l.status === 'pass';
+  const crooked = l.kind === 'hand' && !seen && String(l.source ?? '').startsWith('第一层');
+  const why = crooked ? '这个孔和销没对齐' : forHumans(m.bundle, String(l.why ?? l.source ?? '')) || '引擎没写原因';
   if (typeof l.expected_offset_mm !== 'number') return { seen, moving: false, off: null, why };
   const off = l.at_least ? `${l.expected_offset_mm.toFixed(1)} mm 以上` : mm(l.expected_offset_mm);
   return { seen, moving: l.kind === 'moving', off, why };
@@ -110,6 +112,7 @@ const blockText = (m: Model, b: any) => tidy(blockRaw(m, b));
 function blockRaw(m: Model, b: any): string {
   const who = partLabel(m.bundle, b.part);
   if (typeof b.distance_from_pin_end_mm === 'number') return `${who} 挡住工具，离销端 ${mm(b.distance_from_pin_end_mm)}`;
+  if (typeof b.tool_can_follow_mm === 'number') return `${who} 挡住工具，工具跟着销只能走 ${mm(b.tool_can_follow_mm)}`;
   if (typeof b.pin_can_move_mm === 'number') return `${who} 挡住销，销只能走 ${mm(b.pin_can_move_mm)}`;
   return `${who}：${b.what ?? '挡住'}`;
 }
@@ -120,13 +123,15 @@ function removal(m: Model, issue: Issue, d: any): Partial<Detail> {
   const direct: any[] = d.direct ?? [];
   const doubtful = direct.some((x) => x.doubts?.length);
   if (issue.status !== 'fail' || !direct.length || doubtful) return {};
-  const body: Detail['body'] = [{ lead: '不能直接顶出。', text: '' }];
+  // 「不能直接顶出」还是「能拆的都拆了也不行」，引擎写在冒号前面，差别很大，照抄
+  const verdict = issue.summary.split('：')[0];
+  const body: Detail['body'] = [{ lead: `${verdict}。`, text: '' }];
   for (const side of direct) {
     const why = sideTrouble(m, side);
     body.push({ lead: `${stripParen(side.side)}：`, text: why.length ? `${why.join('；')}。` : '这一侧能顶出。' });
   }
   const who = [...new Set(direct.flatMap((x) => (x.blocked_by ?? []).map((b: any) => partLabel(m.bundle, b.part))))];
-  return { body, short: who.length ? tidy(`不能直接顶出：${who.join('、')} 挡着。`) : '' };
+  return { body, short: who.length ? tidy(`${verdict}：${who.join('、')} 挡着。`) : '' };
 }
 const stripParen = (s: string) => String(s ?? '').replace(/（.*?）/g, '');
 
@@ -139,6 +144,7 @@ export function evidenceOf(m: Model, issue: Issue): Evidence | null {
     const why = [l.basis_zh && forHumans(m.bundle, l.basis_zh), l.looser_than_default && '比引擎默认的松'].filter(Boolean).join('，');
     return `界限：${forHumans(m.bundle, l.label)} ${OP[l.op] ?? l.op} ${l.value} ${l.unit}${why ? `（${why}）` : ''}`;
   });
+  if (limits.some((t) => t.includes('直径间隙'))) limits.push('界限说的是直径间隙，是表里单边间隙的两倍');
   if (!limits.length) return e;
   return e ? { ...e, foot: [...e.foot, ...limits] } : null;
 }

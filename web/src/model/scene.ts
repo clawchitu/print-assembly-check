@@ -124,7 +124,9 @@ function twoLines(text: string): string[] {
 export function labelsOf(m: Model, issue: Issue): Label[] {
   const tone = issue.status === 'fail' ? 'bad' : 'ink';
   if (issue.raw.anchors?.length) {
-    return issue.raw.anchors.map((a) => ({ at: a.at, ...(a.to && { to: a.to }), lines: twoLines(forHumans(m.bundle, a.text)), tone }));
+    // 一条里有几层时，引擎只给出问题的那几处写对应哪个数
+    const some = issue.raw.anchors.some((a) => a.measurement);
+    return issue.raw.anchors.map((a) => ({ at: a.at, ...(a.to && { to: a.to }), lines: twoLines(forHumans(m.bundle, a.text)), tone: some && !a.measurement ? 'ink' : tone }));
   }
 
   const d = issue.raw.details ?? {};

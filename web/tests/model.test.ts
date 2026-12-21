@@ -67,7 +67,7 @@ describe('结论', () => {
   it('照抄引擎按步写的，动作号换成第几个动作；没写就不替它下结论', () => {
     const b = structuredClone(designBundle('original'));
     conclude(b, 14, '已查的都通过（只查了动作 14a、14c）');
-    expect(headline(buildModel(b), 14)).toBe('已查的都通过（只查了动作 1、动作 3）');
+    expect(headline(buildModel(b), 14)).toBe('已查的都通过（只查了动作 1、3）');
     conclude(b, 14, '');
     expect(headline(buildModel(b), 14)).toBe('报告没写这一步的结论，看下面每一条');
     expect(headline(buildModel(b), 13)).toBe('未查：只写了装完的状态，没有检查');
@@ -95,11 +95,11 @@ describe('结论', () => {
   it('步骤和动作不用数字编号时，跟着计划的先后走', () => {
     const b: any = JSON.parse(JSON.stringify(designBundle('original')).replaceAll('"14a"', '"link#1"').replaceAll('"14b"', '"link#2"').replaceAll('"14c"', '"24c#1"').replaceAll('"plan_step":"14"', '"plan_step":"link"'));
     b.report.plan.steps[13].id = 'link';
-    b.report.items[0].summary = '先做 24c#1，再看 24c';
+    b.report.items[0].summary = '靠第 24c#1 步定位，孔径 24c';
     const m = buildModel(b);
     expect(m.issues.every((i) => i.step === 14 && i.action > 0)).toBe(true);
     expect(m.actions.map((a) => [a.step, a.n])).toEqual([[14, 1], [14, 2], [14, 3]]);
-    expect(m.issues[0].summary).toBe('先做第 14 步动作 3，再看 24c');
+    expect(m.issues[0].summary).toBe('靠第 14 步动作 3 定位，孔径 24c');
     expect(m.steps).toHaveLength(28);
   });
   it('没说确认过，就写没确认', () => {

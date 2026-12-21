@@ -138,35 +138,50 @@ export const tidy = (s: string) => s.replace(/(?<=[\u3400-\u9fff）」：；，�
 /** 后面紧跟汉字时，字母数字结尾的名字要空一格 */
 export const spaced = (name: string) => (/[\w)]$/.test(name) ? `${name} ` : name);
 
-/** 整个编号，不是别的词里的一截 */
-const whole = (id: string) => new RegExp(`(?<![\\w.#])${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w#]|\\.\\w)`, 'g');
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** 引擎的整句里偶尔夹着内部编号（零件名、孔号、文件名、动作号），换成人看得懂的名称 */
 export function forHumans(b: Bundle, text: string, names?: Names): string {
-  let out = text.replace(/（[^（）]*\.(step|stp)[^（）]*）/gi, '');
-  for (const h of b.assembly.holes ?? []) out = out.replaceAll(`（${h.id}）`, '').replace(whole(h.id), h.label);
-  out = tidy(nameParts(b, out));
-  return names ? nameActions(nameSteps(out, names), names, (id) => `第? ?${id} ?步?`, (at) => `第 ${at.step} 步动作 ${at.n}`) : out;
+  const out = tidy(nameParts(b, text.replace(/（[^（）]*\.(step|stp)[^（）]*）/gi, '')));
+  return names ? nameSteps(out, names) : out;
 }
 
 /** 引擎写好的结论照抄，只把里面的编号换成页面上的叫法 */
-const quoted = (b: Bundle, text: string | undefined, names: Names) =>
-  nameActions(nameSteps(nameParts(b, text ?? ''), names), names, (id) => `(?:动作 )?${id}`, (at) => `动作 ${at.n}`).replace(/(?<=只查了) (?=动作)/g, '');
+const quoted = (b: Bundle, text: string | undefined, names: Names) => nameSteps(nameParts(b, text ?? ''), names);
 
+/** 零件和孔的内部名换成标签。标签本身整段跳过：里面的「A」是名字的一部分，不是编号 */
 function nameParts(b: Bundle, text: string): string {
-  for (const name of Object.keys(b.assembly.parts).sort((x, y) => y.length - x.length)) text = text.replace(whole(name), partLabel(b, name));
-  return text;
+  const { parts, holes = [] } = b.assembly;
+  const to = new Map<string, string>();
+  for (const p of Object.values(parts)) for (const l of [p.label, p.label.replace(/\s*（[^（）]*）$/, '')]) to.set(l, l);
+  for (const h of holes) to.set(h.label, h.label);
+  const labels = [...to.keys()].filter(Boolean);
+  for (const h of holes) to.set(`（${h.id}）`, '').set(h.id, h.label);
+  for (const name of Object.keys(parts)) to.set(name, partLabel(b, name));
+  // 整个编号才算，别的词里的一截不算。长的先认
+  const ids = [...to.keys()].filter((k) => k && !labels.includes(k));
+  const any = (list: string[]) => list.sort((x, y) => y.length - x.length).map(esc).join('|') || '(?!)';
+  const word = ids.filter((k) => !k.startsWith('（'));
+  return text.replace(new RegExp(`${any(labels)}|${any(ids.filter((k) => k.startsWith('（')))}|(?<![\\w.#-])(?:${any(word)})(?![\\w#-]|\\.\\w)`, 'g'), (k) => to.get(k) ?? k);
 }
-/** 「第 A、B 步」：每一个都认得才换 */
-const nameSteps = (text: string, { steps }: Names) =>
-  text.replace(/第 ([^\s、，。；：（）]+(?:、[^\s、，。；：（）]+)*) 步/g, (all, list: string) => {
-    const ids = list.split('、');
-    return ids.every((id) => steps.has(id)) ? `第 ${ids.map((id) => steps.get(id)).join('、')} 步` : all;
-  });
-/** 把动作号换成第几个动作。光是数字的不换：分不清是编号还是尺寸 */
-function nameActions(text: string, { actions }: Names, around: (id: string) => string, say: (at: Place) => string): string {
-  for (const [id, at] of actions) if (!/^[\d.]+$/.test(id)) text = text.replace(new RegExp(around(whole(id).source), 'g'), say(at));
-  return text;
+
+const ID = '[\\w.#-]+';
+const STEPS = new RegExp(`第 (${ID}(?:、${ID})*)( ……)? 步`, 'g');
+const ONLY = new RegExp(`只查了 ?(?:动作 )?(${ID}(?:、${ID})*)`, 'g');
+/** 步骤号、动作号只在引擎固定的两种说法里换：「第 A、B 步」和「只查了 A、B」。别处的字母可能是零件名 */
+function nameSteps(text: string, { steps, actions }: Names): string {
+  return text
+    .replace(ONLY, (all, list: string) => {
+      const at = list.split('、').map((id) => actions.get(id)?.n);
+      return at.every(Boolean) ? `只查了动作 ${at.join('、')}` : all;
+    })
+    .replace(STEPS, (all, list: string, more = '') => {
+      const ids = list.split('、');
+      if (ids.every((id) => steps.has(id))) return `第 ${ids.map((id) => steps.get(id)).join('、')}${more} 步`;
+      const at = ids.length === 1 && actions.get(ids[0]);
+      return at ? `第 ${at.step} 步动作 ${at.n}` : all;
+    })
+    .replace(/(步动作 \d+)(?=[\u3400-\u9fff])/g, '$1 ');
 }
 
 /** 说明里允许简写：尺寸只写一个数就是「按模型」，孔、零件、动作可以不起名字。这里补全，后面不用再判断 */
@@ -242,10 +257,11 @@ export function buildModel(given: Bundle): Model {
   const withItems = new Set(issues.map((i) => i.step));
   const plan = (report.plan?.steps ?? []).map((r) => ({
     n: numbers.get(r.id)!,
-    name: r.name,
+    // 说明里没写名称时，引擎拿动作号顶上
+    name: r.name === r.id || r.actions?.includes(r.name) ? '没写名称' : r.name,
     desc: r.desc ?? '',
     // 有结果、但条条都没查的，结论里已经说了没查什么
-    conclusion: quoted(bundle, r.conclusion, names) + (r.reason && !withItems.has(numbers.get(r.id)!) ? `：${forHumans(bundle, r.reason, names)}` : ''),
+    conclusion: quoted(bundle, r.conclusion, names) + (r.reason && !withItems.has(numbers.get(r.id)!) ? `：${forHumans(bundle, r.reason.replace(/^这次只查了第 .+ 步，没选这一步$/, '这次没选这一步'), names)}` : ''),
   }));
   // 查过的步骤不管总表里有没有都要在，不然它的不通过就从页面上消失了。编号不是数字开头的归到 0
   const known = new Set(plan.map((s) => s.n));

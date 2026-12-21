@@ -27,7 +27,7 @@ export interface RawItem {
   measurements?: { key: string; label: string; value?: number; range?: [number, number]; unit: string; source: string; at_least?: boolean }[];
   limits?: { key: string; label: string; op: string; value: number; unit: string; basis_zh?: string; looser_than_default?: boolean }[];
   /** 出问题的点，毫米；有 to 就是一段尺寸 */
-  anchors?: { at: Vec3; to?: Vec3; text: string }[];
+  anchors?: { at: Vec3; to?: Vec3; text: string; measurement?: string | null }[];
 }
 
 export interface RawReport {
