@@ -73,6 +73,8 @@ def _pin_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: str, 
     bad = _bad_parts(pkg, [step.part])
     if bad:
         return unchecked(iid, step.id, title, "；".join(bad), deps)
+    if ctx.pin_problems and not ctx.pin_mismatch:
+        return unchecked(iid, step.id, title, "；".join(ctx.pin_problems), deps)
     if ctx.pin_problems:
         return Item(iid, step.id, title, FAIL, "；".join(ctx.pin_problems), {"problems": ctx.pin_problems}, deps)
     spec = pkg.parts[step.part].spec
@@ -98,7 +100,11 @@ def _holes_item(pkg: Package, ctx: StepContext, hole_parts: list[str], iid: str,
     if probs:
         return Item(iid, sid, title, FAIL, "；".join(probs), {"holes": rows}, deps)
     others = _bad_parts(pkg, ctx.installed + [ctx.moving])
-    if others:     # the declared bores are fine, but a bore nobody listed could be in the unusable part
+    unseen = _bad_parts(pkg, ctx.installed)
+    if unseen:     # a bore nobody listed could be in the unusable part
+        return Item(iid, sid, title, UNCHECKED, f"未查：写了的 {len(rows)} 段孔都对，但有没有漏写的孔查不了："
+                    f"{'；'.join(unseen)}", {"holes": rows}, deps)
+    if others:
         return Item(iid, sid, title, PASS, f"{len(rows)} 段孔都在销轴上找到了，孔径和位置和说明一致"
                     f"（有没有漏写的孔没查：{'；'.join(others)}）", {"holes": rows}, deps)
     if ctx.undeclared:
@@ -122,6 +128,10 @@ def _path_item(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[
         return unchecked(iid, ctx.step.id, title, "；".join(bad), deps)
     if ctx.pin_problems:
         return unchecked(iid, ctx.step.id, title, "销的模型和说明对不上，拿它试插没有意义", deps)
+    if ctx.not_reached:
+        return Item(iid, ctx.step.id, title, FAIL, "按模型里装好的位置，销没有进到 " +
+                    "、".join(f"{h.label}（{h.id}）" for h in ctx.not_reached) + "：销的位置或孔的位置写错了，或者销太短",
+                    {"not_reached": [h.id for h in ctx.not_reached]}, deps)
     tops = [max(ctx.hole_local(h)[1]) for h in ctx.through]
     pin_bottom = ctx.pin_box.min.Z
     S = max(tops) + ctx.approach - pin_bottom
@@ -132,7 +142,7 @@ def _path_item(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[
                "final_position_clear": final is None}
     if res is None:
         return Item(iid, title=title, step=ctx.step.id, status=PASS,
-                    summary=f"从入口上方 {ctx.approach:g} mm 一路压到底，沿途和到位后都不碰（说明写了紧配合、自攻的孔壁除外）",
+                    summary=f"按模型尺寸，从入口上方 {ctx.approach:g} mm 一路压到底，沿途和到位后都不碰（说明写了紧配合、自攻的孔壁除外）",
                     details=details, depends_on=deps)
     t, who, vol, box = res
     s_left = S - t                       # distance still to go when it first touches

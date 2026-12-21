@@ -12,17 +12,20 @@ from .holes import HoleMatch
 from .package import Dim, Hole, Package, Step
 
 PLAY_LIMIT = 2.0        # mm: lateral play is searched at least up to here; more is reported as "≥"
-PLAY_DIRS = 48          # directions tested on every ring of the lateral play search
+PLAY_DIRS = 48          # directions tested on every ring of the lateral play search, besides those along flat walls
+LEAD_GUESS = 0.05       # mm, estimated: lead-in of a pin tip when the description gives none; only ever leads to "unchecked"
 
 
-def lateral_play(pkg: Package, step: Step, part: str, axis_plane: bd.Plane, limit: float = PLAY_LIMIT) -> dict:
+def lateral_play(pkg: Package, step: Step, part: str, axis_plane: bd.Plane, limit: float = PLAY_LIMIT,
+                 wobbly_stops: bool = False) -> dict:
     """How far `part` can slide sideways (perpendicular to the pin axis) before it is stopped.
     This is what holds a hole in place before the pin is in. Rotation is not searched.
 
     Rings of growing radius are tested all the way round until one is blocked in every direction.
     The answer is on the safe side: a free spot counts even if the part could not slide there, and
-    parts that are loose themselves are not taken as a stop."""
-    loose = set(pkg.loose_before(step.id))
+    parts that can move themselves are not taken as a stop. With `wobbly_stops`, parts held by a pin
+    with clearance do count, as if they stood exactly where they are drawn."""
+    loose = set(pkg.loose_before(step.id)) | (set() if wobbly_stops else set(pkg.wobbly_before(step.id)))
     names = [n for n in pkg.installed_before(step.id) if n != part and n not in loose]
     shape = axis_plane.to_local_coords(pkg.parts[part].shape)
     others = {n: axis_plane.to_local_coords(pkg.parts[n].shape) for n in names}
@@ -32,25 +35,60 @@ def lateral_play(pkg: Package, step: Step, part: str, axis_plane: bd.Plane, limi
         moved = bd.Pos(r * math.cos(a), r * math.sin(a), 0) * shape
         mb = moved.bounding_box()
         for n, o in others.items():
-            if geom.boxes_overlap(mb, boxes[n]) and geom.common_volume(o, moved)[0] > 0:
-                return n
+            vol = geom.common_volume(o, moved)[0] if geom.boxes_overlap(mb, boxes[n]) else 0.0
+            if vol > 0:
+                return n, vol
         return None
 
     start = blocked(0, 0)
     if start:
-        return {"error": f"放到位时已经和 {pkg.parts[start].label} 重叠"}
+        return {"error": f"放到位时已经和 {pkg.parts[start[0]].label} 重叠"}
     stops: set[str] = set()
+    # a part between two close walls can only slide exactly along them, so those directions are tried
+    # too; a wall further away than `reach` leaves a gap wide enough for the evenly spaced ones
+    reach = 0.05 + limit * math.sin(math.pi / PLAY_DIRS)
+    walls = geom.wall_tangents(shape, list(others.values()), reach).union(
+        *(geom.wall_tangents(o, [shape], reach) for o in others.values()))
+    dirs = [a + turn for a in sorted(walls) for turn in (0, math.pi)] + [2 * math.pi * k / PLAY_DIRS for k in range(PLAY_DIRS)]
+
+    def overlap(r, a):
+        moved = bd.Pos(r * math.cos(a), r * math.sin(a), 0) * shape
+        mb = moved.bounding_box()
+        return sum(geom.common_volume(o, moved)[0] for n, o in others.items() if geom.boxes_overlap(mb, boxes[n]))
+
+    def squeeze(r, a):
+        """Last try at a ring that looks blocked: turn from `a`, the direction with the least overlap,
+        to where the overlap is smallest (golden section), for a gap between curved walls that lies
+        between the tested directions."""
+        g, lo_, hi_ = (math.sqrt(5) - 1) / 2, a - 2 * math.pi / PLAY_DIRS, a + 2 * math.pi / PLAY_DIRS
+        m0, m1 = hi_ - g * (hi_ - lo_), lo_ + g * (hi_ - lo_)
+        v0, v1 = overlap(r, m0), overlap(r, m1)
+        while min(v0, v1) > 0 and hi_ - lo_ > 5e-4:
+            if v0 < v1:
+                hi_, m1, v1 = m1, m0, v0
+                m0 = hi_ - g * (hi_ - lo_)
+                v0 = overlap(r, m0)
+            else:
+                lo_, m0, v0 = m0, m1, v1
+                m1 = lo_ + g * (hi_ - lo_)
+                v1 = overlap(r, m1)
+        return m0 if v0 <= 0 else m1 if v1 <= 0 else None
 
     def free_angle(r, last):
         """A direction in which the part is free at distance r, or None. Tries near `last` first, so a
         narrow slot at an odd angle is followed outwards instead of slipping between the directions."""
         near = [last + math.radians(d) for d in (0, 1, -1, 2, -2, 3, -3, 5, -5)] if last is not None else []
-        by = set()
-        for a in near + [2 * math.pi * k / PLAY_DIRS for k in range(PLAY_DIRS)]:
+        by, least = set(), None
+        for a in near + dirs:
             who = blocked(r, a)
             if who is None:
                 return a
-            by.add(who)
+            by.add(who[0])
+            if least is None or who[1] < least[1]:
+                least = (a, who[1])
+        a = squeeze(r, least[0])
+        if a is not None:
+            return a
         stops.clear()
         stops.update(by)
         return None
@@ -113,7 +151,7 @@ class Session:
 
     def __init__(self, pkg: Package):
         self.pkg = pkg
-        self._play: dict[str, dict] = {}
+        self._play: dict[tuple[str, bool], dict] = {}
         self._ctx: dict[str, StepContext] = {}
 
     def ctx(self, step: Step) -> StepContext:
@@ -121,7 +159,7 @@ class Session:
             self._ctx[step.id] = StepContext(self.pkg, step)
         return self._ctx[step.id]
 
-    def play(self, hold: Step) -> dict | None:
+    def play(self, hold: Step, wobbly_stops: bool = False) -> dict | None:
         pkg = self.pkg
         deps = [hold.part] + [n for n in pkg.installed_before(hold.id) if n != hold.part]
         if _bad_parts(pkg, deps):
@@ -129,14 +167,15 @@ class Session:
         ins = _insert_for_hold(pkg, hold)
         if ins is None:
             return None
-        if hold.id not in self._play:
+        key = (hold.id, wobbly_stops)
+        if key not in self._play:
             # search past what the holes allow, or "not stopped yet" could pass for "stays inside"
             ctx, pin = self.ctx(ins), _pin_diameter(pkg, ins)
             allowed = [_allowed_offset(m.diameter, pin, m.entry_chamfer) for m in ctx.matches.values()
                        if m.found] if pin else []
-            self._play[hold.id] = lateral_play(pkg, hold, hold.part, ctx.plane,
-                                               max([PLAY_LIMIT] + [a + 0.5 for a in allowed]))
-        return self._play[hold.id]
+            self._play[key] = lateral_play(pkg, hold, hold.part, ctx.plane,
+                                           max([PLAY_LIMIT] + [a + 0.5 for a in allowed]), wobbly_stops)
+        return self._play[key]
 
 
 def check_hold(sess: Session, step: Step) -> list[Item]:
@@ -161,19 +200,36 @@ def _locating_item(sess: Session, step: Step, iid: str, title: str, deps: list[s
     if play is None or "error" in play:
         return unchecked(iid, step.id, title, (play or {}).get("error", "算不出"), deps)
     ctx = sess.ctx(ins)
-    holes = [pkg.holes[h] for h in step.raw["for_holes"]]
+    # every hole of this part on this pin has to line up, listed in for_holes or not
+    listed = [pkg.holes[h] for h in step.raw["for_holes"]]
+    other_pin = [h.id for h in listed if h not in ctx.through]
+    if other_pin:
+        return unchecked(iid, step.id, title, f"{'、'.join(other_pin)} 不在第 {ins.id} 步的 through 里：一个 hold 只算一根销，"
+                         "另一根销要另写一个 hold", deps)
+    holes = [h for h in ctx.through if h.part == step.part]
     why = _untrusted(pin, holes)
     if why:
         return unchecked(iid, step.id, title, why, deps)
-    rows = []
-    free = play["max_free_mm"]
+
+    def margins(play: dict) -> dict:
+        """The hole with the least room left."""
+        rows.clear()
+        for h in holes:
+            m = ctx.matches[h.id]
+            allowed = _allowed_offset(_hole_range(h, m)[0], pin, m.entry_chamfer)
+            rows.append({"hole": h.id, "allowed_mm": round(allowed, 3), "hole_offset_mm": round(m.offset, 3),
+                         "margin_mm": round(allowed - play["max_free_mm"] - m.offset, 3)})
+        return min(rows, key=lambda x: x["margin_mm"])
+
+    rows: list[dict] = []
     for h in holes:
         m = ctx.matches.get(h.id)
         if m is None or not m.found:
             return unchecked(iid, step.id, title, f"{h.id} 在模型里没找到，算不出容许量", deps)
-        allowed = _allowed_offset(_hole_range(h, m)[0], pin, m.entry_chamfer)
-        rows.append({"hole": h.id, "allowed_mm": round(allowed, 3), "margin_mm": round(allowed - free, 3)})
-    worst = min(rows, key=lambda x: x["margin_mm"])
+        if m.problems:
+            return unchecked(iid, step.id, title, f"{h.label}（{h.id}）本身就不对（{'；'.join(m.problems)}），对不对得正没有意义", deps)
+    free = play["max_free_mm"]
+    worst = margins(play)
     free_s = f"≥{free:.1f}" if play["unbounded"] else f"{free:.2f}"
     label = pkg.parts[step.part].label
     details = {"play": play, "holes": rows}
@@ -181,6 +237,17 @@ def _locating_item(sess: Session, step: Step, iid: str, title: str, deps: list[s
         return Item(iid, step.id, title, PASS,
                     f"{label} 最多能横着跑 {free_s} mm，不超过孔容许的 {worst['allowed_mm']:.2f} mm："
                     "放上去孔就基本对正（只算平移，转动没查）", details, deps)
+    wobbly = pkg.wobbly_before(step.id)
+    if wobbly:
+        second = sess.play(step, wobbly_stops=True)
+        if second and "error" not in second and not second["unbounded"] and margins(second)["margin_mm"] >= 0:
+            return unchecked(iid, step.id, title, "要靠 " + "、".join(pkg.parts[n].label for n in wobbly) +
+                             " 挡住，可它自己也只是被有间隙的销带着，会一起动，这份间隙还没算", deps)
+        margins(play)
+    lead = pkg.spec_dim(pkg.standard, pkg.parts[ins.part].spec, "tip_chamfer", f"standard_parts.{pkg.parts[ins.part].spec}")
+    if not play["unbounded"] and worst["margin_mm"] + (lead.lo if lead else LEAD_GUESS) >= 0:
+        return unchecked(iid, step.id, title, f"{label} 能横着跑 {free_s} mm，孔只容许偏 {worst['allowed_mm']:.2f} mm，"
+                         "差的这一点要靠销头的倒角导进去，倒角没核实过", deps)
     return Item(iid, step.id, title, FAIL,
                 f"{label} 不扶的时候能横着跑 {free_s} mm，孔只容许偏 {worst['allowed_mm']:.2f} mm："
                 f"没有有效定位，要靠手扶对孔（建议：扶稳，{_probe_hint(pkg, ins)}；改模型就加定位台阶）",

@@ -15,7 +15,7 @@ from pathlib import Path
 import build123d as bd
 from OCP.BRepAdaptor import BRepAdaptor_Surface
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
-from OCP.GeomAbs import GeomAbs_Cone, GeomAbs_Cylinder
+from OCP.GeomAbs import GeomAbs_Cone, GeomAbs_Cylinder, GeomAbs_Plane
 
 # Intersections smaller than this are treated as numerical noise, not contact.
 VOLUME_EPS = 1e-4  # mm^3
@@ -211,6 +211,7 @@ class Cone:
     r_max: float
     z0: float
     z1: float
+    wide_up: bool = True       # the wide end is the upper one
 
 
 def cones(part: bd.Shape) -> list[Cone]:
@@ -226,14 +227,49 @@ def cones(part: bd.Shape) -> list[Cone]:
             continue
         p = ax.Location()
         bb = face.bounding_box()
-        rs = [math.hypot(v.X - p.X(), v.Y - p.Y()) for v in face.vertices()] or [0.0]
+        rs = [(math.hypot(v.X - p.X(), v.Y - p.Y()), v.Z) for v in face.vertices()] or [(0.0, bb.min.Z)]
         # sample the face boundary for radius range (vertices alone can be on one seam)
         for e in face.edges():
             for t in (0.0, 0.25, 0.5, 0.75, 1.0):
                 q = e.position_at(t)
-                rs.append(math.hypot(q.X - p.X(), q.Y - p.Y()))
-        out.append(Cone(p.X(), p.Y(), min(rs), max(rs), bb.min.Z, bb.max.Z))
+                rs.append((math.hypot(q.X - p.X(), q.Y - p.Y()), q.Z))
+        (r0, za), (r1, zb) = min(rs), max(rs)
+        out.append(Cone(p.X(), p.Y(), r0, r1, bb.min.Z, bb.max.Z, zb > za))
     return out
+
+
+def wall_tangents(part: bd.Shape, others: list[bd.Shape], near: float) -> set[float]:
+    """Directions (radians, 0..pi, in the XY plane) along the flat side walls of a part that are
+    within `near` of one of the others."""
+    out = set()
+    for face in part.faces():
+        surface = BRepAdaptor_Surface(face.wrapped, True)
+        if surface.GetType() != GeomAbs_Plane:
+            continue
+        n = surface.Plane().Axis().Direction()
+        if math.hypot(n.X(), n.Y()) <= 1e-3:
+            continue
+        a = round(math.atan2(n.X(), -n.Y()) % math.pi, 7)
+        if a not in out and any(face.distance_to(o) <= near for o in others):
+            out.add(a)
+    return out
+
+
+def plain_stack(part: bd.Shape, shafts_: list[Bore]) -> bool:
+    """True when no face of a part on the Z axis reaches further out than the full cylinder it touches,
+    e.g. a pin with chamfers. Whatever such a face would hit, that cylinder hits as well."""
+    tol = 0.01
+    on = [b for b in shafts_ if b.parallel and b.offset <= tol]
+    for face in part.faces():
+        surface = BRepAdaptor_Surface(face.wrapped, True)
+        if surface.GetType() == GeomAbs_Plane and abs(abs(surface.Plane().Axis().Direction().Z()) - 1) < 1e-6:
+            continue            # an end face reaches no further than the side faces around it
+        bb = face.bounding_box()
+        reach = max([abs(bb.min.X), abs(bb.max.X), abs(bb.min.Y), abs(bb.max.Y)] +
+                    [math.hypot(v.X, v.Y) for v in face.vertices()])
+        if not any(b.diameter / 2 + tol >= reach and b.z0 <= bb.max.Z + tol and b.z1 >= bb.min.Z - tol for b in on):
+            return False
+    return True
 
 
 def open_bore(part: bd.Shape, radius: float, z0: float, z1: float, x: float = 0.0, y: float = 0.0) -> bool:
