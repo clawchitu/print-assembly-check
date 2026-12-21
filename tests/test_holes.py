@@ -1,5 +1,6 @@
 """Segment-by-segment hole matching (the change against physical-engineering's XY-unique matcher)."""
 import build123d as bd
+import pytest
 
 from pac.holes import match
 
@@ -84,6 +85,22 @@ def test_wall_cut_away_over_most_of_its_length_is_reported():
     s = drilled() - bd.Pos(5, 0, 5.5) * bd.Box(10, 20, 9)      # a full circle only at z 0-1
     m = match("a", s, (0, 0), (10, 0), 2.0)
     assert not m.ok and any("孔壁不完整" in p for p in m.problems)
+
+
+@pytest.mark.parametrize("bore, declared, cut", [(40, 3, 3), (30, 10, 2.9), (40, 40, 1.9), (40, 3, 0.9)])
+def test_good_wall_elsewhere_does_not_hide_a_gap(bore, declared, cut):
+    s = drilled(bore) - bd.Pos(5, 0, cut / 2) * bd.Box(10, 20, cut)
+    assert not match("a", s, (0, 0), (declared, 0), 2.0).ok
+
+
+def test_gap_in_the_middle_of_a_long_wall_is_reported():
+    s = drilled(40) - bd.Pos(5, 0, 20.5) * bd.Box(10, 20, 1.9)
+    assert not match("a", s, (0, 0), (40, 0), 2.0).ok
+
+
+def test_slightly_slanted_entry_is_accepted():
+    s = drilled(8) - bd.Pos(0, 0, 13) * bd.Rot(5, 0, 0) * bd.Box(20, 20, 10.4)
+    assert match("a", s, (0, 0), (7.8, 0), 2.0).ok
 
 
 def test_narrow_slot_along_the_wall_is_reported():

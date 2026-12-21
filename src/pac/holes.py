@@ -22,7 +22,9 @@ from .geom import Bore, bores, cones, open_bore, wall_missing
 
 POSITION_TOL = 0.05   # mm: bore axis must be this close to the declared axis to count as "the" hole
 DIAMETER_TOL = 0.01   # mm: declared vs. modelled diameter
-WALL_MISSING_MAX = 0.05   # share of the wall that may be open (a small cross hole); more is not a full hole
+WALL_MISSING_MAX = 0.05   # estimated: share of the wall that may be open, enough for a small cross hole
+WALL_SLICE = 1.0          # mm, estimated: the wall is also judged slice by slice ...
+WALL_SLICE_MAX = 0.35     # ... so that a long good bore cannot average away a short stretch with half a wall
 SEARCH_RADIUS = 1.5   # mm: look this far off-axis for a misplaced bore before saying "no hole"
 
 
@@ -110,10 +112,32 @@ def match(hole_id: str, part_local: bd.Shape, decl_xy: tuple[float, float], decl
     m.is_open = open_bore(part_local, d / 2, z_lo, z_hi, x, y)
     if not m.is_open:
         m.problems.append("孔里有料（被封住或有薄膜）")
-    gone = wall_missing(part_local, d / 2, z0, z1, x, y)
-    if gone > WALL_MISSING_MAX:
-        m.problems.append(f"孔壁不完整，缺 {gone:.0%}（开了槽，或一边被切掉）")
+    gone = _wall_gap(part_local, d / 2, x, y, (z0, z1), (max(z0, z_lo), min(z1, z_hi)))
+    if gone:
+        m.problems.append(f"孔壁不完整，{gone}（开了槽、一边被切掉，或孔口在斜面上）")
     return m
+
+
+def _wall_gap(part_local: bd.Shape, r: float, x: float, y: float, found: tuple[float, float],
+              declared: tuple[float, float]) -> str | None:
+    """Where the wall is too incomplete to count as a hole, or None.
+
+    Judged over the declared span, over the whole wall that was found (later checks take the pin's
+    grip from it), and slice by slice."""
+    whole = wall_missing(part_local, r, *found, x, y)
+    if whole < 1e-3:
+        return None
+    share = max(whole, wall_missing(part_local, r, *declared, x, y))
+    if share > WALL_MISSING_MAX:
+        return f"缺 {share:.0%}"
+    z0, z1 = found
+    n = max(1, round((z1 - z0) / WALL_SLICE))
+    for i in range(n):
+        a, b = z0 + (z1 - z0) * i / n, z0 + (z1 - z0) * (i + 1) / n
+        part = wall_missing(part_local, r, a, b, x, y)
+        if part > WALL_SLICE_MAX:
+            return f"z {a:.1f}–{b:.1f} 这一截缺 {part:.0%}"
+    return None
 
 
 def _chamfer(part_local: bd.Shape, x: float, y: float, r: float, z_end: float, side: int) -> tuple[float, float]:
