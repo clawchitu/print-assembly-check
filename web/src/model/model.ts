@@ -78,6 +78,8 @@ export interface Model {
   version: string;
   versionNote: string;
   versionKnown: boolean;
+  /** 资料有错、正在更正的样例，写给看的人的那句话 */
+  fixing: string;
   issues: Issue[];
   actions: Action[];
   steps: Step[];
@@ -394,6 +396,7 @@ export function buildModel(given: Bundle): Model {
     version: version?.name ?? '没写版本名',
     versionNote: version?.note ?? '',
     versionKnown: !!version?.name,
+    fixing: bundle.version?.fixing ?? '',
     issues,
     actions,
     steps,

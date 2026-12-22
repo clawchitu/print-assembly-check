@@ -4,7 +4,7 @@ import { hasOverview } from '../model/overview';
 import { buildScene, wholeScene } from '../model/scene';
 import { headline, tally } from '../model/verdict';
 import { comparePath, go, parseRoute, reportPath } from '../route';
-import { Coverage, OtherSteps, Tallies, Whole } from '../ui/Verdict';
+import { Coverage, Fixing, OtherSteps, Tallies, Whole } from '../ui/Verdict';
 import { Icon } from '../ui/icons';
 import { type Recent, dropRecent, readRecent } from './recent';
 import { Stage3D } from './Stage3D';
@@ -126,6 +126,7 @@ function VersionCard({ sample, model }: { sample: Sample; model?: Model | null }
   return (
     <>
       <p><b>{model?.name ?? (model === null ? '现在取不到，点开再试' : '正在取…')}</b>　<span className="muted">{sample.name}{sample.note && `：${sample.note}`}</span></p>
+      <Fixing text={sample.fixing ?? ''} size={16} />
       {model && hasOverview(model) && <div className="version-whole"><Whole model={model} size={16} /></div>}
       {model && !hasOverview(model) && step != null && (
         <>

@@ -1,6 +1,7 @@
 // 查了整套的报告：每步一行的总览、没查的按原因合、一组没查的在 3D 里指哪里。
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { copyText } from '../src/model/copy';
 import { goneSteps, otherStep, readCompare } from '../src/model/compare';
 import { type Model, buildModel, issuesOf, markOf } from '../src/model/model';
 import { hasOverview, overviewOf } from '../src/model/overview';
@@ -10,7 +11,7 @@ import { byReason } from '../src/model/unchecked';
 import { Compare } from '../src/pages/Compare';
 import { StepTable } from '../src/ui/AllSteps';
 import { IssueList } from '../src/ui/IssueList';
-import { WholeVerdict } from '../src/ui/Verdict';
+import { Verdict, WholeVerdict } from '../src/ui/Verdict';
 import samples from '../public/reports/samples.json';
 import { arm, item } from './arm';
 import { sample, sampleCompare, stubCompare } from './fixtures';
@@ -320,6 +321,17 @@ it('真的右臂新旧两版：换过号的那几步说得出来，画出来的�
   render(<Compare compare={sampleCompare('整臂旧版', '整臂新版')} left={old} right={now} issueId={null} />);
   for (const s of moved) expect(screen.getByRole('button', { name: `第 ${s.n} 步 不是同一步` })).toBeTruthy();
   expect(screen.getAllByRole('button', { name: /不是同一步$/ })).toHaveLength(4);
+});
+
+it('资料正在更正的样例，结论前面都写着；复制出去的也带上，别的样例没有', () => {
+  const said = '样例资料正在更正，结论先别当真';
+  const [old, now, step14] = [sample('整臂旧版'), sample('整臂新版'), sample('原样')];
+  const text = (el: React.ReactElement) => { const { container, unmount } = render(el); const t = container.textContent!; unmount(); return t; };
+  expect(text(<WholeVerdict model={now} />).startsWith(said)).toBe(true);
+  expect(text(<Verdict model={now} step={3} />).startsWith(said)).toBe(true);
+  expect(text(<Compare compare={sampleCompare('整臂旧版', '整臂新版')} left={old} right={now} issueId={null} />)).toContain(said);
+  expect(copyText(now, now.issues[0])).toContain(said);
+  expect(text(<Verdict model={step14} step={14} />)).not.toContain(said);
 });
 
 describe.each(samples.map((s) => [s.name] as const))('样例「%s」', (name) => {

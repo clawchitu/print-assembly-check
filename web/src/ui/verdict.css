@@ -23,6 +23,14 @@
   gap: 6px;
   white-space: nowrap;
 }
+.verdict-fixing {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-weight: 700;
+}
+.verdict-fixing,
 .verdict-rest,
 .verdict-names,
 .verdict-changes,
