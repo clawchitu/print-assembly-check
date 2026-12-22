@@ -8,6 +8,7 @@ import build123d as bd
 import pytest
 from synth import box, build, cyl, hole, plate
 
+from pac import cavity
 from pac.core import FAIL, PASS, UNCHECKED
 from pac.engine import run_checks
 from pac.package import load
@@ -159,6 +160,7 @@ def test_a_loose_pin_fails_unless_something_is_said_to_keep_it(tmp_path):
     parts, holes = {"top": plate(7, 10), "low": plate(0, 3)}, [hole("a", "top", 10, 7), hole("b", "low", 3, 0)]
     it = {i.id: i for i in run_checks(load(build(tmp_path / "bare", parts, holes)))}["9.held"]
     assert out(it) and it.category == "comes_loose"
+    assert "pac.assembly/2" in it.suggestions[0]["text"]          # the older format has no `secured_by` for a pin
     f = build(tmp_path / "said", parts, holes) / "assembly.json"
     d = json.loads(f.read_text(encoding="utf-8"))
     d["schema"], d["plan"], d["steps"][1]["secured_by"] = "pac.assembly/2", [{"id": "1", "name": "放"}, {"id": "9", "name": "压"}], "胶"
@@ -335,6 +337,41 @@ def test_a_stop_that_can_swing_aside_does_not_count(tmp_path):
         holes += [at(f"c{x}", "arm", [x, 0], 13.1, 10.1, 3.4, "loose"), at(f"b{x}", "base", [x, 0], 10.1, -5, 2.5, "self_tap")]
     r = bolted(tmp_path / "p", {"base": base, "bush": bush, "arm": arm}, screws, holes)
     assert r["arm"].status == PASS and r["bush"].status == UNCHECKED
+
+
+def test_a_pin_that_swings_aside_with_its_arm_is_not_stopped_by_the_base(tmp_path):
+    """The same the other way round: the stub is on the base, and the pin sits in the arm."""
+    base = box(-10, 70, -15, 15, -22, -20) + box(-10, 11, -8, 8, -20, 10.1) + cyl(1.9, -20, 0, 60)
+    arm = box(-4, 9, -4, 4, 10.1, 13.1) + box(8, 64, -3, 3, 10.1, 13.1) - cyl(1.45, 9, 14, 60)
+    screws = {"pin": (cyl(1.5, 2, 13.1, 60), [60, 0], ["g", "l"])}
+    holes = [at("l", "bush", [60, 0], 10, 0, 3.2, "slip"), at("g", "arm", [60, 0], 13.1, 10.1, 2.9, "tight")]
+    for x in (0, 5):
+        base, arm = base - cyl(1.25, -5, 12, x), arm - cyl(1.7, 9, 14, x)
+        screws[f"s{x}"] = (bolt(x, 0, 13.1, head=2.2), [x, 0], [f"c{x}", f"b{x}"])
+        holes += [at(f"c{x}", "arm", [x, 0], 13.1, 10.1, 3.4, "loose"), at(f"b{x}", "base", [x, 0], 10.1, -5, 2.5, "self_tap")]
+    r = bolted(tmp_path / "p", {"base": base, "bush": cyl(2.4, 0, 10, 60) - cyl(1.6, -1, 11, 60), "arm": arm}, screws, holes)
+    assert r["arm"].status == PASS and r["bush"].status == UNCHECKED
+
+
+def test_a_thin_magnet_in_a_wide_box_is_shut_in(tmp_path):
+    """Too many small cubes for the whole box, but the pocket itself is small."""
+    base = box(-30, 30, -8, 8, 0, 10) - cyl(3.1, 7.9, 11) - cyl(1.25, -1, 11, -25) - cyl(1.25, -1, 11, 25)
+    cover = box(-30, 30, -8, 8, 10, 13) - cyl(1.7, 9, 14, -25) - cyl(1.7, 9, 14, 25)
+    screws = {f"s{x}": (bolt(x, 0, 13), [x, 0], [f"c{x}", f"b{x}"]) for x in (-25, 25)}
+    holes = [h for x in (-25, 25) for h in (at(f"c{x}", "cover", [x, 0], 13, 10, 3.4, "loose"), at(f"b{x}", "base", [x, 0], 10, 0, 2.5, "self_tap"))]
+    it = bolted(tmp_path / "p", {"base": base, "magnet": cyl(3, 8, 9.9), "cover": cover}, screws, holes)["magnet"]
+    assert it.status == PASS and "围死" in it.summary
+
+
+def test_what_is_too_much_to_work_out_is_not_called_a_way_out(monkeypatch):
+    """A closed box, and one with a hole in its lid, first with room for enough cubes and then for only a few."""
+    shut = box(-20, 20, -20, 20, -20, 20) - box(-6, 6, -6, 6, -6, 6)
+    walls, holed = (cavity.Walls([b], ((0, 0, 0), (0, 0, 0))) for b in (shut, shut - cyl(2.4, 5, 21)))
+    assert cavity.stays(walls, (0, 0, 0), 2) and cavity.way_out(walls, (0, 0, 0), 2) is None
+    assert cavity.stays(holed, (0, 0, 0), 2) is None and cavity.way_out(holed, (0, 0, 0), 2) == pytest.approx(4.8, abs=0.3)
+    monkeypatch.setattr(cavity, "CUBES", 500)
+    for w in (walls, holed):
+        assert w.closed((0, 0, 0), 2, 6) is cavity.UNSURE and cavity.stays(w, (0, 0, 0), 2) is None and cavity.way_out(w, (0, 0, 0), 2) is None
 
 
 def test_a_plate_on_screws_that_can_tilt_shuts_nothing_in(tmp_path):

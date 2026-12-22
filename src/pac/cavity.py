@@ -19,7 +19,9 @@ SKIN = 0.02             # mm: how far the triangles may be from the real wall
 MARGIN = 30.0           # mm: walls are looked at so far round the part; whoever gets there counts as out
 CUBES = 600_000         # cubes looked at before giving up
 ROOM = 300_000_000      # cubes there may be in all
+WINDOW = 40             # radii: no further than this from the middle at a time, so that small parts can be looked at finely
 FINE = (6, 12, 24)      # cubes to a radius, one after the other
+UNSURE: list[float] = []  # neither shown to stay nor seen to get out: too much to work out
 STEPS = np.array([s for s in product((-1, 0, 1), repeat=3) if any(s)])
 
 
@@ -37,16 +39,17 @@ class Walls:
                     self.sure = False
                 else:
                     faces += got
-        self.skin = self._near(np.concatenate(faces)) if faces else np.zeros((0, 3, 3))
-        self.trees: dict[float, cKDTree | None] = {}
+        skin = np.concatenate(faces) if faces else np.zeros((0, 3, 3))
+        if len(skin):               # past all of the walls it is out, however near that is
+            self.lo, self.hi = np.maximum(self.lo, skin.min(axis=(0, 1))), np.minimum(self.hi, skin.max(axis=(0, 1)))
+        self.skin = _near(skin, self.lo, self.hi)
+        self.trees: dict[tuple, cKDTree | None] = {}
 
-    def _near(self, t: np.ndarray) -> np.ndarray:
-        return t[((t.max(axis=1) >= self.lo) & (t.min(axis=1) <= self.hi)).all(axis=1)]
-
-    def tree(self, apart: float) -> cKDTree | None:
-        """Corners of the triangles, cut up until none has a side longer than this."""
-        if apart not in self.trees:
-            todo, points, many = self.skin, [], 0
+    def tree(self, apart: float, lo: np.ndarray, hi: np.ndarray) -> cKDTree | None:
+        """Corners of the triangles in this box, cut up until none has a side longer than this."""
+        key = (apart, *lo, *hi)
+        if key not in self.trees:
+            todo, points, many = _near(self.skin, lo, hi), [], 0
             while len(todo):
                 side = np.linalg.norm(todo - np.roll(todo, -1, axis=1), axis=2)
                 k = side.argmax(axis=1)
@@ -60,23 +63,27 @@ class Walls:
                 at = np.arange(len(t))
                 a, b, c = t[at, k], t[at, (k + 1) % 3], t[at, (k + 2) % 3]
                 mid = (a + b) / 2
-                todo = self._near(np.concatenate([np.stack([a, mid, c], axis=1), np.stack([mid, b, c], axis=1)]))
+                todo = _near(np.concatenate([np.stack([a, mid, c], axis=1), np.stack([mid, b, c], axis=1)]), lo, hi)
             points = np.concatenate(points) if points else np.zeros((0, 3))
-            self.trees[apart] = cKDTree(points) if len(points) else None
-        return self.trees[apart]
+            self.trees[key] = cKDTree(points) if len(points) else None
+        return self.trees[key]
 
     def closed(self, middle, radius: float, per: int, strict: bool = True) -> list[float] | None:
-        """How far the ball can go along x, y and z at most; None when it was not shown to stay.
+        """How far the ball can go along x, y and z at most; None when it gets out, UNSURE when neither was shown.
         Not `strict`: only through cubes whose middle it fits in, so None means that it most likely gets out."""
         cube = radius / per
         slop = cube * math.sqrt(3) / 2 + SKIN
-        if not self.sure or slop >= radius or (tree := self.tree(3 * cube)) is None:
-            return None
+        if not self.sure or strict and slop >= radius:
+            return UNSURE
         middle = np.array(middle, dtype=float)
-        low = np.floor((self.lo - middle) / cube).astype(np.int64) - 2
-        size = np.ceil((self.hi - middle) / cube).astype(np.int64) + 3 - low
-        if size.prod() > ROOM:
+        if ((middle <= self.lo) | (middle >= self.hi)).any():
             return None
+        half = min(WINDOW * radius, (ROOM ** (1 / 3) / 2 - 6) * cube)
+        lo, hi = np.maximum(self.lo, middle - half), np.minimum(self.hi, middle + half)
+        if (tree := self.tree(3 * cube, lo, hi)) is None:
+            return UNSURE
+        low = np.floor((lo - middle) / cube).astype(np.int64) - 2
+        size = np.ceil((hi - middle) / cube).astype(np.int64) + 3 - low
         seen, far, many = np.zeros(int(size.prod()), dtype=bool), np.zeros(3), 0
         row = np.array([size[1] * size[2], size[2], 1])
         line = np.zeros((1, 3), dtype=np.int64)
@@ -89,11 +96,17 @@ class Walls:
             new = np.stack([new // row[0], new // size[2] % size[1], new % size[2]], axis=1) + low
             line = new[tree.query(middle + new * cube, distance_upper_bound=radius)[0] + (slop if strict else 0.0) >= radius]
             at = middle + line * cube
-            if many > CUBES or ((at < self.lo + cube) | (at > self.hi - cube)).any():
+            if ((at < self.lo + cube) | (at > self.hi - cube)).any():
                 return None
+            if many > CUBES or ((at < lo + cube) | (at > hi - cube)).any():
+                return UNSURE
             if len(line):
                 far = np.maximum(far, np.abs(line).max(axis=0))
         return [float(x) for x in (far + 0.5) * cube]
+
+
+def _near(t: np.ndarray, lo: np.ndarray, hi: np.ndarray) -> np.ndarray:
+    return t[((t.max(axis=1) >= lo - SKIN) & (t.min(axis=1) <= hi + SKIN)).all(axis=1)]
 
 
 def stays(walls: Walls, middle, radius: float) -> list[float] | None:
@@ -101,17 +114,20 @@ def stays(walls: Walls, middle, radius: float) -> list[float] | None:
     for per in FINE:
         if far := walls.closed(middle, radius, per):
             return far
-        if walls.closed(middle, radius, per, strict=False) is None:
-            return None
+        if not walls.closed(middle, radius, per, strict=False):
+            return None             # it gets out, or there is too much to look at already
     return None
 
 
 def way_out(walls: Walls, middle, radius: float) -> float | None:
-    """About how thick a ball just fits through the way out; None when it is wide open."""
+    """About how thick a ball just fits through the way out; None when there is no telling."""
     low, high = radius, radius * 1.5
-    if walls.closed(middle, high, FINE[0]) is None:
-        return None
+    if not walls.closed(middle, high, FINE[0]) or walls.closed(middle, low, FINE[1]) is not None:
+        return None             # as open as that, or not open at all: then it was the play of the walls that left it in doubt
     while high - low > 0.03 * radius:
         mid = (low + high) / 2
-        low, high = (mid, high) if walls.closed(middle, mid, FINE[1]) is None else (low, mid)
+        got = walls.closed(middle, mid, FINE[1])
+        if got is UNSURE:
+            return None
+        low, high = (mid, high) if got is None else (low, mid)
     return 2 * high - high / FINE[1] * math.sqrt(3) / 2 - SKIN

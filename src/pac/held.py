@@ -264,7 +264,8 @@ class Holding:
                 stops = {pin: (0.0, 0.0)} | {k.b: (0.0, 0.0) for k in self.links if k.step == at.step.id and k.kind == "grip" and not k.why}
                 stops |= {n: (k.along, k.across) for (s, n), k in done.items() if s == at.step.id}
                 if pin in firm:
-                    stops |= {n: (p, p) for n, p in firm.items() if n not in stops}
+                    # both can move against the base: this one, and the pin with what it sits in
+                    stops |= {n: (p + firm[pin], p + firm[pin]) for n, p in firm.items() if n not in stops}
                 got = []
                 for up in (True, False):
                     # two rings of radius r still cross each other when one is shifted by less than 2 r; half of that is allowed
@@ -631,9 +632,10 @@ def _item(hold: Holding, step: Step, name: str, deps: list[str], said: dict[tupl
                           details | {"gap_mm": round(room[0], 3), "nearest": room[1]}, deps,
                           [advice("say_secured", "核对它画的位置；确实有东西托着的，把那个件也写进来", reprint=False)],
                           evidence=lambda: Evidence([name], [], [measured("gap", "离最近的件", room[0])], [engine_limit("held.ADRIFT", "<=", "gap")], [spot]))
+        old = "先把说明的 schema 换成 pac.assembly/2，再" if step.action == "insert" and pkg.data["schema"] == "pac.assembly/1" else ""
         text = f"{me} 留不住：" + (f"和 {'、'.join(others[:4])}{' 等' if len(others) > 4 else ''} 一起，都没有连到底座，整组" if others else "没有螺丝或销留住它，") + f"往 {_toward(pull.way)} 直着就出来了，一路不碰"
         return failed(iid, step.id, TITLE, "falls_out", text, details, deps,
-                      [advice("say_secured", "本来就靠卡扣、胶、磁铁或自重留住的，在这一步写 secured_by，由人确认", reprint=False), advice("add_retainer", "加螺丝、紧配的销，或者一个后装的挡件")],
+                      [advice("say_secured", f"本来就靠卡扣、胶、磁铁或自重留住的，{old}在这一步写 secured_by，由人确认", reprint=False), advice("add_retainer", "加螺丝、紧配的销，或者一个后装的挡件")],
                       evidence=lambda: Evidence(sorted(group), [], [measured("way_out", "直着走这么远就完全出来了", pull.far)],
                                                 [computed_limit("no_way_out", "出得来的路", "<=", 0.0, "有一条能走通的路就是留不住", of="way_out")], [spot]))
     root = next((k for k in reversed(way) if k.why), None) or hold.own(name, step)
