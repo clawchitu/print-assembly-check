@@ -1,0 +1,122 @@
+// 设一个关节时，猜哪些件跟着转。只是猜：页面写「猜」，拖一下就看得出，人点一下能改。
+// 办法：螺丝、销穿过谁，谁就和它连在一起；套在这根轴上的不算连着，那正是要转的地方。没有螺丝的，看它和哪边贴的面大。
+import { type Feature, type Round, isRound } from '../assemble/features';
+import { type Piece, onTable } from '../assemble/mate';
+import { type Pose, dot, flat, len, placed, sub, unit } from '../assemble/pose';
+import type { Vec3 } from '../model/types';
+
+export interface Axis { point: Vec3; dir: Vec3 }
+/** 两个件挨着的一处：套在一根轴上（bolt），或者面贴着面，这时 line 是面朝哪、area 是贴了多大 */
+interface Tie { a: string; b: string; bolt: boolean; line: Axis; area: number }
+/** 件上套得住轴的地方，和它们挨着的地方 */
+export interface Layout { ties: Tie[]; rounds: { id: string; line: Axis }[] }
+
+const STRAIGHT = 1e-4;
+/** 轴和孔差这么多毫米以内算套着：过孔比螺丝大一点 */
+const LOOSE = 1;
+const PRESSED = 1.5;
+/** 两根轴线错开多少还算一根 */
+const ASIDE = 0.1;
+/** 套进去这么多才算 */
+const DEEP = 0.5;
+/** 两个面隔这么近算贴着 */
+const FLUSH = 0.15;
+/** 贴着的面离这根轴这么近，就是绕着它磨的那一对 */
+const NEAR = 15;
+/** 两边在这根轴线上的孔和轴，隔这么远以内算一处 */
+const REACH = 40;
+/** 一边贴的面是另一边的几倍，才算跟那边走 */
+const MOST = 3;
+
+const apart = (l: Axis, p: Vec3) => len(flat(sub(p, l.point), l.dir));
+const alike = (a: Axis, b: Axis, tilt: number, off: number) => Math.abs(dot(a.dir, b.dir)) > 1 - tilt && apart(a, b.point) < off;
+/** 沿 n 从哪到哪 */
+const span = (f: Round, n: Vec3) => f.ends.map((e) => dot(e.at, n)).sort((x, y) => x - y);
+
+/** 件在台上占的那个方框 */
+function boxOf(pose: Pose, { min, max }: { min: Vec3; max: Vec3 }) {
+  const all = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => placed(pose, [i & 1 ? max[0] : min[0], i & 2 ? max[1] : min[1], i & 4 ? max[2] : min[2]]));
+  return [0, 1, 2].map((k) => [Math.min(...all.map((p) => p[k])), Math.max(...all.map((p) => p[k]))]);
+}
+type Box = ReturnType<typeof boxOf>;
+const meet = (a: Box, b: Box) => a.every(([lo, hi], k) => lo < b[k][1] + FLUSH && b[k][0] < hi + FLUSH);
+
+export function layoutOf(pieces: Piece[]): Layout {
+  const all = pieces.map((p) => {
+    const on: Feature[] = p.features.features.map((f) => onTable(p.pose, f));
+    return { id: p.id, box: boxOf(p.pose, p.features.box), rounds: on.filter(isRound), planes: on.flatMap((f) => (isRound(f) ? [] : [f])) };
+  });
+  const out: Tie[] = [];
+  for (const [i, a] of all.entries()) {
+    for (const b of all.slice(i + 1)) {
+      if (!meet(a.box, b.box)) continue;
+      for (const [x, y] of [[a, b], [b, a]]) {
+        for (const s of x.rounds) {
+          if (s.kind !== 'shaft') continue;
+          const line = { point: s.axis.point, dir: unit(s.axis.dir) };
+          for (const h of y.rounds) {
+            const gap = h.drawn_diameter - s.drawn_diameter;
+            if (h.kind !== 'hole' || gap <= -PRESSED || gap >= LOOSE || !alike(line, h.axis, STRAIGHT, ASIDE)) continue;
+            const [m, n] = [span(s, line.dir), span(h, line.dir)];
+            if (Math.min(m[1], n[1]) - Math.max(m[0], n[0]) >= DEEP) out.push({ a: a.id, b: b.id, bolt: true, line, area: 0 });
+          }
+        }
+      }
+      for (const p of a.planes) {
+        for (const q of b.planes) {
+          if (dot(p.normal, q.normal) >= -1 + STRAIGHT || Math.abs(dot(sub(p.point, q.point), p.normal)) >= FLUSH) continue;
+          const small = p.area < q.area ? p : q;
+          out.push({ a: a.id, b: b.id, bolt: false, line: { point: small.point, dir: unit(small.normal) }, area: small.area });
+        }
+      }
+    }
+  }
+  return { ties: out, rounds: all.flatMap((p) => p.rounds.map((f) => ({ id: p.id, line: { point: f.axis.point, dir: unit(f.axis.dir) } }))) };
+}
+
+export interface Guess {
+  /** 跟着转的 */
+  moves: string[];
+  /** 装在哪个件上 */
+  base: string | null;
+  /** 说不准跟谁走的 */
+  lost: string[];
+}
+/**
+ * 人点的那个件会转，哪些跟着它。连成一圈的（四连杆）分不开，会多猜，要人改。
+ * pool：现在和它在同一节里的（别的关节带走的不在里面）；axes：别的关节的轴，那里也断开
+ */
+export function guessMoves({ ties, rounds }: Layout, pool: string[], clicked: string, axis: Axis, axes: Axis[]): Guess {
+  const cut = [axis, ...axes];
+  /** 正套在这根轴上的，和绕着它磨的面：转的时候两边会错开，不算连着 */
+  const slides = (t: Tie, j: Axis) => alike(j, t.line, 1e-3, t.bolt ? 0.3 : NEAR);
+  const inside = ties.filter((t) => pool.includes(t.a) && pool.includes(t.b));
+  const firm = inside.filter((t) => !cut.some((j) => slides(t, j)));
+  const lump = (id: string) => {
+    const seen = [id];
+    for (const at of seen) for (const t of firm) if (t.bolt && (t.a === at || t.b === at)) for (const b of [t.a, t.b]) if (!seen.includes(b)) seen.push(b);
+    return seen;
+  };
+  const own = (id: string) => rounds.filter((r) => r.id === id && alike(axis, r.line, 1e-3, 0.3)).map((r) => dot(r.line.point, axis.dir));
+  const moving = new Set(lump(clicked));
+  const lumps: string[][] = [];
+  for (const id of pool) if (!moving.has(id) && !lumps.some((l) => l.includes(id))) lumps.push(lump(id));
+  const touch = (list: Tie[], l: string[], side: Set<string>) => list.filter((t) => (l.includes(t.a) && side.has(t.b)) || (l.includes(t.b) && side.has(t.a)));
+  lumps.sort((x, y) => y.length - x.length);
+  // 装在哪：也有孔或轴在这根轴线上、离得不远的，挑最大的一摊
+  const mine = [...moving].flatMap(own);
+  const near = pool.filter((id) => !moving.has(id) && own(id).some((x) => mine.some((y) => Math.abs(x - y) < REACH)));
+  const still = lumps.find((l) => l.some((id) => near.includes(id))) ?? lumps[0] ?? [];
+  const base = still.find((id) => near.includes(id)) ?? still[0] ?? null;
+  const rest = new Set(still);
+  // 剩下的一摊一摊看：只挨着一边的跟那边走，从挨得最多的开始。两边都挨着的说不准，留给人
+  let left = lumps.filter((l) => l !== still);
+  for (;;) {
+    const area = (l: string[], side: Set<string>) => touch(firm, l, side).reduce((sum, t) => sum + t.area, 0);
+    const best = left.map((l) => ({ l, on: area(l, moving), off: area(l, rest) })).filter((x) => x.on > MOST * x.off || x.off > MOST * x.on).sort((x, y) => Math.max(y.on, y.off) - Math.max(x.on, x.off))[0];
+    if (!best) break;
+    for (const id of best.l) (best.on > best.off ? moving : rest).add(id);
+    left = left.filter((l) => l !== best.l);
+  }
+  return { moves: pool.filter((id) => moving.has(id)), base, lost: left.flat() };
+}
