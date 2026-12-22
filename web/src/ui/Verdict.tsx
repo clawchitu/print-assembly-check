@@ -1,5 +1,5 @@
 import { type Mark, type Model, MARK_LABEL, severity, uncheckedSteps } from '../model/model';
-import { agreedText, changeText } from '../model/requirements';
+import { agreedShort, agreedText, changeText } from '../model/requirements';
 import { KIND_LABEL, KIND_MARK, countKinds, hasOverview, overviewOf } from '../model/overview';
 import { type Tally, headline, tally } from '../model/verdict';
 import { StatusMark } from './StatusMark';
@@ -11,7 +11,7 @@ export function Tallies({ list, unit = '', size = 20 }: { list: Tally[]; unit?: 
       {list.map((t) => (
         <span key={t.mark} className={t.mark === 'unchecked' ? 'tally muted' : 'tally'}>
           <StatusMark mark={t.mark} size={size} />
-          {MARK_LABEL[t.mark]} {t.n}
+          {t.label ?? MARK_LABEL[t.mark]} {t.n}
           {unit}
         </span>
       ))}
@@ -105,10 +105,15 @@ export function OtherSteps({ model, step, size = 20 }: { model: Model; step: num
   );
 }
 
-/** 要求确认过没有。没锁定的和没查的一样要紧，带同一个记号，不写成灰字 */
+/** 要求确认过没有。没锁定的和没查的一样要紧，带同一个记号，不写成灰字。平时只有一行短的，点开看全文 */
 export function Agreed({ model, size = 20 }: { model: Model; size?: number }) {
   const locked = model.agreed.state === 'locked';
-  return <p className={locked ? 'verdict-base muted' : 'verdict-base'}>{!locked && <StatusMark mark="unchecked" size={size} />}<span>{agreedText(model)}</span></p>;
+  return (
+    <details className={locked ? 'verdict-base muted' : 'verdict-base'}>
+      <summary>{!locked && <StatusMark mark="unchecked" size={size} />}{agreedShort(model)}</summary>
+      <p>{agreedText(model)}。</p>
+    </details>
+  );
 }
 
 export function Coverage({ model, step, size = 20 }: { model: Model; step: number; size?: number }) {

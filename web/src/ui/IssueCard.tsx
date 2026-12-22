@@ -1,7 +1,7 @@
 import { type ReactNode, useId, useState } from 'react';
 import { type Evidence, type Remedy, detailOf } from '../model/detail';
 import { whichText } from '../model/alike';
-import { CATEGORY_LABEL, type Issue, type Model, markOf } from '../model/model';
+import { failText, type Issue, type Model, markOf } from '../model/model';
 import { Icon } from './icons';
 import { StatusMark } from './StatusMark';
 import './issue.css';
@@ -41,7 +41,7 @@ export function IssueCard({ model, issue, open, onToggle, same = [issue], onPick
         <button className="issue-head" aria-expanded={open} aria-controls={id} onClick={onToggle}>
           <StatusMark mark={markOf(issue)} />
           <span className="issue-title">
-            {issue.category && <b className="issue-cat">{CATEGORY_LABEL[issue.category]}</b>}
+            {issue.category && <b className="issue-cat">{failText(issue)}</b>}
             <span className={open ? 'on' : undefined}>{issue.heading}</span>
           </span>
           {issue.action > 0 && <span className={same.length > 1 ? 'small muted' : 'small muted nowrap'}>{whichText(model, same)}</span>}

@@ -1,8 +1,8 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { type Comparison, GROUPS, GROUP_LABEL, type Pair, type RawCompare, type Reason, compareCoverage, goneSteps, incomparable, otherStep, pairText, readCompare, sameStep, versionName } from '../model/compare';
-import { CATEGORY_LABEL, type Issue, type Mark, type Model, markOf, spaced, worst, unseenActions } from '../model/model';
+import { type Comparison, GROUPS, GROUP_LABEL, type Pair, type RawCompare, type Reason, compareCoverage, coverageShort, goneSteps, incomparable, otherStep, pairText, readCompare, sameStep, versionName } from '../model/compare';
+import { type Issue, type Mark, type Model, failText, markOf, spaced, worst, unseenActions } from '../model/model';
 import { buildScene } from '../model/scene';
-import { agreedText } from '../model/requirements';
+import { agreedShort, agreedText } from '../model/requirements';
 import { sameWords } from '../model/unchecked';
 import { headline, tally } from '../model/verdict';
 import { comparePath, go, reportPath } from '../route';
@@ -234,7 +234,14 @@ function Both({ result, left, right, issueId, issueFooter }: Props & { result: C
   // 两版说法不一样时，写在各自的小卡里，顶上一行放不下
   const apart = oldAsk !== newAsk;
   const asked = locked && left.agreed.key !== right.agreed.key ? '两版各自锁定了要求，但不是同一份' : apart ? '' : oldAsk;
-  const coverage = (cover || asked) && <p className="compare-cover">{(cover || !locked) && <StatusMark mark="unchecked" size={narrow ? 16 : 20} />}<span>{cover && <b>{cover}</b>}{asked && <span className="muted">{cover && '。'}{asked}</span>}</span></p>;
+  const askedShort = locked && left.agreed.key !== right.agreed.key ? '两版锁定的要求不是同一份' : apart ? '' : agreedShort(left);
+  // 平时一行，点开看是哪几步、全文怎么说
+  const coverage = (cover || asked) && (
+    <details className="compare-cover">
+      <summary>{(cover || !locked) && <StatusMark mark="unchecked" size={narrow ? 16 : 20} />}{cover && <b>{coverageShort(left, right)}</b>}{askedShort && <span className={cover ? 'muted' : undefined}>{askedShort}</span>}</summary>
+      <div>{cover && <p>{cover}。</p>}{asked && <p>{asked}。</p>}</div>
+    </details>
+  );
   const mini = (s: Side, name = true) => (
     <>
       {name && <p><b>{versionName(model(s), s)}</b>　<span className="small muted">{model(s).versionNote}</span></p>}
@@ -355,15 +362,15 @@ function PairRows({ pairs, left, right, open, onPick, footer }: RowsProps) {
               <span className="pair-main">
                 <span>
                   {bad?.category && (
-                    p.group === 'solved' || p.group === 'changed' ? <span className="muted">原来{CATEGORY_LABEL[bad.category]}　</span>
+                    p.group === 'solved' || p.group === 'changed' ? <span className="muted">原来{failText(bad)}　</span>
                     : p.group === 'unchecked' ? null
-                    : <b className="issue-cat">{CATEGORY_LABEL[bad.category]}</b>
+                    : <b className="issue-cat">{failText(bad)}</b>
                   )}
                   <b className={p.group === 'unchecked' ? 'muted' : undefined}>{p.show.heading}</b>
                   {same.length > 1 && <span className="small muted">　{same.length} 条一样</span>}
                 </span>
                 {p.group === 'unchecked' && bad?.category && (
-                  <span className="pair-bad small"><StatusMark mark={markOf(bad)} size={14} />{spaced(bad === p.left ? versionName(left, 'left') : versionName(right, 'right'))}{CATEGORY_LABEL[bad.category]}</span>
+                  <span className="pair-bad small"><StatusMark mark={markOf(bad)} size={14} />{spaced(bad === p.left ? versionName(left, 'left') : versionName(right, 'right'))}{failText(bad)}</span>
                 )}
                 {!(on && p.group !== 'unchecked' && p.group !== 'solved' && p.group !== 'always_pass') && <span className="small muted pair-text">{pairText(p, left, right)}</span>}
                 {p.note && <span className="small pair-note"><Icon name="warn" />{p.note}</span>}
