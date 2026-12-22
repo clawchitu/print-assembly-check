@@ -205,9 +205,20 @@ def test_a_shaft_in_a_file_of_several_solids_can_be_certain():
 @pytest.mark.parametrize("part", [
     cyl(4, 0, 3) + cyl(2, 3, 6) + cyl(1.5, 6, 10) + cyl(4, 10, 12),
     cyl(4, 0, 3) + cyl(1.5, 3, 7) + cyl(2, 7, 10) + cyl(1.5, 10, 14) + cyl(4, 14, 17),
+    cyl(5, 0, 3) + cyl(2, 3, 10) + bd.Pos(0, 0, 13) * bd.Sphere(4),                                 # a ball
+    cyl(5, 0, 3) + cyl(2, 3, 10) + cyl(1.5, 10, 14) + bd.Pos(0, 0, 17) * bd.Sphere(4),
+    cyl(5, 0, 3) + cyl(2, 3, 10) + box(-1.7, 1.7, -1.7, 1.7, 10, 13),                               # only its corners are further out
+    cyl(5, 0, 3) + cyl(2, 3, 10) + cyl(2.5, 10, 13, 1.5),
+    cyl(5, 0, 3) + cyl(2, 3, 10) + box(-6, 6, -1, 1, 10, 12),
 ])
-def test_a_neck_behind_a_long_relief_is_closed(part):
+def test_a_neck_between_two_collars_is_closed(part):
     f, = [f for f in of(part, "shaft") if f["drawn_diameter"] == pytest.approx(4)]
+    assert codes(f) == ["closed"]
+
+
+def test_a_small_lug_beside_a_big_shaft_is_seen():
+    part = cyl(55, 0, 3) + cyl(50, 3, 20) + cyl(49, 20, 30) + box(48, 55, -0.5, 0.5, 25, 27)
+    f, = [f for f in of(part, "shaft") if f["drawn_diameter"] == pytest.approx(100)]
     assert codes(f) == ["closed"]
 
 
