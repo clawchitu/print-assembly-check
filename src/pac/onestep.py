@@ -20,7 +20,6 @@ from pathlib import Path
 from . import geom
 from .context import THREAD_CORE, THREAD_OVER
 from .reading import engine
-from .store import write
 from .text import canonical
 
 SCHEMA = "pac.check/1"
@@ -59,8 +58,10 @@ def place(files: Path, into: Path, sha: str, pose: list[float], scratch: Path | 
         except ValueError:
             pass                        # it is said in the report, like of any part
         part.replace(out)
-    if found in geom._FAULTS:
-        write(note, json.dumps({"sha256": found, "fault": geom._FAULTS[found]}).encode())
+        if found in geom._FAULTS:
+            said = Path(d) / "note.json"
+            said.write_text(json.dumps({"sha256": found, "fault": geom._FAULTS[found]}), encoding="utf-8")
+            said.replace(note)
     return out, found
 
 
