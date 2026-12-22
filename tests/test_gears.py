@@ -573,3 +573,20 @@ def test_gear_on_an_axis_waits_for_the_disputed_seat(tmp_path, said):
     r = pair(tmp_path, apart=11.95, bore=2.0, change=change)
     assert r["20.holes" if said == 2.0 else "20.fits"].category == MISMATCH
     assert r["gear.g.mesh"].status == UNCHECKED and "waits_on" in r["gear.g.mesh"].details
+
+
+@pytest.mark.parametrize("fit, said", [("self_tap", 1.8), ("slip", 2.4)])
+def test_gear_on_an_axis_waits_for_a_screw_that_does_not_name_it(tmp_path, fit, said):
+    """It runs along the axis, through the lid and into the floor. As described it holds, as drawn it is loose there."""
+    x = X + 11.95
+
+    def change(d):
+        d["gears"][0]["b"] = ON_AXIS
+        d["holes"] = [h for h in d["holes"] if h["id"] != "turn"] + [hole("lidh", "lid", 12.3, 8.3, 3.0, "loose") | {"from": [x, 0, 12.3], "to": [x, 0, 8.3]}]
+        next(h for h in d["holes"] if h["id"] == "seat").update(fit=fit, diameter={"value": said, "source": "model"})
+        put(tmp_path, d, "floor", box(X - 20, X + 30, -15, 15, -4, 3.7) - cyl(1.2, -5, 5, x, 0))
+        put(tmp_path, d, "axle", cyl(1.0, -2, 12.3, x, 0) + cyl(2, 12.3, 14, x, 0))
+        d["standard_parts"]["axle"]["length"]["value"] = 16
+        d["steps"][-1]["through"] = ["lidh", "seat"]
+    i = pair(tmp_path, apart=11.95, bore=2.1, change=change)["gear.g.mesh"]
+    assert i.status == UNCHECKED and ("waits_on" in i.details) == (fit == "self_tap")

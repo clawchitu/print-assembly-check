@@ -397,6 +397,12 @@ class StepContext:
             self._relieved[name] = shape
         return self._relieved[name]
 
+    def make_room(self, h: Hole) -> None:
+        """From here on the wall of this hole is in nobody's way, as deep as it is said or drawn to be. The rest of its part is."""
+        m = self.matches.get(h.id)
+        ends = [*self.hole_local(h)[1], *(z for z in ((m.z0, m.z1, m.mouth) if m and m.found else ()) if z is not None)]
+        self._relieved[h.part] = geom.cut_solids(self.obstacle(h.part), geom.cylinder_z(self.pin_radius + POSITION_TOL, min(ends) - LENGTH_TOL, max(ends) + LENGTH_TOL))
+
     # --- parts that are not drawn as they are ----------------------------------------------------
     @cached_property
     def pin_radius(self) -> float:

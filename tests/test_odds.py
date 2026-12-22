@@ -164,6 +164,34 @@ def test_a_washer_drawn_aside_says_nothing_about_the_screw(tmp_path, solid):
     assert r["path"].category == CANNOT and r["path"].evidence.parts == ["mid"] if solid else waits(r["path"], "9.pin")
 
 
+@pytest.mark.parametrize("said, drawn, fit", [(2.2, 2.2, "slip"), (1.9, 1.9, "loose"), (2.4, 1.9, "slip")])
+@pytest.mark.parametrize("ear", [True, False])
+def test_the_rest_of_a_part_stands_when_one_hole_of_it_is_disputed(tmp_path, said, drawn, fit, ear):
+    """A bracket with two ears, and only the upper one has a hole. The lower one is in the way whatever that hole is meant to be."""
+    top = plate(7, 10, drawn) + box(-10, -6, -10, 10, 4, 7) + (box(-10, 10, -10, 10, 4, 5) if ear else box(-10, 0, 5, 10, 4, 5))
+    r = check(build(tmp_path, {"top": top, "low": plate(0, 3)}, [hole("a", "top", 10, 7, said, fit), HOLES[1]]))
+    assert (MISMATCH in (r["fits"].category, r["holes"].category)) == (drawn == 1.9)
+    if ear:
+        assert r["path"].category == CANNOT and "a" not in r["path"].evidence.holes or said == 2.4
+    elif fit == "loose":
+        assert waits(r["path"], "9.fits")
+
+
+@pytest.mark.parametrize("drawn, aside, inner", [(3.0, 0.0, 1.4), (4.0, 0.0, 1.4), (4.0, 0.3, 1.4), (4.0, 0.0, 0.9)])
+def test_a_head_that_is_off_is_seen_beside_a_washer_that_is(tmp_path, drawn, aside, inner):
+    """The post is met by the head as it is drawn, not by the one that is described."""
+    parts = GOOD | {"post": box(1.6, 4, -1, 1, 11, 14), "w": cyl(1.55, 10, 10.5, aside) - cyl(inner, 9, 11, aside)}
+
+    def change(d):
+        d["steps"][-1]["with"] = ["w"]
+        d["standard_parts"]["pin"]["head_diameter"] = {"value": 3.0, "source": "drawing"}
+    r = check(second(build(tmp_path, parts, HOLES, pin=cyl(1, -1, 10.5) + cyl(drawn / 2, 10.5, 12), installed=["top", "low", "post"]), change))
+    assert r["path"].status == PASS if drawn == 3.0 else waits(r["path"], "9.pin")
+    assert ("头的直径" in r["pin"].summary) == (drawn == 4.0) and ("离螺丝的轴线" in r["pin"].summary) == (aside > 0)
+    if inner < 1:           # too narrow for the screw whatever its head is like
+        assert r["pin"].category == CANNOT and "比螺丝细" in r["pin"].summary
+
+
 def test_a_screw_that_is_not_of_the_size_of_the_thread(tmp_path):
     """The model is as described. That the size of the core hole was written for that of the thread is likely, and cannot be told."""
     root = build(tmp_path, {"top": plate(7, 10, 3.4), "low": plate(0, 3, 2.5)}, [hole("a", "top", 10, 7, 3.4, "loose"), hole("b", "low", 3, 0, 2.5, "thread")],

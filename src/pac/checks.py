@@ -17,7 +17,7 @@ from .package import Hole, Package, Step
 from .overrun import overrun_item
 from .removal import _removal_item
 from .sizes import compare, unseen_text
-from .washers import WONT_FIT, washer_faults, washers_open
+from .washers import WHATEVER_HEAD, WONT_FIT, washer_faults, washers_open
 from .rough import MODEL_SLACK, add_evidence, doubt, holes_in, surely
 from .route import SIDE_DIRS
 
@@ -105,8 +105,11 @@ def _pin_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: str, 
         if d is None:
             return unchecked(iid, step.id, title, "说明里没写螺丝的直径，垫片套不套得进看不出来", deps)
         if faults := washer_faults(ctx, d):
-            return failed(iid, step.id, title, "washer_misfit" if any(f.key in WONT_FIT for f in faults) else "pin_mismatch", "；".join(f.text for f in faults), {"problems": [f.text for f in faults], "only": list(under)}, deps, [FIX_DESCRIPTION],
-                          evidence=lambda: of_faults([(f, None) for f in faults], pkg.parts[under[0]].shape.bounding_box().center(), under[0]))
+            own = compare(pkg, step, step.part).faults          # with a head that is off, too wide a washer may still be right
+            wont = any(f.key in (WHATEVER_HEAD if own else WONT_FIT) for f in faults)
+            about, texts = {"screw_off": True} if own else {"only": list(under)}, [f.text for f in (*own, *faults)]
+            return failed(iid, step.id, title, "washer_misfit" if wont else "pin_mismatch", "；".join(texts), {"problems": texts} | about, deps, [FIX_DESCRIPTION],
+                          evidence=lambda: of_faults([(f, None) for f in (*own, *faults)], pkg.parts[under[0]].shape.bounding_box().center(), under[0]))
     sized = {n: compare(pkg, step, n) for n in (step.part, *(under or []))}
     if wrong := [(n, f) for n, s in sized.items() for f in s.faults]:
         texts, who = [f.text for _, f in wrong], wrong[0][0]
@@ -189,10 +192,14 @@ def _tops(ctx: StepContext) -> list[float]:
     return [max(max(ctx.hole_local(h)[1]), m.mouth if (m := ctx.matches.get(h.id)) and m.found else -math.inf) for h in ctx.through]
 
 
-def blocked_by_these(pkg: Package, step: Step, item: Item, names: list[str]) -> Item | None:
-    """The way of the pin alone as if only these parts were there: the failure, when one of them stops it too."""
+def blocked_by_these(pkg: Package, step: Step, item: Item, names: list[str], open_: list[Hole]) -> Item | None:
+    """The way of the pin alone as if only these parts were there, with all the room it wants in the holes `open_`: the
+    failure, when something stops it even so."""
     ctx = StepContext(pkg, step)
     ctx.installed = [n for n in ctx.installed if n in names]
+    for h in open_:
+        if h.part in names:
+            ctx.make_room(h)
     try:
         got = _down(pkg, ctx, item.id, item.title, item.depends_on, _tops(ctx), [], item.details["travel_mm"])
     except motion.Unproved:

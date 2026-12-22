@@ -22,6 +22,7 @@ def _axles(pkg: Package, item: Item) -> list[Step]:
     own = {gear[k].get("axis_hole") for k in "ab"}
     out = [s for s in pkg.steps if s.action == "insert" and own & set(s.raw["through"])]
     if item.status == PASS:         # that nothing wanders rests on all that ties the wheels and their pins to what carries them
+        out += [s for s in pkg.steps if s.id in item.details.get("steps_at_axis", [])]
         lot = grown({gear[k]["part"] for k in "ab"} | {s.part for s in out}, tied(pkg)[1])
         out = [s for s in pkg.steps if s.action == "insert" and (s.part in lot or any(pkg.holes[h].part in lot for h in s.raw["through"]))]
     return out
@@ -59,8 +60,8 @@ def _in_the_way(pkg: Package, item: Item, on: Item, fits: set[str]) -> Item | No
         return item
     if step.action != "insert":
         return None
-    vague = {pkg.holes[h].part for h in step.raw["through"] if not _for_sure(pkg, pkg.holes[h].part, h, fits)}
-    return blocked_by_these(pkg, step, item, [n for n in pkg.installed_before(step.id) if n not in vague and _for_sure(pkg, n, None, fits)])
+    vague = [pkg.holes[h] for h in step.raw["through"] if not _for_sure(pkg, pkg.holes[h].part, h, fits)]
+    return blocked_by_these(pkg, step, item, [n for n in pkg.installed_before(step.id) if _for_sure(pkg, n, None, fits)], vague)
 
 
 def _for_any(pkg: Package, item: Item, on: Item, fits: set[str], holes: set[str]) -> bool:
@@ -96,7 +97,7 @@ def set_aside(pkg: Package, items: list[Item], unsaid: frozenset[str] = frozense
     fits = {h for i in items if i.check == "fits" and i.category == MISMATCH for h in i.details["at_odds"]} - unsaid
     wrong = {h for i in items if i.check == "holes" and i.category == MISMATCH for h in i.details["at_odds"]}
     for check in NOT_BUILT_ON:                # a mismatch that itself rests on an earlier one is no finding any more
-        for on in [i for i in out if i.check == check and i.status == FAIL and i.category == MISMATCH]:
+        for on in [i for i in out if i.check == check and i.status == FAIL and (i.category == MISMATCH or i.details.get("screw_off"))]:
             holes = set(on.details.get("at_odds", []))
             if check == "fits" and not (holes := holes - unsaid):
                 continue
