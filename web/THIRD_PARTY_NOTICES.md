@@ -12,5 +12,5 @@
 
 ## 样例
 
-- `public/reports/`、`public/meshes/`、`tests/reports/`：由仓库里的 `fixtures/walle_step14/` 和 `tests/variants.py` 生成，许可和它们一样，见仓库根目录的 `THIRD_PARTY_NOTICES.md`。改动：STEP 转成三角网格并压缩；试改 A、试改 B 在原零件上改了孔和台阶，加了线夹。
+- `public/reports/`、`public/meshes/`、`public/parts/`、`tests/reports/`：由仓库里的 `fixtures/walle_step14/` 和 `tests/variants.py` 生成，许可和它们一样，见仓库根目录的 `THIRD_PARTY_NOTICES.md`。改动：STEP 转成三角网格并压缩；试改 A、试改 B 在原零件上改了孔和台阶，加了线夹。
 - `src/model/interim.ts` 里 28 步的名称和说明：抄自小布同学 xiaobu-robot（https://github.com/clawchitu/xiaobu-robot）的装配说明书，CC BY 4.0，署名「小布同学（xiaobu-robot）」。
