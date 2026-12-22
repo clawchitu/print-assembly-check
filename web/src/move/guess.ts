@@ -30,6 +30,8 @@ const MOST = 3;
 
 const apart = (l: Axis, p: Vec3) => len(flat(sub(p, l.point), l.dir));
 const alike = (a: Axis, b: Axis, tilt: number, off: number) => Math.abs(dot(a.dir, b.dir)) > 1 - tilt && apart(a, b.point) < off;
+/** 是不是同一根轴线 */
+export const sameLine = (a: Axis, b: Axis) => alike(a, b, 1e-3, 0.3);
 /** 沿 n 从哪到哪 */
 const span = (f: Round, n: Vec3) => f.ends.map((e) => dot(e.at, n)).sort((x, y) => x - y);
 
@@ -77,7 +79,7 @@ export function layoutOf(pieces: Piece[]): Layout {
 export interface Guess {
   /** 跟着转的 */
   moves: string[];
-  /** 装在哪个件上 */
+  /** 装在哪个件上。这根轴线上没有别的件，就是不知道 */
   base: string | null;
   /** 说不准跟谁走的 */
   lost: string[];
@@ -97,7 +99,7 @@ export function guessMoves({ ties, rounds }: Layout, pool: string[], clicked: st
     for (const at of seen) for (const t of firm) if (t.bolt && (t.a === at || t.b === at)) for (const b of [t.a, t.b]) if (!seen.includes(b)) seen.push(b);
     return seen;
   };
-  const own = (id: string) => rounds.filter((r) => r.id === id && alike(axis, r.line, 1e-3, 0.3)).map((r) => dot(r.line.point, axis.dir));
+  const own = (id: string) => rounds.filter((r) => r.id === id && sameLine(axis, r.line)).map((r) => dot(r.line.point, axis.dir));
   const moving = new Set(lump(clicked));
   const lumps: string[][] = [];
   for (const id of pool) if (!moving.has(id) && !lumps.some((l) => l.includes(id))) lumps.push(lump(id));
@@ -106,8 +108,8 @@ export function guessMoves({ ties, rounds }: Layout, pool: string[], clicked: st
   // 装在哪：也有孔或轴在这根轴线上、离得不远的，挑最大的一摊
   const mine = [...moving].flatMap(own);
   const near = pool.filter((id) => !moving.has(id) && own(id).some((x) => mine.some((y) => Math.abs(x - y) < REACH)));
-  const still = lumps.find((l) => l.some((id) => near.includes(id))) ?? lumps[0] ?? [];
-  const base = still.find((id) => near.includes(id)) ?? still[0] ?? null;
+  const still = lumps.find((l) => l.some((id) => near.includes(id))) ?? [];
+  const base = still.find((id) => near.includes(id)) ?? null;
   const rest = new Set(still);
   // 剩下的一摊一摊看：只挨着一边的跟那边走，从挨得最多的开始。两边都挨着的说不准，留给人
   let left = lumps.filter((l) => l !== still);

@@ -5,7 +5,7 @@ import { find } from '../assemble/mate';
 import { HERE, unit } from '../assemble/pose';
 import { type Table, groupOf } from '../assemble/table';
 import type { Servo } from '../assemble/library';
-import { type Axis, type Layout, guessMoves } from './guess';
+import { type Axis, type Layout, guessMoves, sameLine } from './guess';
 import type { Angles, Joint, Motion, Row } from './motion';
 
 /** 人设的一个关节。轴记的是件上的哪个孔、哪根轴：件挪了，轴跟着走 */
@@ -19,6 +19,8 @@ export interface OwnJoint {
   /** 标准件库里的编号 */
   servo?: string;
   from: { axis: 'person'; moves: 'person' | 'guess'; limits?: 'person' | 'guess' };
+  /** 猜多了、只留了点的那个：连着它一起动的还不会设，页面要说 */
+  only?: true;
 }
 export interface Own {
   joints: OwnJoint[];
@@ -26,10 +28,14 @@ export interface Own {
   fixed: string[];
   /** 猜不出跟谁走、人还没说的 */
   lost: string[];
+  /** 人说过跟谁走的，不再问第二遍 */
+  told: string[];
+  /** 猜的时候在台上的。后来才放上来的，没人猜过也没人说过 */
+  seen: string[];
   poses: Record<string, Angles>;
   motion: Motion;
 }
-export const EMPTY: Own = { joints: [], fixed: [], lost: [], poses: {}, motion: { schema: 'pac.motion/1', name: '动作 1', rows: [] } };
+export const EMPTY: Own = { joints: [], fixed: [], lost: [], told: [], seen: [], poses: {}, motion: { schema: 'pac.motion/1', name: '动作 1', rows: [] } };
 
 /** 会一起看的件：拼过的只算拼上的，一步都没记就是台上的全部 */
 export function standing(t: Table): string[] {
@@ -38,7 +44,7 @@ export function standing(t: Table): string[] {
   return t.pieces.filter((p) => on.has(p.id)).map((p) => p.id);
 }
 
-/** 这个孔、这根轴在台上的轴线。两头反着看也是同一根，总取同一个朝向 */
+/** 这个孔、这根轴在台上的轴线。朝哪头照件上画的 */
 export function axisOf(t: Table, on: OwnJoint['on']): Axis | null {
   const f = t.pieces.some((p) => p.id === on.instance) ? find(t.pieces, on) : null;
   return f && isRound(f) ? { point: f.axis.point, dir: unit(f.axis.dir) } : null;
@@ -53,19 +59,32 @@ export function pivotsOf(t: Table, ids: string[]): { instance: string; feature: 
   });
 }
 
+const ownerOf = (js: OwnJoint[], part: string) => js.find((j) => j.moves.includes(part));
+
 /** 台上还在、转得起来的关节，写成引擎认的样子。画的样子一律算 0° */
 export function jointsOf(t: Table, own: Own): Joint[] {
   const on = standing(t);
   return own.joints.flatMap((j) => {
     const axis = axisOf(t, j.on);
     const moves = j.moves.filter((id) => on.includes(id));
-    if (!axis || !on.includes(j.base) || !moves.length) return [];
+    // 装在上面的那个件拿走了，换成同一节里还在的
+    const home = ownerOf(own.joints, j.base);
+    const base = on.includes(j.base) ? j.base : on.find((id) => ownerOf(own.joints, id) === home && !own.lost.includes(id));
+    if (!axis || !base || !moves.includes(j.on.instance)) return [];
     const [lo, hi] = j.limits;
-    return [{ id: j.id, label: j.label, axis, base: j.base, moves, ...(lo !== null && hi !== null && lo < hi && { limits: [lo, hi] as [number, number] }), ...(j.servo && { servo: j.servo }), from: j.from }];
+    return [{ id: j.id, label: j.label, axis, base, moves, ...(lo !== null && hi !== null && lo < hi && { limits: [lo, hi] as [number, number] }), ...(j.servo && { servo: j.servo }), from: j.from }];
+  });
+}
+/** 台上说不准跟谁走的：猜不出的、设完关节才放上来的、它那个关节现在转不起来的。有一个就不交给引擎：当它不动去查，会报出假的「通过」 */
+export function unsure(t: Table, own: Own): string[] {
+  if (!own.joints.length) return [];
+  const works = new Set(jointsOf(t, own).map((j) => j.id));
+  return standing(t).filter((id) => {
+    const j = ownerOf(own.joints, id);
+    return own.lost.includes(id) || !(own.seen.includes(id) || own.told.includes(id)) || (j && !works.has(j.id));
   });
 }
 
-const ownerOf = (js: OwnJoint[], part: string) => js.find((j) => j.moves.includes(part));
 /** 从 base 一路往里走，会不会走回 id 自己 */
 function loops(js: OwnJoint[], id: string): boolean {
   let at = js.find((j) => j.id === id);
@@ -75,33 +94,51 @@ function loops(js: OwnJoint[], id: string): boolean {
   }
   return false;
 }
+/** 每个关节：点的那个件在自己这一节里，不绕成圈 */
+const sound = (js: OwnJoint[]) => js.every((j) => j.moves.includes(j.on.instance) && !loops(js, j.id));
 
-/** 点了件上的一个孔或一根轴：这里是关节，点的那个件会转。base 都找不到（台上只有这一个件）就是 null */
-export function addJoint(t: Table, own: Own, layout: Layout, on: OwnJoint['on']): { own: Own; id: string } | null {
+/**
+ * 点了件上的一个孔或一根轴：这里是关节，点的那个件会转。这根轴线上没有别的件，不知道装在哪，就是 null。
+ * 点的那个件自己就是外面那个关节的转轴件（在肘那里点了大臂上的孔）：它得留在肩上，换成轴线另一边的转
+ */
+export function addJoint(t: Table, own: Own, layout: Layout, on: OwnJoint['on'], other = false): { own: Own; id: string } | null {
   const axis = axisOf(t, on);
   if (!axis) return null;
   const was = ownerOf(own.joints, on.instance);
   const pool = standing(t).filter((id) => ownerOf(own.joints, id) === was);
-  const { moves, base, lost } = guessMoves(layout, pool, on.instance, axis, own.joints.flatMap((j) => axisOf(t, j.on) ?? []));
-  // 这一节全是它，就装在外面那一节上
-  const at = base ?? was?.base;
-  if (!at) return null;
+  const guess = guessMoves(layout, pool, on.instance, axis, own.joints.flatMap((j) => axisOf(t, j.on) ?? []));
+  const { base, lost } = guess;
+  if (!base) return null;
+  if (was && guess.moves.includes(was.on.instance)) {
+    const far = other ? undefined : pivotsOf(t, [base]).find((p) => sameLine(axis, p.feature.axis));
+    return far ? addJoint(t, own, layout, { instance: base, feature: far.feature.id }, true) : null;
+  }
+  // 人说过不动的，猜的不能盖过去
+  const moves = guess.moves.filter((id) => id === on.instance || !own.fixed.includes(id));
+  // 说过的不再问；又挨着新转的这一摊的，还是要问。转轴件本来就跟着它的关节，不用问
+  const asks = lost.filter((id) => id !== was?.on.instance && !own.fixed.includes(id) && (!own.told.includes(id) || layout.ties.some((x) => (x.a === id && moves.includes(x.b)) || (x.b === id && moves.includes(x.a)))));
   let n = 1;
   while (own.joints.some((j) => j.id === `j${n}`)) n++;
-  const joint: OwnJoint = { id: `j${n}`, label: `关节 ${n}`, on, base: at, moves, limits: [null, null], from: { axis: 'person', moves: 'guess' } };
+  const joint: OwnJoint = { id: `j${n}`, label: `关节 ${n}`, on, base, moves, limits: [null, null], from: { axis: 'person', moves: 'guess' } };
   const joints = [...own.joints.map((j) => (j === was ? { ...j, moves: j.moves.filter((id) => !moves.includes(id)) } : j)), joint];
-  if (joints.some((j) => !j.moves.length)) return null;
-  return { id: joint.id, own: { ...own, joints, fixed: own.fixed.filter((id) => !moves.includes(id)), lost: [...new Set([...own.lost.filter((id) => !moves.includes(id)), ...lost.filter((id) => !own.fixed.includes(id))])] } };
+  return {
+    id: joint.id,
+    own: {
+      ...own, joints, seen: [...new Set([...own.seen, ...standing(t)])], fixed: own.fixed.filter((id) => id !== on.instance),
+      // 别的关节那里说不准的，这里猜到了也还是说不准
+      lost: [...new Set([...own.lost.filter((id) => id !== on.instance), ...asks])],
+    },
+  };
 }
 
 const setJoint = (own: Own, id: string, by: Partial<OwnJoint>): Own => ({ ...own, joints: own.joints.map((j) => (j.id === id ? { ...j, ...by } : j)) });
 /** 改名字、限位、舵机 */
 export const editJoint = (own: Own, id: string, by: Partial<Pick<OwnJoint, 'label' | 'limits' | 'servo' | 'from'>>) => setJoint(own, id, by);
 
-/** 人说这个件跟不跟着 id 转。改不成的（点的就是转轴那个件、它装在上面的那个件）原样回来 */
+/** 人说这个件跟不跟着 id 转。改不成的（是哪个关节的转轴件、它装在上面的那个件）原样回来 */
 export function follow(own: Own, id: string, part: string, on: boolean): Own {
   const j = own.joints.find((x) => x.id === id)!;
-  if (part === j.on.instance || part === j.base) return own;
+  if (part === j.base) return own;
   const home = ownerOf(own.joints, j.base);
   const to = on ? j : home;
   const joints = own.joints.map((x) => {
@@ -109,13 +146,21 @@ export function follow(own: Own, id: string, part: string, on: boolean): Own {
     const now = x === to ? [...moves, part] : moves;
     return x.id === id ? { ...x, moves: now, from: { ...x.from, moves: 'person' as const } } : { ...x, moves: now };
   });
-  if (joints.some((x) => !x.moves.length || loops(joints, x.id))) return own;
-  return { ...own, joints, lost: own.lost.filter((p) => p !== part), fixed: to ? own.fixed.filter((p) => p !== part) : [...new Set([...own.fixed, part])] };
+  if (!sound(joints)) return own;
+  return { ...own, joints, lost: own.lost.filter((p) => p !== part), told: [...new Set([...own.told, part])], fixed: to ? own.fixed.filter((p) => p !== part) : [...new Set([...own.fixed, part])] };
 }
-/** 只有点的那个件转，别的都留在原来那一节：连成一圈的猜多了，从头点比一个个去掉快 */
+/** 说不准的那个件，人说了跟谁走。null：哪个关节都不带它，不动。它是哪个关节的转轴件，就只能跟着那个关节 */
+export function assign(own: Own, part: string, to: string | null): Own {
+  const joints = own.joints.map((x) => ({ ...x, moves: x.id === to ? [...x.moves.filter((p) => p !== part), part] : x.moves.filter((p) => p !== part) }));
+  if (!sound(joints)) return own;
+  return { ...own, joints, lost: own.lost.filter((p) => p !== part), told: [...new Set([...own.told, part])], fixed: to ? own.fixed.filter((p) => p !== part) : [...new Set([...own.fixed, part])] };
+}
+/** 只有点的那个件转，别的都回原来那一节：连成一圈的猜多了，从头点比一个个去掉快。别的件人没说过不动，不替人说 */
 export function alone(own: Own, id: string): Own {
   const j = own.joints.find((x) => x.id === id)!;
-  return j.moves.reduce((o, p) => (p === j.on.instance ? o : follow(o, id, p, false)), own);
+  const home = ownerOf(own.joints, j.base);
+  const back = j.moves.filter((p) => p !== j.on.instance);
+  return { ...own, joints: own.joints.map((x) => (x.id === id ? { ...x, moves: [j.on.instance], only: true, from: { ...x.from, moves: 'person' as const } } : x === home ? { ...x, moves: [...x.moves, ...back] } : x)) };
 }
 
 const without = (a: Angles, id: string): Angles => Object.fromEntries(Object.entries(a).filter(([k]) => k !== id));
@@ -126,10 +171,12 @@ export function dropJoint(own: Own, id: string): Own {
   const trim = (to: Row['to']) => (typeof to === 'string' ? to : without(to, id));
   const { start } = own.motion;
   const rows = own.motion.rows.map((r) => ({ ...r, to: trim(r.to) })).filter((r) => typeof r.to === 'string' || Object.keys(r.to).length);
+  const joints = own.joints.flatMap((x) => (x.id === id ? [] : [x.id === home?.id ? { ...x, moves: [...x.moves, ...j.moves] } : x]));
+  // 原来那一节里再没有别的关节了，在这一节里说不准的就有着落了；一个关节都没有，也没什么可问的
+  const settled = home && !joints.some((x) => home.moves.includes(x.base)) ? home.moves : [];
   return {
-    ...own,
-    joints: own.joints.flatMap((x) => (x.id === id ? [] : [x.id === home?.id ? { ...x, moves: [...x.moves, ...j.moves] } : x])),
-    lost: own.lost.filter((p) => !j.moves.includes(p)),
+    ...own, joints,
+    lost: joints.length ? own.lost.filter((p) => !settled.includes(p)) : [],
     poses: Object.fromEntries(Object.entries(own.poses).map(([k, a]) => [k, without(a, id)])),
     motion: { ...own.motion, rows, ...(start !== undefined && { start: trim(start) }) },
   };
@@ -148,8 +195,8 @@ export interface AskedMove { table: { schema: 'pac.table/1'; name: string; [k: s
 /** 交给引擎的：台上的件现在都在哪、哪里会转、这一段动作。怎么装上去的它不看，所以只写「都装好了」 */
 export function askMove(t: Table, own: Own, parts: Known[], servos: Record<string, Servo>): AskedMove | null {
   const joints = jointsOf(t, own);
-  if (!joints.length || !own.motion.rows.length) return null;
   const ids = standing(t);
+  if (!joints.length || !own.motion.rows.length || unsure(t, own).length) return null;
   const mine = new Set(joints.map((j) => j.id));
   const clean = (a: Angles) => Object.fromEntries(Object.entries(a).filter(([k]) => mine.has(k)));
   // 库里的件自己带着数，不用再写
