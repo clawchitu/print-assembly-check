@@ -178,7 +178,7 @@ function Mine({ up, list, over }: { up: Parts; list: BenchPart[]; over: boolean 
         data={{ name: '自己的零件', parts, joints, poses: own.poses, motions: [] }} motion={own.motion} checked={report}
         onChange={(motion, poses) => put({ ...own, motion, poses: poses ?? own.poses })}
         own={{
-          now, partial: jointRows.filter((j) => j.only).map((j) => `${j.label}只算了 ${j.moves.length} 个件，连着它一起动的没跟着转`), setting: set, pages: <PageSwitch on="move" />, undo: back, onJoint: open,
+          now, partial: [...jointRows.filter((j) => j.only).map((j) => `${j.label}只算了 ${j.moves.length} 个件，连着它一起动的没跟着转`), ...(left > 0 ? [`还有 ${left} 个件没拼上，没算进去`] : [])], setting: set, pages: <PageSwitch on="move" />, undo: back, onJoint: open,
           act: lost.length > 0 && own.motion.rows.length > 0 ? <button className="btn" onClick={() => open(jointRows.at(-1)!.id)}>去说</button> : busy && asked ? <button className="link" onClick={moving.stop}>不查了</button> : now && asked ? <button className="btn" onClick={moving.again}>再查一次</button> : report && !report.complete ? <button className="btn" onClick={moving.again}>再查一次</button> : null,
           foot: <div className="as-more"><button className="btn" onClick={() => { setSaid(''); setMode({ at: 'add', part: null }); }}>加一个关节</button>{left > 0 && <p className="small muted">还有 {left} 个没拼上的，没画出来</p>}</div>,
         }}

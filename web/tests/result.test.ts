@@ -77,6 +77,10 @@ it('碰了又有别的不行：一项一行，写出是哪项；同一对件碰�
   const all = (gap: ReturnType<typeof near>) => say(changed({ clear: { status: 'fail', details: { hits } }, gap, travel: { status: 'fail' } })).bad;
   expect(all(near('servo_el', 'forearm'))).toEqual([{ mark: 'fail', text: '舵机转不到' }, { mark: 'low_margin', text: `空隙小：${b.parts.servo_el?.label ?? 'servo_el'}离${b.parts.forearm.label}只有 0.50 mm` }]);
   expect(all(near('shoulder_module', 'palm_plate'))).toEqual([{ mark: 'fail', text: '舵机转不到' }]);
+  // 它后面还有别的一对，照说
+  const two = near('shoulder_module', 'palm_plate');
+  two.details.near.push(...near('servo_el', 'forearm').details.near);
+  expect(all(two)).toEqual(all(near('servo_el', 'forearm')));
 });
 it('舵机转不到、不认识的检查没过：不碰也不能说没事', () => {
   expect(say(changed({ travel: { status: 'fail', summary: '肘要 250 度，舵机最多 180' } }), good.motion)).toMatchObject({ mark: 'fail', head: '舵机转不到', why: '肘要 250 度，舵机最多 180' });

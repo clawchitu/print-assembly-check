@@ -45,6 +45,32 @@ describe('猜哪些件跟着转', () => {
     expect(got.joints[0].moves).not.toContain('left');
     expect(got.lost).toEqual([]);
   });
+  it('四连杆直接装在座上，转轴是单独的销：也只算点的那个，装在座上', () => {
+    const pin = (id: string, x: number, y: number) => part(id, [x - 2, y - 2, 0], [x + 2, y + 2, 10], [round('s1', 'shaft', 4, [x, y, 0], [x, y, 10])]);
+    const bar = (id: string, z: number, ...at: [number, number][]) => part(id, [-5, -5, z], [45, 45, z + 5], at.map(([x, y], i) => round(`h${i + 1}`, 'hole', 4, [x, y, z], [x, y, z + 5])));
+    const ps = [bar('hand', 0, [0, 0], [40, 0]), bar('left', 5, [0, 0], [0, 40]), bar('right', 5, [40, 0], [40, 40]), bar('jaw', 0, [0, 40], [40, 40]), pin('p1', 0, 0), pin('p2', 40, 0), pin('p3', 0, 40), pin('p4', 40, 40)];
+    for (const list of [ps, [...ps].reverse()]) {
+      const own = addJoint(tableOf(list), EMPTY, layoutOf(list), { instance: 'left', feature: 'h1' })!.own;
+      expect(own.joints[0]).toMatchObject({ only: true, base: 'hand', moves: ['left'] });
+    }
+    // 没连成圈的，照样把杆上的都带走，装在座上
+    const open = ps.filter((p) => !['right', 'p2', 'p4'].includes(p.id));
+    expect(addJoint(tableOf(open), EMPTY, layoutOf(open), { instance: 'left', feature: 'h1' })!.own.joints[0]).toMatchObject({ base: 'hand', moves: ['left', 'jaw', 'p3'] });
+  });
+  it('后来放上来的件贴着大臂也贴着座，在座上再设一个关节，还是要问；挂在它上面的也要问', () => {
+    const ps = arm().filter((p) => p.id !== 'bead');
+    const [foot, big] = ['foot', 'arm'].map((id) => ps.find((p) => p.id === id)!);
+    big.features.features.push(face('p9', [30, 5, 2], [0, 1, 0], 200));
+    foot.features.box.min = [-40, -40, -10]; foot.features.box.max = [45, 20, 5];
+    foot.features.features.push(round('h2', 'hole', 3, [-30, -30, 0], [-30, -30, -10]));
+    ps.push(part('peg', [-32, -32, -8], [-28, -28, 2], [round('s1', 'shaft', 3, [-30, -30, 0], [-30, -30, -8])]));
+    const o1 = addJoint(tableOf(ps), EMPTY, layoutOf(ps), { instance: 'arm', feature: 'h1' })!.own;
+    const more = [...ps, part('late', [20, 5, 0], [40, 12, 5], [face('p1', [30, 5, 2], [0, -1, 0], 200), face('p2', [30, 10, 0], [0, 0, -1], 40), face('p3', [30, 12, 2], [0, 1, 0], 50)]),
+      part('later', [20, 12, 0], [40, 14, 5], [face('p1', [30, 12, 2], [0, -1, 0], 50)])];
+    expect(unsure(tableOf(more), o1)).toEqual(['late', 'later']);
+    const o2 = addJoint(tableOf(more), o1, layoutOf(more), { instance: 'peg', feature: 's1' })!.own;
+    expect(unsure(tableOf(more), o2)).toEqual(['late', 'later']);
+  });
   it('平面不是轴；台上只有一个件，设不了', () => {
     expect(addJoint(t(), EMPTY, layoutOf(arm()), { instance: 'arm', feature: 'p1' })).toBeNull();
     const only = [arm()[2]];

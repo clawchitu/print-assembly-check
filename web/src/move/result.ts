@@ -149,9 +149,10 @@ function told(m: Motion, legs: Leg[], b: Bundle, checked: MotionReport | null, n
   const un = items.filter((i) => i.status === 'unchecked').length;
   const [clear, over, near] = [get('clear'), get('limits')?.details.over?.[0], get('gap')?.details.near?.[0]];
   const left = un ? `还有 ${un} 项没查` : '';
-  /** 顶上没说到的不行，一项一句。同一对件碰上带出来的「空隙小」不另说 */
-  const others = (but: string, pair?: string[]) => items.filter((i) => i.status === 'fail' && i.id !== `motion.${but}` && !(i.id === 'motion.gap' && pair && near && near.parts.every((p) => pair.includes(p))))
-    .map((i) => ({ mark: itemMark(i), text: i.id === 'motion.gap' && near ? `空隙小：${label(near.parts[0])}离${label(near.parts[1])}只有 ${near.apart.toFixed(2)} mm` : ({ 'motion.travel': '舵机转不到', 'motion.speed': '舵机跟不上', 'motion.limits': '转过头', 'motion.clear': '会碰' }[i.id] ?? `${i.title}：不行`) }));
+  /** 顶上没说到的不行，一项一句。同一对件碰上带出来的「空隙小」不另说，说下一对 */
+  const others = (but: string, pair?: string[]) => items.filter((i) => i.status === 'fail' && i.id !== `motion.${but}`)
+    .flatMap((i) => { const at = i.id === 'motion.gap' && near ? get('gap')!.details.near!.find((x) => !pair || !x.parts.every((p) => pair.includes(p))) ?? null : undefined; return at === null ? [] : [{ i, at }]; })
+    .map(({ i, at }) => ({ mark: itemMark(i), text: at ? `空隙小：${label(at.parts[0])}离${label(at.parts[1])}只有 ${at.apart.toFixed(2)} mm` : ({ 'motion.travel': '舵机转不到', 'motion.speed': '舵机跟不上', 'motion.limits': '转过头', 'motion.clear': '会碰' }[i.id] ?? `${i.title}：不行`) }));
   const also = (...all: string[]) => all.filter(Boolean).join('，');
   const raw = clear?.details.hits?.[0];
   const where = (row: number, angles: Angles) => {

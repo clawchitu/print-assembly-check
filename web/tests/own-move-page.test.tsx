@@ -171,6 +171,18 @@ describe('松手就查', () => {
     press('再查一次');
     await until(() => expect(fake.moved).toHaveLength(2));
   });
+  it('点着的那一行被撤销掉了，就不再说换掉它', async () => {
+    fake.o.move = clash;
+    await ready();
+    row(50);
+    fireEvent.keyDown(screen.getByRole('button', { name: '第 2 行，按上下键挪' }), { key: 'ArrowUp' });
+    press('肩 30°');
+    press('撤销');
+    press('撤销');
+    turnTo('肩', 70);
+    expect(document.querySelectorAll('.mv-table tbody tr')).toHaveLength(2);
+    expect(document.body.textContent).not.toContain('换掉第');
+  });
   it('点过一行又拖了，能换掉那一行；行能挪', async () => {
     fake.o.move = clash;
     await ready();

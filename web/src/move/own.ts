@@ -110,7 +110,9 @@ export function addJoint(t: Table, own: Own, layout: Layout, on: OwnJoint['on'],
   const hub = was?.on.instance;
   let { base, moves, lost } = guess;
   let only = false;
-  if (!base || (hub && moves.includes(hub))) {
+  if (guess.ring && !other) {
+    [base, moves, lost, only] = [guess.ring, [on.instance], [], true];
+  } else if (!base || (hub && moves.includes(hub))) {
     if (on.instance === hub) {
       // 轴线另一边不止一摊（中间另穿一根销），分不清是哪边转，要人直接点
       const far = !base || other || guess.sides > 1 ? undefined : pivotsOf(t, [base]).find((p) => sameLine(axis, p.feature.axis));
@@ -121,6 +123,15 @@ export function addJoint(t: Table, own: Own, layout: Layout, on: OwnJoint['on'],
     base = hub && guess.beside.includes(hub) ? hub : guess.beside[0];
     [moves, lost, only] = [[on.instance], [], true];
   }
+  // 后来才放上来的、连着别的关节带走的件：这里只看得见它挨着的一边，说不准
+  const known = (id: string) => own.seen.includes(id) || own.told.includes(id) || id === on.instance;
+  const late: string[] = [];
+  for (let n = -1; n < late.length; n++) {
+    const reach = layout.ties.flatMap(({ a, b }) => [[a, b], [b, a]]).filter(([id, to]) => pool.includes(id) && !known(id) && !late.includes(id) && (n < 0 ? !pool.includes(to) : to === late[n]));
+    late.push(...new Set(reach.map(([id]) => id)));
+  }
+  moves = moves.filter((id) => !late.includes(id));
+  if (base && late.includes(base)) base = guess.beside.find((id) => !late.includes(id) && !moves.includes(id)) ?? base;
   // 人说过不动的，猜的不能盖过去
   moves = moves.filter((id) => id === on.instance || !own.fixed.includes(id));
   // 说过的不再问；又挨着新转的这一摊的，还是要问。转轴件本来就跟着它的关节，不用问
@@ -134,7 +145,7 @@ export function addJoint(t: Table, own: Own, layout: Layout, on: OwnJoint['on'],
     own: {
       ...own, joints, seen: [...new Set([...own.seen, ...pool])], fixed: own.fixed.filter((id) => id !== on.instance),
       // 别的关节那里说不准的，这里猜到了也还是说不准
-      lost: [...new Set([...own.lost.filter((id) => id !== on.instance), ...asks])],
+      lost: [...new Set([...own.lost.filter((id) => id !== on.instance), ...asks, ...late])],
     },
   };
 }

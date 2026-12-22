@@ -9,7 +9,7 @@ export interface Axis { point: Vec3; dir: Vec3 }
 /** 两个件挨着的一处：套在一根轴上（bolt），或者面贴着面，这时 line 是面朝哪、area 是贴了多大 */
 interface Tie { a: string; b: string; bolt: boolean; line: Axis; area: number }
 /** 件上套得住轴的地方，和它们挨着的地方 */
-export interface Layout { ties: Tie[]; rounds: { id: string; line: Axis }[] }
+export interface Layout { ties: Tie[]; rounds: { id: string; line: Axis }[]; /** 销、螺丝这种只绕着一根轴长的小件：别的件套在它上面转，它自己不算底座 */ pins: string[] }
 
 const STRAIGHT = 1e-4;
 /** 轴和孔差这么多毫米以内算套着：过孔比螺丝大一点 */
@@ -43,6 +43,17 @@ function boxOf(pose: Pose, { min, max }: { min: Vec3; max: Vec3 }) {
 type Box = ReturnType<typeof boxOf>;
 const meet = (a: Box, b: Box) => a.every(([lo, hi], k) => lo < b[k][1] + FLUSH && b[k][0] < hi + FLUSH);
 
+/** 所有的孔和轴都在一根线上，件也不比最粗的那根轴粗 */
+function isPin({ features: { features, box } }: Piece): boolean {
+  const all = features.filter(isRound);
+  const thick = Math.max(0, ...all.filter((f) => f.kind === 'shaft').map((f) => f.drawn_diameter));
+  if (!thick || !all.every((f) => sameLine(all[0].axis, f.axis))) return false;
+  const dir = unit(all[0].axis.dir);
+  const size = box.max.map((v, i) => v - box.min[i]);
+  // 方框横着量：轴朝哪个方向，就看另外两个方向
+  return size.every((v, i) => Math.abs(dir[i]) > 0.7 || v <= thick * 1.05 + Math.hypot(...size) * Math.abs(dir[i]));
+}
+
 export function layoutOf(pieces: Piece[]): Layout {
   const all = pieces.map((p) => {
     const on: Feature[] = p.features.features.map((f) => onTable(p.pose, f));
@@ -73,7 +84,7 @@ export function layoutOf(pieces: Piece[]): Layout {
       }
     }
   }
-  return { ties: out, rounds: all.flatMap((p) => p.rounds.map((f) => ({ id: p.id, line: { point: f.axis.point, dir: unit(f.axis.dir) } }))) };
+  return { ties: out, rounds: all.flatMap((p) => p.rounds.map((f) => ({ id: p.id, line: { point: f.axis.point, dir: unit(f.axis.dir) } }))), pins: pieces.filter(isPin).map((p) => p.id) };
 }
 
 export interface Guess {
@@ -87,12 +98,14 @@ export interface Guess {
   beside: string[];
   /** 说不准跟谁走的 */
   lost: string[];
+  /** 连成一圈：装在上面的只剩一根销，这根轴线上别的件绕一圈都跟着点的那个走了。这是其中一个，它才是底座 */
+  ring: string | null;
 }
 /**
  * 人点的那个件会转，哪些跟着它。连成一圈的（四连杆）分不开，会多猜，要人改。
  * pool：现在和它在同一节里的（别的关节带走的不在里面）；axes：别的关节的轴，那里也断开
  */
-export function guessMoves({ ties, rounds }: Layout, pool: string[], clicked: string, axis: Axis, axes: Axis[]): Guess {
+export function guessMoves({ ties, rounds, pins }: Layout, pool: string[], clicked: string, axis: Axis, axes: Axis[]): Guess {
   const cut = [axis, ...axes];
   /** 正套在这根轴上的，和绕着它磨的面：转的时候两边会错开，不算连着 */
   const slides = (t: Tie, j: Axis) => alike(j, t.line, 1e-3, t.bolt ? 0.3 : NEAR);
@@ -108,7 +121,9 @@ export function guessMoves({ ties, rounds }: Layout, pool: string[], clicked: st
   const lumps: string[][] = [];
   for (const id of pool) if (!moving.has(id) && !lumps.some((l) => l.includes(id))) lumps.push(lump(id));
   const touch = (list: Tie[], l: string[], side: Set<string>) => list.filter((t) => (l.includes(t.a) && side.has(t.b)) || (l.includes(t.b) && side.has(t.a)));
-  lumps.sort((x, y) => y.length - x.length);
+  /** 光是销、螺丝的一摊，不如别的件像底座 */
+  const bare = (l: string[]) => l.every((id) => pins.includes(id));
+  lumps.sort((x, y) => Number(bare(x)) - Number(bare(y)) || y.length - x.length);
   // 装在哪：也有孔或轴在这根轴线上、离得不远的，挑最大的一摊
   const mine = [...moving].flatMap(own);
   const by = (id: string, at: number[]) => own(id).some((x) => at.some((y) => Math.abs(x - y) < REACH));
@@ -126,5 +141,8 @@ export function guessMoves({ ties, rounds }: Layout, pool: string[], clicked: st
     for (const id of best.l) (best.on > best.off ? moving : rest).add(id);
     left = left.filter((l) => l !== best.l);
   }
-  return { moves: pool.filter((id) => moving.has(id)), base, sides: across.length, beside: pool.filter((id) => id !== clicked && by(id, own(clicked))), lost: left.flat() };
+  const beside = pool.filter((id) => id !== clicked && by(id, own(clicked)));
+  // 螺丝压着的舵盘也在这根轴线上、也该跟着：可是没有一个像样的底座，就分不清，按连成一圈算
+  const ring = base && bare(still) ? (beside.find((id) => moving.has(id) && !pins.includes(id)) ?? null) : null;
+  return { moves: pool.filter((id) => moving.has(id)), base, sides: across.length, beside, lost: left.flat(), ring };
 }

@@ -86,6 +86,11 @@ export function MoveTable({ data, motion, onChange, checked, onOwn, own: mine }:
   const [over, setOver] = useState<number | null>(null);
 
   const legs = useMemo(() => legsOf(joints, data.poses, motion), [joints, data.poses, motion]);
+  // 从外面撤销掉的那一行，不能再点着
+  useEffect(() => {
+    if (chosen !== null && chosen >= motion.rows.length) choose1(null);
+    if (fresh !== null && fresh >= motion.rows.length) setFresh(null);
+  }, [motion.rows.length]);
   const total = secondsOf(legs);
   const told = useMemo(() => tell(motion, legs, data, checked, mine?.now, mine?.partial), [motion, legs, data, checked, mine?.now?.word, mine?.now?.why, mine?.partial.join()]);
   const { hit } = told;
@@ -347,7 +352,7 @@ export function MoveTable({ data, motion, onChange, checked, onOwn, own: mine }:
           {taken && fresh !== null && <p className="small bad-text" role="alert">「{taken}」用过了，换一个名字</p>}
           <div className="mv-acts">
             <button className="btn solid" disabled={playing || !fresher} onClick={record}>＋ 记下现在的样子</button>
-            {chosen !== null && free && !playing && <button className="btn" onClick={() => replace(chosen)}>{chosen < 0 ? '改成从这开始' : `换掉第 ${chosen + 1} 行`}</button>}
+            {chosen !== null && chosen < legs.length && free && !playing && <button className="btn" onClick={() => replace(chosen)}>{chosen < 0 ? '改成从这开始' : `换掉第 ${chosen + 1} 行`}</button>}
           </div>
         </section>
       </div>
