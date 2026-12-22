@@ -76,14 +76,17 @@ export const actionOf = (t: Table, s: Step) => s.said?.action ?? (canInsert(t, s
 const baseOf = (t: Table, s: Step) => pieceOf(t, lotOf(t, s.n).bases[0]).pose;
 const inBase = (base: Pose, v: Vec3) => home([...base.slice(0, 3), 0, ...base.slice(4, 7), 0, ...base.slice(8, 11), 0] as unknown as Pose, v);
 
+/** 人说过的方向，台上的。放上去时能斜着来，改成压进去就只能顺着轴：不顺着的不算 */
+function saidWay(t: Table, s: Step): Vec3 | null {
+  if (!s.said?.dir) return null;
+  const said = turned(baseOf(t, s), s.said.dir);
+  const mine = mineOf(t, s);
+  return actionOf(t, s) === 'place' || !isRound(mine) || len(cross(unit(said), unit(onTable(pieceOf(t, s.id).pose, mine).axis.dir))) < TILT ? said : null;
+}
 /** 件往哪边走（台上的方向）：人说过的，不然顺着孔往里，或者迎着面 */
 export function wayOf(t: Table, s: Step): Vec3 {
-  if (s.said?.dir) {
-    const said = turned(baseOf(t, s), s.said.dir);
-    const mine = mineOf(t, s);
-    // 放上去时能斜着来，改成压进去就只能顺着轴
-    if (actionOf(t, s) === 'place' || !isRound(mine) || len(cross(unit(said), unit(onTable(pieceOf(t, s.id).pose, mine).axis.dir))) < TILT) return said;
-  }
+  const said = saidWay(t, s);
+  if (said) return said;
   const deep = depthNow({ ...t, held: { ...s, before: pieceOf(t, s.id).pose } });
   const other = find(t.pieces, s.mates[0].to)!;
   return deep ? scale(deep.inward, deep.sense) : isRound(other) ? unit(other.axis.dir) : scale(unit(other.normal), -1);
@@ -196,7 +199,8 @@ export function askFor(t: Table, n: number, parts: Known[], sent: Sent, guessed:
       steps: [{ id: BASE, action: 'state', installed: bases, from: { installed: 'guess' } }, ...steps.map((s): OutStep => {
         // 还缺一样、引擎认不出这一步的，先当成放在那里：它自己是未查，后面的步照样能查
         const action = lacksOf(t, s).length ? 'place' : actionOf(t, s);
-        const from: Record<string, From> = { action: s.said?.action ? 'person' : 'guess', way: s.said?.dir ? 'person' : 'guess' };
+        // 标的是实际交出去的那个值是谁定的
+        const from: Record<string, From> = { action: s.said?.action === action ? 'person' : 'guess', way: saidWay(t, s) ? 'person' : 'guess' };
         const out: OutStep = { id: String(s.n), action, part: s.id, way: { dir: sent.same(`${bases[0]}|dir`, back(wayOf(t, s))) }, from };
         if (action === 'place') return out;
         const guess = guessed[fitsKey(t, s)];

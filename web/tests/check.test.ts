@@ -344,3 +344,10 @@ describe('和检查程序说话', () => {
     await expect(check(ask('a'), 'l', now)).rejects.toMatchObject({ kind: 'refused', message: '超过 120 秒' });
   });
 });
+it('放上去时选的斜方向，改成压进去就不算了：方向按轴猜，标的也是猜的', () => {
+  const t = record(pinInto(fresh(), PALM, palmHole));
+  const a = palmHole.axis.dir;
+  const dir: Vec3 = Math.abs(a[2]) > 0.9 ? [1, 0, 0] : [-a[1], a[0], 0];
+  const way = (action: 'insert' | 'place') => askFor(say(t, 1, { action, dir }), 1, parts, new Sent()).table.steps[1].from.way;
+  expect([way('insert'), way('place')]).toEqual(['guess', 'person']);
+});
