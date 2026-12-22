@@ -4,6 +4,8 @@ import type { Stop } from './mate';
 
 /** 毫米，两位小数；不写 -0.00 */
 export const mm2 = (x: number) => (Math.abs(x) < 0.005 ? 0 : x).toFixed(2);
+/** 比要的小，写出来就不能一样：0.996 要 1.00 时多写一位，不写成 1.00 */
+export const mmBelow = (x: number, need: number): string => (x < need && x.toFixed(2) === need.toFixed(2) ? (Math.floor(x * 1000) / 1000).toFixed(3) : mm2(x));
 export const dia = (d: number) => `Ø${d.toFixed(2)}`;
 /** 说「谁的哪一处」时用 */
 export const spotShort = (f: Feature) => (f.kind === 'plane' ? '一个平面' : `${f.kind === 'hole' ? '孔' : '轴'} ${dia(f.drawn_diameter)}`);

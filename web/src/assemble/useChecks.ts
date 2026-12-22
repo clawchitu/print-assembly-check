@@ -17,6 +17,8 @@ export interface Checks {
   stepOf: (n: number) => OutStep | null;
   /** 第 n 步贴死了会撞：留多少空就不撞；none 是都试过了还撞，stopped 是没试完：人叫停的，或者试到一半没查成 */
   airOf: (n: number) => Found | 'none' | 'stopped' | null;
+  /** 第 n 步不查了 */
+  stop: (n: number) => void;
   /** 不试了；再试 */
   stopAir: (n: number) => void;
   tryAir: (n: number) => void;
@@ -128,6 +130,7 @@ export function useChecks(table: Table, parts: (Known & { sample?: boolean })[],
     stepOf: (n) => asked[n - 1]?.table.steps.at(-1) ?? null,
     airOf: (n) => (asked[n - 1] ? tried.get(sigOf(asked[n - 1])) ?? null : null),
     again: () => c.again(),
+    stop: (n) => c.skip(asked[n - 1]),
     stopAir: (n) => { tried.set(sigOf(asked[n - 1]), 'stopped'); redraw(); },
     tryAir: (n) => { tried.delete(sigOf(asked[n - 1])); since.delete(sigOf(asked[n - 1])); redraw(); },
   };

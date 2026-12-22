@@ -10,7 +10,9 @@ export type State =
   | { at: 'busy'; since: number; look?: Look; trying?: Trying }
   | { at: 'done'; got: Checked }
   /** 没查成，why 是给人看的，可能是空的 */
-  | { at: 'failed'; why: string };
+  | { at: 'failed'; why: string }
+  /** 人叫停的 */
+  | { at: 'stopped' };
 /** off：没有口令；gone：连着的断了；key：口令过期了 */
 export type Link = 'off' | 'on' | 'gone' | 'key';
 
@@ -41,9 +43,20 @@ export class Checker {
     this.#next();
   }
 
-  /** 没查成的、断了的，再来一次 */
+  /** 这一步不查了，接着查别的。样子变了、按「再查一次」才再查 */
+  skip(a: Asked) {
+    const sig = sigOf(a);
+    const s = this.stateOf(a);
+    if (s.at !== 'waiting' && s.at !== 'busy') return;
+    if (this.#now?.sig === sig) this.#drop();
+    this.#known.set(sig, { at: 'stopped' });
+    this.changed();
+    this.#next();
+  }
+
+  /** 没查成的、叫停的、断了的，再来一次 */
   again() {
-    for (const [sig, s] of this.#known) if (s.at === 'failed') this.#known.delete(sig);
+    for (const [sig, s] of this.#known) if (s.at === 'failed' || s.at === 'stopped') this.#known.delete(sig);
     if (this.link !== 'off') this.link = 'on';
     this.changed();
     this.#next();

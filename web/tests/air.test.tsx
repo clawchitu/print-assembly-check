@@ -211,8 +211,8 @@ it('卡上写明是试出来的最小值、不是设计值；拨一下、直接�
 });
 it('正在试：写第几种、留多少，能叫停', () => {
   const stop = vi.fn();
-  const { container, getByRole } = render(<StepCard table={two} step={two.steps[1]} nameOf={(x) => x} link="on" state={{ at: 'busy', since: Date.now(), trying: { no: 3, of: 10, mm: 0.2 } }} out={null} margin={null} issue={null} onAgain={() => {}} onStopAir={stop} onSay={() => {}} onOpenStep={() => {}} onIssue={() => {}} onAsk={() => {}} />);
-  expect(container.textContent).toContain('在试第 3 种，最多 10 种：留 0.20 mm');
+  const { container, getByRole } = render(<StepCard table={two} step={two.steps[1]} nameOf={(x) => x} link="on" state={{ at: 'busy', since: Date.now(), trying: { no: 3, of: 10, mm: 0.2, step: 1 } }} out={null} margin={null} issue={null} onAgain={() => {}} onStopAir={stop} onSay={() => {}} onOpenStep={() => {}} onIssue={() => {}} onAsk={() => {}} />);
+  expect(container.textContent).toContain(`在试第 3 种，最多 10 种：留 0.20 mm，正在查第 1 步 ${two.steps[0].id}`);
   getByRole('button', { name: '不试了' }).click();
   expect(stop).toHaveBeenCalled();
 });
