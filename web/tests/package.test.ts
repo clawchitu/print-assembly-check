@@ -165,7 +165,7 @@ describe('对文件', () => {
     const shas = Object.values(pack.parts).map((p) => p.sha256);
     expect(await leftOut(files, used, shas)).toEqual([
       { name: 's.step', why: '装配包的步骤里没用到，没放上台，没查', left: true },
-      { name: 'x.step、y.step、z.step 等 4 个文件', why: '里面没写到它，没放上台，没查', left: true },
+      { name: 'x.step、y.step、z.step 等 4 个文件', why: '装配包里没写到它，没放上台，没查', left: true },
     ]);
     expect(await leftOut(files.slice(0, 3), used, shas)).toEqual([]);
   });

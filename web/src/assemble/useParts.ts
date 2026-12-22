@@ -156,7 +156,7 @@ export function useParts(): Parts {
     const short = bench.parts.filter((p) => !p.library && !came.has(OWN + p.sha256)).map((p) => p.name);
     if (short.length) throw new PackError(`里面这几个零件没有，或者改过了：${short.slice(0, 3).join('、')}`);
     const used = files.filter((f) => bench.parts.some((p) => OWN + p.sha256 === got.get(f)?.mesh));
-    rest.push(...await leftOut([...files, ...beside], used, []));
+    rest.push(...await leftOut([...files, ...beside], used, [], '台面文件'));
     return unpack(bench).catch((e) => { throw e instanceof ServiceError && e.kind !== 'refused' ? e : new PackError(e instanceof BadBench ? '里面的台面读不懂' : e instanceof LostParts ? `里面这几个零件没有，或者用不了：${e.names.slice(0, 3).join('、')}` : '里面的台面读不懂'); });
   });
   /** 台上有东西就先问 */

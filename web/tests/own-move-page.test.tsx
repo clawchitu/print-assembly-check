@@ -481,7 +481,7 @@ describe('打开装配包', () => {
     render(<App />);
     await until(() => expect(document.querySelector('input[type=file]')).toBeTruthy());
     drop(pack('小臂', ['foot', 'arm']), ...steps(['foot', 'arm', 'pad']));
-    await until(() => expect(document.querySelector('.as-coming')?.textContent).toContain('pad.step　里面没写到它，没放上台，没查'));
+    await until(() => expect(document.querySelector('.as-coming')?.textContent).toContain('pad.step　装配包里没写到它，没放上台，没查'));
     expect(document.body.textContent).not.toContain('用不了');
     press('知道了');
     expect(document.querySelector('.as-coming')).toBeNull();
