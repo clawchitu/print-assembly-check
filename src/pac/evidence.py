@@ -74,6 +74,9 @@ ENGINE = {
     "route.LOCATED_REACH": ("定位的件最多找到这么远", "mm", "guess", "自己推的：更远就没在挡"),
     "gears.TIP_ANGLE": ("朝对方这么多度以内找齿顶", "度", "guess", "自己推的：一边一个多齿"),
     "gears.TIP_TOL": ("齿顶半径和说明最多差", "mm", "guess", "自己推的：只容许模型和说明之间的取整误差"),
+    "gears.DEPTH_TOL": ("齿咬多深算到这么准", "个模数", "guess", "自己定的计算精度，最多 0.01 mm"),
+    "gears.NEARER": ("齿面先碰上的位置，按估的这么多倍以内都算可能", "倍", "guess", "自己推的：按侧隙和压力角粗算，差得多的报未查"),
+    "gears.BACKLASH": ("侧隙不到这么多就提醒可能咬死", "mm", "guess", "自己推的：只当按画的没留，打印要留多少没有数据"),
     "gears.UNSAID": ("销周围的孔比销大这么多、偏这么多以内，才算销插在里面", "mm", "guess", "自己推的：再大就只是让开的窟窿"),
     "gears.BESIDE": ("同一根轴线上的销离齿轮这么远以内才算有关系", "mm", "guess", "自己推的：贴着齿轮的才算"),
     "gears.HEIGHTS": ("沿高度切几刀看齿", "刀", "guess", "自己推的"),
@@ -116,7 +119,7 @@ RULE_ZH = {"tight_max_clearance": "直径间隙不超过这个数算紧", "slip_
 DESIGN_ZH = {"head_recess_extra": ("螺丝头那里的空，直径比头至少大", "1.5 是打印件项目常留的，批头和手指要进得去，未核实"),
              "passage_min": ("放进去的路上，不是定位面的地方每边至少空", "1 mm 是打印件项目常留的缝，未核实"),
              "min_gap": ("估的尺寸走到两头时，会动的件离别的件至少", "1 mm 是打印件项目常留的缝，未核实"),
-             "gear_min_depth_coef": ("齿咬进去至少几个模数", "标准齿（齿顶高系数 1）的工作齿高是 2 个模数，未核实"),
+             "gear_min_depth_coef": ("齿咬进去至少几个模数", "自己推的：标准齿理论上咬 2 个模数，留 15% 给轴孔间隙；1.7 是估的，没有实物数据"),
              "gear_min_contact_ratio": ("重合度至少", "教科书常用的下限，未核实"),
              "axial_float_max": ("齿轮沿轴最多能窜", "自己推的：两面各留 0.3 mm 的转动间隙"),
              "tip_min_gap": ("螺丝尖沿轴往前，离别的件至少", "1 mm 是打印件项目常留的缝，未核实")}
@@ -196,9 +199,10 @@ def rule_limit(pkg: Package, key: str, op: str = "<=", hole: Hole | None = None,
     return out | ({"looser_than_default": True} if looser else {})
 
 
-def design_limit(pkg: Package, key: str, op: str, of: str | None) -> dict:
-    """A limit of `rules`; the package may set it."""
-    value, default, (label, why) = pkg.rules[key], RULE_DEFAULTS[key], DESIGN_ZH[key]
+def design_limit(pkg: Package, key: str, op: str, of: str | None, default: float | None = None) -> dict:
+    """A limit of `rules`; the package may set it. `default`: what it is when the package says nothing, where that depends."""
+    default, (label, why) = RULE_DEFAULTS[key] if default is None else default, DESIGN_ZH[key]
+    value = pkg.rules[key] if key in (pkg.data.get("rules") or {}) else default
     unit = {"gear_min_depth_coef": "个模数", "gear_min_contact_ratio": "对齿"}.get(key, "mm")
     if key not in (pkg.data.get("rules") or {}):
         return _limit(key, label, op, value, unit, "engine", f"rules.{key}", "guess" if why.startswith("自己推的") else "experience", f"{why}（引擎默认）", of)

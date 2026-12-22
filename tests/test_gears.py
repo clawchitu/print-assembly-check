@@ -11,7 +11,7 @@ from pac.core import FAIL, LOW, MISMATCH, PASS, UNCHECKED
 from pac.engine import check_assembly, run_checks
 from pac.gears import _travel, contact_ratio
 from pac.geom import digest
-from pac.package import PackageError, load
+from pac.package import gear_depth, PackageError, load
 
 BASE = {"top": plate(7, 10), "low": plate(0, 3)}
 HOLES = [hole("a", "top", 10, 7), hole("b", "low", 3, 0)]
@@ -48,7 +48,7 @@ def pair(root, apart=12.0, coef=1.0, above=0.3, below=0.3, bore=2.1, change=None
 
 
 def test_depth_and_play(tmp_path):
-    r = pair(tmp_path, coef=0.85)
+    r = pair(tmp_path, coef=0.85, change=lambda d: d.update(rules={"gear_min_depth_coef": 2.0}))
     i = r["gear.g.mesh"]
     assert i.step == "20" and i.status == FAIL and i.category == LOW and i.evidence.parts == ["one", "two"] and i.evidence.holes == ["turn"]
     assert i.details["depth_mm"] == pytest.approx(1.7, abs=0.005) and i.details["worst_depth_mm"] == pytest.approx(1.65, abs=0.005) and i.margin["short_by"] == pytest.approx(0.35, abs=0.005)
@@ -484,7 +484,9 @@ def plate_on_it(root, d, fit):
 def test_wheel_that_nothing_stops(tmp_path, how):
     more = {"one_hole": lambda d: None, "two_holes": two_holes, "plate": lambda d: plate_on_it(tmp_path, d, None), "plate_on_the_pin": lambda d: plate_on_it(tmp_path, d, "slip")}[how]
     r = on_two_pins(tmp_path, more)
-    assert r["gear.g.float"].status == FAIL and r["gear.g.mesh"].status == PASS
+    # Two 0.05 radial plays can close the centres to 11.8. There the ratio is only 1.178.
+    assert r["gear.g.float"].status == FAIL and r["gear.g.mesh"].status == FAIL
+    assert r["gear.g.mesh"].details["worst_contact_ratio"] == pytest.approx(1.178, abs=.001)
 
 
 @pytest.mark.parametrize("how", ["two tight holes", "tight plate"])
@@ -598,3 +600,181 @@ def test_the_screw_a_wheel_turns_on_is_called_one(tmp_path):
         d["parts"]["axle"]["label"] = "塞打螺丝"
     r = pair(tmp_path, apart=11.9, bore=2.0, change=change)["gear.g.mesh"]
     assert "和它的螺丝 塞打螺丝 是一起的，螺丝在" in r.reason
+
+
+@pytest.mark.usefixtures("alone")
+@pytest.mark.parametrize("apart,bore", [(12, 2.1), (12, 2.02), (12.1, 2.1), (11.94, 2.08)])
+def test_default_allows_working_clearance(tmp_path, apart, bore):
+    i = pair(tmp_path, apart=apart, bore=bore)["gear.g.mesh"]
+    assert i.status == PASS and i.details["needed_mm"] == 1.7
+    assert "朝对方" in i.summary
+
+
+def test_play_in_both_directions(tmp_path):
+    i = pair(tmp_path, apart=11.76, bore=2.4)["gear.g.mesh"]
+    assert i.status == FAIL
+    assert i.details["worst_contact_ratio"] < i.details["contact_ratio"] < 1.2
+
+
+@pytest.mark.parametrize("back", ["normal", "extra", "missing"])
+def test_full_turn(tmp_path, back):
+    def change(d):
+        d["gears"][0]["full_turn"] = True
+        w = wheel(X, 7, 4, 8, 2.5, 0)
+        if back == "extra":
+            w += box(X - 8.2, X - 4, -.5, .5, 4, 8)
+        elif back == "missing":
+            w -= box(X - 8, X - 4.6, -.6, .6, 3, 9)
+        put(tmp_path, d, "one", w)
+
+    i = pair(tmp_path, change=change)["gear.g.mesh"]
+    assert i.status == (PASS if back == "normal" else UNCHECKED)
+    assert "整圈" in i.summary
+
+
+def test_no_backlash_is_a_warning(tmp_path):
+    """Flanks that touch keep the axes from coming closer: no tip reaches a root. Printed so, the wheels may jam."""
+    def change(thick):
+        def f(d):
+            for n, x, first in (("one", X, 0), ("two", X + 12, 195)):
+                put(tmp_path / str(thick), d, n, involute(x, 2.5 if n == "one" else 1.05, first, thick))
+        return f
+    tight, free = (pair(tmp_path / str(t), change=change(t))["gear.g.mesh"] for t in (0.0, 0.1))
+    assert tight.status == free.status == PASS and "没有侧隙" in tight.summary and "没有侧隙" not in free.summary
+
+
+def involute(x, bore, first, thinner, teeth=12, tip=7.0, root=4.75, module=1.0):
+    """`tip` and `root` in modules. 20 degrees, z 4..8; `first`: the angle of a tooth."""
+    al, r0 = math.radians(20), teeth / 2
+    rb = r0 * math.cos(al)
+
+    def half(r):
+        a = math.acos(rb / max(r, rb))
+        return (math.pi / 2 - thinner) / r0 / 2 + math.tan(al) - al - math.tan(a) + a
+    radii, outline = [root + (tip - root) * i / 14 for i in range(15)], []
+    for k in range(teeth):
+        c = math.radians(first) + 2 * math.pi * k / teeth
+        outline += [(module * r * math.cos(c + s * half(r)), module * r * math.sin(c + s * half(r))) for s, rr in ((-1, radii), (1, radii[::-1])) for r in rr]
+    return bd.Pos(x, 0, 4) * bd.extrude(bd.Polygon(*outline, align=None), 4, dir=(0, 0, 1)) - cyl(bore, 3, 9, x, 0)
+
+
+def test_a_hole_in_the_back_is_not_the_root(tmp_path):
+    """The tip of the other wheel is 0.03 from the root and the axes may come 0.05 closer; screw holes behind change nothing."""
+    from synth import cyl as rod
+    apart = 22 - 0.05 - 2.17
+
+    def change(full):
+        def f(d):
+            for n, x, bore, first, back in (("one", X, 2.5, 0, -7), ("two", X + apart, 1.05, 189, 7)):
+                put(tmp_path / str(full), d, n, involute(x, bore, first, 0.4, teeth=20, tip=11.0, root=8.75) - rod(0.6, 3, 9, x + back, 0))
+            for k in "ab":
+                d["gears"][0][k]["teeth"] = 20
+            d["gears"][0]["full_turn"] = full
+        return f
+    for full in (False, True):
+        i = pair(tmp_path / str(full), apart=apart, change=change(full))["gear.g.mesh"]
+        assert i.status == UNCHECKED and "顶到对方齿根" in i.summary, full
+
+
+@pytest.mark.parametrize("depth, status", [(1.71, PASS), (1.69, FAIL)])
+def test_the_limit_goes_with_the_module(tmp_path, depth, status):
+    """Module 0.4: 1.69 modules are only 0.004 mm short of 1.70."""
+    apart = 0.4 * (22 - depth) - 0.05
+
+    def change(d):
+        for n, x, bore, first in (("one", X, 2.5, 0), ("two", X + apart, 1.05, 189)):
+            put(tmp_path, d, n, involute(x, bore, first, 0.4, teeth=20, tip=11.0, root=8.75, module=0.4))
+        for k in "ab":
+            d["gears"][0][k]["teeth"] = 20
+        d["gears"][0]["module"] = 0.4
+    i = pair(tmp_path, apart=apart, change=change)["gear.g.mesh"]
+    assert i.status == status, i.summary
+
+
+def test_the_default_for_teeth_of_another_length(tmp_path):
+    """No discount for short ones, more for long ones; and a package that asks for less than that is told so."""
+    i = pair(tmp_path / "a", coef=0.85)["gear.g.mesh"]
+    assert i.status == FAIL and i.details["needed_mm"] == 1.7 and i.details["needed_is_a_guess"] and "1.7 是估的，没有实物数据" in i.summary
+    limits = {x["key"]: x for x in i.evidence.limits}
+    assert limits["depth_needed"]["basis"] == "guess" and "没有实物数据" in str(limits["gear_min_depth_coef"])
+    i = pair(tmp_path / "b", apart=11.9, change=lambda d: d.update(rules={"gear_min_depth_coef": 1.2}))["gear.g.mesh"]
+    assert i.status == PASS and "比引擎默认的 1.7 松" in i.summary and not i.details["needed_is_a_guess"]
+    assert gear_depth({"addendum_coef": 0.8}) == 1.7 and gear_depth({"addendum_coef": 1.25}) == pytest.approx(2.125) and gear_depth({"addendum_coef": 1.25}, {"gear_min_depth_coef": 1.7}) == 1.7
+
+
+def involutes(root, apart, thinner, bore=2.1, teeth=12, tip=7.0, base=4.75, change=lambda d, put_: None, cut=None, module=1.0):
+    """A pair with true flanks; `cut`: what is done to each wheel, given the place of its axis and which way the other lies."""
+    def f(d):
+        for n, x, hole_, first, way in (("one", X, 2.5, 0, 1), ("two", X + apart, bore / 2, 180 + 180 / teeth, -1)):
+            w = involute(x, hole_, first, thinner, teeth=teeth, tip=tip, root=base, module=module)
+            put(root, d, n, cut(w, x, way) if cut else w)
+        for k in "ab":
+            d["gears"][0][k]["teeth"] = teeth
+        d["gears"][0]["module"] = module
+        change(d, None)
+    return pair(root, apart=apart, bore=bore, change=f)["gear.g.mesh"]
+
+
+def test_flanks_that_meet_keep_the_axes_apart(tmp_path):
+    """At 11.8 the ratio is 1.178, but with next to no backlash the wheels stop at about 11.93; with twice that nobody can say."""
+    said = {n: involutes(tmp_path / n, 12.0, thin, bore=2.4) for n, thin in (("a", 0.02), ("b", 0.05), ("c", 0.4))}
+    assert [said[n].status for n in "abc"] == [PASS, UNCHECKED, FAIL], [i.summary for i in said.values()]
+    assert "晃不到那么近" in said["b"].summary
+
+
+def test_small_teeth_whose_flanks_meet_before_a_tip_reaches_a_root(tmp_path):
+    """Module 0.5 with 0.15 of play, 0.125 between tip and root: with little backlash the flanks stop the wheels first."""
+    said = {thin: involutes(tmp_path / str(thin), 10.0, thin, bore=2.3, teeth=20, tip=11.0, base=8.75, module=0.5) for thin in (0.04, 0.3)}
+    assert said[0.04].status == PASS, said[0.04].summary
+    assert said[0.3].status == UNCHECKED and "顶到对方齿根" in said[0.3].summary, said[0.3].summary
+
+
+def test_a_hole_towards_the_other_wheel_is_not_the_root_either(tmp_path):
+    i = involutes(tmp_path, 19.78, 0.4, teeth=20, tip=11.0, base=8.75, cut=lambda w, x, way: w - cyl(0.6, 3, 9, x + 7 * way, 0))
+    assert i.status == UNCHECKED and "顶到对方齿根" in i.summary
+
+
+def test_a_gap_in_the_back_that_is_filled(tmp_path):
+    """The wheel cannot be turned round: the tips of the other one reach in to 5."""
+    def fill(w, x, way):
+        half = (cyl(5.85, 4, 8, x, 0) - cyl(4, 3, 9, x, 0)) - box(x - 1.5, x + 9, -9, 9, 3, 9) if way == 1 else None
+        return w + half if half else w
+    whole = lambda d, _: d["gears"][0].update(full_turn=True)
+    assert involutes(tmp_path / "a", 12.0, 0.4, cut=fill).status == PASS
+    assert involutes(tmp_path / "b", 12.0, 0.4, change=whole).status == PASS
+    i = involutes(tmp_path / "c", 12.0, 0.4, cut=fill, change=whole)
+    assert i.status == UNCHECKED and "齿尖顶进对方齿根" in i.summary
+
+
+def test_big_teeth_get_no_more_slack(tmp_path):
+    def big(d):
+        for n, x, bore, first in (("one", X, 2.5, 0), ("two", X + 47.965, 1.05, 195)):
+            put(tmp_path, d, n, involute(x, bore, first, 0.4, module=4))
+        x = X + 47.965
+        put(tmp_path, d, "floor", box(X - 60, X + 130, -70, 70, -4, 3.7) - cyl(1.0, -5, 5, x, 0))
+        put(tmp_path, d, "lid", box(X - 60, X + 130, -70, 70, 8.3, 12.3) - cyl(1.5, 5, 20, x, 0))
+        d["gears"][0]["module"] = 4
+        d["rules"] = {"gear_min_depth_coef": 2.0}
+    i = pair(tmp_path, apart=47.965, change=big)["gear.g.mesh"]
+    assert i.status == FAIL and i.margin["short_by"] == pytest.approx(0.015, abs=0.002), i.summary
+
+
+@pytest.mark.parametrize("hub", [4.0, 5.5])
+def test_the_hub_of_a_segment_is_not_the_root(tmp_path, hub):
+    def segment(w, x, way):
+        far = bd.Pos(x, 0, 0) * bd.Rot(0, 0, 0 if way == 1 else 180) * bd.Pos(0, 0, 3) * bd.extrude(bd.Polygon((0, 0), (20, 20), (20, -20), align=None), 6, dir=(0, 0, 1))
+        return (w & far) + (cyl(hub, 4, 8, x, 0) - cyl(2.5 if way == 1 else 1.05, 3, 9, x, 0))
+    i = involutes(tmp_path, 19.78, 0.4, teeth=20, tip=11.0, base=8.75, cut=segment)
+    assert i.status == UNCHECKED and "顶到对方齿根" in i.summary
+
+
+@pytest.mark.parametrize("apart, how", [(12.35, "挪近"), (11.8, "挪远")])
+def test_without_play_the_axes_have_to_move(tmp_path, apart, how):
+    """Two fixed shafts. With 12 teeth the ratio drops when they are too close as well."""
+    def fixed(d, _):
+        d["gears"][0]["b"] = {"part": "two", "teeth": 12, "axis": {"point": [X + apart, 0, 0], "dir": [0, 0, 1]}}
+        d["steps"] = [s for s in d["steps"] if s.get("part") != "axle"]
+        d["holes"] = [h for h in d["holes"] if h["id"] not in ("turn", "seat")]
+        del d["parts"]["axle"], d["standard_parts"]["axle"]
+    i = involutes(tmp_path, apart, 0.4, change=fixed)
+    assert i.status == FAIL and i.details["play_mm"] == 0 and how in i.suggestions[0]["text"], i.summary

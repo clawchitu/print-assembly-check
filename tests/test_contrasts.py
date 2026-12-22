@@ -3,7 +3,10 @@
 Each variant changes one thing; the assertions check both that the expected finding
 appears and that the findings the change should not touch stay as they were.
 """
-from pac.core import FAIL, PASS, UNCHECKED
+import pytest
+from test_gears import X, involute, pair, put
+
+from pac.core import FAIL, LOW, PASS, UNCHECKED
 
 STEP14 = ["14a.final_clear", "14a.path", "14a.held", "14b.locating", "14c.pin", "14c.holes", "14c.path", "14c.fits", "14c.press", "14c.entry",
           "14c.removal", "14c.sight", "14c.print_fit"]
@@ -96,3 +99,21 @@ def test_blocker_on_the_way_fails_even_though_the_end_position_is_clear(results)
     assert p.details["first_contact"]["part"] == "clip"
     assert "途中" in p.details["first_contact"]["layer"]
     assert r["14a.final_clear"].status == PASS
+
+
+# two wheels of 20 teeth, module 1. The bore of one is 0.1 wider than its pin: the axes may be 0.05 further apart than drawn
+@pytest.mark.parametrize("depth, status", [(1.95, PASS), (1.70, PASS), (1.69, FAIL), (1.60, FAIL)])
+def test_gears_that_reach_deep_enough_with_the_play_taken_up(tmp_path, depth, status):
+    """1.95 is what is left of a standard pair at its standard distance with ordinary play."""
+    apart = 22 - 0.05 - depth
+
+    def change(d):
+        for n, x, bore, first in (("one", X, 2.5, 0), ("two", X + apart, 1.05, 189)):
+            put(tmp_path, d, n, involute(x, bore, first, 0.1, teeth=20, tip=11.0, root=8.75))
+        for k in "ab":
+            d["gears"][0][k]["teeth"] = 20
+    i = pair(tmp_path, apart=apart, change=change)["gear.g.mesh"]
+    assert i.status == status and i.details["worst_depth_mm"] == pytest.approx(depth, abs=0.002) and i.details["needed_mm"] == 1.7
+    assert "1.7 是估的，没有实物数据" in i.summary
+    if status == FAIL:
+        assert i.category == LOW and i.margin["short_by"] == pytest.approx(1.7 - depth, abs=0.002)

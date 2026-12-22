@@ -14,7 +14,7 @@ from .core import FAIL, PASS, UNCHECKED, Item, _bad_parts, advice, failed, guard
 from .evidence import Evidence, anchor, computed_limit, design_limit, measured
 from .holes import DIAMETER_TOL, POSITION_TOL
 from .names import called
-from .package import Hole, Package, Step
+from .package import RULE_DEFAULTS, Hole, Package, Step, gear_depth
 from .rough import MODEL_SLACK
 from .stackups import CLAMPS, GRIPS, grown, tied
 
@@ -22,6 +22,9 @@ TIP_ANGLE = 50.0        # degrees to each side of the line between the axes in w
 TIP_TOL = 0.05          # mm: how far the tips may be from what the description says
 HEIGHTS = 5             # cuts across the wheels, spread over the height both have
 RING = 0.02             # mm: half of how thick such a cut is
+DEPTH_TOL = 0.005       # modules: the depth is told to this resolution, and 1.69 is less than 1.70
+NEARER = 1.5            # how far off it may be where the flanks stop the axes from coming closer, worked out from the backlash
+BACKLASH = 0.05         # mm: teeth drawn with less room than this between them are said to have none
 UNSAID = 1.0            # mm: a hole around a pin, wider and further off its axis than this, is not its seat
 BESIDE = 1.0            # mm: a pin on the same line that ends further from the wheel than this has nothing to do with it
 
@@ -111,8 +114,15 @@ def _wheels(pkg: Package, gear: dict, pins: list[Step]) -> tuple[Wheel, Wheel, b
     m, cuts, zs = gear["module"], [], []
     for k in range(HEIGHTS):
         z = low + (high - low) * (k + 0.5) / HEIGHTS
-        cuts.append([_teeth(w, o, m, z) for w, o in ((a, b), (b, a))])
+        cuts.append([_teeth(w, o, m, z, gear.get("full_turn", False)) for w, o in ((a, b), (b, a))])
         zs.append(z)
+    if gear.get("full_turn"):
+        for i, w in enumerate((a, b)):
+            want = m * (w.teeth / 2 + gear["addendum_coef"])
+            for cut in cuts:
+                c = cut[i]
+                if c.pitch is not None and (not c.right or max(abs(t - want) for t in (c.tip, c.high_tip)) > TIP_TOL):
+                    raise Open(f"{pkg.parts[w.part].label} 整圈的齿数、齿距或齿顶半径与说明对不上")
     good = [c for c in cuts if c[0].right and c[1].right]
     if not good:
         w, seen = next(((w, c[i]) for i, w in enumerate((a, b)) for c in cuts if not any(x[i].right for x in cuts)), (None, None))
@@ -176,6 +186,7 @@ class Cut:
     thick: float = 0.0              # of a tooth, along the circle where the teeth roll on each other
     pitch: float | None = None      # degrees from tooth to tooth
     right: bool = False             # as many teeth as the description says
+    high_tip: float = 0.0
     at: tuple[float, ...] = ()      # the angles of the teeth, from the line to the other axis
 
 
@@ -209,26 +220,36 @@ def _toothed(w: Wheel, other: Wheel, module: float, cut: Cut, z: float) -> tuple
     return low, high
 
 
-def _teeth(w: Wheel, other: Wheel, module: float, z: float) -> Cut:
+def _teeth(w: Wheel, other: Wheel, module: float, z: float, full=False) -> Cut:
     """Teeth are what the pitch circle goes through."""
     r = module * w.teeth / 2
 
     def turn(x: float, y: float) -> float:
         return _turn(w, other, x, y)
     ring = _ring(w, module, z - RING, z + RING)
-    side = math.radians(TIP_ANGLE)
+    side = math.pi if full else math.radians(TIP_ANGLE)
     found = sorted((turn(c.X, c.Y), p.volume / (2 * RING) ** 2) for p in geom.common_pieces(w.shape, ring) for c in [p.center()])
     found = [x for x in found if abs(x[0]) <= side]
     gaps = [q[0] - p[0] for p, q in zip(found, found[1:])]
+    if full and found:
+        gaps.append(2 * math.pi + found[0][0] - found[-1][0])
     slab = geom.cylinder_z(geom.reach_from_axis(w.shape) + math.hypot(w.x, w.y) + 1, z - RING, z + RING)
     want = 2 * math.pi / w.teeth
-    spots = [(turn(v.X, v.Y), math.hypot(v.X - w.x, v.Y - w.y)) for p in geom.common_pieces(w.shape, slab) for v in p.vertices()]
-    near = [x for t, x in spots if abs(t) <= side and x > r / 2]
-    tips = [max((x for t, x in spots if abs(t - at) < want / 2), default=0.0) for at, _ in found if abs(at) <= 1.01 * want]        # those that can touch the other wheel
+    cut = geom.common_pieces(w.shape, slab)
+
+    def seen(vertices) -> list[tuple[float, float]]:
+        return [(turn(v.X, v.Y), math.hypot(v.X - w.x, v.Y - w.y)) for v in vertices]
+    spots = seen(v for p in cut for v in p.vertices())
+    # the root lies on the outline and between two teeth: the rim of a hole is none, nor is the hub beside a segment
+    rim = [x for x in seen(v for p in cut for f in p.faces() if abs(f.normal_at().Z) > 0.99 for v in f.outer_wire().vertices()) if x[1] > r / 2]
+    ends = [t for t, _ in found] + ([found[0][0] + 2 * math.pi] if full and found else [])
+    # of the gaps that face the other wheel, or with a whole turn may come to, the shallowest counts
+    near = [min((x for t, x in rim if (t - lo) % (2 * math.pi) < hi - lo), default=r) for lo, hi in zip(ends, ends[1:]) if full or min(abs(lo), abs(hi)) <= 1.01 * want]
+    tips = [max((x for t, x in spots if abs(math.remainder(t - at, 2 * math.pi)) < want / 2), default=0.0) for at, _ in found if full or abs(at) <= 1.01 * want]        # those that can touch the other wheel
     if len(found) < 2 or not near or not tips:
         return Cut()
-    return Cut(min(tips), min(near), max(t for _, t in found), math.degrees(sum(gaps) / len(gaps)), all(abs(g - want) < 0.1 * want for g in gaps) and len(found) >= math.floor(2 * side / want),
-               tuple(t for t, _ in found))
+    return Cut(min(tips), max(near), max(t for _, t in found), math.degrees(sum(gaps) / len(gaps)), all(abs(g - want) < 0.1 * want for g in gaps) and (len(found) == w.teeth if full else len(found) >= math.floor(2 * side / want)),
+               max(tips), tuple(t for t, _ in found))
 
 
 def _wheel(pkg: Package, plane: bd.Plane, raw: dict, pins: list[Step]) -> Wheel:
@@ -365,18 +386,44 @@ def _mesh_item(sess, gear: dict, step: Step, wheels, there: list[str], iid: str,
     if (jam := min(apart - a.tip - b.root, apart - b.tip - a.root)) < 0 or slack < 0 or geom.common_pieces(a.shape, b.shape):
         return unchecked(iid, step.id, title, f"{names} 靠得太近：" + (f"齿尖顶进对方齿根 {-jam:.2f} mm" if jam < 0 else f"齿比齿槽宽 {-slack:.2f} mm" if slack < 0 else "按画的已经重叠") + "，咬得多深算不准", deps)
     may = a.may + b.may
-    ratio, worst, least = (contact_ratio(m, gear["pressure_angle"], (a.teeth, b.teeth), (a.tip, b.tip), apart + p) for p in (0.0, play, play + may))
-    need, need_ratio = pkg.rules["gear_min_depth_coef"] * m, pkg.rules["gear_min_contact_ratio"]
-    details = {"depth_mm": round(depth, 3), "worst_depth_mm": round(depth - play, 3), "needed_mm": round(need, 3), "axes_apart_mm": round(apart, 3), "play_mm": round(play, 3),
+
+    def ratio_at(distance: float) -> float:
+        return contact_ratio(m, gear["pressure_angle"], (a.teeth, b.teeth), (a.tip, b.tip), max(distance, 1e-9))
+
+    # As the line of action grows, the numerator has slopes +1, 0, -1:
+    # the minimum on an interval is always at one of its two ends.
+    # Closer than where the flanks meet they cannot come; where that is follows from the backlash, roughly.
+    meet = slack / (2 * math.tan(math.radians(gear["pressure_angle"])))
+    ratio = ratio_at(apart)
+    worst = min(ratio_at(apart - min(play, meet / NEARER)), ratio_at(apart + play))
+    close = ratio_at(apart - min(play, meet * NEARER))
+    least = min(ratio_at(apart - min(play + may, meet * NEARER)), ratio_at(apart + play + may))
+    given = pkg.data.get("rules") or {}
+    explicit, usual, coef = "gear_min_depth_coef" in given, gear_depth(gear), gear_depth(gear, given)
+    need = coef * m
+    need_ratio = pkg.rules["gear_min_contact_ratio"]
+    details = {"depth_mm": round(depth, 3), "worst_depth_mm": round(depth - play, 3), "needed_mm": round(need, 3), "needed_is_a_guess": not explicit, "axes_apart_mm": round(apart, 3), "play_mm": round(play, 3),
                "tip_radius_mm": [round(a.tip, 3), round(b.tip, 3)], "backlash_mm": round(slack, 3), "contact_ratio": round(ratio, 3), "worst_contact_ratio": round(worst, 3), "needed_contact_ratio": need_ratio}
     shaky = f"，轴孔晃开时 {depth - play:.2f}" if play > 0.005 else ""
     say = f"{names} 的齿咬进去 {depth:.2f} mm{shaky}（{(depth - play) / m:.2f} 个模数），重合度最差 {worst:.2f}"
-    short, few = depth - play < need - 0.01, worst < need_ratio - 0.005
+    say += "；量了整圈齿" if gear.get("full_turn") else "；只量了朝对方的一侧，背面的齿没查"
+    if not explicit:
+        say += f"；默认至少要咬 {need:.2f} mm（{coef:g} 个模数），{RULE_DEFAULTS['gear_min_depth_coef']:g} 是估的，没有实物数据"
+    elif coef < usual:
+        say += f"；说明里写的至少咬 {coef:g} 个模数，比引擎默认的 {usual:g} 松"
+    fine = min(0.01, DEPTH_TOL * m)           # mm; no coarser for big teeth
+    short, few = depth - play < need - fine, worst < need_ratio - 0.005
     details |= {"both_toothed_mm": round(a.face, 3)} | _beside(a, b)
-    if not short and not few and may and (depth - play - may < need - 0.01 or least < need_ratio - 0.005):
+    if not short and not few and may and (depth - play - may < need - fine or least < need_ratio - 0.005):
         why = "；".join(w.doubt for w in (a, b) if w.doubt)
         return Item(iid, step.id, title, UNCHECKED, f"未查：{say}，可{why}：会动的话再晃开 {may:.2f}，就不够了", details | {"may_play_mm": round(may, 3)}, deps)
+    if not short and not few and close < need_ratio - 0.005:
+        return unchecked(iid, step.id, title, f"{say}；轴孔往近处晃时重合度可能只有 {close:.2f}，至少要 {need_ratio:g}；齿面多半先碰上、晃不到那么近，说不准。把轴孔间隙做小，或者装上实物看", deps)
     if not short and not few:
+        if jam < min(play + may, meet * NEARER):         # flanks that meet first only keep the axes from coming closer
+            return unchecked(iid, step.id, title, f"{say}；轴孔往近处晃时齿尖可能顶到对方齿根", deps)
+        if slack < BACKLASH:
+            say += "；提醒：按画的几乎没有侧隙，打印出来可能咬死"
         still = [pkg.parts[w.part].label for w in (a, b) if not w.hole]
         return Item(iid, step.id, title, PASS, f"{say}；两边都有齿的一段宽 {a.face:.2f} mm" + (f"。{'、'.join(still)} 的轴说明里没写有松的地方，按不晃算" if still else ""), details, deps)
 
@@ -384,15 +431,22 @@ def _mesh_item(sess, gear: dict, step: Step, wheels, there: list[str], iid: str,
         mid = plane.from_local_coords(bd.Vector((a.x + b.x) / 2, (a.y + b.y) / 2, b.shape.bounding_box().center().Z))
         return Evidence([a.part, b.part], [w.hole.id for w in (a, b) if w.hole],
                         [measured("depth", "齿咬进去", depth), measured("worst_depth", "轴孔晃开时咬进去", depth - play), measured("axes_apart", "两根轴的距离", apart), measured("play", "两个轴孔一共能晃开", play),
-                         measured("contact_ratio", "轴孔晃开时的重合度", worst, "对齿", "computed")],
-                        [computed_limit("depth_needed", "齿至少咬进去", ">=", need, f"模数 {m:g} 乘 gear_min_depth_coef", "gears", of="worst_depth"),
-                         design_limit(pkg, "gear_min_depth_coef", ">=", None), design_limit(pkg, "gear_min_contact_ratio", ">=", "contact_ratio")],
+                         measured("contact_ratio", "轴孔晃动范围内最低重合度", worst, "对齿", "computed")],
+                        [computed_limit("depth_needed", "齿至少咬进去", ">=", need, f"模数 {m:g} 乘 gear_min_depth_coef（{coef:g}）", "gears", of="worst_depth",
+                                        guessed="" if explicit else f"{coef:g} "),
+                         design_limit(pkg, "gear_min_depth_coef", ">=", None, usual), design_limit(pkg, "gear_min_contact_ratio", ">=", "contact_ratio")],
                         [anchor(mid, f"齿只咬进去 {depth:.2f} mm", b.part, "worst_depth")])
-    why = [f"至少要咬 {need:.2f} mm"] * short + [f"重合度至少要 {need_ratio:g}"] * few
+    why = [f"至少要咬 {need:.2f} mm" if explicit else "咬得不够深"] * short + [f"重合度至少要 {need_ratio:g}"] * few
+    if depth >= need - fine and ratio >= need_ratio - 0.005:          # as drawn it would do
+        how = "先减小轴孔晃动，再核对咬深和重合度"
+    elif depth >= need - fine and ratio_at(apart + fine) > ratio_at(apart - fine):          # few teeth close together: the nearer, the less
+        how = "把两根轴挪远一点，再核对咬深和重合度"
+    else:
+        how = "把两根轴挪近，或者把齿顶做高"
     margin = {"value": round(depth - play, 3), "limit": need, "short_by": round(need - depth + play, 3), "unit": "mm"} if short else {
         "value": round(worst, 3), "limit": need_ratio, "short_by": round(need_ratio - worst, 3), "unit": "对齿"}
     return failed(iid, step.id, title, "mesh_shallow", f"{say}；{'，'.join(why)}", details, deps,
-                  [advice("closer_axes", "把两根轴挪近，或者把齿顶做高", reprint=True)], evidence=proof, margin=margin)
+                  [advice("closer_axes", how, reprint=True)], evidence=proof, margin=margin)
 
 
 def _travel(pairs: list[tuple[str, str]], shapes: dict[str, motion.Part], way: int, reach: float) -> tuple[float, tuple[str, str] | None, tuple[str, ...]]:
