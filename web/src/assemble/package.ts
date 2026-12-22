@@ -1,7 +1,8 @@
 // 打开一个装配包（docs/assembly-format.md）：件的名字、准不准，哪里会转、限位、姿势都照它写的来。
 // 怎么装的步骤不带进来：这里的步骤要知道孔对孔，包里没有写。
-import { type Own, EMPTY, type OwnJoint } from '../move/own';
+import { type Own, EMPTY, type OwnJoint, waysOf } from '../move/own';
 import type { Angles, Joint, Motion } from '../move/motion';
+import { ScriptError, fromFile } from '../move/script';
 import type { Vec3 } from '../model/types';
 import type { Kept } from '../ui/useKept';
 import type { Features } from './features';
@@ -10,8 +11,8 @@ import { start, type Table } from './table';
 import type { BenchPart } from './useParts';
 
 /** 一对齿轮的一个：绕哪根轴。写 axis 是说轴不晃；写 axis_hole 是套在销上转，会晃，旁边的 axis 是打开时照那个孔补的，只给「动起来」用 */
-interface Wheel { part: string; axis?: { point: Vec3; dir: Vec3 }; axis_hole?: string; [k: string]: unknown }
-interface Gear { id?: string; a: Wheel; b: Wheel; [k: string]: unknown }
+interface Wheel { part: string; axis?: { point: Vec3; dir: Vec3 }; axis_hole?: string; teeth?: number; [k: string]: unknown }
+export interface Gear { id?: string; a: Wheel; b: Wheel; [k: string]: unknown }
 /** 包里关于整套的：照抄着交给引擎 */
 export interface Book {
   name: string;
@@ -63,10 +64,24 @@ export async function findPackage(files: File[]): Promise<Found | null> {
   }
   if (packs.length > 1) throw new PackError(`里面有 ${packs.length} 个装配包，一次放一个`);
   if (!isObject(packs[0].parts) || !Object.keys(packs[0].parts).length) throw new PackError('assembly.json 里没有写零件');
-  const isMotion = (x: unknown) => isObject(x) && /^pac\.motion\//.test(String(x.schema));
-  const good = read.findIndex((x) => isMotion(x) && (x as unknown as Motion).schema === 'pac.motion/1' && Array.isArray((x as unknown as Motion).rows));
-  const odd = said.flatMap((f, i) => (read[i] === null || (isMotion(read[i]) && i !== good) ? [{ name: f.name, why: read[i] === null ? '读不懂，没用上' : good < 0 ? '动作读不懂，没用上' : '一次只开一段动作，这一段没用上' }] : []));
-  return { pack: packs[0], motion: (read.find((x) => isObject(x) && x.schema === 'pac.motion/1' && Array.isArray(x.rows)) as Motion | undefined) ?? null, odd };
+  // 动作也先看过再上台：名字没写的补上，写错的说是哪一行
+  let motion: Motion | null = null;
+  const odd: Found['odd'] = [];
+  for (const [i, { name }] of said.entries()) {
+    const x = read[i];
+    if (x === null) odd.push({ name, why: '读不懂，没用上' });
+    if (!isObject(x) || !/^pac\.motion\//.test(String(x.schema))) continue;
+    if (motion) {
+      odd.push({ name, why: '一次只开一段动作，这一段没用上' });
+      continue;
+    }
+    try {
+      motion = fromFile(JSON.stringify(x), { joints: packs[0].joints ?? [], poses: packs[0].poses ?? {} });
+    } catch (e) {
+      odd.push({ name, why: `动作读不懂，没用上${e instanceof ScriptError ? `：${e.line ? `第 ${e.line} 行，` : ''}${e.message}` : ''}` });
+    }
+  }
+  return { pack: packs[0], motion, odd };
 }
 
 const shaOf = async (f: File) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', await f.arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -110,9 +125,10 @@ export function benchOf(pack: Pack, motion: Motion | null, read: { id: string; f
     const moves = j.moves.filter(on);
     if (!on(j.base) || !moves.length) return [];
     const { axis, moves: said, limits } = j.from ?? {};
+    const lead = pack.joints!.find((x) => x.id === j.follows?.joint);
     return [{
-      id: j.id, label: j.label || j.id, on: { instance: moves[0], axis: j.axis }, base: j.base, moves, limits: j.limits ?? [null, null], ...(j.servo && { servo: j.servo }), ...(j.drawn && { drawn: j.drawn }), ...(j.follows && { follows: j.follows }),
-      from: { axis: axis ?? 'person', moves: said ?? 'person', ...(limits && { limits }) },
+      id: j.id, label: j.label || j.id, on: { instance: moves[0], axis: j.axis }, base: j.base, moves, limits: j.limits ?? [null, null], ...(j.servo && { servo: j.servo }), ...(j.drawn && { drawn: j.drawn }), ...(j.follows && { follows: { ...j.follows, ...(lead && { ways: waysOf(j.axis, lead.axis) }) } }),
+      from: { axis: axis ?? 'person', moves: said ?? 'person', ...(limits && { limits }), ...(j.follows && { follows: 'person' }) },
     }];
   });
   const own: Own = { ...EMPTY, joints, fixed: (pack.fixed ?? []).filter(on), seen: read.map((r) => r.id), poses: pack.poses ?? {}, motion: motion ?? EMPTY.motion };

@@ -7,12 +7,13 @@ import type { Features } from './features';
 import { LIBRARY, loadLibrary } from './library';
 import type { Book } from './package';
 import type { Pose } from './pose';
-import { ServiceError, keyNow, readLibrary, readPart } from './service';
+import { ServiceError, bundle, keyNow, readLibrary, readPart } from './service';
 import { type History, type Step, start } from './table';
+import { matesThere, usable } from './valid';
 import { type BenchPart, OWN, loadMesh, stopComing } from './useParts';
 
 const KEY = 'pac.bench';
-interface Saved {
+export interface Saved {
   schema: 'pac.bench/1';
   count: number;
   parts: { id: string; name: string; kind: string; sha256: string; library?: string; extra?: Extra }[];
@@ -59,31 +60,31 @@ export function startSaving(): () => void {
   return () => { clearTimeout(t); off(); removeEventListener('pagehide', write); };
 }
 
-const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
-const lists = (x: unknown, ...keys: string[]) => isObject(x) && keys.every((k) => Array.isArray(x[k]));
-/** 存的可能是旧版、写了一半的：摆不出来的不收，免得打开就坏、刷新还坏 */
-function usable(x: unknown): x is Saved {
-  if (!isObject(x) || x.schema !== 'pac.bench/1' || !Number.isSafeInteger(x.count) || !lists(x, 'parts', 'pieces', 'steps')) return false;
-  const s = x as unknown as Saved;
-  const ids = new Set(s.parts.map((p) => p?.id));
-  const known = (id: unknown) => ids.has(id as string);
-  return ids.size > 0 && ids.size === s.parts.length
-    && s.parts.every((p) => [p.id, p.name, p.kind, p.sha256].every((v) => typeof v === 'string'))
-    && s.pieces.every((p) => known(p?.id) && Array.isArray(p.pose) && p.pose.length === 12 && p.pose.every(Number.isFinite))
-    && s.steps.every((p) => lists(p, 'mates', 'open') && known(p.id))
-    && (s.book === undefined || isObject(s.book))
-    && (s.own === null || (lists(s.own, 'joints', 'fixed', 'lost', 'told', 'seen') && isObject(s.own.poses) && lists(s.own.motion, 'rows')
-      && s.own.joints.every((j) => lists(j, 'moves', 'limits') && isObject(j.on) && isObject(j.from) && typeof j.id === 'string' && typeof j.label === 'string')));
-}
-function read(): Saved | null {
+const stored = () => {
   try {
-    const got: unknown = JSON.parse(localStorage.getItem(KEY) ?? 'null');
-    return usable(got) ? got : null;
+    return localStorage.getItem(KEY);
   } catch {
     return null;
   }
+};
+/** 存着、可是读不懂的，不能当没存过：那样再放一个零件就把它盖掉了 */
+function read(): Saved {
+  let got: unknown = null;
+  try {
+    got = JSON.parse(stored() ?? 'null');
+  } catch {
+    // 下面一起说
+  }
+  if (!usable(got)) throw new BadBench();
+  return got;
 }
-export const hasSaved = () => keyNow() !== null && !keptNow<BenchPart[]>('parts')?.length && read() !== null;
+/** 台上有自己的零件，存得成文件 */
+export const savable = () => keyNow() !== null && pack() !== null;
+export function benchFile(): Promise<Blob> {
+  const now = pack()!;
+  return bundle(now, now.parts.map((p) => p.sha256));
+}
+export const hasSaved = () => keyNow() !== null && !keptNow<BenchPart[]>('parts')?.length && stored() !== null;
 export function forgetSaved() {
   last = '';
   try {
@@ -104,9 +105,21 @@ export function clearBench() {
 export class LostParts extends Error {
   constructor(readonly names: string[]) { super(); }
 }
-/** 取回上次的台面。少一个零件都不摆：缺件的台面查出来的不是原来那一套 */
-export async function openSaved(): Promise<void> {
-  const s = read()!;
+/** 零件都在，可是步骤对着的地方件上没有 */
+export class BadBench extends Error {}
+/** 早先存的：四连杆只留了点的那个，别的件跟谁走当时没问。没说过的都补问 */
+function asked(own: Own, all: string[]): Own {
+  // 跟着转多少没写是谁定的：不能当人看过
+  own = { ...own, joints: own.joints.map((j) => (j.follows && !j.from.follows ? { ...j, from: { ...j.from, follows: 'guess' } } : j)) };
+  if (!own.joints.some((j) => 'only' in j)) return own;
+  const pivots = own.joints.map((j) => j.on.instance);
+  const lost = all.filter((id) => !pivots.includes(id) && !own.told.includes(id) && !own.fixed.includes(id));
+  return { ...own, joints: own.joints.map((j) => { const { only: _, ...rest } = j as typeof j & { only?: true }; return rest; }), lost: [...new Set([...own.lost, ...lost])] };
+}
+/** 取回上次的台面 */
+export const openSaved = async () => keepAll(await unpack(read()));
+/** 记下来的台面要的几样都备齐。少一个零件都不摆：缺件的台面查出来的不是原来那一套 */
+export async function unpack(s: Saved): Promise<Kept> {
   const groups = s.parts.some((p) => p.library) ? await loadLibrary() : [];
   const files = new Map<string, Promise<{ features: Features; mesh: string }>>();
   const one = async ({ sha256, library }: Saved['parts'][number]) => {
@@ -131,8 +144,9 @@ export async function openSaved(): Promise<void> {
   if (bad.length) throw new LostParts(bad.map((x) => x.name));
   const parts = got.map((g) => (g as PromiseFulfilledResult<BenchPart>).value);
   const found = (id: string) => parts.find((p) => p.id === id)!.features;
+  if (!matesThere(s.steps, found)) throw new BadBench();
   const all: Kept = { count: { current: s.count }, parts };
   if (s.pieces.length) all.table = start({ pieces: s.pieces.map((p) => ({ ...p, features: found(p.id) })), held: null, steps: s.steps, ...(s.book && { book: s.book }) });
-  if (s.own) all.own = start(s.own);
-  keepAll(all);
+  if (s.own) all.own = start(asked(s.own, s.pieces.map((p) => p.id)));
+  return all;
 }

@@ -12,23 +12,27 @@
 .mv-joints .slide { display: grid; gap: 0; padding: 8px; }
 .mv-joints .slide p { display: flex; align-items: baseline; justify-content: space-between; }
 .mv-joints .slide b { font-size: var(--fs-title); }
-.mv-foot { padding: 8px 16px; }
-.mv-foot p { display: flex; justify-content: space-between; }
 .mv input[type='range'] { appearance: none; width: 100%; height: 24px; margin: 0; background: linear-gradient(var(--track), var(--track)) center / 100% 4px no-repeat; cursor: pointer; }
 .mv input[type='range']::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); }
 .mv input[type='range']::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--accent); }
 .mv .bad input[type='range']::-webkit-slider-thumb { background: var(--bad); }
 .mv .bad input[type='range']::-moz-range-thumb { background: var(--bad); }
 
-.mv-side { position: absolute; z-index: 2; right: 24px; top: 88px; width: 380px; max-height: calc(100% - 210px); display: flex; flex-direction: column; gap: 8px; }
-.mv-told { padding: 16px; overflow-y: auto; min-height: 120px; }
+.mv-side { position: absolute; z-index: 2; right: 16px; top: 80px; box-sizing: border-box; width: 396px; padding: 8px; max-height: calc(100% - 210px); display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
+.mv-told { flex: none; padding: 16px; }
+.mv-told .gist-toggle { scroll-margin-top: 12px; }
+.mv-by { padding: 12px 16px 0; }
+.mv-never { text-wrap: pretty; }
 .mv-items { display: grid; gap: 10px; padding: 12px 16px; }
 .mv-items li { display: flex; gap: 8px; }
 .mv-items li > svg { margin-top: 3px; }
 .mv-items p { display: grid; }
 .mv-items b { font-weight: 600; }
 .mv-table { flex: none; padding: 12px 16px 16px; }
-.mv-table header { display: flex; align-items: center; justify-content: space-between; }
+.mv-table header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.mv-table header > :first-child { margin-right: auto; }
+.mv-table header p { width: 100%; }
+.mv-table .menu-list { left: auto; right: 0; }
 .mv-table table { width: 100%; margin: 8px 0 12px; border-collapse: collapse; }
 .mv-table th { padding: 2px 4px; font-weight: 400; text-align: left; }
 .mv-table td { height: 40px; padding: 0 4px; border-top: 1px solid var(--line); }
@@ -102,15 +106,19 @@
 .mv-num { display: inline-flex; align-items: center; gap: 4px; }
 .mv-num input { width: 72px; text-align: right; }
 .mv-lost ul { display: grid; gap: 6px; max-height: 168px; margin-top: 6px; overflow-y: auto; }
+.mv-text { margin-top: 8px; }
+.mv-text textarea { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; line-height: 1.7; resize: vertical; }
+.mv-text p { margin: 4px 0 8px; }
 .mv-table h2 { font-size: var(--fs-title); }
 .mv-lost li { display: flex; align-items: center; gap: 6px; }
 .mv-lost span { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+.mv-led { margin-top: 4px; }
+.mv-ratio { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.mv-ratio input { width: 56px; }
 .mv-edit { margin-left: 8px; color: var(--accent); opacity: 0; }
 .slide:hover .mv-edit, .slide:focus-within .mv-edit { opacity: 1; }
 @media (hover: none) { .mv-edit { opacity: 1; } }
 .mv-pick h2 { position: sticky; top: 0; z-index: 1; background: var(--surface); }
-.mv-only { display: flex; gap: 6px; width: 100%; }
-.mv-only > svg { flex: none; margin-top: 3px; }
 .mv-pick li { flex-wrap: wrap; }
 .mv-joints.mv-pick li > :last-child { margin-left: 0; }
 .mv-check { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; overflow-wrap: anywhere; }
@@ -118,14 +126,28 @@
 .mv-check[aria-checked='true'] i { border-color: var(--accent); background: var(--accent); color: var(--on-solid); }
 .mv-spots { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
 .mv-spots .btn { height: 28px; padding: 0 8px; }
+/* 装在 .mv-arc 里：svg 不挡，圈点得到 */
+.mv-ground polygon { fill: color-mix(in srgb, var(--accent) 16%, transparent); stroke: var(--accent); stroke-width: 1.6; stroke-dasharray: 6 4; }
+.mv-ground .mv-pivot { pointer-events: auto; }
+.mv-volts { display: flex; flex-wrap: wrap; gap: 6px; }
+.mv-volts [aria-pressed='true'] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); color: var(--accent); }
+.mv-joints .mv-weigh li.one { display: flex; justify-content: space-between; align-items: center; }
+.mv-unsaid { display: flex; align-items: center; gap: 6px; }
+.mv-note { padding: 0 8px 0 16px; }
+.mv-joints .mv-weigh li { display: grid; gap: 4px; padding: 6px 8px; }
+.mv-weigh p { overflow-wrap: anywhere; }
+.mv-weigh .mv-num input { width: 56px; }
+.mv-weigh .mv-num { margin-left: auto; }
+.mv-joints .mv-weigh li > div { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 0; }
 .mv-pivot { position: absolute; left: 0; top: 0; width: 22px; height: 22px; border: 2px solid var(--accent); border-radius: 50%; background: color-mix(in srgb, var(--surface) 70%, transparent); cursor: pointer; }
 .mv-pivot::after { content: ''; position: absolute; inset: 6px; border-radius: 50%; background: var(--accent); }
 .mv-pivot:hover, .mv-pivot.lit, .mv-pivot:focus-visible { background: var(--accent); }
-.mv-dial { display: flex; flex: 1; align-items: center; gap: 12px; }
+.mv-dial { display: flex; flex-wrap: wrap; flex: 1; align-items: center; gap: 12px; }
+.mv-both { width: 100%; margin: 0; text-align: center; }
 .mv-dial > div { position: relative; flex: 1; }
 .mv-dial i { position: absolute; top: 10px; height: 4px; background: var(--track); pointer-events: none; }
 .mv-dial i.open { background: repeating-linear-gradient(90deg, var(--track) 0 4px, transparent 4px 8px); }
 .mv .mv-dial input[type='range'] { position: relative; background: none; }
-.mv-grip { min-width: 20px; height: 28px; cursor: grab; text-align: left; }
+.mv-grip { display: inline-flex; align-items: center; gap: 4px; min-width: 20px; height: 28px; cursor: grab; text-align: left; }
 .mv-table tr.over { box-shadow: inset 0 2px var(--accent); }
 .mv-table .mv-acts .solid { flex: 1; }

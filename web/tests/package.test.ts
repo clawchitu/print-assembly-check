@@ -58,10 +58,10 @@ describe('照包里写的来', () => {
     const ask = (x: typeof t, o = holds) => { const { table, motion: m } = askMove(x, o, parts, {})!; return { load: m.load, wires: table.wires, up: table.up }; };
     expect(ask(t)).toEqual({ load, wires, up: [0, 0, 1] });
     const shift = (f: (p: (typeof t.pieces)[number]) => (typeof t.pieces)[number]) => ({ ...t, pieces: t.pieces.map(f) });
-    expect(ask(shift((p) => ({ ...p, pose: moved(p.pose, [100, 0, 0]) })))).toEqual({ load: undefined, wires: [{ id: 'w' }], up: [0, 0, 1] });
+    expect(ask(shift((p) => ({ ...p, pose: moved(p.pose, [100, 0, 0]) })))).toEqual({ load: { ...load, at: [110, 0, 0] }, wires: [{ id: 'w' }], up: [0, 0, 1] });
     expect(ask({ ...t, pieces: t.pieces.filter((p) => p.id !== load.on) }).load).toBeUndefined();
     // 底座转了 90 度，朝上就不是写的那一边了
-    expect(ask(shift((p) => ({ ...p, pose: [1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0] as any })))).toEqual({ load: undefined, wires: [{ id: 'w' }], up: undefined });
+    expect(ask(shift((p) => ({ ...p, pose: [1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0] as any })))).toEqual({ load, wires: [{ id: 'w' }], up: undefined });
     expect(ask(t, dropJoint(holds, 'wrist')).wires).toEqual([{ id: 'w' }]);
     const other = { ...holds, joints: holds.joints.map((j) => (j.id === 'wrist' ? { ...j, moves: j.moves.slice(1), on: { ...j.on, instance: j.moves[1] } } : j)) };
     expect(ask(t, other).wires).toEqual([{ id: 'w' }]);
@@ -87,7 +87,7 @@ describe('照包里写的来', () => {
   it('一起选的动作文件读不懂、多出来的，说是哪个', async () => {
     const odd = async (...files: File[]) => (await findPackage([json(real), ...files]))!.odd;
     expect(await odd(json('{', 'a.json'), json({ x: 1 }, 'b.json'))).toEqual([{ name: 'a.json', why: '读不懂，没用上' }]);
-    expect(await odd(json({ schema: 'pac.motion/9' }, 'a.json'))).toEqual([{ name: 'a.json', why: '动作读不懂，没用上' }]);
+    expect(await odd(json({ schema: 'pac.motion/9' }, 'a.json'))).toEqual([{ name: 'a.json', why: '动作读不懂，没用上：这不是动作文件（pac.motion/1）' }]);
     expect(await odd(json(motion, 'a.json'), json(motion, 'b.json'))).toEqual([{ name: 'b.json', why: '一次只开一段动作，这一段没用上' }]);
   });
 });
