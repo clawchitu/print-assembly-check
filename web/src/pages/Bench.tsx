@@ -43,6 +43,9 @@ export function Bench({ model, issueId, samples, issueFooter }: BenchProps) {
   const [canPlay, setCanPlay] = useState(false);
   /** 打开时链接指着的那一条 */
   const [linked] = useState(issueId);
+  /** 外面说过的那一组，在细节里自己点开了。换一步再收起来 */
+  const [asked, ask] = useState(false);
+  useEffect(() => ask(false), [p.step]);
   /** 哪一步的细节开着、关着；没点过的看情况 */
   const [detail, setDetail] = useState<{ step: number | null; open: boolean }>({ step: null, open: false });
   // 链接里的问题号找不到：记下顶替它的是哪条，换到别的就不再提
@@ -182,6 +185,8 @@ export function Bench({ model, issueId, samples, issueFooter }: BenchProps) {
   const setOpened = (open: boolean) => { setDetail({ step: p.step, open }); if (open && narrow) setStop('full'); };
   const shown = opened && (!narrow || stop === 'full');
   const lead = g.lead[0];
+  /** 外面已经说过的那一条，点开细节时先收着；自己点了、网址里点名的才展开 */
+  const said = !!p.issue && g.lead.includes(p.issue) && p.issue.id !== linked && !asked;
   const loose = looseCount(model, p.step);
   // 说「能装」的时候，打了什么折扣要在外面说
   const doubts = g.word.startsWith(MARK_LABEL.pass) ? [model.agreed.state === 'none' && agreedShort(model), loose && `${loose} 处尺寸没定准`].filter(Boolean).join('，') : '';
@@ -191,10 +196,10 @@ export function Bench({ model, issueId, samples, issueFooter }: BenchProps) {
         {...g} doubts={doubts} opened={shown} onOpen={setOpened}
         which={lead && acts.length > 1 ? whichText(model, g.lead) : ''}
         onMore={() => { const next = issuesOf(model, p.step).find((i) => i.status === 'fail' && !g.lead.includes(i)); if (next) p.open(next); }}
-        foot={!shown && (p.issue ?? lead) && issueFooter?.(p.issue ?? lead)}
+        foot={(!shown || said) && (p.issue ?? lead) && issueFooter?.(p.issue ?? lead)}
       >
         <ActionCaveat model={model} step={p.step} action={p.action} />
-        <IssueList model={model} step={p.step} openId={p.issue?.id ?? null} group={p.group} onOpen={p.open} onGroup={p.openGroup} footer={issueFooter} />
+        <IssueList model={model} step={p.step} openId={said ? null : (p.issue?.id ?? null)} group={p.group} onOpen={(i) => { ask(!!i); p.open(i); }} onGroup={p.openGroup} footer={issueFooter} />
         <div className="gist-side small">
           {info?.desc && <p>{info.desc}</p>}
           <Tallies list={tally(model, p.step)} size={16} />

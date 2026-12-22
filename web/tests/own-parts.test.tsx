@@ -26,7 +26,7 @@ vi.mock('../src/three/loader', async (orig) => {
 import { App } from '../src/App';
 import { takeKey } from '../src/assemble/service';
 import sample from '../public/parts/walle_step14.json';
-import { onScreenBox, spread } from '../src/assemble/layout';
+import { onScreenBox, roomFor, spread } from '../src/assemble/layout';
 import { HERE, moved, spun } from '../src/assemble/pose';
 import { type Table, arrive, canTake, commit, record, snap, start, tableOf, takeAway, undo } from '../src/assemble/table';
 import { freshName, guessKind } from '../src/assemble/useParts';
@@ -203,4 +203,16 @@ it('去别的页再回来，台上的零件和摆的位置都还在；走开时�
   expect(keptNow('table')).toBe(before);
   act(() => go('/assemble'));
   await until(() => expect(list()).toEqual(['手掌', 'pin 2x12']));
+});
+
+it('新件放画面上的空处：不压别的，挑离中间近的；放不下就说放不下', () => {
+  const area: [number, number, number, number] = [100, 100, 900, 700];
+  expect(roomFor([50, 50], area, [])).toEqual([500, 400]);
+  const busy: [number, number, number, number] = [300, 200, 700, 600];
+  const [x, y] = roomFor([60, 40], area, [busy])!;
+  expect(x + 30 < 300 || x - 30 > 700 || y + 20 < 200 || y - 20 > 600).toBe(true);
+  expect(x - 30 >= 100 && x + 30 <= 900 && y - 20 >= 100 && y + 20 <= 700).toBe(true);
+  expect(roomFor([10, 10], [0, 0, 100, 100], [[0, 0, 57, 100]])).toEqual([78, 50]);
+  expect(roomFor([400, 300], area, [busy])).toBeNull();
+  expect(roomFor([900, 10], area, [])).toBeNull();
 });

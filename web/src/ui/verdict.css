@@ -34,6 +34,9 @@
 .verdict-rest,
 .verdict-names,
 .verdict-changes,
+.verdict-of {
+  flex-basis: 100%;
+}
 .verdict-whole {
   flex-basis: 100%;
 }
