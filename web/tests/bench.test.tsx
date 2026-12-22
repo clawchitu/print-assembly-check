@@ -107,6 +107,27 @@ it('点一条问题：地址跟着变，动作跟着换', () => {
   expect(screen.getByRole('tab', { name: /动作 3/ }).getAttribute('aria-selected')).toBe('true');
 });
 
+it('点开细节：外面说过的那一条先收着，点它才展开；网址里点名的直接展开', () => {
+  const c = show(sampleBundle('原样'));
+  details();
+  const first = () => c.querySelector('.issue-list .issue-head')!;
+  const id = first().closest('[data-issue]')!.getAttribute('data-issue')!;
+  expect(first().getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(first());
+  expect(first().getAttribute('aria-expanded')).toBe('true');
+  fireEvent.click(first());
+  expect(first().getAttribute('aria-expanded')).toBe('false');
+  // 在别的动作里点它：动作跟着换，它照样展开
+  fireEvent.click(screen.getByRole('tab', { name: /动作 1/ }));
+  if (!c.querySelector('.issue-list')) details();
+  fireEvent.click(c.querySelector(`[data-issue="${id}"] .issue-head`)!);
+  expect(c.querySelector(`[data-issue="${id}"] .issue-head`)!.getAttribute('aria-expanded')).toBe('true');
+  cleanup();
+  const d = show(sampleBundle('原样'), id);
+  details();
+  expect(d.querySelector(`[data-issue="${id}"] .issue-head`)!.getAttribute('aria-expanded')).toBe('true');
+});
+
 it('链接里的问题号找不到：说出来，换到别的就不再提', () => {
   const c = show(sampleBundle('原样'), '14c.gone');
   expect(c.textContent).toContain('这份报告里没有');

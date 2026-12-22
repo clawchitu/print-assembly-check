@@ -30,6 +30,82 @@ describe('猜哪些件跟着转', () => {
     const { own, id } = add(EMPTY, 'foot', 's1');
     expect(of(own, id)).toMatchObject({ base: 'arm', moves: ['foot', 'nail'] });
   });
+  it('连成一圈的（四连杆）分不开：只算点的那个，记下来让页面说', () => {
+    // 两根杆的两头各用一根销挂在座和横杆上
+    const pin = (id: string, x: number, y: number) => part(id, [x - 2, y - 2, 0], [x + 2, y + 2, 10], [round('s1', 'shaft', 4, [x, y, 0], [x, y, 10])]);
+    const bar = (id: string, z: number, ...at: [number, number][]) => part(id, [-5, -5, z], [45, 45, z + 5], at.map(([x, y], i) => round(`h${i + 1}`, 'hole', 4, [x, y, z], [x, y, z + 5])));
+    const wall = part('wall', [-20, -20, -10], [-10, 0, 10], [round('s1', 'shaft', 6, [-15, -10, 0], [-15, -10, 5])]);
+    const ps = [wall, bar('hand', 0, [0, 0], [40, 0]), bar('left', 5, [0, 0], [0, 40]), bar('right', 5, [40, 0], [40, 40]), bar('jaw', 0, [0, 40], [40, 40]), pin('p1', 0, 0), pin('p2', 40, 0), pin('p3', 0, 40), pin('p4', 40, 40)];
+    ps[1].features.features.push(round('h9', 'hole', 6.2, [-15, -10, 0], [-15, -10, 5]));
+    ps[1].features.box.min = [-20, -20, 0];
+    const wrist = addJoint(tableOf(ps), EMPTY, layoutOf(ps), { instance: 'hand', feature: 'h9' })!.own;
+    expect(wrist.joints[0].moves).toHaveLength(8);
+    const got = addJoint(tableOf(ps), wrist, layoutOf(ps), { instance: 'left', feature: 'h1' })!.own;
+    expect(got.joints[1]).toMatchObject({ base: 'hand', moves: ['left'], only: true });
+    expect(got.joints[0].moves).not.toContain('left');
+    expect(got.lost).toEqual([]);
+  });
+  it('四连杆直接装在座上，转轴是单独的销：也只算点的那个，装在座上', () => {
+    const pin = (id: string, x: number, y: number) => part(id, [x - 2, y - 2, 0], [x + 2, y + 2, 10], [round('s1', 'shaft', 4, [x, y, 0], [x, y, 10])]);
+    const bar = (id: string, z: number, ...at: [number, number][]) => part(id, [-5, -5, z], [45, 45, z + 5], at.map(([x, y], i) => round(`h${i + 1}`, 'hole', 4, [x, y, z], [x, y, z + 5])));
+    const ps = [bar('hand', 0, [0, 0], [40, 0]), bar('left', 5, [0, 0], [0, 40]), bar('right', 5, [40, 0], [40, 40]), bar('jaw', 0, [0, 40], [40, 40]), pin('p1', 0, 0), pin('p2', 40, 0), pin('p3', 0, 40), pin('p4', 40, 40)];
+    for (const list of [ps, [...ps].reverse()]) {
+      const own = addJoint(tableOf(list), EMPTY, layoutOf(list), { instance: 'left', feature: 'h1' })!.own;
+      expect(own.joints[0]).toMatchObject({ only: true, base: 'hand', moves: ['left'] });
+    }
+    // 转轴是六角头螺栓、螺栓加螺母也一样：头和螺母的方框比杆粗，螺母只有孔
+    const bolt = part('p1', [-3.5, -3.5, -3], [3.5, 3.5, 12], [round('s1', 'shaft', 4, [0, 0, 0], [0, 0, 12])]);
+    const nut = part('nut', [-3.8, -3.8, 10], [3.8, 3.8, 13], [round('h1', 'hole', 3.4, [0, 0, 10], [0, 0, 13])]);
+    // 长得不像销的：带一个横孔
+    const eye = part('p1', [-8, -8, -8], [8, 8, 12], [round('s1', 'shaft', 4, [0, 0, 0], [0, 0, 12]), round('h1', 'hole', 6, [-8, 0, -5], [8, 0, -5])]);
+    for (const list of [[bolt], [bolt, nut], [nut, bolt], [eye]].map((x) => [...x, ...ps.filter((p) => p.id !== 'p1')])) {
+      expect(addJoint(tableOf(list), EMPTY, layoutOf(list), { instance: 'left', feature: 'h1' })!.own.joints[0]).toMatchObject({ only: true, base: 'hand', moves: ['left'] });
+    }
+    // 没连成圈的，照样把杆上的都带走，装在座上
+    const open = ps.filter((p) => !['right', 'p2', 'p4'].includes(p.id));
+    expect(addJoint(tableOf(open), EMPTY, layoutOf(open), { instance: 'left', feature: 'h1' })!.own.joints[0]).toMatchObject({ base: 'hand', moves: ['left', 'jaw', 'p3'] });
+  });
+  it('四连杆的转轴上卡着小件（开口销、带顶丝的轴挡）：也只算点的那个', () => {
+    const pin = (id: string, x: number, y: number, top = 10) => part(id, [x - 2, y - 2, 0], [x + 2, y + 2, top], [round('s1', 'shaft', 4, [x, y, 0], [x, y, top])]);
+    const bar = (id: string, z: number, ...at: [number, number][]) => part(id, [-5, -5, z], [45, 45, z + 5], at.map(([x, y], i) => round(`h${i + 1}`, 'hole', 4, [x, y, z], [x, y, z + 5])));
+    const rest = [bar('hand', 0, [0, 0], [40, 0]), bar('left', 5, [0, 0], [0, 40]), bar('right', 5, [40, 0], [40, 40]), bar('jaw', 0, [0, 40], [40, 40]), pin('p2', 40, 0), pin('p3', 0, 40), pin('p4', 40, 40)];
+    const first = (...axle: ReturnType<typeof arm>) => addJoint(tableOf([...axle, ...rest]), EMPTY, layoutOf([...axle, ...rest]), { instance: 'left', feature: 'h1' })!.own.joints[0];
+    // 销头上一个横孔，穿着开口销
+    const clevis = pin('p1', 0, 0, 16);
+    clevis.features.features.push(round('h1', 'hole', 1.2, [-2, 0, 13], [2, 0, 13]));
+    const split = part('split', [-5, -0.5, 12.5], [5, 0.5, 13.5], [round('s1', 'shaft', 1, [-5, 0, 13], [5, 0, 13])]);
+    expect(first(clevis, split)).toMatchObject({ only: true, moves: ['left'] });
+    // 光轴上套一个轴挡，侧面一颗顶丝
+    const collar = part('collar', [-5, -5, 10], [5, 5, 15], [round('h1', 'hole', 4, [0, 0, 10], [0, 0, 15]), round('h2', 'hole', 2.5, [2, 0, 12.5], [5, 0, 12.5])]);
+    const grub = part('grub', [2, -1.5, 11], [5, 1.5, 14], [round('s1', 'shaft', 3, [2, 0, 12.5], [5, 0, 12.5])]);
+    expect(first(pin('p1', 0, 0, 16), collar, grub)).toMatchObject({ only: true, moves: ['left'] });
+    // 光轴伸得比杆还长
+    expect(first(pin('p1', 0, 0, 200), collar, grub)).toMatchObject({ only: true, moves: ['left'] });
+  });
+  it('转轴那个件自己不会被圈抢走', () => {
+    const pin = (id: string, x: number, y: number) => part(id, [x - 2, y - 2, 0], [x + 2, y + 2, 10], [round('s1', 'shaft', 4, [x, y, 0], [x, y, 10])]);
+    const bar = (id: string, z: number, ...at: [number, number][]) => part(id, [-5, -5, z], [45, 45, z + 5], at.map(([x, y], i) => round(`h${i + 1}`, 'hole', 4, [x, y, z], [x, y, z + 5])));
+    const ps = [part('wall', [-20, -20, -10], [-10, 0, 10], [round('s1', 'shaft', 6, [-15, -10, 0], [-15, -10, 5])]), bar('hand', 0, [0, 0], [40, 0]), bar('left', 5, [0, 0], [0, 40]), bar('right', 5, [40, 0], [40, 40]), bar('jaw', 0, [0, 40], [40, 40]), pin('p1', 0, 0), pin('p2', 40, 0), pin('p3', 0, 40), pin('p4', 40, 40)];
+    ps[1].features.features.push(round('h9', 'hole', 6.2, [-15, -10, 0], [-15, -10, 5]));
+    ps[1].features.box.min = [-20, -20, 0];
+    const wrist = addJoint(tableOf(ps), EMPTY, layoutOf(ps), { instance: 'hand', feature: 'h9' })!.own;
+    const got = addJoint(tableOf(ps), wrist, layoutOf(ps), { instance: 'hand', feature: 'h1' });
+    expect(got === null || got.own.joints[0].moves.includes('hand')).toBe(true);
+  });
+  it('后来放上来的件贴着大臂也贴着座，在座上再设一个关节，还是要问；挂在它上面的也要问', () => {
+    const ps = arm().filter((p) => p.id !== 'bead');
+    const [foot, big] = ['foot', 'arm'].map((id) => ps.find((p) => p.id === id)!);
+    big.features.features.push(face('p9', [30, 5, 2], [0, 1, 0], 200));
+    foot.features.box.min = [-40, -40, -10]; foot.features.box.max = [45, 20, 5];
+    foot.features.features.push(round('h2', 'hole', 3, [-30, -30, 0], [-30, -30, -10]));
+    ps.push(part('peg', [-32, -32, -8], [-28, -28, 2], [round('s1', 'shaft', 3, [-30, -30, 0], [-30, -30, -8])]));
+    const o1 = addJoint(tableOf(ps), EMPTY, layoutOf(ps), { instance: 'arm', feature: 'h1' })!.own;
+    const more = [...ps, part('late', [20, 5, 0], [40, 12, 5], [face('p1', [30, 5, 2], [0, -1, 0], 200), face('p2', [30, 10, 0], [0, 0, -1], 40), face('p3', [30, 12, 2], [0, 1, 0], 50)]),
+      part('later', [20, 12, 0], [40, 14, 5], [face('p1', [30, 12, 2], [0, -1, 0], 50)])];
+    expect(unsure(tableOf(more), o1)).toEqual(['late', 'later']);
+    const o2 = addJoint(tableOf(more), o1, layoutOf(more), { instance: 'peg', feature: 's1' })!.own;
+    expect(unsure(tableOf(more), o2)).toEqual(['late', 'later']);
+  });
   it('平面不是轴；台上只有一个件，设不了', () => {
     expect(addJoint(t(), EMPTY, layoutOf(arm()), { instance: 'arm', feature: 'p1' })).toBeNull();
     const only = [arm()[2]];

@@ -56,6 +56,12 @@ export class Checker<A = Asked, G = Checked> {
     this.#next();
   }
 
+  /** 有结果也再查一次：上次时间不够，没查完 */
+  retry(a: A) {
+    this.#known.delete(sigOf(a));
+    this.again();
+  }
+
   /** 没查成的、叫停的、断了的，再来一次 */
   again() {
     for (const [sig, s] of this.#known) if (s.at === 'failed' || s.at === 'stopped') this.#known.delete(sig);

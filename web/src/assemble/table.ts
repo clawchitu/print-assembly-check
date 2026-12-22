@@ -109,15 +109,15 @@ export function groupOf(t: Table, id: string): string[] {
 }
 
 /** 撤销、重做 */
-export interface History {
-  past: Table[];
-  now: Table;
-  next: Table[];
+export interface History<T = Table> {
+  past: T[];
+  now: T;
+  next: T[];
 }
-export const start = (now: Table): History => ({ past: [], now, next: [] });
-export const commit = (h: History, now: Table): History => (now === h.now ? h : { past: [...h.past, h.now], now, next: [] });
-export const undo = (h: History): History => (h.past.length ? { past: h.past.slice(0, -1), now: h.past.at(-1)!, next: [h.now, ...h.next] } : h);
-export const redo = (h: History): History => (h.next.length ? { past: [...h.past, h.now], now: h.next[0], next: h.next.slice(1) } : h);
+export const start = <T>(now: T): History<T> => ({ past: [], now, next: [] });
+export const commit = <T>(h: History<T>, now: T): History<T> => (now === h.now ? h : { past: [...h.past, h.now], now, next: [] });
+export const undo = <T>(h: History<T>): History<T> => (h.past.length ? { past: h.past.slice(0, -1), now: h.past.at(-1)!, next: [h.now, ...h.next] } : h);
+export const redo = <T>(h: History<T>): History<T> => (h.next.length ? { past: [...h.past, h.now], now: h.next[0], next: h.next.slice(1) } : h);
 /** 新放进来的件：以前、以后的每一张台面上都有，撤销不会把它们带走 */
 export function arrive(h: History, pieces: Piece[]): History {
   const add = (t: Table): Table => ({ ...t, pieces: [...t.pieces, ...pieces] });

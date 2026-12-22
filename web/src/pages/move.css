@@ -1,7 +1,7 @@
-.mv .mv-head { max-width: 464px; min-width: 240px; padding-bottom: 14px; }
+.mv .mv-head { width: 464px; box-sizing: border-box; padding-bottom: 14px; }
 .mv-head > div { min-height: 32px; }
 .mv-head .as-state { display: flex; align-items: center; gap: 8px; }
-.mv .as-parts { top: 120px; bottom: auto; max-height: calc(100% - 242px); overflow-y: auto; padding-bottom: 8px; }
+.mv .as-parts { top: var(--below, 120px); bottom: auto; max-height: calc(100% - 122px - var(--below, 120px)); overflow-y: auto; padding-bottom: 8px; }
 .mv-joints ul { flex: none; display: grid; gap: 2px; }
 .mv-joints li { gap: 8px; border: 1px solid transparent; }
 .mv-joints li b { font-weight: 600; }
@@ -40,7 +40,7 @@
 .mv-table tr.bad td:first-child { box-shadow: inset 3px 0 var(--bad); }
 .mv-table tr.fresh { background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
 .mv-table > .btn { width: 100%; }
-.mv input[type='number'], .mv-row { height: 30px; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; }
+.mv input[type='number'], .mv-row, .mv-name, .mv-num input { height: 30px; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; }
 .mv input[type='number'] { width: 52px; text-align: right; appearance: textfield; }
 .mv input::-webkit-inner-spin-button { appearance: none; }
 .mv-row { width: 100%; }
@@ -61,6 +61,8 @@
 .mv-time .tick b { position: absolute; left: 50%; top: -6px; width: 1px; height: 7px; background: var(--muted); }
 .mv-time .tick.last b { left: auto; right: 0; }
 .mv-time .spot { position: absolute; top: 20px; width: 14px; height: 24px; margin-left: -7px; background: linear-gradient(var(--bad), var(--bad)) center / 2px 100% no-repeat; }
+/* 快到头了，时间写在左边，不顶着倍速 */
+.mv-time .spot.end span { left: auto; right: 0; transform: none; flex-direction: row-reverse; }
 .mv-time .spot.low_margin { background: none; }
 .mv-time .spot span { position: absolute; left: 50%; bottom: 100%; display: flex; align-items: center; gap: 4px; color: var(--bad); font-size: var(--fs-small); font-weight: 600; white-space: nowrap; transform: translateX(-9px); }
 .mv-time .spot.low_margin span { color: var(--slight); }
@@ -82,7 +84,7 @@
 .mv-time .spot.unchecked span { color: var(--muted); }
 
 .mv-narrow { position: relative; height: 100dvh; overflow: hidden; user-select: none; }
-.mv-narrow .mv-head { left: 8px; right: 8px; top: calc(8px + env(safe-area-inset-top)); min-width: 0; padding: 4px 16px 12px; }
+.mv-narrow .mv-head { left: 8px; right: 8px; top: calc(8px + env(safe-area-inset-top)); width: auto; padding: 4px 16px 12px; }
 .mv-tools { display: flex; align-items: center; gap: 12px; height: 68px; padding: 0 16px 4px; }
 .mv-tools .mv-clock { min-width: 0; font-variant-numeric: tabular-nums; }
 .mv-tools .mv-time { margin: 0; }
@@ -90,3 +92,40 @@
 .mv-tools .tick { font-size: 0; }
 .mv-last { display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: right; padding: 0 16px 20px; }
 .mv-acts { display: flex; gap: 8px; }
+
+.mv-setup { display: grid; gap: 14px; padding: 16px; overflow-y: auto; }
+.mv .mv-name { width: 100%; height: 36px; font-size: var(--fs-title); font-weight: 600; }
+.mv-line { display: grid; grid-template-columns: 4.2em minmax(0, 1fr); align-items: baseline; }
+.mv-line > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.mv-stopline { display: flex; align-items: center; justify-content: space-between; width: 100%; }
+.mv-stopline .btn, .mv-lost .btn { height: 32px; }
+.mv-num { display: inline-flex; align-items: center; gap: 4px; }
+.mv-num input { width: 72px; text-align: right; }
+.mv-lost ul { display: grid; gap: 6px; max-height: 168px; margin-top: 6px; overflow-y: auto; }
+.mv-table h2 { font-size: var(--fs-title); }
+.mv-lost li { display: flex; align-items: center; gap: 6px; }
+.mv-lost span { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+.mv-edit { margin-left: 8px; color: var(--accent); opacity: 0; }
+.slide:hover .mv-edit, .slide:focus-within .mv-edit { opacity: 1; }
+@media (hover: none) { .mv-edit { opacity: 1; } }
+.mv-pick h2 { position: sticky; top: 0; z-index: 1; background: var(--surface); }
+.mv-only { display: flex; gap: 6px; width: 100%; }
+.mv-only > svg { flex: none; margin-top: 3px; }
+.mv-pick li { flex-wrap: wrap; }
+.mv-joints.mv-pick li > :last-child { margin-left: 0; }
+.mv-check { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; overflow-wrap: anywhere; }
+.mv-check i { display: grid; place-items: center; flex: none; width: 18px; height: 18px; border: 1.5px solid var(--muted); border-radius: 4px; }
+.mv-check[aria-checked='true'] i { border-color: var(--accent); background: var(--accent); color: var(--on-solid); }
+.mv-spots { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
+.mv-spots .btn { height: 28px; padding: 0 8px; }
+.mv-pivot { position: absolute; left: 0; top: 0; width: 22px; height: 22px; border: 2px solid var(--accent); border-radius: 50%; background: color-mix(in srgb, var(--surface) 70%, transparent); cursor: pointer; }
+.mv-pivot::after { content: ''; position: absolute; inset: 6px; border-radius: 50%; background: var(--accent); }
+.mv-pivot:hover, .mv-pivot.lit, .mv-pivot:focus-visible { background: var(--accent); }
+.mv-dial { display: flex; flex: 1; align-items: center; gap: 12px; }
+.mv-dial > div { position: relative; flex: 1; }
+.mv-dial i { position: absolute; top: 10px; height: 4px; background: var(--track); pointer-events: none; }
+.mv-dial i.open { background: repeating-linear-gradient(90deg, var(--track) 0 4px, transparent 4px 8px); }
+.mv .mv-dial input[type='range'] { position: relative; background: none; }
+.mv-grip { min-width: 20px; height: 28px; cursor: grab; text-align: left; }
+.mv-table tr.over { box-shadow: inset 0 2px var(--accent); }
+.mv-table .mv-acts .solid { flex: 1; }

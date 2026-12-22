@@ -29,7 +29,7 @@ export function Timeline({ legs, names, told, t, onSeek }: { legs: Leg[]; names:
         {legs.map((l, i) => <span key={i} className={i === legs.length - 1 ? 'tick last' : 'tick'} style={{ left: at(l.t2) }}><b />{names[i]}</span>)}
       </div>
       {spot && (
-        <button className={`spot ${spot.mark}`} style={{ left: at(spot.t) }} aria-label={`${told.word}，第 ${sec(spot.t, true)} 秒，跳过去`} onClick={() => onSeek(spot.t)}>
+        <button className={`spot ${spot.mark}${spot.t > total * 0.92 ? ' end' : ''}`} style={{ left: at(spot.t) }} aria-label={`${told.word}，第 ${sec(spot.t, true)} 秒，跳过去`} onClick={() => onSeek(spot.t)}>
           <span><StatusMark mark={spot.mark} size={16} />{sec(spot.t, true)} 秒</span>
         </button>
       )}
