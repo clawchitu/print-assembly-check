@@ -397,10 +397,14 @@ def _check_port(s: dict, parts: dict[str, Part], where: str) -> None:
     port = s["port"]
     if not isinstance(port, dict) or not {"point", "dir", "source"} <= port.keys():
         raise PackageError(f"{where}.port: needs point, dir and source")
-    _known_keys(port, {"point", "dir", "source", "note"}, f"{where}.port")
+    _known_keys(port, {"point", "dir", "source", "note", "wide"}, f"{where}.port")
     _vec3(port["point"], f"{where}.port.point")
     if math.hypot(*_vec3(port["dir"], f"{where}.port.dir")) < 1e-9:
         raise PackageError(f"{where}.port.dir: must not be zero")
+    if "wide" in port:
+        wide = _vec3(port["wide"], f"{where}.port.wide")
+        if not 1e-9 < math.hypot(*wide) < 1e9 or abs(math.sumprod(wide, port["dir"])) > 1e-3 * math.hypot(*wide) * math.hypot(*port["dir"]):
+            raise PackageError(f"{where}.port.wide: expected a nonzero direction perpendicular to port.dir")
     if port["source"] not in SOURCES:
         raise PackageError(f"{where}.port.source: must be one of {sorted(SOURCES)}")
 
