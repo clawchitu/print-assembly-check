@@ -11,6 +11,7 @@ import hashlib
 import itertools
 import math
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import Callable, Iterator
 
@@ -344,14 +345,30 @@ class Body:
         return _overlap(self.box, other.box)
 
 
+class _Same:
+    """A shape as a key: the same geometry at the same place, however often it was wrapped anew."""
+    __slots__ = ("shape",)
+
+    def __init__(self, shape: TopoDS_Shape):
+        self.shape = shape
+
+    def __hash__(self) -> int:
+        return hash(self.shape)
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, _Same) and self.shape.IsEqual(other.shape)
+
+
+@lru_cache(maxsize=4096)
+def _box(key: _Same) -> Corners:
+    b = bd.Solid(key.shape).bounding_box()
+    return tuple(b.min), tuple(b.max)
+
+
 def body(shape: bd.Shape | Body) -> Body:
     if isinstance(shape, Body):
         return shape
-
-    def corners(s: bd.Shape) -> Corners:
-        b = s.bounding_box()
-        return tuple(b.min), tuple(b.max)
-    solids = [(s.wrapped, corners(s)) for s in shape.solids()]
+    solids = [(s.wrapped, _box(_Same(s.wrapped))) for s in shape.solids()]
     lo, hi = zip(*(b for _, b in solids)) if solids else (((math.inf,) * 3,), ((-math.inf,) * 3,))
     return Body(solids, (tuple(map(min, zip(*lo))), tuple(map(max, zip(*hi)))))
 
