@@ -78,6 +78,8 @@ export interface Trying {
   mm: number;
   /** 正在查第几步 */
   step: number;
+  /** 那一步的件。试的时候人可能把那一步撤了，或者换了别的 */
+  id: string;
 }
 /** 一种一种试，头一个不撞的就是它。退的是前面那步时，那一步自己也不能撞上别的；它后面本来放得进去的那几步，也不能因为退开变得放不进 */
 export async function findAir(t: Table, n: number, clash: string[], ask: (t: Table, n: number) => Asked, check: (a: Asked) => Promise<Checked>, tell: (x: Trying) => void = () => {}): Promise<Found | null> {
@@ -95,7 +97,7 @@ export async function findAir(t: Table, n: number, clash: string[], ask: (t: Tab
   for (const mm of TRY) {
     for (const s of steps) {
       no++;
-      const at = (step: number) => tell({ no, of: TRY.length * steps.length, mm, step });
+      const at = (step: number) => tell({ no, of: TRY.length * steps.length, mm, step, id: t.steps[step - 1].id });
       at(n);
       const table = withAir(t, s.n, { mm, by: 'guess', for: n });
       if (!table) continue;

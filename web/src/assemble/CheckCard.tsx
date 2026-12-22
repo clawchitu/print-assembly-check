@@ -64,7 +64,7 @@ export function Waiting({ s, table, nameOf, name, guess, onStop, onStopAir }: { 
       <>
         <p className="as-verdict"><Busy size={20} /><b>贴死会撞，正在试留一点空</b></p>
         <progress className="as-try" value={air.no - 1} max={air.of} aria-label="试了几种" />
-        <p className="small muted">在试第 {air.no} 种，最多 {air.of} 种：留 {mm2(air.mm)} mm，正在查第 {air.step} 步 {nameOf(table.steps[air.step - 1].id)}。{secs >= LONG && `已经 ${secs} 秒。`}可以接着拼，不用等。{onStopAir && <button className="link" onClick={onStopAir}>不试了</button>}</p>
+        <p className="small muted">在试第 {air.no} 种，最多 {air.of} 种：留 {mm2(air.mm)} mm{table.steps[air.step - 1]?.id === air.id && `，正在查第 ${air.step} 步 ${nameOf(air.id)}`}。{secs >= LONG && `已经 ${secs} 秒。`}可以接着拼，不用等。{onStopAir && <button className="link" onClick={onStopAir}>不试了</button>}</p>
       </>
     );
   }
