@@ -545,3 +545,82 @@
   border-radius: var(--r);
   background: var(--bg);
 }
+
+.as-start {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 16px;
+  min-height: 100dvh;
+  padding: 32px 24px;
+}
+.as-start h1 {
+  font-size: var(--fs-page);
+  font-weight: 600;
+}
+.as-drop {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  width: min(560px, 100%);
+  padding: 48px 32px;
+  border: 1.5px dashed var(--track);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  text-align: center;
+}
+.as-drop.over {
+  border-color: var(--accent);
+}
+.as-start .as-coming {
+  width: min(560px, 100%);
+}
+.as-coming li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 28px;
+}
+.as-coming li > svg {
+  flex: none;
+  margin-top: 3px;
+}
+.as-coming span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.as-more {
+  display: grid;
+  gap: 8px;
+  flex: none;
+  max-height: 45%;
+  overflow-y: auto;
+  padding: 8px 16px 14px;
+  border-top: 1px solid var(--line);
+}
+.as-parts li .as-acts .link {
+  position: static;
+  padding: 0;
+  opacity: 1;
+}
+.as-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+}
+.as-over-all {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--accent);
+  background: color-mix(in srgb, var(--bg) 80%, transparent);
+  font-size: var(--fs-title);
+  font-weight: 600;
+  pointer-events: none;
+}
+.as-name {
+  text-align: left;
+}

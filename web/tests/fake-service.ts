@@ -15,11 +15,20 @@ export interface FakeOptions {
   other?: number[];
   /** 每条结果一律是这个 */
   all?: 'pass' | null;
+  /** 传上来的文件叫什么 → 读出来是什么；字符串是用不了的原因 */
+  files?: Record<string, { sha256: string; features: unknown; mesh: Uint8Array } | string>;
 }
 export class FakeService {
   o: FakeOptions;
   asked: any[] = [];
   cancelled: string[] = [];
+  sent = 0;
+  sampled = 0;
+  #files = new Map<string, string>();
+  #shaOf(name: string) {
+    const f = this.o.files![name];
+    return typeof f === 'string' ? 'bad0' : f.sha256;
+  }
   #jobs = new Map<string, { body: any; at: number; stop: boolean }>();
   constructor(o: FakeOptions = {}) {
     this.o = o;
@@ -27,6 +36,20 @@ export class FakeService {
 
   handle(method: string, url: string, key: string | null, text: string): { status: number; body: unknown } {
     if (key !== 'k') return { status: 401, body: { error: '口令不对' } };
+    if (url === '/api/state') return { status: 200, body: { max_bytes: 1000 } };
+    if (method === 'POST' && url.startsWith('/api/parts?name=')) {
+      const id = `p${++this.sent}`;
+      this.#files.set(id, decodeURIComponent(url.split('=')[1]));
+      return { status: 202, body: { id, status: 'queued' } };
+    }
+    if (this.#files.has(url.slice('/api/jobs/'.length))) return { status: 200, body: { id: url.slice(10), status: 'done', sha256: this.#shaOf(this.#files.get(url.slice(10))!) } };
+    const part = /^\/api\/parts\/([0-9a-f]+)(\/mesh\.glb)?$/.exec(url);
+    if (part) {
+      const [, f] = Object.entries(this.o.files ?? {}).find(([name]) => this.#shaOf(name) === part[1])!;
+      if (typeof f === 'string') return { status: 200, body: { schema: 'pac.part/1', sha256: part[1], usable: false, problem: f, features: null, mesh: null } };
+      return { status: 200, body: part[2] ? f.mesh : { schema: 'pac.part/1', sha256: part[1], usable: true, problem: null, features: f.features, mesh: {} } };
+    }
+    if (url === '/api/samples/walle_step14') this.sampled++;
     if (url === '/api/samples/walle_step14') return { status: 200, body: { jobs: [{ id: 'part', status: 'done' }], table: {} } };
     if (method === 'POST' && url === '/api/tables') {
       const { table } = JSON.parse(text);

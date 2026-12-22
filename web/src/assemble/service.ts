@@ -1,6 +1,7 @@
 // 这台电脑上的检查程序（pac serve）。口令在它给的地址里 `#key=` 后面，拿不到口令就一个请求也不发。
 import type { RawAssembly, RawReport, Vec3 } from '../model/types';
 import type { Asked } from './ask';
+import type { Features } from './features';
 
 const KEY = 'pac.key';
 /** 只有它自己端出来的页面才认口令：别的网站上的，拿了也不能往外发 */
@@ -37,7 +38,7 @@ export class ServiceError extends Error {
     super(message);
   }
 }
-async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function ask(path: string, init: RequestInit = {}): Promise<Response> {
   const key = keyNow();
   if (key === null) throw new ServiceError('key');
   let r: Response;
@@ -48,8 +49,14 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new ServiceError('gone');
   }
   if (r.status === 401 || r.status === 403) throw new ServiceError('key');
-  const body = await r.json().catch(() => null);
-  if (!r.ok) throw new ServiceError('refused', typeof body?.error === 'string' ? body.error : '');
+  if (!r.ok) {
+    const body = await r.json().catch(() => null);
+    throw new ServiceError('refused', typeof body?.error === 'string' ? body.error : '');
+  }
+  return r;
+}
+async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const body = await (await ask(path, init)).json().catch(() => null);
   if (body === null) throw new ServiceError('gone');
   return body;
 }
@@ -57,6 +64,8 @@ const post = <T>(path: string, body?: unknown, signal?: AbortSignal) => call<T>(
 
 interface Job {
   id: string;
+  /** 读零件的任务：文件指纹 */
+  sha256?: string;
   status: 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
   key?: string;
   error?: string | null;
@@ -113,8 +122,9 @@ export const wait = (ms: number, signal: AbortSignal) =>
   });
 
 /** 问到它结束为止。一次两次问不到不算，连着三次才算连不上 */
-async function finish(job: Job, signal: AbortSignal): Promise<Job> {
+async function finish(job: Job, signal: AbortSignal, tell?: (s: Job['status']) => void): Promise<Job> {
   for (let n = 0, lost = 0; job.status === 'queued' || job.status === 'running'; n++) {
+    tell?.(job.status);
     await wait(n < 5 ? 250 : 1000, signal);
     try {
       job = await call<Job>(`/api/jobs/${job.id}`, { signal });
@@ -132,6 +142,32 @@ export async function readSamples(signal: AbortSignal): Promise<void> {
   const { jobs } = await post<{ jobs: Job[] }>('/api/samples/walle_step14');
   await Promise.all(jobs.map((j) => finish(j, signal)));
 }
+
+/** 读好的一个零件文件（pac.part/1，docs/serve.md） */
+export interface Read {
+  sha256: string;
+  features: Features;
+}
+let limit: Promise<number> | null = null;
+/** 一个文件最大多少字节 */
+export function maxBytes(): Promise<number> {
+  limit ??= call<{ max_bytes?: number }>('/api/state').then((s) => s.max_bytes ?? Infinity).catch((e) => {
+    limit = null;
+    throw e;
+  });
+  return limit;
+}
+/** 传一个 STEP，读好了才回来。用不了的抛 refused，message 是原因 */
+export async function sendPart(file: File, signal: AbortSignal, tell: (s: 'queued' | 'running') => void): Promise<Read> {
+  const max = await maxBytes();
+  if (file.size > max) throw new ServiceError('refused', `超过 ${Math.round(max / 1048576)} MB，太大了`);
+  const job = await finish(await call<Job>(`/api/parts?name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file, signal }), signal, (s) => (s === 'queued' || s === 'running') && tell(s));
+  const part = await call<{ schema: string; sha256: string; usable: boolean; problem: string | null; features: Features | null }>(`/api/parts/${job.sha256}`, { signal });
+  if (!part.usable) throw new ServiceError('refused', part.problem ?? '');
+  if (part.schema !== 'pac.part/1' || part.sha256 !== job.sha256 || part.features?.schema !== 'pac.features/1' || !part.features.box) throw new ServiceError('refused', '检查程序回的东西看不懂，两边版本可能对不上');
+  return { sha256: part.sha256, features: part.features };
+}
+export const partMesh = async (sha256: string) => (await ask(`/api/parts/${sha256}/mesh.glb`)).arrayBuffer();
 
 /** 马上就回，用来先知道该问什么 */
 export async function look(asked: Asked, signal: AbortSignal): Promise<Look> {
