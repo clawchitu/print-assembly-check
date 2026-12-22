@@ -102,6 +102,8 @@ export interface Guess {
   lost: string[];
   /** 连成一圈：装在上面的只剩一根销，这根轴线上别的件绕一圈都跟着点的那个走了。这是其中一个，它才是底座 */
   ring: string | null;
+  /** 拿掉这个件以后，还和点的那个连在一起的：连成一圈的时候，圈上别的件 */
+  around: (without: string) => string[];
 }
 /**
  * 人点的那个件会转，哪些跟着它。连成一圈的（四连杆）分不开，会多猜，要人改。
@@ -113,9 +115,9 @@ export function guessMoves({ ties, rounds, pins, bulk }: Layout, pool: string[],
   const slides = (t: Tie, j: Axis) => alike(j, t.line, 1e-3, t.bolt ? 0.3 : NEAR);
   const inside = ties.filter((t) => pool.includes(t.a) && pool.includes(t.b));
   const firm = inside.filter((t) => !cut.some((j) => slides(t, j)));
-  const lump = (id: string) => {
+  const lump = (id: string, without?: string) => {
     const seen = [id];
-    for (const at of seen) for (const t of firm) if (t.bolt && (t.a === at || t.b === at)) for (const b of [t.a, t.b]) if (!seen.includes(b)) seen.push(b);
+    for (const at of seen) for (const t of firm) if (t.bolt && (t.a === at || t.b === at)) for (const b of [t.a, t.b]) if (b !== without && !seen.includes(b)) seen.push(b);
     return seen;
   };
   const own = (id: string) => rounds.filter((r) => r.id === id && sameLine(axis, r.line)).map((r) => dot(r.line.point, axis.dir));
@@ -163,5 +165,12 @@ export function guessMoves({ ties, rounds, pins, bulk }: Layout, pool: string[],
   // 转轴那一摊长什么样都有（带横孔的、卡着开口销或轴挡的），不看它：这根轴上别的件跟着一起转，却没锁死在一起，还比它大，就是绕了一圈。光轴再长也不算大
   const hub = still.filter((id) => !pins.includes(id));
   const ring = base ? (round.find((id) => !hub.length || (big(hub) < bulk[id] && !rigid.has(id))) ?? null) : null;
-  return { moves: pool.filter((id) => moving.has(id)), base, sides: across.length, beside, lost: left.flat(), ring };
+  /** 粘在圈上、没有螺丝的也算：直接挨着圈、又没锁在底座那边的，连同锁在它上面的。再往外挨着的不追，不然一路问到座上 */
+  const around = (without: string) => {
+    const ring = lump(clicked, without);
+    const far = lump(without, clicked);
+    const stuck = firm.flatMap((t) => (ring.includes(t.a) ? [t.b] : ring.includes(t.b) ? [t.a] : [])).filter((id) => !far.includes(id));
+    return [...new Set([...ring, ...stuck.flatMap((id) => lump(id, without))])];
+  };
+  return { moves: pool.filter((id) => moving.has(id)), base, sides: across.length, beside, lost: left.flat(), ring, around };
 }

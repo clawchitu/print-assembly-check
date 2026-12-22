@@ -1,5 +1,6 @@
 """`pac serve` (docs/serve.md): who gets in, what comes back, and that a bad file only spoils itself."""
 import http.client
+import io
 import json
 import os
 import re
@@ -10,6 +11,7 @@ import subprocess
 import sys
 import threading
 import time
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -64,7 +66,7 @@ def wait(server, job, seconds=60):
 # who gets in
 
 API = [("GET", "/api/state"), ("GET", "/api/jobs/" + "0" * 16), ("GET", "/api/parts/" + "0" * 64), ("GET", "/api/parts/" + "0" * 64 + "/mesh.glb"),
-       ("POST", "/api/parts?name=a.step"), ("GET", "/anything")]
+       ("POST", "/api/parts?name=a.step"), ("POST", "/api/benches"), ("GET", "/anything")]
 
 
 @pytest.mark.parametrize("method,path", API)
@@ -79,6 +81,50 @@ def test_without_the_key_nothing_is_answered(server, method, path, key):
 def test_the_page_without_the_key_has_nothing_in_it(server):
     status, page = ask(server, "GET", "/", X_Pac_Key=None)
     assert status == 200 and page == serve.PAGE.read_bytes() and server.key.encode() not in page
+
+
+def test_it_is_always_at_the_same_port(tmp_path, monkeypatch):
+    with socket.socket() as s:                  # any that is free now, not the real one: somebody may be using it
+        s.bind(("127.0.0.1", 0))
+        monkeypatch.setattr(serve, "PORT", s.getsockname()[1])
+    work = Work(tmp_path / "work", readers=1)
+    first = second = None
+    try:
+        first = serve.listen(work, None)
+        assert (first.port, first.moved, first.server_address[0]) == (serve.PORT, False, "127.0.0.1")
+        second = serve.listen(work, None)       # taken: another one, and the page is told
+        assert second.port != serve.PORT and second.moved and second.server_address[0] == "127.0.0.1"
+        with pytest.raises(OSError):
+            serve.listen(work, serve.PORT)      # asked for by name: not another one behind their back
+        threading.Thread(target=second.serve_forever, daemon=True).start()
+        assert ask(second, "GET", "/api/state")[1]["moved"] is True
+        # everybody knows the port now: who gets in does not hang on it, and the other port is another page
+        for headers in ({"Host": f"evil.example:{second.port}"}, {"Origin": "http://evil.example"}, {"Origin": f"http://127.0.0.1:{first.port}"}):
+            assert ask(second, "GET", "/api/state", **headers)[0] == 403
+            assert ask(second, "POST", "/api/benches", b"{}", **headers)[0] == 403
+        second.shutdown()
+    finally:
+        for s in (first, second):
+            if s:
+                s.server_close()
+        work.close()
+
+
+def test_a_bench_comes_back_with_its_files(server):
+    data = PIN.read_bytes()
+    sha = wait(server, put(server, "pin.step", data))["sha256"]
+    bench = {"schema": "pac.bench/1", "说": "什么都行"}
+    status, got = ask(server, "POST", "/api/benches", json.dumps({"bench": bench, "files": [sha, sha]}))
+    assert status == 200
+    with zipfile.ZipFile(io.BytesIO(got)) as z:
+        assert sorted(z.namelist()) == ["bench.json", f"parts/{sha}.step"]
+        assert json.loads(z.read("bench.json")) == bench and z.read(f"parts/{sha}.step") == data
+
+
+@pytest.mark.parametrize("body,status", [({"bench": {}, "files": ["0" * 64]}, 409), ({"bench": {}, "files": []}, 400), ({"bench": {}, "files": ["../../x"]}, 400),
+                                         ({"bench": [], "files": ["0" * 64]}, 400), ({"bench": {}}, 400), ({"files": ["0" * 64]}, 400), ({"bench": {}, "files": ["0" * 64], "x": 1}, 400)])
+def test_a_bench_that_cannot_be_written(server, body, status):
+    assert ask(server, "POST", "/api/benches", json.dumps(body))[0] == status
 
 
 def test_only_this_computer_can_connect(server):
@@ -268,7 +314,7 @@ def test_a_reader_that_nobody_is_left_to_stop_ends_by_itself():
 @pytest.mark.skipif(os.name == "nt", reason="no such signals")
 @pytest.mark.parametrize("how", [signal.SIGTERM, signal.SIGINT])
 def test_stopping_it_while_it_reads_leaves_no_process(tmp_path, how):
-    p = subprocess.Popen([sys.executable, "-m", "pac.cli", "serve", "--no-open", "--dir", str(tmp_path / "w")], stdout=subprocess.PIPE,
+    p = subprocess.Popen([sys.executable, "-m", "pac.cli", "serve", "--no-open", "--port", "0", "--dir", str(tmp_path / "w")], stdout=subprocess.PIPE,
                          stderr=subprocess.PIPE, text=True, start_new_session=True)
     try:
         p.stdout.readline()

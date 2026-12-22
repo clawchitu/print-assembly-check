@@ -1,20 +1,24 @@
 // 自己的零件动起来：点孔设关节、拖着看跟着转的对不对，排一段动作，松手引擎就查。零件和摆的位置同拼装页是一份。
 import { useEffect, useMemo, useState } from 'react';
 import { spread } from '../assemble/layout';
-import { type Servo, loadLibrary, servosOf } from '../assemble/library';
+import { type Group, loadLibrary, servosOf } from '../assemble/library';
 import { AddMore, Start, useDrop } from '../assemble/PartsIn';
-import { HERE, add, scale } from '../assemble/pose';
-import { type History, arrive, commit, redo, start, tableOf, undo } from '../assemble/table';
+import { HERE, add, dot, home, placed, scale } from '../assemble/pose';
+import { type History, arrive, commit, redo, type Table, start, tableOf, undo } from '../assemble/table';
 import { type BenchPart, type Parts, useParts } from '../assemble/useParts';
 import type { Role } from '../model/scene';
+import type { Vec3 } from '../model/types';
 import { Icon } from '../ui/icons';
 import { PageSwitch } from '../ui/PageSwitch';
 import { useKept } from '../ui/useKept';
 import { Dial, JointSetup } from './JointSetup';
 import type { Pivot } from './MoveStage';
 import { MoveTable, type Setting } from './MoveTable';
+import { deg } from './result';
 import { layoutOf } from './guess';
-import { EMPTY, type Own, addJoint, agree, alone, askMove, assign, dropJoint, editJoint, follow, jointsOf, pivotsOf, scattered, standing, unsure, withServo } from './own';
+import { LoadSetup, Weights } from './LoadSetup';
+import { SIDES, rowsOf, standOn, voltsOf } from './load';
+import { EMPTY, type Own, addJoint, agree, alone, askMove, assign, dropJoint, editJoint, follow, followJoint, handTo, jointsOf, leadsOf, madeOf, pivotsOf, ratioTo, scattered, standing, turnGuessed, unset, unsure, upOf, withServo, writtenIn } from './own';
 import { sayNow, useMove } from './useMove';
 
 export function OwnMove({ onSample }: { onSample: () => void }) {
@@ -25,7 +29,7 @@ export function OwnMove({ onSample }: { onSample: () => void }) {
   return <Mine key={round} up={up} list={up.list} over={over} />;
 }
 
-type Mode = null | { at: 'add'; part: string | null } | { at: 'set'; id: string; now: number; picking: boolean };
+type Mode = null | { at: 'add'; part: string | null } | { at: 'set'; id: string; now: number; picking: boolean } | { at: 'load'; /** 正等着点手上的东西在哪 */ pointing: boolean };
 
 function Mine({ up, list, over }: { up: Parts; list: BenchPart[]; over: boolean }) {
   const [history, setHistory] = useKept<History>('table', () => start(tableOf(list.map((p) => ({ id: p.id, features: p.features, pose: HERE })))));
@@ -57,20 +61,24 @@ function Mine({ up, list, over }: { up: Parts; list: BenchPart[]; over: boolean 
   const layout = useMemo(() => layoutOf(table.pieces.filter((p) => here.includes(p.id))), [table.pieces, here]);
   const pivots = useMemo((): Pivot[] => pivotsOf(table, here).map(({ instance, feature: f }) => ({ instance, feature: f.id, at: scale(add(f.ends[0].at, f.ends[1].at), 0.5), name: `${f.kind === 'hole' ? '孔' : '轴'} Ø${f.drawn_diameter.toFixed(1)}` })), [table, here]);
 
-  const [servos, setServos] = useState<{ id: string; name: string; servo: Servo }[]>([]);
-  useEffect(() => void loadLibrary().then((g) => setServos(servosOf(g)), () => {}), []);
+  const [groups, setGroups] = useState<Group[]>([]);
+  useEffect(() => void loadLibrary().then(setGroups, () => {}), []);
+  const servos = useMemo(() => servosOf(groups), [groups]);
+  const items = useMemo(() => groups.flatMap((g) => g.items), [groups]);
   const numbers = useMemo(() => Object.fromEntries(servos.map((s) => [s.id, s.servo])), [servos]);
 
-  const asked = useMemo(() => askMove(table, own, list, numbers), [table, own, list, numbers]);
+  const asked = useMemo(() => askMove(table, own, list, numbers, items), [table, own, list, numbers, items]);
   const moving = useMove(mode ? null : asked);
   const lost = unsure(table, own).filter((id) => here.includes(id)).map((id) => ({ id, name: nameOf(id) }));
-  const now = sayNow(moving, joints.length > 0, own.motion.rows.length > 0, lost.map((p) => p.name));
+  const blank = unset(table, own);
+  const now = sayNow(moving, joints.length > 0, own.motion.rows.length > 0, lost.map((p) => p.name), blank.map((j) => j.label));
   const busy = moving.state?.at === 'busy' || moving.state?.at === 'waiting';
   const report = moving.state?.at === 'done' ? moving.state.got : null;
 
+  const toLoad = () => { setSaid(''); setMode({ at: 'load', pointing: false }); };
   const adding = mode?.at === 'add' || (!mode && !joints.length);
   const setting = mode?.at === 'set' ? own.joints.find((j) => j.id === mode.id) : undefined;
-  const open = (id: string) => { setSaid(''); setMode({ at: 'set', id, now: work.now.joints.find((j) => j.id === id)?.drawn ?? 0, picking: false }); };
+  const open = (id: string) => { setSaid(''); setMode({ at: 'set', id, now: leadOf(work.now, id)?.drawn ?? 0, picking: false }); };
   const choose = (p: Pivot) => {
     const made = addJoint(table, own, layout, { instance: p.instance, feature: p.feature });
     if (!made) return setSaid('这里看不出是哪个件转。换会转的那个件上的孔或轴');
@@ -78,16 +86,16 @@ function Mine({ up, list, over }: { up: Parts; list: BenchPart[]; over: boolean 
     open(made.id);
   };
   const back = <>
-    <button className="btn" disabled={!work.past.length} onClick={() => { setWork(undo); setMode(null); }}><Icon name="undo" />撤销</button>
-    <button className="btn" disabled={!work.next.length} onClick={() => { setWork(redo); setMode(null); }}><Icon name="redo" />重做</button>
+    <button className="btn" disabled={!work.past.length} onClick={() => { setWork(undo); setMode(stay); }}><Icon name="undo" />撤销</button>
+    <button className="btn" disabled={!work.next.length} onClick={() => { setWork(redo); setMode(stay); }}><Icon name="redo" />重做</button>
   </>;
   // 撤销、重做也能用键盘；正在填字的那一格自己管
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z' || (e.target as Element).closest?.('input:not([type=range])')) return;
+      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z' || (e.target as Element).closest?.('input:not([type=range]), textarea')) return;
       e.preventDefault();
       setWork(e.shiftKey ? redo : undo);
-      setMode(null);
+      setMode(stay);
     };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
@@ -101,7 +109,12 @@ function Mine({ up, list, over }: { up: Parts; list: BenchPart[]; over: boolean 
   let set: Setting | null = null;
   if (setting && mode?.at === 'set') {
     const turn = (v: number) => setMode({ ...mode, now: v });
-    const j = joints.find((x) => x.id === setting.id);
+    // 跟着转的自己不动：拖的是领头的，看两边一起对不对得上
+    const lead = leadOf(own, setting.id) ?? setting;
+    const j = joints.find((x) => x.id === lead.id);
+    const { ratio } = setting.follows ?? { ratio: 1 };
+    /** 它自己这时几度；没说转多少就不知道 */
+    const ownNow = !setting.follows ? mode.now : ratio === null ? null : (setting.drawn ?? 0) + ratio * (mode.now - (lead.drawn ?? 0));
     const toggle = (part: string) => {
       const next = follow(own, setting.id, part, !setting.moves.includes(part));
       setSaid(next === own ? (part === setting.on.instance ? '转轴就在这个件上，它一定跟着转' : own.joints.some((x) => x.on.instance === part) ? `${nameOf(part)} 上有别的关节的转轴，要跟着那个关节` : `${nameOf(part)} 是它装在上面的那个件，不能跟着转`) : '');
@@ -113,7 +126,7 @@ function Mine({ up, list, over }: { up: Parts; list: BenchPart[]; over: boolean 
     };
     set = {
       small: small(own.joints.indexOf(setting) + 1), big: said || (mode.picking ? '点一个件，加进来或者拿出去' : '拖一下，看跟着转的件对不对'),
-      joint: j ? { j, now: mode.now, limits: setting.limits, onTurn: turn } : null,
+      joint: j ? { j, now: mode.now, limits: lead.limits, onTurn: turn } : null,
       role: (part): Role => (part === asked1 ? 'new' : inside(part) ? 'along' : 'plain'), asking: lost.map((p) => p.id),
       onPick: (part) => mode.picking && part && toggle(part),
       left: mode.picking ? (
@@ -127,18 +140,22 @@ function Mine({ up, list, over }: { up: Parts; list: BenchPart[]; over: boolean 
         <aside className="card as-parts mv-joints" aria-label="关节">
           <h2>关节</h2>
           <ul>
-            {jointRows.map((x) => <li key={x.id} className={x === setting ? 'on' : undefined}><button className="as-name" aria-pressed={x === setting} onClick={() => open(x.id)}>{x.label}</button><span className="small muted">{x === setting ? '正在设' : limitText(x.limits)}</span></li>)}
+            {jointRows.flatMap((x) => [x, ...own.joints.filter((y) => y.follows?.joint === x.id)]).map((x) => <li key={x.id} className={x === setting ? 'on' : undefined}><button className="as-name" aria-pressed={x === setting} onClick={() => open(x.id)}>{x.label}</button><span className="small muted">{x === setting ? '正在设' : x.follows ? `跟着${leadOf(own, x.id)!.label}` : limitText(x.limits)}</span></li>)}
           </ul>
         </aside>
       ),
       side: (
         <JointSetup
-          key={setting.id} joint={setting} now={mode.now} picking={mode.picking} servos={servos} lost={lost} joints={works}
+          key={setting.id} joint={setting} turnGuessed={turnGuessed(table, own, setting)} now={ownNow} picking={mode.picking} servos={servos} lost={lost} joints={works}
+          leads={leadsOf(own, setting.id)} led={own.joints.filter((x) => x.follows?.joint === setting.id).map((x) => x.label)}
+          onAxis={(part) => { setSaid(''); setMode({ at: 'add', part }); }}
+          onFollow={(to) => { const next = followJoint(table, own, setting.id, to, (part) => /齿轮|gear/i.test(nameOf(part))); put(next); const at = to ? writtenIn(own, setting.id) : []; setSaid(at.length ? `${at.map((n) => (n ? `第 ${n} 行` : '开始的姿势')).join('、')}里${setting.label}的角度去掉了，要拿回来就撤销` : ''); setMode({ ...mode, now: next.joints.find((x) => x.id === (to ?? setting.id))?.drawn ?? 0 }); }}
+          onRatio={(v) => put(ratioTo(table, own, setting.id, v))}
           onName={(label) => put(editJoint(own, setting.id, { label }))}
           onLimits={(limits) => put(editJoint(own, setting.id, { limits, from: { ...setting.from, limits: 'person' } }))}
           onServo={(id) => put(withServo(own, setting.id, id, numbers))}
           onPicking={(picking) => { if (!picking && setting.from.moves === 'guess') put(agree(own, setting.id)); setSaid(''); setMode({ ...mode, picking }); }}
-          onAgree={() => put(agree(own, setting.id))}
+          onAgree={(what) => put(agree(own, setting.id, what))}
           onAlone={() => put(alone(own, setting.id))}
           onAssign={(part, to) => put(assign(own, part, to))}
           onPoint={point}
@@ -146,7 +163,44 @@ function Mine({ up, list, over }: { up: Parts; list: BenchPart[]; over: boolean 
           onDrop={() => { put(dropJoint(own, setting.id)); setMode(null); }}
         />
       ),
-      bar: <>{back}<Dial v={mode.now} limits={setting.limits} name={setting.label} onTurn={turn} /></>,
+      bar: <>{back}<Dial v={mode.now} limits={lead.limits} name={lead.label} onTurn={turn} note={lead !== setting ? `拖${lead.label}：${lead.label} ${deg(mode.now)}　${setting.label} ${ownNow === null ? '还没说转多少' : deg(ownNow)}` : ''} /></>,
+    };
+  } else if (mode?.at === 'load') {
+    const { burden = {}, motion: { load } } = own;
+    const pack = table.book;
+    const up = upOf(table, own);
+    const grams = typeof load?.grams === 'object' && load.grams ? (load.grams as { value?: unknown }).value : load?.grams;
+    const hand = typeof grams === 'number' ? { grams, on: load!.on && load!.at && here.includes(load!.on) ? nameOf(load!.on) : null } : null;
+    const pointing = !!hand?.grams && (mode.pointing || !hand.on);
+    const hold = (part: string, spot: Vec3) => { put({ ...own, motion: { ...own.motion, load: { ...load!, on: part, at: spot } } }); setMode({ at: 'load', pointing: false }); };
+    const middle = (id: string) => { const { min, max } = table.pieces.find((p) => p.id === id)!.features.box; return scale(add(min, max), 0.5); };
+    set = {
+      small: title, big: pointing ? '点一下手上的东西在哪' : up ? '舵机托不托得住，按这些算' : '哪一面朝下？点那面的圈',
+      joint: null, role: () => 'plain', asking: [],
+      onPick: (part, at) => {
+        if (!pointing || !part || !at) return;
+        hold(part, home(table.pieces.find((p) => p.id === part)!.pose, at));
+      },
+      ...(!pointing && { ground: { box: boxOf(table, here), now: up && sideOf(up), onChoose: (n: number) => put({ ...own, burden: { ...burden, up: standOn(table, here, SIDES[n]) } }) } }),
+      labels: hand?.grams && hand.on ? [{ at: placed(table.pieces.find((p) => p.id === load!.on)!.pose, load!.at!), lines: [`手上拿 ${hand.grams} 克`], tone: 'ink' }] : [],
+      left: pointing ? (
+        <aside className="card as-parts mv-joints mv-pick" aria-label="拿在哪">
+          <h2>或者选一个件</h2>
+          <p className="small muted mv-note">算在它正中间</p>
+          <ul>{here.map((id) => <li key={id}><button className="as-name" onClick={() => hold(id, middle(id))}>{nameOf(id)}</button></li>)}</ul>
+        </aside>
+      ) : <Weights rows={rowsOf(table, joints, here, list, items, burden)} unknown={!items.length && list.some((p) => p.library)} motors={joints.some((j) => j.servo)} onSay={(shas, m) => put(madeOf(own, table, list, shas, m))} />,
+      side: (
+        <LoadSetup
+          up={up ? 'said' : burden.up || pack?.up ? 'stale' : null} volts={burden.volts ?? pack?.volts ?? null} hand={hand} pointing={pointing} motors={joints.some((j) => j.servo)}
+          choices={voltsOf(joints, { ...numbers, ...pack?.standard_parts } as typeof numbers, Object.fromEntries(servos.map((s) => [s.id, s.name])))}
+          onVolts={(volts) => put({ ...own, burden: { ...burden, volts } })}
+          onHand={(g) => { put(handTo(own, g)); setMode({ at: 'load', pointing: false }); }}
+          onPoint={(on) => setMode({ at: 'load', pointing: on })}
+          onDone={() => setMode(null)}
+        />
+      ),
+      bar: back,
     };
   } else if (adding) {
     const part = mode?.at === 'add' ? mode.part : null;
@@ -176,17 +230,22 @@ function Mine({ up, list, over }: { up: Parts; list: BenchPart[]; over: boolean 
     };
   }
 
+  const unsaid = works.filter((j) => j.from.axis === 'guess');
   const guessed = works.filter((j) => j.from.moves === 'guess');
+  /** 跟着转多少是猜的，人没看过 */
+  const guessedTurn = works.filter((j) => turnGuessed(table, own, j));
+  /** 查完了、可是要人看一眼的，先去哪个 */
+  const see = guessed[0] ?? unsaid[0] ?? guessedTurn[0];
   const left = here.length < table.pieces.length ? table.pieces.length - here.length : 0;
   return (
     <>
       <MoveTable
-        data={{ name: title, parts, joints, poses: own.poses, motions: [] }} motion={own.motion} checked={report}
+        data={{ name: title, parts, joints, poses: own.poses, motions: [], fill: true }} motion={own.motion} checked={report}
         onChange={(motion, poses) => put({ ...own, motion, poses: poses ?? own.poses })}
         own={{
-          now, partial: [...jointRows.filter((j) => j.only).map((j) => `${j.label}只算了 ${j.moves.length} 个件，连着它一起动的没跟着转`), ...works.filter((j) => j.from.axis === 'guess').map((j) => `${j.label}的转轴在哪是猜的，没人看过`), ...(left > 0 ? [`还有 ${left} 个件没拼上，没算进去`] : [])], guess: guessed.map((j) => j.label), setting: set, pages: <PageSwitch on="move" />, undo: back, onJoint: open,
-          act: lost.length > 0 && own.motion.rows.length > 0 ? <button className="btn" onClick={() => open(jointRows.at(-1)!.id)}>去说</button> : busy && asked ? <button className="link" onClick={moving.stop}>不查了</button> : now && asked ? <button className="btn" onClick={moving.again}>再查一次</button>  : report && !report.complete ? <button className="btn" onClick={moving.again}>再查一次</button>: report && guessed.length > 0 ? <button className="btn" onClick={() => open(guessed[0].id)}>去看</button> : null,
-          foot: <><div className="as-more"><button className="btn" onClick={() => { setSaid(''); setMode({ at: 'add', part: null }); }}>加一个关节</button>{left > 0 && <p className="small muted">还有 {left} 个没拼上的，没画出来</p>}</div><AddMore up={up} /></>,
+          now, partial: [...unsaid.map((j) => `${j.label}的转轴在哪是猜的，没人看过`), ...guessedTurn.map((j) => `${j.label}跟着转多少是猜的，请看一眼对不对`), ...(left > 0 ? [`还有 ${left} 个件没拼上，没算进去`] : [])], guess: guessed.map((j) => j.label), setting: set, pages: <PageSwitch on="move" />, undo: back, onJoint: open, onLoad: toLoad, onAsk: (ids) => { put({ ...own, lost: [...new Set([...own.lost, ...ids])], fixed: own.fixed.filter((id) => !ids.includes(id)) }); open(jointRows.at(-1)!.id); },
+          act: lost.length > 0 && own.motion.rows.length > 0 ? <button className="btn" onClick={() => open(jointRows.at(-1)!.id)}>去说</button> : blank.length > 0 && own.motion.rows.length > 0 ? <button className="btn" onClick={() => open(blank[0].id)}>去说</button> : busy && asked ? <button className="link" onClick={moving.stop}>不查了</button> : now && asked ? <button className="btn" onClick={moving.again}>再查一次</button> : report && !report.complete ? <button className="btn" onClick={moving.again}>再查一次</button> : report && see ? <button className="btn" onClick={() => open(see.id)}>去看</button> : null,
+          foot: <><div className="as-more"><button className="btn" onClick={() => { setSaid(''); setMode({ at: 'add', part: null }); }}>加一个关节</button><button className="link" onClick={toLoad}>重量和电压 ›</button>{left > 0 && <p className="small muted">还有 {left} 个没拼上的，没画出来</p>}</div><AddMore up={up} /></>,
         }}
       />
       {over && <div className="as-over-all" aria-hidden="true"><p>松手就放进来</p></div>}
@@ -194,5 +253,20 @@ function Mine({ up, list, over }: { up: Parts; list: BenchPart[]; over: boolean 
   );
 }
 
+/** 撤销以后，正在填重量的还留在那一页；正在设的关节可能没了，回去 */
+const stay = (m: Mode): Mode => (m?.at === 'load' ? m : null);
+/** 这几个件一共占的方框 */
+function boxOf(t: Table, ids: string[]): [Vec3, Vec3] {
+  const all = t.pieces.filter((p) => ids.includes(p.id)).flatMap(({ pose, features: { box: { min, max } } }) => [0, 1, 2, 3, 4, 5, 6, 7].map((i) => placed(pose, [i & 1 ? max[0] : min[0], i & 2 ? max[1] : min[1], i & 4 ? max[2] : min[2]])));
+  return [Math.min, Math.max].map((f) => [0, 1, 2].map((k) => f(...all.map((p) => p[k])))) as [Vec3, Vec3];
+}
+/** 朝下的是六个面里的哪个；斜着的都不是 */
+const sideOf = (up: Vec3) => { const n = SIDES.findIndex((s) => dot(s, up) < -0.9999 * Math.hypot(...up)); return n < 0 ? null : n; };
+
+/** 拖的时候转的是哪个：跟着转的看领头的 */
+const leadOf = (own: Own, id: string) => {
+  const j = own.joints.find((x) => x.id === id);
+  return j?.follows ? own.joints.find((x) => x.id === j.follows!.joint) : j;
+};
 const everOn = (h: History) => [...h.past, h.now, ...h.next].flatMap((t) => t.pieces.map((p) => p.id));
 const limitText = ([lo, hi]: [number | null, number | null]) => (lo === null || hi === null ? '没设到几度' : `${Math.round(lo)} 到 ${Math.round(hi)}°`);
