@@ -15,7 +15,7 @@ from itertools import groupby
 from pathlib import Path
 
 from . import __version__
-from .core import CATEGORY_ZH, DECIDES_ASSEMBLY, FAIL, NOT_YET, HARD, LOW, PASS, STATUS_ZH, STUCK, UNCHECKED, CANNOT, Item
+from .core import CATEGORY_ZH, DECIDES_ASSEMBLY, FAIL, NOT_YET, HARD, LOOSE, LOW, PASS, STATUS_ZH, STUCK, UNCHECKED, CANNOT, Item
 from .later import RULE_KEYS, as_drawn, not_compared, used
 from .package import Package, Step, nth
 from .requirements import compare, dropped_steps, fingerprint, read, requirements
@@ -121,7 +121,7 @@ def _left_open(pkg: Package, left: list[Item], short: bool) -> str:
         return f"另有 {len(left)} 项没查"
     step = next(s for s in pkg.steps if s.id == first.step)
     what = {"final_clear": "到位后碰不碰", "path": "插入路线" if step.action == "insert" else "放入路线", "holes": "孔的位置",
-            "pin": "销的尺寸", "fits": "配合松紧", "press": "压不压得动", "entry": "找孔", "plug": "插头", "held": "靠什么留住"}[first.check]
+            "pin": "销的尺寸", "fits": "配合松紧", "press": "压不压得动", "entry": "找孔", "plug": "插头"}[first.check]
     name = "" if short or not step.part else _name(pkg, step.part)
     return f"{name}{what}" + (f"等 {len(left)} 项没查" if len(left) > 1 else "没查")
 
@@ -151,7 +151,7 @@ def conclusion(pkg: Package, items: list[Item], only: list[str] = ()) -> str:
         if CANNOT in bad:
             return _cannot(pkg, items, short) + (f"；另有 {len(left)} 项没查" if left else "")
         if bad:
-            text = "，".join(zh for c, zh in ((HARD, "难装"), (STUCK, "装上后拆不出"), (LOW, "余量小")) if c in bad)
+            text = "，".join(zh for c, zh in ((LOOSE, "装上后留不住"), (HARD, "难装"), (STUCK, "装上后拆不出"), (LOW, "余量小")) if c in bad)
             return text + (f"；{_left_open(pkg, left, short)}" if left else "")
         if left and len(left) == len(_standing(items)):
             return f"已查的都通过；{_kinds(left)}没查"

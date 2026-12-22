@@ -188,7 +188,7 @@ class Holding:
         if screw and not no and self.solid(pin):
             named = {h.part for h in holes} | set(step.raw.get("with") or [])
             for n in self._pressed_by(step) - named:       # a long slot, a clamp
-                self.links.append(Link(pin, n, step.id, "said", "", f"{self.label(n)} 只被 {self.label(pin)} 的头压着，说明里没写它穿过去，会不会滑开没查", True))
+                self.links.append(Link(pin, n, step.id, "said", "", f"{self.label(n)} 只被 {self.label(pin)} 的头压着，说明里没写它穿过去；螺丝头压着才不滑，这个力没查", True))
 
     def _vague(self, *names: str) -> str:
         if bad := _bad_parts(self.pkg, names):
@@ -298,7 +298,7 @@ class Holding:
             clamped = screw and at.part in self._pressed_by(at.step)
             rough = [self.label(n) for n in dict.fromkeys(self.pkg.holes[h].part for h in at.step.raw["through"]) if n != at.part and not self.solid(n)]
             why = (f"{self.label(at.part)} 套在 {self.label(pin)} 上，挡着它的 {'、'.join(rough)} 模型不准，要对实物" if rough else
-                   f"{self.label(at.part)} 套在 {self.label(pin)} 上，两头没有都被整圈挡住（孔不是整圈封口、{'头' if screw else '挡着的面'}不比孔大，或者挡着它的件自己没固定）" + ("；只靠夹紧的摩擦力，引擎不查" if clamped else ""))
+                   f"{self.label(at.part)} 套在 {self.label(pin)} 上，两头没有都被整圈挡住（孔不是整圈封口、{'头' if screw else '挡着的面'}不比孔大，或者挡着它的件自己没固定）" + ("；螺丝头压着才不滑，这个力没查" if clamped else ""))
             done[key] = Link(pin, at.part, at.step.id, "ring", f"{self.label(at.part)} 套在 {self.label(pin)} 上", why, clamped or bool(rough))
             self.links.append(done[key])
 

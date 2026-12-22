@@ -150,7 +150,21 @@ def test_a_slot_open_to_the_side_is_not_kept_by_its_screw(tmp_path):
     plate_ = box(-8, 8, -8, 8, 10, 13) - cyl(1.7, 9, 14) - box(-1.7, 1.7, 0, 9, 9, 14)
     r = bolted(tmp_path / "p", {"base": base, "cover": plate_}, {"s": (bolt(0, 0, 13), [0, 0], ["c", "b"])},
                [at("c", "cover", [0, 0], 13, 10, 3.4, "loose"), at("b", "base", [0, 0], 10, 0, 2.5, "self_tap")])
-    assert r["cover"].status == UNCHECKED
+    assert r["cover"].status == UNCHECKED           # already its hole is not found to be a hole
+    r = bolted(tmp_path / "q", {"base": base, "cover": plate_}, {"s": (bolt(0, 0, 13), [0, 0], ["b"])}, [at("b", "base", [0, 0], 10, 0, 2.5, "self_tap")])
+    assert r["cover"].status == UNCHECKED and "螺丝头压着才不滑，这个力没查" in r["cover"].summary
+
+
+def test_a_loose_pin_fails_unless_something_is_said_to_keep_it(tmp_path):
+    parts, holes = {"top": plate(7, 10), "low": plate(0, 3)}, [hole("a", "top", 10, 7), hole("b", "low", 3, 0)]
+    it = {i.id: i for i in run_checks(load(build(tmp_path / "bare", parts, holes)))}["9.held"]
+    assert out(it) and it.category == "comes_loose"
+    f = build(tmp_path / "said", parts, holes) / "assembly.json"
+    d = json.loads(f.read_text(encoding="utf-8"))
+    d["schema"], d["plan"], d["steps"][1]["secured_by"] = "pac.assembly/2", [{"id": "1", "name": "放"}, {"id": "9", "name": "压"}], "胶"
+    f.write_text(json.dumps(d), encoding="utf-8")
+    it = {i.id: i for i in run_checks(load(f.parent))}["9.held"]
+    assert it.status == UNCHECKED and "胶" in it.summary
 
 
 def test_a_stop_on_one_side_only_does_not_keep_a_part_that_can_turn(tmp_path):
