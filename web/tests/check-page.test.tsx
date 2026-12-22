@@ -136,7 +136,10 @@ it('认不准的孔：先问是不是穿过它，图上圈出来，是的再问�
   expect(fake.asked).toHaveLength(n);
   press('压紧不动');
   await until(() => expect(fake.asked.at(-1).table.steps[1]).toMatchObject({ fits: { [`${id(PALM)}/h2`]: 'tight' }, from: { [`fits.${id(PALM)}/h2`]: 'person' } }));
-  await until(() => expect(rail().querySelector('[data-mark]')?.getAttribute('data-mark')).toBe('pass'));
+  // 有缺口的孔判不了：未查，写明要人看、别来回改
+  await until(() => expect(side().textContent).toMatch(/检查程序没法按整圆判 .*怎么改都还是未查/));
+  expect(rail().querySelector('[data-mark]')?.getAttribute('data-mark')).toBe('unchecked');
+  expect(screen.queryByRole('group', { name: /是不是要穿过|要哪一种/ })).toBeNull();
 }, 20000);
 it('认不准的孔说不穿过、不知道：都还是未查，能改口', async () => {
   fake.o = { vague: 'extra', all: 'pass' };
