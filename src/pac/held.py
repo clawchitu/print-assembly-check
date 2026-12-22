@@ -32,6 +32,7 @@ SEAT = 0.2              # mm: so wide a ring has to meet, all round
 RING = 3.0              # mm: so far out from a hole such a ring is looked for
 DEEP = 0.05             # mm: and it has to be so thick
 STILL_ON = 1.0          # mm: slid as far as it goes, a part has to be so far on its pin (all of it when it is thinner)
+TURNS = 0.5             # radians: a part that can turn further on its two screws is not said to be held by them
 APART = 1.0             # mm: two screws so far apart keep a part from turning
 STOP = 0.5              # mm³: what a pulled part runs into has to be in its way by so much
 PULLS = (0.5, 1.0, 2.0, 3.0, 5.0, 8.0, 13.0, 21.0, 34.0)       # mm: how far out it is first looked for something in the way
@@ -87,6 +88,17 @@ class Motion(NamedTuple):
     at: tuple[float, float, float]
     shift: float
     turn: float
+
+
+def turned(play: float, apart: float, high: float, tilt: float) -> float:
+    """The most a part on two parallel pins can turn. `play`: how far it can go sideways at the two holes together; `apart`:
+    how far the pins are from each other, seen along them; `high`: how much higher one hole may be than the other; `tilt`: how
+    far it can lean over. Leaning moves the higher hole sideways, and turning about the pins makes up for that: a part with
+    one hole high above the other turns about the line through both.
+
+    A turn this large is no longer in proportion to the play, so a little is added; one that gets out of hand is no hold."""
+    turn = (play + tilt * high) / apart + tilt
+    return turn * (1 + turn * turn) if turn < TURNS else math.inf
 
 
 class Holding:
@@ -343,7 +355,10 @@ class Holding:
                         if abs(one.z_dir.dot(two.z_dir)) < 1 - 1e-6 or gap < APART:
                             continue
                         tip = max(k.along, m.along)
-                        turn = (p + q) / gap + tip / max(min(k.radius, m.radius), SEAT) + max(firm[k.a].turn, firm[m.a].turn)
+                        high = max(abs((bd.Vector(*x) - bd.Vector(*y)).dot(one.z_dir)) for x in corners(n, k.a) for y in corners(n, m.a))
+                        turn = turned(p + q, gap, high, tip / max(min(k.radius, m.radius), SEAT) + max(firm[k.a].turn, firm[m.a].turn))
+                        if turn == math.inf:
+                            continue
                         got = Motion(middle, max(p, q) + tip + turn * min(off, away), turn)
                         best = got if best is None or goes(got, box) < goes(best, box) else best
                 if best is not None:

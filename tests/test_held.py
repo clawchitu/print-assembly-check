@@ -5,13 +5,15 @@ import shutil
 from pathlib import Path
 
 import build123d as bd
+import numpy as np
 import pytest
+from scipy.optimize import linprog
 from synth import box, build, cyl, hole, plate
 
 from pac import cavity
 from pac.core import FAIL, PASS, UNCHECKED
 from pac.engine import run_checks
-from pac.held import Holding
+from pac.held import Holding, turned
 from pac.package import load
 
 
@@ -445,3 +447,57 @@ def test_what_is_in_the_way_is_named_the_same_every_time(monkeypatch):
     hold = object.__new__(Holding)
     monkeypatch.setattr(Holding, "_hits", lambda self, m, n, way: (m, n) in {("a", "x"), ("b", "y")})
     assert hold._meets(["a", "b"], ["y", "x"], ALONG_Z) == hold._meets(["b", "a"], ["y", "x"], ALONG_Z) == "x"
+
+
+def test_an_arm_held_at_two_heights_turns_about_the_line_through_both_holes(tmp_path):
+    base = box(-14, 14, -114, 8, -26, -22) + box(-13, 13, -113, -87, -22, -0.1) - cyl(9.1, -18.2, 1, 0, -100) + cyl(1.9, -22.5, 0) + cyl(1.9, -22.5, 80, 5)
+    base = base - cyl(1.25, -12, 1) - cyl(1.25, 68, 81, 5)
+    arm = box(-3, 8, -8, -4, 0, 81) + box(-2.2, 2.2, -5, 2.2, 0, 1) + box(2.8, 7.2, -5, 2.2, 80, 81) + box(-3, 3, -100, -6, 0, 3) + cyl(10.5, 0, 3, 0, -100)
+    arm = arm - cyl(1.55, -1, 2) - cyl(1.55, 79, 82, 5)
+    ball = bd.Pos(0, -100, -9.15) * bd.Sphere(9)
+    s1, s2 = (cyl(1.5, z - 10, z, x) + cyl(1.9, z, z + 2, x) for x, z in ((0, 1.05), (5, 81.05)))
+
+    def meet(a, b):
+        c = a & b
+        return c is not None and sum(s.volume for s in c.solids()) > 1e-6
+
+    def swung(deg):
+        return bd.Pos(0, 0, 0.025) * arm.rotate(bd.Axis((0, 0, 0.5), (5, 0, 80)), deg)
+    for k in range(0, 13, 2):               # the way out: the arm swings aside, then the ball is lifted out
+        assert not any(meet(swung(-k), x) for x in (base, s1, s2, ball))
+    for z in range(0, 31, 3):
+        assert not any(meet(bd.Pos(0, 0, z) * ball, x) for x in (base, s1, s2, swung(-12)))
+    r = bolted(tmp_path / "p", {"base": base, "ball": ball, "arm": arm}, {"s1": (s1, [0, 0], ["c1", "b1"]), "s2": (s2, [5, 0], ["c2", "b2"])},
+               [at("c1", "arm", [0, 0], 1, 0, 3.1, "slip"), at("b1", "base", [0, 0], 0, -12, 2.5, "self_tap"),
+                at("c2", "arm", [5, 0], 81, 80, 3.1, "slip"), at("b2", "base", [5, 0], 80, 68, 2.5, "self_tap")])
+    assert r["ball"].status != PASS, r["ball"].summary
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_no_motion_that_two_screws_allow_turns_further_than_is_said(seed):
+    """Every small motion of a rigid part (3 shifts, 3 turns) that keeps both of its holes on their screws and both heads'
+    rings between what is above and below: the largest turn there is, found by linear programming, for holes and gaps at random."""
+    rng = np.random.default_rng(seed)
+    around = np.linspace(0, 2 * np.pi, 16, endpoint=False)
+    for _ in range(25):
+        apart, high, thick = rng.uniform(2, 60), rng.choice([0, rng.uniform(0, 100)]), rng.uniform(1, 8)
+        plays, along, radii = rng.uniform(0, 0.05, 2), rng.uniform(0, 0.03), rng.uniform(1, 5, 2)
+        rows, most = [], []
+        for x, low, play, radius in ((0.0, 0.0, plays[0], radii[0]), (apart, high, plays[1], radii[1])):
+            for a in around:
+                for z in (low, low + thick):                      # the hole stays around the pin, at both of its ends
+                    rows.append(moved((x, 0, z), (np.cos(a), np.sin(a), 0)))
+                    most.append(play * np.cos(np.pi / len(around)))
+                for up in (1, -1):                      # and its rim under the head
+                    rows.append(moved((x + radius * np.cos(a), radius * np.sin(a), low), (0, 0, up)))
+                    most.append(along)
+        said = turned(sum(plays), apart, high + thick, along / min(radii))
+        for v in rng.normal(size=(6, 3)):
+            v /= np.linalg.norm(v)
+            got = linprog([0, 0, 0, *-v], A_ub=rows, b_ub=most, bounds=[(None, None)] * 6)
+            assert got.status == 0 and -got.fun <= said + 1e-9
+
+
+def moved(point, way):
+    """How far a point goes that way, for a unit of each of the 3 shifts and the 3 turns."""
+    return [*way, *np.cross(point, way)]
