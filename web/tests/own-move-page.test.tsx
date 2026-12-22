@@ -244,6 +244,29 @@ describe('松手就查', () => {
     press('撤销');
     expect(screen.getByRole('button', { name: '肩 30°' })).toBeTruthy();
   });
+  it('写成字来改：错了说第几行，换不上；换上能撤销；算了就不变', async () => {
+    fake.o.move = () => report([item('clear', 'pass')]);
+    await ready();
+    press('写成字');
+    const box = () => screen.getByLabelText('动作，一行一个') as HTMLTextAreaElement;
+    const say = (value: string) => fireEvent.change(box(), { target: { value } });
+    const use = () => screen.getByRole('button', { name: '换上' }) as HTMLButtonElement;
+    expect(box().value).toBe('肩 到 30 用 2 秒');
+    expect(use().disabled).toBe(true);
+    say('肩 到 30\n脖子 到 3');
+    expect(screen.getByRole('alert').textContent).toBe('第 2 行，没有叫「脖子」的关节。有：肩');
+    expect(use().disabled).toBe(true);
+    say('肩 到 30 用 700 秒');
+    expect(screen.getByRole('alert').textContent).toContain('一段最多 600 秒');
+    press('算了');
+    expect(screen.getByPlaceholderText('肩 30°')).toBeTruthy();
+    press('写成字');
+    say('重复 2 次\n 肩 到 10\n 肩 到 -10 用 1 秒');
+    press('换上');
+    await until(() => expect(fake.moved.at(-1).motion.rows).toEqual([{ to: { j1: 10 }, seconds: 2 }, { to: { j1: -10 }, seconds: 1 }, { to: { j1: 10 }, seconds: 2 }, { to: { j1: -10 }, seconds: 1 }]));
+    press('撤销');
+    expect(screen.getByRole('button', { name: '肩 30°' })).toBeTruthy();
+  });
   it('切到拼装页再回来，关节和动作都在', async () => {
     fake.o.move = clash;
     await ready();

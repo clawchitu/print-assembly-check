@@ -14,6 +14,7 @@ import { Menu } from '../ui/Menu';
 import { type Stop, Sheet } from '../ui/Sheet';
 import { StatusMark } from '../ui/StatusMark';
 import { MotionFiles } from './MotionFiles';
+import { MotionText } from './MotionText';
 import { MoveStage, type Pivot } from './MoveStage';
 import { Timeline } from './Timeline';
 import { type Angles, type Joint, type Motion, angleAt, anglesOf, driven, legsOf, linksOf, nameOf, posesOf, secondsOf, times } from './motion';
@@ -85,6 +86,8 @@ export function MoveTable({ data, motion, onChange, checked, onOwn, own: mine }:
   const [chosen, choose1] = useState<number | null>(null);
   const [taken, setTaken] = useState('');
   const [opened, setOpened] = useState(false);
+  /** 动作表换成几行字来改 */
+  const [words, setWords] = useState(false);
   /** 哪个关节带着的正展开 */
   const [more, setMore] = useState<string | null>(null);
   /** 正拖着的那一行、停在哪一行上 */
@@ -329,8 +332,9 @@ export function MoveTable({ data, motion, onChange, checked, onOwn, own: mine }:
           <header>
             {choose}
             <span className="small muted">一共 {sec(total)} 秒</span>
-            {mine && own.length > 0 && <MotionFiles motion={motion} joints={joints} poses={data.poses} onLoad={load} />}
+            {mine && own.length > 0 && !words && <><button className="btn" onClick={() => setWords(true)}>写成字</button><MotionFiles motion={motion} joints={joints} poses={data.poses} onLoad={load} /></>}
           </header>
+          {words ? <MotionText motion={motion} joints={joints} poses={data.poses} onUse={(m) => { setWords(false); load(m); }} onClose={() => setWords(false)} /> : <>
           <table>
             <thead className="small muted"><tr><th colSpan={2}>到哪</th><th>用几秒</th><th>停几秒</th><th /></tr></thead>
             <tbody>
@@ -358,6 +362,7 @@ export function MoveTable({ data, motion, onChange, checked, onOwn, own: mine }:
             <button className="btn solid" disabled={playing || !fresher} onClick={record}>＋ 记下现在的样子</button>
             {chosen !== null && chosen < legs.length && free && !playing && <button className="btn" onClick={() => replace(chosen)}>{chosen < 0 ? '改成从这开始' : `换掉第 ${chosen + 1} 行`}</button>}
           </div>
+          </>}
         </section>
       </div>
 

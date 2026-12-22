@@ -2,11 +2,10 @@
 import { useRef, useState } from 'react';
 import { Menu } from '../ui/Menu';
 import { saveAs } from '../ui/saveAs';
+import { LONGEST } from './MotionText';
 import { type Angles, type Joint, type Motion, secondsOf, legsOf } from './motion';
 import { ScriptError, read, toFile, toTimes } from './script';
 
-/** 引擎一段最多查这么久 */
-const LONGEST = 600;
 const ITEMS = [{ id: 'in', name: '从文件读…', note: '动作文件，或者「时间, 各关节几度」的表' }, { id: 'file', name: '存成动作文件' }, { id: 'times', name: '存成「时间, 角度」的表', note: '手上拿多重写不进去' }];
 
 export function MotionFiles({ motion, joints, poses, onLoad }: { motion: Motion; joints: Joint[]; poses: Record<string, Angles>; onLoad: (m: Motion) => void }) {

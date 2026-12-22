@@ -103,6 +103,9 @@
 .mv-num { display: inline-flex; align-items: center; gap: 4px; }
 .mv-num input { width: 72px; text-align: right; }
 .mv-lost ul { display: grid; gap: 6px; max-height: 168px; margin-top: 6px; overflow-y: auto; }
+.mv-text { margin-top: 8px; }
+.mv-text textarea { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; line-height: 1.7; resize: vertical; }
+.mv-text p { margin: 4px 0 8px; }
 .mv-table h2 { font-size: var(--fs-title); }
 .mv-lost li { display: flex; align-items: center; gap: 6px; }
 .mv-lost span { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
