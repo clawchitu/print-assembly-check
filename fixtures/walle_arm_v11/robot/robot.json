@@ -1,0 +1,97 @@
+{
+ "parts": {
+  "body": {
+   "file": "robot/body.step",
+   "sha256": "d5fc6f2da3e881317fa90aa4bbd65823bc64d777c2b642e72ead480aaed365e7",
+   "kind": "printed",
+   "label": "车身"
+  },
+  "door": {
+   "file": "robot/door.step",
+   "sha256": "7b20cb02dec1b5a83781555ce67b4cc3ab0d95ce7c320fd2578768e854d4c6b4",
+   "kind": "printed",
+   "label": "百宝箱门"
+  },
+  "door_handle": {
+   "file": "robot/door_handle.step",
+   "sha256": "3ab3d8eff32d38d1562885c31d2cbfee1ee74e5898f504ccb83f3ec0047b90a1",
+   "kind": "printed",
+   "label": "门把手"
+  },
+  "door_cheek_m1": {
+   "file": "robot/door_cheek_m1.step",
+   "sha256": "bd9d66d666a651c595de98d65e24cd29001b77a7296eb4b9be13cfadd69e1e9a",
+   "kind": "printed",
+   "label": "门左侧板"
+  },
+  "door_cheek_1": {
+   "file": "robot/door_cheek_1.step",
+   "sha256": "b78767c66d3ad344aedecf24c97e08c1de47666a42f9bf7fc0b920fb1605eb43",
+   "kind": "printed",
+   "label": "门右侧板"
+  },
+  "fender_1": {
+   "file": "robot/fender_1.step",
+   "sha256": "15cbcd42ce35c96ecf0172c28f71c022f0e2baeab1438dcd34948113884cc7c8",
+   "kind": "printed",
+   "label": "右护板"
+  },
+  "head_shell": {
+   "file": "robot/head_shell.step",
+   "sha256": "5419eb359e76161aed3a5cac144d48873304a026958a2f514bbadc7dafadc187",
+   "kind": "printed",
+   "label": "头壳"
+  },
+  "head_ear_1": {
+   "file": "robot/head_ear_1.step",
+   "sha256": "2f89ee663f718d36bd387ec285cc529fd83515510032936e1ffa8832b33dd6c4",
+   "kind": "printed",
+   "label": "右耳"
+  },
+  "head_visor": {
+   "file": "robot/head_visor.step",
+   "sha256": "feeb328d015c8b5d6a2fbff50275abbb6fd897a9ac5e10cd8d420e71cdaa9fc7",
+   "kind": "printed",
+   "label": "护目镜"
+  }
+ },
+ "joints": [
+  {
+   "id": "door",
+   "label": "门",
+   "axis": {
+    "point": [
+     -50.247475424,
+     76.438902853,
+     -56.0
+    ],
+    "dir": [
+     -0.906307787,
+     0.422618262,
+     0.0
+    ]
+   },
+   "base": "body",
+   "moves": [
+    "door",
+    "door_handle",
+    "door_cheek_m1",
+    "door_cheek_1"
+   ],
+   "drawn": 0,
+   "limits": [
+    0,
+    55
+   ],
+   "from": {
+    "axis": "person",
+    "moves": "person",
+    "limits": "person"
+   }
+  }
+ ],
+ "without": [
+  "bracket",
+  "bus_board"
+ ]
+}

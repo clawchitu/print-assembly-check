@@ -17,8 +17,8 @@
 
 ## 小布同学 xiaobu-robot: example parts (Apache-2.0)
 
-- Files: the STEP files, sizes and descriptions in `fixtures/walle_step14/`, `fixtures/walle_arm_old/` and `fixtures/walle_arm_new/`, and the variants that `tests/variants.py` makes of them.
-- Author: the xiaobu-robot project, https://github.com/clawchitu/xiaobu-robot. Exported from its CAD code (`cad/stage1/arm.py`, `cad/manual/arm_parts.py`); the charging adapter board of the arm is drawn by `tools/export_walle_arm.py` after the pictures on its shop page.
+- Files: the STEP files, sizes and descriptions in `fixtures/walle_step14/`, `fixtures/walle_arm_old/`, `fixtures/walle_arm_new/` and `fixtures/walle_arm_v11/` (there also the head, the body, the door and a fender of the robot, in `robot/`), and the variants that `tests/variants.py` makes of them.
+- Author: the xiaobu-robot project, https://github.com/clawchitu/xiaobu-robot. Exported from its CAD code (`cad/stage1/arm.py`, `cad/manual/arm_parts.py`; `cad/stage2/arm_v2.py` and `cad/stage2/robot_v2.py` for `walle_arm_v11`); the charging adapter board of the arm is drawn by `tools/export_walle_arm.py` after the pictures on its shop page.
 - License: the author releases **these files in this repository** under Apache-2.0, like the code around them. That covers nothing
   else: xiaobu-robot itself has its own licenses (models and documents CC BY 4.0, code MIT).
 - Servos, horns, screws and pins are simplified shapes, drawn by the same project from datasheet dimensions and measurements. None is a manufacturer's

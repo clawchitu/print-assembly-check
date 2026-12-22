@@ -7,6 +7,7 @@
     pac compare <report> <report>                   the older one first: what is solved, still there, new
     pac reports [--prune 30d]                       the reports kept on this computer
     pac features <part.step>                        the holes, shafts and flat faces of a part, as JSON
+    pac pose <package_dir> <pose> --out FILE.step   the parts as they stand in a pose: its name, or "elbow=60,wrist=-10"
     pac serve                                       a page on this computer to drop STEP files on
 
 <report> is a report id, the first 8 or more digits of one, a report.json or the folder it is in.
@@ -62,6 +63,10 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--by", default=None, help="name of who accepts")
     f = sub.add_parser("features", help="the holes, shafts and flat faces of a part, as JSON (docs/features-format.md)")
     f.add_argument("step_file")
+    o = sub.add_parser("pose", help="the parts where the joints put them (docs/motion-format.md)")
+    o.add_argument("package_dir")
+    o.add_argument("pose", help='the name of a pose of the package, or angles like "elbow=60,wrist=-10"')
+    o.add_argument("--out", default=None, metavar="FILE.step", help="write the parts there as one STEP file; without it only where they are is printed, as JSON")
     v = sub.add_parser("serve", help="a page on this computer to drop STEP files on (docs/serve.md)")
     v.add_argument("--dir", default=None, help="the folder it keeps the files in (default ~/.pac/serve)")
     v.add_argument("--port", type=int, default=0, help="default: any that is free")
@@ -70,7 +75,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if a.cmd != "check":
             try:
-                return {"baseline": _baseline, "compare": _compare, "features": _features, "serve": _serve}.get(a.cmd, _kept)(a)
+                return {"baseline": _baseline, "compare": _compare, "features": _features, "pose": _pose, "serve": _serve}.get(a.cmd, _kept)(a)
             except OSError as exc:
                 raise ValueError(f"读写不了：{exc.strerror or exc}") from exc
         from .engine import check_assembly      # here, so that a kernel that does not load exits with 4 too
@@ -108,6 +113,57 @@ def _features(a) -> int:
     with _kernel_to_stderr():
         found = features(a.step_file)
     print(json.dumps(found, indent=1, ensure_ascii=False))
+    return 0
+
+
+def _pose(a) -> int:
+    from .joints import JointError, Linkage
+    from .package import load
+    with _kernel_to_stderr():
+        pkg = load(a.package_dir)
+    if not pkg.joints:
+        raise ValueError("这个装配包没有写关节（joints），摆不了姿势")
+    pose = pkg.poses.get(a.pose)
+    if pose is None:
+        if "=" not in a.pose:
+            raise ValueError(f"没有叫 {a.pose!r} 的姿势（有：{'、'.join(pkg.poses) or '一个都没有'}），也可以写成 关节=度数,关节=度数")
+        pose = {}
+        for one in a.pose.split(","):
+            name, _, value = (x.strip() for x in one.partition("="))
+            if name in pose:
+                raise ValueError(f"{name} 写了两遍")
+            try:
+                pose[name] = float(value)
+            except ValueError:
+                raise ValueError(f"{one.strip()!r} 看不懂，要写成 关节=度数") from None
+    arm = Linkage(pkg.joints, pkg.parts)
+    try:
+        angles = arm.angles(pose)
+    except JointError as exc:
+        raise ValueError(str(exc)) from exc
+    for j, v in arm.beyond(angles):
+        print(f"注意：{one_line(j.label)}要到 {v:g} 度，限位是 {j.limits[0]:g} 到 {j.limits[1]:g}", file=sys.stderr)
+    for p in pkg.parts.values():
+        if not p.usable:
+            print(f"没有摆上：{one_line(p.label)}，{p.problem}", file=sys.stderr)
+    place = arm.place(angles)
+    if a.out is None:
+        print(json.dumps({"angles": angles, "parts": {n: place[link][:3].tolist() for n, link in arm.link_of.items()}}, ensure_ascii=False))
+        return 0
+    import build123d as bd
+    from .geom import moved
+    shapes = []
+    for n, link in arm.link_of.items():
+        if pkg.parts[n].usable:
+            shape = moved(pkg.parts[n].shape, place[link])
+            shape.label = n
+            shapes.append(shape)
+    if not shapes:
+        raise ValueError("没有一个零件能用")
+    with _kernel_to_stderr():
+        if not bd.export_step(bd.Compound(label="pose", children=shapes), a.out):
+            raise ValueError(f"写不了 {a.out}")
+    print(f"{len(shapes)} 个件，写进 {a.out}")
     return 0
 
 

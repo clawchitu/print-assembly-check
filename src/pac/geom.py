@@ -378,6 +378,13 @@ def _boxes_overlap(a: bd.BoundBox, b: bd.BoundBox, pad: float = 1e-6) -> bool:
     return all(amin[i] <= bmax[i] + pad and bmin[i] <= amax[i] + pad for i in range(3))
 
 
+def moved(shape: bd.Shape, matrix: np.ndarray) -> bd.Shape:
+    """The shape turned and shifted by a 4 x 4 matrix."""
+    t = gp_Trsf()
+    t.SetValues(*(float(v) for v in np.asarray(matrix)[:3].ravel()))
+    return shape.moved(bd.Location(t))
+
+
 def axis_plane(point, direction) -> bd.Plane:
     """Local frame for an insertion: origin on the axis, local +Z opposite to the insertion direction
     (so the part moves towards -Z while being inserted)."""

@@ -82,7 +82,7 @@ def requirements(pkg: Package) -> dict[str, dict | list | None]:
     for table, rows in (("standard_parts", pkg.standard), ("tools", pkg.tools)):
         for n, row in rows.items():
             out[f"{table}.{n}"] = {k: v if isinstance(v, bool) else _dim(v, f"{table}.{n}.{k}") for k, v in row.items() if k not in ("label", "note") and k not in MOVES}
-    out |= {k: pkg.data[k] for k in ("gears", "stackups") if k in pkg.data}
+    out |= {k: pkg.data[k] for k in ("gears", "stackups", "joints") if k in pkg.data}
     if rest := {k: v for k, v in (pkg.data.get("rules") or {}).items() if k in later.RULE_KEYS}:
         out["rules"] = rest
     return tidy(out)
