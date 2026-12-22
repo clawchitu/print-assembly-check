@@ -7,13 +7,25 @@ import pytest
 from synth import box, build, check, hole, plate
 
 from pac.cli import main
-from pac.core import PASS
+from pac.core import PASS, UNCHECKED
 from pac.library import STEPS, items, table
 from pac.library.make import draw
-from pac.package import PackageError, load, parse_dim
+from pac.package import BY_VOLTAGE, MOVES, PackageError, load, parse_dim
 from pac.requirements import requirements
 
-SIZES = {"screw": {"diameter", "length", "head_diameter", "head_height"}, "pin": {"diameter", "length"}}
+SCREW = {"diameter", "length", "head_diameter", "head_height"}
+SIZES = {"screw": SCREW, "tapping": SCREW, "pin": {"diameter", "length"}, "insert": {"diameter", "length"}, "nut": set(), "bearing": set(), "horn": set(),
+         "servo": {"mass_g", "travel_deg", "stall_kgcm", "speed_dps"}}
+TURNED = [i for i in items().values() if i.family in ("screw", "pin")]
+
+
+def numbers(item):
+    """(what, where it was read, size) of all that is said of a part, to the checks and to people."""
+    for k, v in (item.size | item.about).items():
+        if k in BY_VOLTAGE:
+            yield from ((f"{k}.{u}", item.refs[f"{k}.{u}"], x) for u, x in v.items())
+        elif k not in ("label", "note"):
+            yield k, item.refs[k], v
 
 
 def drawn(item):
@@ -30,14 +42,32 @@ def test_every_number_says_where_it_was_read():
     raw = table()
     assert all(s["url"].startswith("https://") and s["title"] and s["seen"] for s in raw["sources"].values())
     for i in items().values():
-        assert set(i.size) - {"label", "note"} == SIZES[i.family] == set(i.refs) - {"draw"}, i.id
-        assert i.refs["draw"], i.id
-        for k, refs in i.refs.items():
-            if k == "draw":
-                continue
-            d = parse_dim(i.size[k], k)         # what a description may say
+        said = set(i.size) - {"label", "note"}
+        assert said == SIZES[i.family] or i.family == "servo" and said < SIZES[i.family], i.id
+        assert i.refs["draw"] and i.size["note"] and (said or i.about), i.id
+        for k, refs, x in numbers(i):
+            d = parse_dim(x, k)         # what a description may say
             assert refs and all(raw["sources"][r]["title"] in d.note for r in refs), (i.id, k)
-            assert d.range, (i.id, k)           # nothing is as exact as its nominal size
+            assert d.range or d.source == "estimated", (i.id, k)           # nothing is as exact as its nominal size
+            assert d.source != "measured" or "卡尺" in d.note or "量" in d.note, (i.id, k)
+        # what nobody measured and no standard says cannot be taken for the real thing
+        assert i.model == ("exact" if i.family in ("screw", "pin", "nut", "bearing") else "schematic"), i.id
+
+
+def test_what_was_not_measured_is_never_enough_to_pass():
+    for i in items().values():
+        if i.family in ("tapping", "insert"):
+            assert all(not parse_dim(x, k).trusted for k, _, x in numbers(i)), i.id
+
+
+def test_what_is_only_put_down_has_no_sizes_that_nobody_would_look_at():
+    for i in items().values():
+        assert ("spec" in i.part()) == bool(SIZES[i.family]), i.id
+        assert i.family in ("screw", "tapping", "pin", "insert") or set(i.size) - {"label", "note"} <= MOVES, i.id
+
+
+def test_the_sources_are_used_and_one_alone_is_said_to_be_alone():
+    raw = table()
     used = {r for i in items().values() for refs in i.refs.values() for r in refs}
     assert used == set(raw["sources"])
     assert "只有这一个网站" in items()["pin-m6-2x12"].size["length"]["note"]
@@ -50,12 +80,15 @@ def test_a_digit_that_was_mistyped_does_not_go_unseen():
         return round(nominal - d[0], 4), round(d[1] - nominal, 4)
     lengths = {}
     for g in table()["groups"]:
+        if g["family"] not in ("screw", "pin"):
+            continue
         assert g["size"]["diameter"]["value"] == g["draw"]["diameter"]
         for name, d in g["lengths"].items():
             lo, hi = off(d, float(name))
             assert lo == hi > 0, (g["id"], name)
             assert lengths.setdefault((g["family"], name), lo) == lo, (g["id"], name)
         if g["family"] == "screw":
+            assert g["size"]["diameter"]["range"] == {2: [1.886, 1.981], 2.5: [2.38, 2.48], 3: [2.874, 2.98]}[g["draw"]["diameter"]]
             head, high = g["size"]["head_diameter"], g["size"]["head_height"]
             assert off(head["range"], head["value"]) == (0.18, 0.18) and g["draw"]["head"] == head["range"][1], g["id"]
             assert off(high["range"], high["value"]) == (0.14, 0) and high["value"] == g["draw"]["diameter"] == g["draw"]["height"], g["id"]
@@ -73,6 +106,8 @@ def test_drawing_again_gives_the_same_shapes_and_they_are_what_the_table_says(tm
         new = bd.import_step(str(tmp_path / "new.step"))
         old = drawn(i)
         assert len(old.solids()) == 1 and abs(old.volume - new.volume) < 1e-6 and (old - new).volume < 1e-6, i.id
+        if i not in TURNED:
+            continue
         size = old.bounding_box().size
         lo, hi = i.size["length"]["range"]
         assert lo <= size.Z <= hi and abs(size.Z - i.size["length"]["value"]) < 1e-6, i.id
@@ -80,7 +115,28 @@ def test_drawing_again_gives_the_same_shapes_and_they_are_what_the_table_says(tm
         assert abs(size.X - wide) < 1e-6, i.id
 
 
-def put(root, item, at, holes, parts):
+@pytest.mark.parametrize("name, size", [("iso4032-m3", (5.5 / 3 ** 0.5 * 2, 5.5, 2.4)), ("624zz", (13, 13, 5)), ("mr105zz", (10, 10, 4)), ("insert-m3-4.2x5", (4.2, 4.2, 5)),
+                                        ("sts3215", (45.2, 24.85, 36.8)), ("sc09", (32.5, 12.1, 28.45)), ("sts3215-horn", (19.95, 19.95, 4.5)), ("sc09-horn-short", (21.5, 7, 4.03)),
+                                        ("pa2x8", (3.8, 3.8, 9.4))])
+def test_the_others_are_as_large_as_the_table_says(name, size):
+    box_ = drawn(items()[name]).bounding_box().size
+    assert (box_.X, box_.Y, box_.Z) == pytest.approx(size, abs=0.02)
+
+
+def test_a_nut_is_put_down_and_the_screw_goes_into_it(tmp_path):
+    nut = items()["iso4032-m3"]
+    r = put(tmp_path / "s", items()["iso4762-m3x8"], 0, [hole("a", "cover", 0, -3, 3.4, "loose"), hole("n", "nut", -3, -5.4, 3.0, "thread")],
+            {"cover": plate(-3, 0, 3.4), "nut": bd.Pos(0, 0, -5.4) * drawn(nut)}, nut=nut)
+    assert {k: r[k].status for k in ("pin", "holes", "path", "fits")} == dict.fromkeys(("pin", "holes", "path", "fits"), PASS)
+
+
+@pytest.mark.parametrize("name", ["pa2x8", "insert-m3-4.2x5"])
+def test_one_that_was_not_measured_leaves_its_step_open(tmp_path, name):
+    r = put(tmp_path / "s", items()[name], 0, [hole("b", "base", 0, -14, 1.7 if name == "pa2x8" else 4.0, "self_tap" if name == "pa2x8" else "heat_set")], {"base": plate(-14, 0, 1.7 if name == "pa2x8" else 4.0)})
+    assert {v.status for v in r.values()} == {UNCHECKED}
+
+
+def put(root, item, at, holes, parts, **others):
     """A package with a part of the library, its row as it comes, pressed or screwed down from z = `at`."""
     root.mkdir()
     shape = bd.Pos(0, 0, at) * drawn(item)
@@ -90,7 +146,8 @@ def put(root, item, at, holes, parts):
     for n, s in {**parts, "pin": shape}.items():
         bd.export_step(s, str(root / f"{n}.step"))
         data["parts"][n] = {"file": f"{n}.step", "sha256": hashlib.sha256((root / f"{n}.step").read_bytes()).hexdigest()}
-    data["parts"]["pin"] |= {k: v for k, v in item.part().items() if k not in ("file", "sha256")}
+    for n, i in {"pin": item, **others}.items():
+        data["parts"][n] |= {k: v for k, v in i.part().items() if k not in ("file", "sha256")}
     (root / "assembly.json").write_text(json.dumps(data), encoding="utf-8")
     return check(root)
 

@@ -55,6 +55,51 @@
    "title": "fasten.it 的 DIN EN ISO 2338（1998-02）尺寸表",
    "url": "https://fasten.it/norms/norm/din_en_iso_2338",
    "seen": "2026-12-22"
+  },
+  "fasten-4032": {
+   "title": "fasten.it 的 DIN EN ISO 4032（2013-04）尺寸表",
+   "url": "https://fasten.it/norms/norm/din_en_iso_4032",
+   "seen": "2026-12-22"
+  },
+  "westfield-934": {
+   "title": "Westfield Fasteners 的 DIN 934 尺寸表",
+   "url": "https://westfieldfasteners.co.uk/Standards/Nut-Hex-M.html",
+   "seen": "2026-12-22"
+  },
+  "nsk-mini": {
+   "title": "NSK 微型轴承目录 E126",
+   "url": "https://www.nsk.com/common/data/ctrgPdf/bearings/e126h.pdf",
+   "seen": "2026-12-22"
+  },
+  "albeco": {
+   "title": "Albeco 微型轴承目录",
+   "url": "https://old.albeco.com.pl/data/catalogueb/miniaturowe.pdf",
+   "seen": "2026-12-22"
+  },
+  "bdw": {
+   "title": "bd_warehouse 0.4.0（Apache-2.0）抄的 CNC Kitchen 商品页",
+   "url": "https://pypi.org/project/bd-warehouse/",
+   "seen": "2026-12-22"
+  },
+  "xiaobu-hw": {
+   "title": "xiaobu-robot 项目的 hardware.py（按常见样子画的，没量）",
+   "url": "https://github.com/clawchitu/xiaobu-robot/blob/main/cad/manual/hardware.py",
+   "seen": "2026-12-22"
+  },
+  "xiaobu-arm": {
+   "title": "xiaobu-robot 项目的 arm.py（项目主人用卡尺量的）",
+   "url": "https://github.com/clawchitu/xiaobu-robot/blob/main/cad/stage1/arm.py",
+   "seen": "2026-12-22"
+  },
+  "feetech-3215": {
+   "title": "飞特 ST-3215-C047 产品规格书 A/0（2023-7-20）",
+   "url": "https://files.seeedstudio.com/products/Feetech/108090003_FEETECH_ST-3215-C047-Datasheet.pdf",
+   "seen": "2026-12-22"
+  },
+  "feetech-0009": {
+   "title": "飞特 SCS0009 产品规格书 A/0（2020-11-23）",
+   "url": "https://files.seeedstudio.com/products/Feetech/SCS0009-Specifications.pdf",
+   "seen": "2026-12-22"
   }
  },
  "groups": [
@@ -376,7 +421,7 @@
    "family": "pin",
    "label": "Φ2×{l} 圆柱销",
    "model": "exact",
-   "note": "直径公差 m6，GB/T 119、ISO 2338、ISO 8734 都是这个尺寸。h8 的销细一点，不能按这个查。两头的倒角长约 0.35，多斜没查到，画的是示意。",
+   "note": "直径公差 m6，GB/T 119、ISO 2338、ISO 8734 的直径都是这个（长度各有各的一套，5 只有 ISO 8734 有）。h8 的销细一点，不能按这个查。两头的倒角长约 0.35，多斜没查到，画的是示意。",
    "size": {
     "diameter": {
      "value": 2,
@@ -448,7 +493,7 @@
    "family": "pin",
    "label": "Φ2.5×{l} 圆柱销",
    "model": "exact",
-   "note": "直径公差 m6，GB/T 119、ISO 2338、ISO 8734 都是这个尺寸。h8 的销细一点，不能按这个查。两头的倒角长约 0.4，多斜没查到，画的是示意。",
+   "note": "直径公差 m6，GB/T 119、ISO 2338、ISO 8734 的直径都是这个（长度各有各的一套，5 只有 ISO 8734 有）。h8 的销细一点，不能按这个查。两头的倒角长约 0.4，多斜没查到，画的是示意。",
    "size": {
     "diameter": {
      "value": 2.5,
@@ -520,7 +565,7 @@
    "family": "pin",
    "label": "Φ3×{l} 圆柱销",
    "model": "exact",
-   "note": "直径公差 m6，GB/T 119、ISO 2338、ISO 8734 都是这个尺寸。h8 的销细一点，不能按这个查。两头的倒角长约 0.5，多斜没查到，画的是示意。",
+   "note": "直径公差 m6，GB/T 119、ISO 2338、ISO 8734 的直径都是这个（长度各有各的一套，5 只有 ISO 8734 有）。h8 的销细一点，不能按这个查。两头的倒角长约 0.5，多斜没查到，画的是示意。",
    "size": {
     "diameter": {
      "value": 3,
@@ -585,6 +630,1361 @@
     "shape": "pin",
     "diameter": 3,
     "chamfer": 0.5
+   }
+  },
+  {
+   "id": "pa2",
+   "family": "tapping",
+   "label": "PA2×{l} 圆头自攻",
+   "model": "schematic",
+   "note": "塑料件常用的尖尾圆头自攻，没有统一的标准，各家不一样。粗细按名字，头和尖按常见的样子画，都没量过：用到它的检查报未查，用卡尺量了再填。",
+   "size": {
+    "diameter": {
+     "value": 2,
+     "source": "estimated",
+     "ref": [
+      "xiaobu-hw"
+     ]
+    },
+    "head_diameter": {
+     "value": 3.8,
+     "source": "estimated",
+     "ref": [
+      "xiaobu-hw"
+     ],
+     "note": "按粗细的 1.9 倍画的"
+    },
+    "head_height": {
+     "value": 1.4,
+     "source": "estimated",
+     "ref": [
+      "xiaobu-hw"
+     ],
+     "note": "按粗细的 0.7 倍画的"
+    }
+   },
+   "length_ref": [
+    "xiaobu-hw"
+   ],
+   "length_source": "estimated",
+   "draw_ref": [
+    "xiaobu-hw"
+   ],
+   "lengths": {
+    "5": [
+     null,
+     null
+    ],
+    "6": [
+     null,
+     null
+    ],
+    "8": [
+     null,
+     null
+    ],
+    "10": [
+     null,
+     null
+    ],
+    "12": [
+     null,
+     null
+    ]
+   },
+   "draw": {
+    "shape": "tapping",
+    "diameter": 2,
+    "head": 3.8,
+    "height": 1.4
+   }
+  },
+  {
+   "id": "pa2.5",
+   "family": "tapping",
+   "label": "PA2.5×{l} 圆头自攻",
+   "model": "schematic",
+   "note": "塑料件常用的尖尾圆头自攻，没有统一的标准，各家不一样。粗细按名字，头和尖按常见的样子画，都没量过：用到它的检查报未查，用卡尺量了再填。",
+   "size": {
+    "diameter": {
+     "value": 2.5,
+     "source": "estimated",
+     "ref": [
+      "xiaobu-hw"
+     ]
+    },
+    "head_diameter": {
+     "value": 4.75,
+     "source": "estimated",
+     "ref": [
+      "xiaobu-hw"
+     ],
+     "note": "按粗细的 1.9 倍画的"
+    },
+    "head_height": {
+     "value": 1.75,
+     "source": "estimated",
+     "ref": [
+      "xiaobu-hw"
+     ],
+     "note": "按粗细的 0.7 倍画的"
+    }
+   },
+   "length_ref": [
+    "xiaobu-hw"
+   ],
+   "length_source": "estimated",
+   "draw_ref": [
+    "xiaobu-hw"
+   ],
+   "lengths": {
+    "5": [
+     null,
+     null
+    ],
+    "6": [
+     null,
+     null
+    ],
+    "8": [
+     null,
+     null
+    ],
+    "10": [
+     null,
+     null
+    ],
+    "12": [
+     null,
+     null
+    ]
+   },
+   "draw": {
+    "shape": "tapping",
+    "diameter": 2.5,
+    "head": 4.75,
+    "height": 1.75
+   }
+  },
+  {
+   "id": "pa3",
+   "family": "tapping",
+   "label": "PA3×{l} 圆头自攻",
+   "model": "schematic",
+   "note": "塑料件常用的尖尾圆头自攻，没有统一的标准，各家不一样。粗细按名字，头和尖按常见的样子画，都没量过：用到它的检查报未查，用卡尺量了再填。",
+   "size": {
+    "diameter": {
+     "value": 3,
+     "source": "estimated",
+     "ref": [
+      "xiaobu-hw"
+     ]
+    },
+    "head_diameter": {
+     "value": 5.7,
+     "source": "estimated",
+     "ref": [
+      "xiaobu-hw"
+     ],
+     "note": "按粗细的 1.9 倍画的"
+    },
+    "head_height": {
+     "value": 2.1,
+     "source": "estimated",
+     "ref": [
+      "xiaobu-hw"
+     ],
+     "note": "按粗细的 0.7 倍画的"
+    }
+   },
+   "length_ref": [
+    "xiaobu-hw"
+   ],
+   "length_source": "estimated",
+   "draw_ref": [
+    "xiaobu-hw"
+   ],
+   "lengths": {
+    "6": [
+     null,
+     null
+    ],
+    "8": [
+     null,
+     null
+    ],
+    "10": [
+     null,
+     null
+    ],
+    "12": [
+     null,
+     null
+    ]
+   },
+   "draw": {
+    "shape": "tapping",
+    "diameter": 3,
+    "head": 5.7,
+    "height": 2.1
+   }
+  },
+  {
+   "id": "insert-m2-3.6x3",
+   "family": "insert",
+   "label": "CNC Kitchen M2×3 热熔铜螺母",
+   "model": "schematic",
+   "note": "各家不一样，买之前对一下外径。滚花没画，画成光的一整圈。商品页上的数，没量过：用到它的检查报未查。",
+   "size": {
+    "diameter": {
+     "value": 3.6,
+     "source": "estimated",
+     "ref": [
+      "bdw"
+     ],
+     "note": "滚花外径"
+    },
+    "length": {
+     "value": 3,
+     "source": "estimated",
+     "ref": [
+      "bdw"
+     ]
+    }
+   },
+   "draw_ref": [
+    "bdw"
+   ],
+   "draw": {
+    "shape": "insert",
+    "diameter": 3.6,
+    "length": 3,
+    "thread": 2
+   }
+  },
+  {
+   "id": "insert-m2.5-4.6x4",
+   "family": "insert",
+   "label": "CNC Kitchen M2.5×4 热熔铜螺母",
+   "model": "schematic",
+   "note": "各家不一样，买之前对一下外径。滚花没画，画成光的一整圈。商品页上的数，没量过：用到它的检查报未查。",
+   "size": {
+    "diameter": {
+     "value": 4.6,
+     "source": "estimated",
+     "ref": [
+      "bdw"
+     ],
+     "note": "滚花外径"
+    },
+    "length": {
+     "value": 4,
+     "source": "estimated",
+     "ref": [
+      "bdw"
+     ]
+    }
+   },
+   "draw_ref": [
+    "bdw"
+   ],
+   "draw": {
+    "shape": "insert",
+    "diameter": 4.6,
+    "length": 4,
+    "thread": 2.5
+   }
+  },
+  {
+   "id": "insert-m3-4.6x3",
+   "family": "insert",
+   "label": "CNC Kitchen M3×3 热熔铜螺母",
+   "model": "schematic",
+   "note": "各家不一样，买之前对一下外径。滚花没画，画成光的一整圈。商品页上的数，没量过：用到它的检查报未查。",
+   "size": {
+    "diameter": {
+     "value": 4.6,
+     "source": "estimated",
+     "ref": [
+      "bdw"
+     ],
+     "note": "滚花外径"
+    },
+    "length": {
+     "value": 3,
+     "source": "estimated",
+     "ref": [
+      "bdw"
+     ]
+    }
+   },
+   "draw_ref": [
+    "bdw"
+   ],
+   "draw": {
+    "shape": "insert",
+    "diameter": 4.6,
+    "length": 3,
+    "thread": 3
+   }
+  },
+  {
+   "id": "insert-m3-4.6x5.7",
+   "family": "insert",
+   "label": "CNC Kitchen M3×5.7 热熔铜螺母",
+   "model": "schematic",
+   "note": "各家不一样，买之前对一下外径。滚花没画，画成光的一整圈。商品页上的数，没量过：用到它的检查报未查。",
+   "size": {
+    "diameter": {
+     "value": 4.6,
+     "source": "estimated",
+     "ref": [
+      "bdw"
+     ],
+     "note": "滚花外径"
+    },
+    "length": {
+     "value": 5.7,
+     "source": "estimated",
+     "ref": [
+      "bdw"
+     ]
+    }
+   },
+   "draw_ref": [
+    "bdw"
+   ],
+   "draw": {
+    "shape": "insert",
+    "diameter": 4.6,
+    "length": 5.7,
+    "thread": 3
+   }
+  },
+  {
+   "id": "insert-m3-5x4",
+   "family": "insert",
+   "label": "CNC Kitchen M3×5×4 热熔铜螺母",
+   "model": "schematic",
+   "note": "各家不一样，买之前对一下外径。滚花没画，画成光的一整圈。商品页上的数，没量过：用到它的检查报未查。",
+   "size": {
+    "diameter": {
+     "value": 5.0,
+     "source": "estimated",
+     "ref": [
+      "bdw"
+     ],
+     "note": "滚花外径"
+    },
+    "length": {
+     "value": 4,
+     "source": "estimated",
+     "ref": [
+      "bdw"
+     ]
+    }
+   },
+   "draw_ref": [
+    "bdw"
+   ],
+   "draw": {
+    "shape": "insert",
+    "diameter": 5.0,
+    "length": 4,
+    "thread": 3
+   }
+  },
+  {
+   "id": "insert-m3-4.2x5",
+   "family": "insert",
+   "label": "M3×5×4.2 热熔铜螺母",
+   "model": "schematic",
+   "note": "各家不一样，买之前对一下外径。滚花没画，画成光的一整圈。商品页上的数，没量过：用到它的检查报未查。",
+   "size": {
+    "diameter": {
+     "value": 4.2,
+     "source": "estimated",
+     "ref": [
+      "xiaobu-hw"
+     ],
+     "note": "滚花外径"
+    },
+    "length": {
+     "value": 5,
+     "source": "estimated",
+     "ref": [
+      "xiaobu-hw"
+     ]
+    }
+   },
+   "draw_ref": [
+    "xiaobu-hw"
+   ],
+   "draw": {
+    "shape": "insert",
+    "diameter": 4.2,
+    "length": 5,
+    "thread": 3
+   }
+  },
+  {
+   "id": "iso4032-m2",
+   "family": "nut",
+   "label": "M2 六角螺母",
+   "model": "exact",
+   "note": "ISO 4032（和 DIN 934 一样大）。按最大的画；内孔画成螺纹最小的内径，角上的倒角没画。",
+   "about": {
+    "对边": {
+     "value": 4,
+     "source": "drawing",
+     "range": [
+      3.82,
+      4
+     ],
+     "ref": [
+      "fasten-4032",
+      "westfield-934"
+     ]
+    },
+    "厚": {
+     "value": 1.6,
+     "source": "drawing",
+     "range": [
+      1.35,
+      1.6
+     ],
+     "ref": [
+      "fasten-4032",
+      "westfield-934"
+     ]
+    }
+   },
+   "draw_ref": [
+    "fasten-4032",
+    "westfield-934",
+    "optimas-6g"
+   ],
+   "draw": {
+    "shape": "nut",
+    "across": 4,
+    "thick": 1.6,
+    "bore": 1.567
+   }
+  },
+  {
+   "id": "iso4032-m2.5",
+   "family": "nut",
+   "label": "M2.5 六角螺母",
+   "model": "exact",
+   "note": "ISO 4032（和 DIN 934 一样大）。按最大的画；内孔画成螺纹最小的内径，角上的倒角没画。",
+   "about": {
+    "对边": {
+     "value": 5,
+     "source": "drawing",
+     "range": [
+      4.82,
+      5
+     ],
+     "ref": [
+      "fasten-4032",
+      "westfield-934"
+     ]
+    },
+    "厚": {
+     "value": 2,
+     "source": "drawing",
+     "range": [
+      1.75,
+      2
+     ],
+     "ref": [
+      "fasten-4032",
+      "westfield-934"
+     ]
+    }
+   },
+   "draw_ref": [
+    "fasten-4032",
+    "westfield-934",
+    "ganter-13"
+   ],
+   "draw": {
+    "shape": "nut",
+    "across": 5,
+    "thick": 2,
+    "bore": 2.013
+   }
+  },
+  {
+   "id": "iso4032-m3",
+   "family": "nut",
+   "label": "M3 六角螺母",
+   "model": "exact",
+   "note": "ISO 4032（和 DIN 934 一样大）。按最大的画；内孔画成螺纹最小的内径，角上的倒角没画。",
+   "about": {
+    "对边": {
+     "value": 5.5,
+     "source": "drawing",
+     "range": [
+      5.32,
+      5.5
+     ],
+     "ref": [
+      "fasten-4032",
+      "westfield-934"
+     ]
+    },
+    "厚": {
+     "value": 2.4,
+     "source": "drawing",
+     "range": [
+      2.15,
+      2.4
+     ],
+     "ref": [
+      "fasten-4032",
+      "westfield-934"
+     ]
+    }
+   },
+   "draw_ref": [
+    "fasten-4032",
+    "westfield-934",
+    "ganter-13"
+   ],
+   "draw": {
+    "shape": "nut",
+    "across": 5.5,
+    "thick": 2.4,
+    "bore": 2.459
+   }
+  },
+  {
+   "id": "623zz",
+   "family": "bearing",
+   "label": "623ZZ 轴承（3×10×4）",
+   "model": "exact",
+   "note": "带两面铁盖。画成从内孔到外圈的一整圈，盖子比端面凹进去的一点没画。",
+   "about": {
+    "内径": {
+     "value": 3,
+     "source": "drawing",
+     "range": [
+      2.992,
+      3
+     ],
+     "ref": [
+      "nsk-mini",
+      "albeco"
+     ]
+    },
+    "外径": {
+     "value": 10,
+     "source": "drawing",
+     "range": [
+      9.992,
+      10
+     ],
+     "ref": [
+      "nsk-mini",
+      "albeco"
+     ]
+    },
+    "宽": {
+     "value": 4,
+     "source": "drawing",
+     "range": [
+      3.88,
+      4
+     ],
+     "ref": [
+      "nsk-mini",
+      "albeco"
+     ]
+    }
+   },
+   "draw_ref": [
+    "nsk-mini"
+   ],
+   "draw": {
+    "shape": "bearing",
+    "bore": 3,
+    "outer": 10,
+    "width": 4,
+    "corner": 0.15
+   }
+  },
+  {
+   "id": "624zz",
+   "family": "bearing",
+   "label": "624ZZ 轴承（4×13×5）",
+   "model": "exact",
+   "note": "带两面铁盖。画成从内孔到外圈的一整圈，盖子比端面凹进去的一点没画。",
+   "about": {
+    "内径": {
+     "value": 4,
+     "source": "drawing",
+     "range": [
+      3.992,
+      4
+     ],
+     "ref": [
+      "nsk-mini",
+      "albeco"
+     ]
+    },
+    "外径": {
+     "value": 13,
+     "source": "drawing",
+     "range": [
+      12.992,
+      13
+     ],
+     "ref": [
+      "nsk-mini",
+      "albeco"
+     ]
+    },
+    "宽": {
+     "value": 5,
+     "source": "drawing",
+     "range": [
+      4.88,
+      5
+     ],
+     "ref": [
+      "nsk-mini",
+      "albeco"
+     ]
+    }
+   },
+   "draw_ref": [
+    "nsk-mini"
+   ],
+   "draw": {
+    "shape": "bearing",
+    "bore": 4,
+    "outer": 13,
+    "width": 5,
+    "corner": 0.2
+   }
+  },
+  {
+   "id": "625zz",
+   "family": "bearing",
+   "label": "625ZZ 轴承（5×16×5）",
+   "model": "exact",
+   "note": "带两面铁盖。画成从内孔到外圈的一整圈，盖子比端面凹进去的一点没画。",
+   "about": {
+    "内径": {
+     "value": 5,
+     "source": "drawing",
+     "range": [
+      4.992,
+      5
+     ],
+     "ref": [
+      "nsk-mini",
+      "albeco"
+     ]
+    },
+    "外径": {
+     "value": 16,
+     "source": "drawing",
+     "range": [
+      15.992,
+      16
+     ],
+     "ref": [
+      "nsk-mini",
+      "albeco"
+     ]
+    },
+    "宽": {
+     "value": 5,
+     "source": "drawing",
+     "range": [
+      4.88,
+      5
+     ],
+     "ref": [
+      "nsk-mini",
+      "albeco"
+     ]
+    }
+   },
+   "draw_ref": [
+    "nsk-mini"
+   ],
+   "draw": {
+    "shape": "bearing",
+    "bore": 5,
+    "outer": 16,
+    "width": 5,
+    "corner": 0.3
+   }
+  },
+  {
+   "id": "608zz",
+   "family": "bearing",
+   "label": "608ZZ 轴承（8×22×7）",
+   "model": "exact",
+   "note": "带两面铁盖。画成从内孔到外圈的一整圈，盖子比端面凹进去的一点没画。",
+   "about": {
+    "内径": {
+     "value": 8,
+     "source": "drawing",
+     "range": [
+      7.992,
+      8
+     ],
+     "ref": [
+      "nsk-mini",
+      "albeco"
+     ]
+    },
+    "外径": {
+     "value": 22,
+     "source": "drawing",
+     "range": [
+      21.991,
+      22
+     ],
+     "ref": [
+      "nsk-mini",
+      "albeco"
+     ]
+    },
+    "宽": {
+     "value": 7,
+     "source": "drawing",
+     "range": [
+      6.88,
+      7
+     ],
+     "ref": [
+      "nsk-mini",
+      "albeco"
+     ]
+    }
+   },
+   "draw_ref": [
+    "nsk-mini"
+   ],
+   "draw": {
+    "shape": "bearing",
+    "bore": 8,
+    "outer": 22,
+    "width": 7,
+    "corner": 0.3
+   }
+  },
+  {
+   "id": "683zz",
+   "family": "bearing",
+   "label": "683ZZ 轴承（3×7×3）",
+   "model": "exact",
+   "note": "带两面铁盖。画成从内孔到外圈的一整圈，盖子比端面凹进去的一点没画。",
+   "about": {
+    "内径": {
+     "value": 3,
+     "source": "drawing",
+     "range": [
+      2.992,
+      3
+     ],
+     "ref": [
+      "nsk-mini",
+      "albeco"
+     ]
+    },
+    "外径": {
+     "value": 7,
+     "source": "drawing",
+     "range": [
+      6.992,
+      7
+     ],
+     "ref": [
+      "nsk-mini",
+      "albeco"
+     ]
+    },
+    "宽": {
+     "value": 3,
+     "source": "drawing",
+     "range": [
+      2.88,
+      3
+     ],
+     "ref": [
+      "nsk-mini",
+      "albeco"
+     ]
+    }
+   },
+   "draw_ref": [
+    "nsk-mini"
+   ],
+   "draw": {
+    "shape": "bearing",
+    "bore": 3,
+    "outer": 7,
+    "width": 3,
+    "corner": 0.1
+   }
+  },
+  {
+   "id": "693zz",
+   "family": "bearing",
+   "label": "693ZZ 轴承（3×8×4）",
+   "model": "exact",
+   "note": "带两面铁盖。画成从内孔到外圈的一整圈，盖子比端面凹进去的一点没画。",
+   "about": {
+    "内径": {
+     "value": 3,
+     "source": "drawing",
+     "range": [
+      2.992,
+      3
+     ],
+     "ref": [
+      "nsk-mini",
+      "albeco"
+     ]
+    },
+    "外径": {
+     "value": 8,
+     "source": "drawing",
+     "range": [
+      7.992,
+      8
+     ],
+     "ref": [
+      "nsk-mini",
+      "albeco"
+     ]
+    },
+    "宽": {
+     "value": 4,
+     "source": "drawing",
+     "range": [
+      3.88,
+      4
+     ],
+     "ref": [
+      "nsk-mini",
+      "albeco"
+     ]
+    }
+   },
+   "draw_ref": [
+    "nsk-mini"
+   ],
+   "draw": {
+    "shape": "bearing",
+    "bore": 3,
+    "outer": 8,
+    "width": 4,
+    "corner": 0.15
+   }
+  },
+  {
+   "id": "mr63zz",
+   "family": "bearing",
+   "label": "MR63ZZ 轴承（3×6×2.5）",
+   "model": "exact",
+   "note": "带两面铁盖。画成从内孔到外圈的一整圈，盖子比端面凹进去的一点没画。",
+   "about": {
+    "内径": {
+     "value": 3,
+     "source": "drawing",
+     "range": [
+      2.992,
+      3
+     ],
+     "ref": [
+      "nsk-mini",
+      "albeco"
+     ]
+    },
+    "外径": {
+     "value": 6,
+     "source": "drawing",
+     "range": [
+      5.992,
+      6
+     ],
+     "ref": [
+      "nsk-mini",
+      "albeco"
+     ]
+    },
+    "宽": {
+     "value": 2.5,
+     "source": "drawing",
+     "range": [
+      2.38,
+      2.5
+     ],
+     "ref": [
+      "nsk-mini",
+      "albeco"
+     ]
+    }
+   },
+   "draw_ref": [
+    "nsk-mini"
+   ],
+   "draw": {
+    "shape": "bearing",
+    "bore": 3,
+    "outer": 6,
+    "width": 2.5,
+    "corner": 0.1
+   }
+  },
+  {
+   "id": "mr105zz",
+   "family": "bearing",
+   "label": "MR105ZZ 轴承（5×10×4）",
+   "model": "exact",
+   "note": "带两面铁盖。画成从内孔到外圈的一整圈，盖子比端面凹进去的一点没画。",
+   "about": {
+    "内径": {
+     "value": 5,
+     "source": "drawing",
+     "range": [
+      4.992,
+      5
+     ],
+     "ref": [
+      "nsk-mini",
+      "albeco"
+     ]
+    },
+    "外径": {
+     "value": 10,
+     "source": "drawing",
+     "range": [
+      9.992,
+      10
+     ],
+     "ref": [
+      "nsk-mini",
+      "albeco"
+     ]
+    },
+    "宽": {
+     "value": 4,
+     "source": "drawing",
+     "range": [
+      3.88,
+      4
+     ],
+     "ref": [
+      "nsk-mini",
+      "albeco"
+     ]
+    }
+   },
+   "draw_ref": [
+    "nsk-mini"
+   ],
+   "draw": {
+    "shape": "bearing",
+    "bore": 5,
+    "outer": 10,
+    "width": 4,
+    "corner": 0.15
+   }
+  },
+  {
+   "id": "sts3215",
+   "family": "servo",
+   "kind": "bought",
+   "label": "STS3215 舵机（7.4 V 版）",
+   "model": "schematic",
+   "note": "外壳按实测和规格书里大的那个画。正面的凸起是照图量的；安装孔的直径没查到，没画，线和插头也没画。",
+   "size": {
+    "mass_g": {
+     "value": 55,
+     "source": "drawing",
+     "range": [
+      54,
+      56
+     ],
+     "ref": [
+      "feetech-3215"
+     ],
+     "note": "规格书是 12 V 版的，和 7.4 V 版同一个壳"
+    },
+    "travel_deg": {
+     "value": 360,
+     "source": "estimated",
+     "ref": [
+      "feetech-3215"
+     ],
+     "note": "规格书写 0 到 4095 步是 360°，没写误差；没有机械限位"
+    },
+    "stall_kgcm": {
+     "7.4": {
+      "value": 19.5,
+      "source": "estimated",
+      "ref": [
+       "xiaobu-arm"
+      ],
+      "note": "商品页上的数；6 V 时没查到"
+     }
+    }
+   },
+   "about": {
+    "长": {
+     "value": 45.2,
+     "source": "measured",
+     "range": [
+      45.15,
+      45.25
+     ],
+     "ref": [
+      "xiaobu-arm",
+      "feetech-3215"
+     ],
+     "note": "2026-12-09 卡尺量，1 个；规格书 45.23"
+    },
+    "宽": {
+     "value": 24.85,
+     "source": "measured",
+     "range": [
+      24.73,
+      24.9
+     ],
+     "ref": [
+      "xiaobu-arm",
+      "feetech-3215"
+     ],
+     "note": "2026-12-09 卡尺量，1 个；规格书 24.73"
+    },
+    "厚（不算轴和凸台）": {
+     "value": 33,
+     "source": "measured",
+     "range": [
+      32.95,
+      33.05
+     ],
+     "ref": [
+      "xiaobu-arm"
+     ],
+     "note": "2026-12-09 卡尺量，1 个"
+    },
+    "轴离近的一头": {
+     "value": 9.9,
+     "source": "measured",
+     "range": [
+      9.85,
+      9.95
+     ],
+     "ref": [
+      "xiaobu-arm"
+     ],
+     "note": "2026-12-09 卡尺量，1 个"
+    },
+    "轴的外径": {
+     "value": 5.8,
+     "source": "measured",
+     "range": [
+      5.75,
+      5.9
+     ],
+     "ref": [
+      "xiaobu-arm",
+      "feetech-3215"
+     ],
+     "note": "2026-12-09 卡尺量，1 个；规格书 5.9"
+    },
+    "轴露出": {
+     "value": 3.7,
+     "source": "measured",
+     "range": [
+      3.4,
+      3.75
+     ],
+     "ref": [
+      "xiaobu-arm",
+      "feetech-3215"
+     ],
+     "note": "2026-12-09 卡尺量，1 个；规格书 3.4"
+    },
+    "背面凸台": {
+     "value": 6,
+     "source": "measured",
+     "range": [
+      5.95,
+      6.05
+     ],
+     "ref": [
+      "xiaobu-arm",
+      "feetech-3215"
+     ],
+     "note": "2026-12-09 卡尺量，1 个；规格书 6"
+    }
+   },
+   "draw_ref": [
+    "xiaobu-arm",
+    "feetech-3215"
+   ],
+   "draw": {
+    "shape": "sts3215"
+   }
+  },
+  {
+   "id": "sts3215-horn",
+   "family": "horn",
+   "kind": "bought",
+   "label": "STS3215 金属舵盘（主）",
+   "model": "schematic",
+   "note": "随舵机来的，没量过。外径两份图写的不一样（19.95 和 19.2），按大的画。",
+   "about": {
+    "外径": {
+     "value": 19.95,
+     "source": "drawing",
+     "range": [
+      19.2,
+      19.95
+     ],
+     "ref": [
+      "xiaobu-arm"
+     ],
+     "note": "照规格书和另一份图，两处不一样，这是两头"
+    },
+    "法兰厚": {
+     "value": 2.5,
+     "source": "estimated",
+     "ref": [
+      "xiaobu-arm"
+     ],
+     "note": "照图，没写公差"
+    },
+    "四个 M3 孔所在的圆": {
+     "value": 14,
+     "source": "estimated",
+     "ref": [
+      "xiaobu-arm"
+     ],
+     "note": "照图，没写公差"
+    }
+   },
+   "draw_ref": [
+    "xiaobu-arm"
+   ],
+   "draw": {
+    "shape": "sts3215_horn"
+   }
+  },
+  {
+   "id": "sc09",
+   "family": "servo",
+   "kind": "bought",
+   "label": "SC09 舵机（SCS0009）",
+   "model": "schematic",
+   "note": "照规格书画，没量过外壳。齿轮盖有多长是照图量的；尾线从轴这一头的底角出来，没画。",
+   "size": {
+    "mass_g": {
+     "value": 13.2,
+     "source": "drawing",
+     "range": [
+      12.2,
+      14.2
+     ],
+     "ref": [
+      "feetech-0009"
+     ]
+    },
+    "travel_deg": {
+     "value": 300,
+     "source": "estimated",
+     "ref": [
+      "feetech-0009"
+     ],
+     "note": "规格书写 0 到 1024 步是 300°，没写误差"
+    },
+    "stall_kgcm": {
+     "4.8": {
+      "value": 1.89,
+      "source": "estimated",
+      "range": [
+       1.701,
+       2.079
+      ],
+      "ref": [
+       "feetech-0009"
+      ],
+      "note": "数是规格书的，没写公差，按同一家 STS3215 写的 ±10% 放"
+     },
+     "6": {
+      "value": 2.3,
+      "source": "estimated",
+      "range": [
+       2.07,
+       2.53
+      ],
+      "ref": [
+       "feetech-0009"
+      ],
+      "note": "数是规格书的，没写公差，按同一家 STS3215 写的 ±10% 放"
+     }
+    },
+    "speed_dps": {
+     "4.8": {
+      "value": 480,
+      "source": "estimated",
+      "range": [
+       432.0,
+       528.0
+      ],
+      "ref": [
+       "feetech-0009"
+      ],
+      "note": "空载，规格书写 0.125 秒转 60°；没写公差，按同一家 STS3215 写的 ±10% 放"
+     },
+     "6": {
+      "value": 600,
+      "source": "estimated",
+      "range": [
+       540.0,
+       660.0
+      ],
+      "ref": [
+       "feetech-0009"
+      ],
+      "note": "空载，规格书写 0.1 秒转 60°；没写公差，按同一家 STS3215 写的 ±10% 放"
+     }
+    }
+   },
+   "about": {
+    "长": {
+     "value": 23.3,
+     "source": "drawing",
+     "range": [
+      23.2,
+      23.3
+     ],
+     "ref": [
+      "feetech-0009"
+     ],
+     "note": "图上 23.3，表里 23.2"
+    },
+    "宽": {
+     "value": 12.1,
+     "source": "estimated",
+     "ref": [
+      "feetech-0009"
+     ],
+     "note": "没写公差"
+    },
+    "高（不算轴）": {
+     "value": 25.25,
+     "source": "estimated",
+     "ref": [
+      "feetech-0009"
+     ],
+     "note": "没写公差"
+    },
+    "两个耳孔的距离": {
+     "value": 28.5,
+     "source": "estimated",
+     "ref": [
+      "feetech-0009"
+     ],
+     "note": "没写公差"
+    },
+    "耳孔": {
+     "value": 2,
+     "source": "estimated",
+     "ref": [
+      "feetech-0009"
+     ],
+     "note": "没写公差"
+    },
+    "轴的外径": {
+     "value": 3.95,
+     "source": "estimated",
+     "ref": [
+      "feetech-0009"
+     ],
+     "note": "没写公差"
+    }
+   },
+   "draw_ref": [
+    "feetech-0009",
+    "xiaobu-arm"
+   ],
+   "draw": {
+    "shape": "sc09"
+   }
+  },
+  {
+   "id": "sc09-horn-short",
+   "family": "horn",
+   "kind": "bought",
+   "label": "SC09 短单臂舵盘",
+   "model": "schematic",
+   "note": "塑料的，随舵机来。外形按最大可能画，比实物大一圈；两个厚度和两个孔量过。",
+   "about": {
+    "臂厚": {
+     "value": 1.49,
+     "source": "measured",
+     "range": [
+      1.44,
+      1.54
+     ],
+     "ref": [
+      "xiaobu-arm"
+     ],
+     "note": "卡尺量，1 个，哪天量的没记"
+    },
+    "总厚": {
+     "value": 4.03,
+     "source": "measured",
+     "range": [
+      3.98,
+      4.08
+     ],
+     "ref": [
+      "xiaobu-arm"
+     ],
+     "note": "卡尺量，1 个，哪天量的没记"
+    },
+    "第 2 个孔离轴": {
+     "value": 9.75,
+     "source": "measured",
+     "range": [
+      9.6,
+      9.9
+     ],
+     "ref": [
+      "xiaobu-arm"
+     ],
+     "note": "2026-12-13 量，1 个，约数"
+    },
+    "第 4 个孔离轴": {
+     "value": 14.4,
+     "source": "measured",
+     "range": [
+      14.25,
+      14.55
+     ],
+     "ref": [
+      "xiaobu-arm"
+     ],
+     "note": "2026-12-13 量，1 个，约数"
+    }
+   },
+   "draw_ref": [
+    "xiaobu-arm"
+   ],
+   "draw": {
+    "shape": "sc09_horn"
    }
   }
  ]
