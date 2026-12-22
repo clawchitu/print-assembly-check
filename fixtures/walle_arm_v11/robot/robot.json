@@ -90,6 +90,9 @@
    }
   }
  ],
+ "fixed": [
+  "fender_1"
+ ],
  "without": [
   "bracket",
   "bus_board"

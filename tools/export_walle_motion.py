@@ -142,7 +142,7 @@ def main(walle: str, commit: str, dest: str, expected: str) -> None:
         (dest / "robot" / "robot.json").write_text(json.dumps({
             "parts": extra, "joints": [{"id": "door", "label": "门", "axis": {"point": [round(v, 9) for v in hinge.position], "dir": [round(-v, 9) + 0.0 for v in way]},
                                         "base": "body", "moves": [n for n in ROBOT if n.startswith("door")], "drawn": 0, "limits": [0, 55], "from": said}],
-            "without": ["bracket", "bus_board"]}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+            "fixed": ["fender_1"], "without": ["bracket", "bus_board"]}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
         drawn = {plain(n): solid(s) for g in "AUFH" for n, _, s in groups[g]}
         which = {n: corners(s) for n, s in drawn.items()}
