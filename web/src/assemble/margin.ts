@@ -48,7 +48,7 @@ export function marginOf(t: Table, step: Step, base: readonly number[], issue: I
     sides: [{ instance: a.part, feature: theirs?.id ?? null }, { instance: mine, feature: own?.id ?? null }],
     now,
     need: limit.value,
-    mated: step.mates.some((m) => m.mine === own?.id && m.to.instance === a.part && m.to.feature === theirs?.id),
+    mated: !step.air?.mm && step.mates.some((m) => m.mine === own?.id && m.to.instance === a.part && m.to.feature === theirs?.id),
   };
 }
 

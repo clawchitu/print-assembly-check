@@ -1,0 +1,83 @@
+// 面对着面、不贴死：留多少空。页面只会贴平，设计里常留一点；贴死了撞、留一点不撞，是摆法的事，不是零件装不上。
+import type { Checked } from './service';
+import { type Asked, actionOf, lotOf } from './ask';
+import { find } from './mate';
+import { cross, dot, len, moved, scale, unit } from './pose';
+import { type Step, type Table, pieceOf, setPose } from './table';
+import type { Vec3 } from '../model/types';
+
+export interface Air {
+  mm: number;
+  by: 'guess' | 'person';
+  /** 猜的：为了哪一步不撞 */
+  for?: number;
+}
+/** 试这几种，从小的试起 */
+export const TRY = [0.1, 0.2, 0.3, 0.4, 0.5];
+export const MOST = 5;
+
+/** 从哪个件的面上退开、往哪边（台上的方向）。退开会把别处对好的弄歪，就不能退 */
+export function airOf(t: Table, s: Step): { from: string; out: Vec3 } | null {
+  if (actionOf(t, s) !== 'place') return null;
+  const lines = t.steps.flatMap((q) => q.mates.filter((m) => q.id === s.id || m.to.instance === s.id).map((m) => ({ q, m })));
+  const way = ({ m }: (typeof lines)[number]) => {
+    const f = find(t.pieces, m.to);
+    return f && unit(f.kind === 'plane' ? f.normal : f.axis.dir);
+  };
+  for (const one of lines) {
+    if (one.q.id !== s.id || one.m.kind !== 'flush') continue;
+    const out = way(one);
+    // 孔轴顺着退的方向，别的面和它垂直：退开以后都还对着
+    const kept = out && lines.every((x) => {
+      const d = x === one ? null : way(x);
+      return x === one || (d && (x.m.kind === 'flush' ? Math.abs(dot(d, out)) < 1e-6 : len(cross(d, out)) < 1e-6));
+    });
+    if (out && kept) return { from: one.m.to.instance, out };
+  }
+  return null;
+}
+/** 第 n 步留这么多空；退不了就是 null */
+export function withAir(t: Table, n: number, air: Air): Table | null {
+  const s = t.steps.find((x) => x.n === n);
+  const way = s && airOf(t, s);
+  if (!s || !way) return null;
+  const mm = Math.min(MOST, Math.max(0, Math.round(air.mm * 100) / 100));
+  const next = setPose(t, s.id, moved(pieceOf(t, s.id).pose, scale(way.out, mm - (s.air?.mm ?? 0))));
+  return { ...next, steps: next.steps.map((x) => (x.n === n ? { ...x, air: { ...air, mm } } : x)) };
+}
+/** 到第 n 步为止，留的空里有几处是猜的，写法和引擎的一样 */
+export const airGuesses = (t: Table, n: number) => lotOf(t, n).steps.filter((s) => s.n <= n && s.air?.by === 'guess').map((s) => `steps.${s.n}.air`);
+
+const homeOf = (got: Checked) => got.report?.items.find((x) => x.step === got.step && x.id.endsWith('.final_clear'));
+/** 到位后和哪几个件重叠；没有就是空的 */
+export function clashOf(got: Checked): string[] {
+  const i = homeOf(got);
+  return ((i?.status === 'fail' && i.details?.overlaps || []) as { part?: string }[]).flatMap((o) => o.part ?? []);
+}
+/** 可以退的几步：撞到的那个件的，和它自己的。人定过的不动 */
+export function airSteps(t: Table, n: number, clash: string[]): Step[] {
+  const lot = lotOf(t, n).steps.filter((s) => s.n <= n);
+  return [...lot.filter((s) => s.n < n && clash.includes(s.id)), ...lot.filter((s) => s.n === n)].filter((s) => s.air?.by !== 'person' && airOf(t, s));
+}
+
+export interface Found {
+  step: number;
+  mm: number;
+}
+/** 一种一种试，头一个不撞的就是它。退的是前面那步时，那一步自己也不能撞上别的 */
+export async function findAir(t: Table, n: number, clash: string[], ask: (t: Table, n: number) => Asked, check: (a: Asked) => Promise<Checked>): Promise<Found | null> {
+  for (const mm of TRY) {
+    for (const s of airSteps(t, n, clash)) {
+      const table = withAir(t, s.n, { mm, by: 'guess', for: n });
+      if (!table) continue;
+      let clear = true;
+      for (const k of new Set([n, s.n])) {
+        // 没查成的不算不撞
+        clear = homeOf(await check(ask(table, k)))?.status === 'pass';
+        if (!clear) break;
+      }
+      if (clear) return { step: s.n, mm };
+    }
+  }
+  return null;
+}

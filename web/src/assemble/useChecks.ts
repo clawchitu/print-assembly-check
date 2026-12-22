@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { type Asked, type Fit, type Guessed, type Known, type OutStep, Sent, askFor, fitsKey, withHeld } from './ask';
+import { type Found, airGuesses, airSteps, clashOf, findAir } from './air';
 import { Checker, type Link, type State, sigOf } from './checker';
-import { type Look, check, keyNow, look, readSamples, wait } from './service';
+import { type Checked, type Look, check, keyNow, look, readSamples, wait } from './service';
 import type { Table } from './table';
 
 const FITS: string[] = ['tight', 'slip', 'loose', 'self_tap', 'heat_set'] satisfies Fit[];
@@ -14,11 +15,13 @@ export interface Checks {
   of: (n: number) => State | null;
   /** 第 n 步按什么交的 */
   stepOf: (n: number) => OutStep | null;
+  /** 第 n 步贴死了会撞：留多少空就不撞；none 是都试过了还撞 */
+  airOf: (n: number) => Found | 'none' | null;
   again: () => void;
 }
 
 /** 台上每一步查得怎么样。table 是松了手的样子；first 是人正看着的那一步，先查它 */
-export function useChecks(table: Table, parts: (Known & { sample?: boolean })[], first: number | null): Checks {
+export function useChecks(table: Table, parts: (Known & { sample?: boolean })[], first: number | null, onAir: (from: Table, f: Found, n: number) => void = () => {}): Checks {
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const [guessed, setGuessed] = useState<Record<string, Guessed>>({});
   const [sent] = useState(() => new Sent());
@@ -73,6 +76,41 @@ export function useChecks(table: Table, parts: (Known & { sample?: boolean })[],
   }, [c, asked, first]);
   useEffect(() => () => c.stop(), [c]);
 
-  const states = asked.map((a) => c.stateOf(a));
-  return { link: c.link, of: (n) => (c.link === 'off' ? null : states[n - 1] ?? null), stepOf: (n) => asked[n - 1]?.table.steps.at(-1) ?? null, again: () => c.again() };
+  const raw = asked.map((a) => c.stateOf(a));
+  // 到位就撞的：先试试留一点空还撞不撞，试完才下结论。同一个样子只试一次，人撤销回来就不再替他改
+  const [tried] = useState(() => new Map<string, Found | 'none' | null>());
+  const stuck = c.link !== 'on' || table.held ? [] : raw.flatMap((s, i) => {
+    const clash = s.at === 'done' ? clashOf(s.got) : [];
+    return clash.length && !tried.has(sigOf(asked[i])) && airSteps(table, i + 1, clash).length ? [{ n: i + 1, clash, sig: sigOf(asked[i]) }] : [];
+  });
+  const job = stuck[0];
+  const [since] = useState(() => new Map<string, number>());
+  const tell = useRef(onAir);
+  tell.current = onAir;
+  useEffect(() => {
+    if (!job) return;
+    const stop = new AbortController();
+    const lane = `air-${Math.random().toString(36).slice(2, 10)}`;
+    findAir(table, job.n, job.clash, (t, n) => askFor(t, n, parts, sent, guessed), (a) => check(a, lane, stop.signal)).then((f) => f ?? 'none', () => null).then((f) => {
+      if (stop.signal.aborted) return;
+      // null：没试成，什么也不说
+      tried.set(job.sig, f);
+      if (f && f !== 'none') tell.current(table, f, job.n);
+      redraw();
+    });
+    return () => stop.abort();
+  }, [job?.sig, table, parts]);
+  for (const x of stuck) if (!since.has(x.sig)) since.set(x.sig, Date.now());
+  const states = raw.map((s, i): State => (stuck.some((x) => x.n === i + 1) ? { at: 'busy', since: since.get(sigOf(asked[i]))! } : s.at === 'done' ? { at: 'done', got: guessedAir(s.got, airGuesses(table, i + 1)) } : s));
+  return { link: c.link, of: (n) => (c.link === 'off' ? null : states[n - 1] ?? null), stepOf: (n) => asked[n - 1]?.table.steps.at(-1) ?? null, airOf: (n) => (asked[n - 1] ? tried.get(sigOf(asked[n - 1])) ?? null : null), again: () => c.again() };
+}
+
+/** 留的空是猜的：引擎不知道，记到它列的那几处里。同一份结果同一个对象，画的时候不用重算 */
+const added = new WeakMap<Checked, Map<string, Checked>>();
+function guessedAir(got: Checked, more: string[]): Checked {
+  if (!more.length) return got;
+  const all = added.get(got) ?? added.set(got, new Map()).get(got)!;
+  const key = more.join();
+  if (!all.has(key)) all.set(key, { ...got, guessed: [...got.guessed, ...more] });
+  return all.get(key)!;
 }

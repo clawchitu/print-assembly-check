@@ -328,6 +328,12 @@
 .as-steps .link {
   margin-left: auto;
 }
+.as-air {
+  margin: 0;
+}
+.as-air i {
+  color: var(--muted);
+}
 .as-note {
   width: 100%;
   padding: 8px 10px;

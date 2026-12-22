@@ -5,6 +5,7 @@ import { IssueList } from '../ui/IssueList';
 import { StatusMark } from '../ui/StatusMark';
 import { Agreed } from '../ui/Verdict';
 import { type Fit, type OutStep, type Said, actionOf, backward, canInsert, holdable, lotOf, wayOf } from './ask';
+import { airOf } from './air';
 import type { Link, State } from './checker';
 import { featureOf } from './features';
 import { headed } from './names';
@@ -194,6 +195,7 @@ export function Basis({ got, out, holes, table, step, nameOf, onSay, onOpenStep 
     { key: 'action', guess: !said.action, text: insert ? '压进去、拧进去' : '放上去', fix: canInsert(table, step) && <button className="link" onClick={() => onSay({ action: insert ? 'place' : 'insert' })}>改成{insert ? '放上去' : '压进去'}</button> },
     { key: 'way', guess: !said.dir, text: headed(wayOf(table, step)), fix: <button className="link" onClick={() => onSay({ dir: backward(table, step) })}>改成反方向</button> },
   ];
+  if (step.air) rows.push({ key: 'air', guess: step.air.by === 'guess', text: `和 ${nameOf(airOf(table, step)?.from ?? step.mates[0].to.instance)} 之间留空 ${mm2(step.air.mm)} mm`, fix: null });
   if (insert) {
     const hold = out.hold ?? [];
     const all = holdable(table, step);
