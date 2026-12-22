@@ -17,6 +17,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from heapq import heappop, heappush
 from itertools import product
+from typing import NamedTuple
 
 import build123d as bd
 
@@ -79,6 +80,13 @@ class Pull:
     why: str = ""                       # what could not be told
     ball: float = 0.0                   # mm: the thickest ball found in it
     exit: float | None = None           # mm: about how thick a ball gets out
+
+
+class Motion(NamedTuple):
+    """How far a rigid part can go at most: its point `at`, and how much more per mm away from that."""
+    at: tuple[float, float, float]
+    shift: float
+    turn: float
 
 
 class Holding:
@@ -303,33 +311,44 @@ class Holding:
         """{part: how far any point of it can move at most}, of those that cannot even turn: the base, what is driven or
         pressed into it, and what two parallel screws or pins that are so themselves go through. (A screw that is loose in the
         base and bites into the part may tilt; how far the part then goes is not worked out.)"""
-        firm, sure = dict.fromkeys(self.base, 0.0), [k for k in self.links if not k.why and k.kind in ("grip", "ring")]
-        steps = {s.id: s for s in self.pkg.steps}
-        more = True
+        sure, steps = [k for k in self.links if not k.why and k.kind in ("grip", "ring")], {s.id: s for s in self.pkg.steps}
+
+        def corners(*names: str) -> list[tuple]:
+            """Of what the boxes of these have in common."""
+            if not all(self.pkg.parts[n].usable for n in names):
+                return []
+            low, high = zip(*(self.body(n).box for n in names))
+            return list(product(*zip(map(max, *low, low[0]), map(min, *high, high[0]))))
+
+        def goes(m: Motion, points: list[tuple]) -> float:
+            return m.shift + m.turn * max(math.dist(m.at, p) for p in points) if points and m.turn else m.shift if points else math.inf
+        firm, more = dict.fromkeys(self.base, Motion((0.0, 0.0, 0.0), 0.0, 0.0)), True
         while more:
             more = False
             for k in sure:
                 if k.kind == "grip" and k.b in firm and k.a not in firm:
-                    firm[k.a], more = firm[k.b], True
+                    firm[k.a], more = firm[k.b], True           # as one with it: a long pin swings further than what it sits in
             for n in dict.fromkeys(k.b for k in sure if k.b not in firm):
+                if not (box := corners(n)):
+                    continue
+                middle, best = tuple((x + y) / 2 for x, y in zip(box[0], box[-1])), None
                 ties = []
-                for k in (k for k in sure if k.b == n and k.a in firm):
-                    ties.append((firm[k.a], k, self._plane(steps[k.step])))
-                box = self.body(n).box if self.pkg.parts[n].usable else None
-                best = None
-                for i, (p, k, one) in enumerate(ties):
-                    for q, m, two in ties[i + 1:]:
+                for k in (k for k in sure if k.b == n and k.a in firm):         # the part is on the pin somewhere in here
+                    if both := corners(n, k.a):
+                        ties.append((goes(firm[k.a], both) + k.across, max(math.dist(middle, x) for x in both), k, self._plane(steps[k.step])))
+                for i, (p, off, k, one) in enumerate(ties):
+                    for q, away, m, two in ties[i + 1:]:
                         gap = (two.origin - one.origin)
                         gap = (gap - one.z_dir * gap.dot(one.z_dir)).length
-                        if box is None or abs(one.z_dir.dot(two.z_dir)) < 1 - 1e-6 or gap < APART:
+                        if abs(one.z_dir.dot(two.z_dir)) < 1 - 1e-6 or gap < APART:
                             continue
-                        far = max(math.dist((x, y, z), tuple(one.origin)) for x, y, z in product(*zip(*box)))
-                        side, tip = max(p + k.across, q + m.across), max(k.along, m.along)
-                        all_ = side * (1 + 2 * far / gap) + tip * (1 + far / max(min(k.radius, m.radius), SEAT))
-                        best = all_ if best is None else min(best, all_)
+                        tip = max(k.along, m.along)
+                        turn = (p + q) / gap + tip / max(min(k.radius, m.radius), SEAT) + max(firm[k.a].turn, firm[m.a].turn)
+                        got = Motion(middle, max(p, q) + tip + turn * min(off, away), turn)
+                        best = got if best is None or goes(got, box) < goes(best, box) else best
                 if best is not None:
                     firm[n], more = best, True
-        return firm
+        return {n: goes(m, corners(n)) for n, m in firm.items()}
 
     def _reached(self, start: set[str]) -> set[str]:
         sure: dict[str, set[str]] = {}
@@ -613,7 +632,7 @@ def _item(hold: Holding, step: Step, name: str, deps: list[str], said: dict[tupl
     if pull:
         details["pulled"] = {"ways": pull.ways, "way_out": [round(x, 4) + 0.0 for x in pull.way] if pull.way else None, "with": [n for n in pull.group if n != name],
                              "stopped_by": sorted(pull.by), "stopped_by_loose": sorted(pull.loose)}
-    if pull and pull.exit:
+    if pull and pull.exit and pull.exit - pull.ball > cavity.blur(pull.ball / 2):
         details["ball_mm"], details["way_out_mm"] = round(pull.ball, 2), round(pull.exit, 1)
 
     def left(why: str, first: str | None = None) -> Item:
@@ -651,5 +670,6 @@ def _item(hold: Holding, step: Step, name: str, deps: list[str], said: dict[tupl
         first = said.setdefault(("loose", *names), next((i for n in names if (i := hold.item_of.get(n)) and i != iid), iid))
         return left(f"{me} 只被没证明固定的 {'、'.join(hold.label(n) for n in names[:3])}{' 等' if len(names) > 3 else ''} 挡着", first)
     walls = "、".join(hold.label(n) for n in sorted(pull.by)[:3]) + (" 等" if len(pull.by) > 3 else "")
-    gap = (f"出口大约 {pull.exit:.1f} mm，件里放得下 Ø{pull.ball:.1f} 的球，没围死，拐着弯可能出来" if pull.exit and pull.exit > pull.ball else "拐着弯、转着会不会出来没证明")
+    gap = (f"出口大约 {pull.exit:.1f} mm，件里放得下 Ø{pull.ball:.1f} 的球，没围死，拐着弯可能出来" if pull.exit and pull.exit - pull.ball > cavity.blur(pull.ball / 2) else
+           f"出口和件里放得下的球（Ø{pull.ball:.1f}）差不多大，出不出得去算不准" if pull.exit else "拐着弯、转着会不会出来没证明")
     return left(f"{me} 没证明留得住：原路和别的方向共 {pull.ways} 个，直着拉都被 {walls} 挡住；但{gap}。装的时候倒过来试一下。要变通过：把出口收小，或加一个后装的挡件")

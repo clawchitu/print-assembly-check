@@ -401,3 +401,39 @@ def test_what_a_screwed_cover_presses_on_is_not_said_to_fall_out(tmp_path, betwe
         holes += [at(f"c{i}", "cover", [x, 0], 19, 16, 3.4, "loose"), at(f"b{i}", "base", [x, 0], 10, 0, 2.5, "self_tap")]
     r = bolted(tmp_path / "p", {"base": base, **between, "cover": cover}, screws, holes)
     assert r["cover"].status == PASS and all(r[n].status == UNCHECKED and "这个力没查" in r[n].summary for n in between)
+
+
+def test_a_long_pin_swings_further_than_the_arm_it_sits_in(tmp_path):
+    """The arm tilts by 2 degrees under its screws; the end of the pin, 200 mm down, goes 7 mm to the side."""
+    z = -200
+    base = box(-14, 14, -12, 12, z - 45, z - 40) + cyl(3.4, z - 40, z)
+    arm = box(-10.5, 10.5, -4.5, 4.5, 0, 3) - cyl(2.95, -1, 4)
+    pin, collar = cyl(3, z + 0.5, 3), cyl(4.2, z + 10.1, z + 14) - cyl(2.95, z + 9, z + 15)
+    bush = cyl(3.6, z, z + 10) - cyl(3.1, z - 1, z + 11)
+    screws = {"pin": (pin, [0, 0], ["g", "k", "l"])}
+    holes = [at("g", "arm", [0, 0], 3, 0, 5.9, "tight"), at("k", "collar", [0, 0], z + 14, z + 10.1, 5.9, "tight"), at("l", "bush", [0, 0], z + 10, z, 6.2, "slip")]
+    for x, a, b in ((-8, -14, -10), (8, 10, 14)):
+        base += box(a, b, -12, 12, z - 45, -8) + box(min(a, x - 2), max(b, x + 2), -2, 2, -12, -8) + cyl(2, -9, 0, x)
+        base, arm = base - cyl(1.25, -11.9, 1, x), arm - cyl(1.7, -1, 4, x)
+        screws[f"s{x}"] = (bolt(x, 0, 3.15, head=2, deep=12), [x, 0], [f"c{x}", f"b{x}"])
+        holes += [at(f"c{x}", "arm", [x, 0], 3, 0, 3.4, "loose"), at(f"b{x}", "base", [x, 0], 0, -9, 2.5, "self_tap")]
+
+    def turned(s, deg, down=0.0):
+        return bd.Pos(0, -2, 0.001) * bd.Rot(deg, 0, 0) * bd.Pos(0, 2, -down) * s
+
+    def meet(a, b):
+        c = a & b
+        return c is not None and sum(s.volume for s in c.solids()) > 1e-6
+    fixed = [base, *(s for n, (s, _, _) in screws.items() if n != "pin")]
+    for k in range(0, 22, 3):           # the way out: it tilts, then the bush slides off
+        assert not any(meet(turned(m, k / 10, d), f) for m, d in ((arm, 0), (pin, 0), (collar, 0), (bush, -0.09)) for f in fixed)
+    for k in range(0, 21, 2):
+        assert not any(meet(turned(bush, 2.1, k - 0.09), f) for f in [*fixed, *(turned(m, 2.1) for m in (arm, pin, collar))])
+    r = bolted(tmp_path / "p", {"base": base, "bush": bush, "collar": collar, "arm": arm}, screws, holes)
+    assert r["arm"].status == PASS and r["bush"].status == UNCHECKED, r["bush"].summary
+
+
+def test_a_way_out_about_as_big_as_the_ball_is_not_given_as_a_size(tmp_path):
+    ball = bd.Pos(3.2, 3.2, 3.0) * bd.Sphere(3)
+    it = put(tmp_path / "p", {"base": bent(5.9), "ball": ball})["ball"]
+    assert it.status == UNCHECKED and "算不准" in it.summary and "way_out_mm" not in it.details

@@ -124,10 +124,15 @@ def way_out(walls: Walls, middle, radius: float) -> float | None:
     low, high = radius, radius * 1.5
     if not walls.closed(middle, high, FINE[0]) or walls.closed(middle, low, FINE[1]) is not None:
         return None             # as open as that, or not open at all: then it was the play of the walls that left it in doubt
-    while high - low > 0.03 * radius:
+    while high - low > 0.01 * radius:
         mid = (low + high) / 2
         got = walls.closed(middle, mid, FINE[1])
         if got is UNSURE:
             return None
         low, high = (mid, high) if got is None else (low, mid)
     return 2 * high - high / FINE[1] * math.sqrt(3) / 2 - SKIN
+
+
+def blur(radius: float) -> float:
+    """How far off `way_out` may be for a ball about this big."""
+    return radius / FINE[1] * math.sqrt(3) / 2 + SKIN + 0.02 * radius
