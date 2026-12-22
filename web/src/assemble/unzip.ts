@@ -17,7 +17,8 @@ export async function unzip(f: File): Promise<File[]> {
     const [how, size, whole, nameLen, extra, note, head] = [v.getUint16(at + 10, true), v.getUint32(at + 20, true), v.getUint32(at + 24, true), v.getUint16(at + 28, true), v.getUint16(at + 30, true), v.getUint16(at + 32, true), v.getUint32(at + 42, true)];
     const path = new TextDecoder().decode(new Uint8Array(buf, at + 46, nameLen));
     at += 46 + nameLen + extra + note;
-    if (path.endsWith('/')) continue;
+    // 苹果电脑压的会多带一份说明，不是零件
+    if (path.endsWith('/') || path.startsWith('__MACOSX/') || path.split('/').pop()!.startsWith('._')) continue;
     if (head + 30 > buf.byteLength || v.getUint32(head, true) !== 0x04034b50 || (how !== 0 && how !== 8)) throw bad;
     if ((total += whole) > MOST) throw new Error('这个 zip 太大了');
     const from = head + 30 + v.getUint16(head + 26, true) + v.getUint16(head + 28, true);

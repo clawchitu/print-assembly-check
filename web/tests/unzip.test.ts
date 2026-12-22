@@ -15,5 +15,7 @@ describe('打开 zip', () => {
     const good = zip({ 'a.step': 'x'.repeat(3000) });
     for (const bad of [new Uint8Array(0), new TextEncoder().encode('hello'), good.slice(0, -30), good.slice(20), zip({ 'a.step': 'x'.repeat(3000) }, { lie: -10 }), zip({ 'a.step': 'x' }, { lie: 5 })]) await expect(unzip(file(bad))).rejects.toThrow('这个 zip 读不了');
     await expect(unzip(file(zip({ 'a.step': 'x' }, { lie: 600 * 1024 * 1024 })))).rejects.toThrow('太大了');
+    // 苹果电脑压的多带的那份不是零件
+    expect((await unzip(file(zip({ 'a.step': 'x', '__MACOSX/._a.step': 'y' })))).map((f) => f.name)).toEqual(['a.step']);
   });
 });

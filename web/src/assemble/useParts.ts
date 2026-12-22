@@ -7,7 +7,8 @@ import type { Features } from './features';
 import { type Found, PackError, benchOf, filesFor, findPackage } from './package';
 import type { Vec3 } from '../model/types';
 import { type Item, LIBRARY } from './library';
-import { type Saved, unpack, usable } from './saved';
+import { BadBench, LostParts, type Saved, unpack } from './saved';
+import { usable } from './valid';
 import { ServiceError, keyNow, partMesh, readLibrary, sendPart } from './service';
 import { unzip } from './unzip';
 
@@ -145,7 +146,7 @@ export function useParts(): Parts {
   }, odd);
   const openBench = (bench: Saved, name: string, files: File[]) => swapFor(name, async (say, cut) => {
     await readAll(files, cut, (n) => say({ name: `${name}（${n} / ${files.length}）` }));
-    return unpack(bench).catch((e) => { throw e instanceof ServiceError && e.kind !== 'refused' ? e : new PackError('里面缺零件文件'); });
+    return unpack(bench).catch((e) => { throw e instanceof ServiceError && e.kind !== 'refused' ? e : new PackError(e instanceof BadBench ? '里面的台面读不懂' : e instanceof LostParts ? `里面这几个零件没有，或者用不了：${e.names.slice(0, 3).join('、')}` : '里面的台面读不懂'); });
   });
   /** 台上有东西就先问 */
   const swapTo = (name: string, open: () => Promise<void>) => {
