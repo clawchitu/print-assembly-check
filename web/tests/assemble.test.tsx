@@ -443,7 +443,7 @@ it('第二处没对准，记下以后卡上照样写差多少', () => {
   const [pin, palm] = ['左 A 销', '手掌'].map((n) => list.find((p) => p.name.includes(n))!.id);
   const t = tableOf(spread(list, pin));
   const mates = [{ kind: 'coaxial' as const, mine: 's1', to: { instance: palm, feature: 'h2' }, flip: false }];
-  const r = render(<StepCard table={t} step={{ n: 1, id: pin, mates, open: [], off: 0.25, far: false, picked: false } as any} nameOf={(x) => x} link="off" state={null} out={null} issue={null} onAgain={() => {}} onSay={() => {}} onOpenStep={() => {}} onIssue={() => {}} onAsk={() => {}} />);
+  const r = render(<StepCard table={t} step={{ n: 1, id: pin, mates, open: [], off: 0.25, far: false, picked: false } as any} nameOf={(x) => x} link="off" state={null} out={null} margin={null} issue={null} onAgain={() => {}} onSay={() => {}} onOpenStep={() => {}} onIssue={() => {}} onAsk={() => {}} />);
   expect(r.container.textContent).toContain('第二处还差 0.25 mm 没对准');
 });
 

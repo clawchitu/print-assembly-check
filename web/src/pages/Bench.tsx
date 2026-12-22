@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { alike, whichText } from '../model/alike';
-import { type Issue, type Model, failText, issuesOf, markOf } from '../model/model';
+import { type Issue, type Model, failText, issuesOf, markOf, slight } from '../model/model';
 import { hasOverview } from '../model/overview';
 import { byReason } from '../model/unchecked';
 import { comparePath, go, homePath, isBack, push, reportPath } from '../route';
@@ -323,7 +323,7 @@ function Glance({ model, p, onMore, hint }: { model: Model; p: Player; onMore: (
   return (
     <div className="glance">
       {i ? (
-        <section className={i.status === 'fail' ? 'issue bad' : 'issue'}>
+        <section className={i.status === 'fail' ? `issue bad${slight(i)}` : 'issue'}>
           <h3>
             <button className="issue-head" onClick={onMore}>
               <StatusMark mark={markOf(i)} />
@@ -358,7 +358,7 @@ function Glance({ model, p, onMore, hint }: { model: Model; p: Player; onMore: (
         <button key={n.id} className="issue-head glance-next" onClick={() => p.open(n)}>
           <StatusMark mark={markOf(n)} />
           <span className="issue-title">
-            {n.category && <b className="issue-cat">{failText(n)}</b>}
+            {n.category && <b className={`issue-cat${slight(n)}`}>{failText(n)}</b>}
             {n.heading}
           </span>
           {n.action > 0 && <span className="small muted">{whichText(model, same)}</span>}

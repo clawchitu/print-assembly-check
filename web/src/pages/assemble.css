@@ -64,6 +64,11 @@
   stroke-width: 1;
   opacity: 0.45;
 }
+.as-over .face.slight {
+  fill: var(--slight);
+  stroke: var(--slight);
+  opacity: 0.55;
+}
 .as-over .axis {
   stroke-width: 1.4 !important;
   stroke-dasharray: 9 3 2 3;
@@ -267,7 +272,7 @@
   border: 1px solid var(--line);
   border-radius: 6px;
 }
-.as-body .bad {
+.as-sizes .bad {
   border-color: var(--bad);
   color: var(--bad);
 }
@@ -531,4 +536,12 @@
   justify-content: space-between;
   gap: 8px;
   min-height: 40px;
+}
+.as-gap {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--r);
+  background: var(--bg);
 }

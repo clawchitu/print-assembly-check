@@ -37,7 +37,9 @@ export interface StageProps {
   onAim: (s: Spot | null) => void;
   onSpot: (s: Spot) => void;
   /** 点开的那一条问题在哪 */
-  marks: { at: Vec3; text: string }[];
+  marks: { at: Vec3; text: string; slight: boolean }[];
+  /** 那一条说的是哪几处：亮出来 */
+  faces: Spot[];
   /** 先拖它试试 */
   hint: { id: string; text: string } | null;
 }

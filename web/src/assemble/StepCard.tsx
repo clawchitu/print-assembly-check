@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { StatusMark } from '../ui/StatusMark';
-import { Basis, CheckCard, type CheckCardProps, Question, Result, Waiting, whyNot } from './CheckCard';
+import { Basis, CheckCard, type CheckCardProps, Question, Result, Waived, Waiting, whyNot } from './CheckCard';
 import type { OutStep } from './ask';
 import type { Link, State } from './checker';
 import { type Feature, isRound } from './features';
@@ -124,6 +124,7 @@ export function StepCard({ link, state, out, onAgain, onUndo, ...p }: StepCardPr
             {link !== 'off' && link !== 'key' && !got && <button className="btn" onClick={onAgain}>再查一次</button>}
           </>
         ) : <Waiting s={state ?? { at: 'waiting' }} />}
+      <Waived got={got} {...p} />
       {out && <Basis got={got} out={out} holes={holes} {...p} />}
       {seen && <Question need={seen.missing} holes={holes} {...p} />}
       {got && <CheckCard got={got} {...p} />}

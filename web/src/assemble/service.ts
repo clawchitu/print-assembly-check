@@ -160,6 +160,7 @@ export async function check(asked: Asked, lane: string, signal: AbortSignal): Pr
     let end = await finish(job, signal);
     // 被别的顶掉了，可这一步还要：再排一次
     for (let n = 0; end.status === 'cancelled' && n < 3; n++) {
+      signal.throwIfAborted();
       job = await post<Job>('/api/checks', { table, step, lane });
       end = await finish(job, signal);
     }

@@ -10,9 +10,9 @@ const done = new WeakMap<PartGeometry, Map<string, Tri[]>>();
 const key = (p: Vec3) => p.map((x) => Math.round(x * 200)).join();
 
 /** 点在不在这个三角里（已经在同一个平面上） */
-function inside(p: Vec3, [a, b, c]: Tri, n: Vec3) {
+function inside(p: Vec3, [a, b, c]: Tri, n: Vec3, off = OFF) {
   const s = [[a, b], [b, c], [c, a]].map(([u, v]) => dot(cross(sub(v, u), sub(p, u)), n) / Math.max(len(sub(v, u)), 1e-9));
-  return s.every((x) => x > -OFF) || s.every((x) => x < OFF);
+  return s.every((x) => x > -off) || s.every((x) => x < off);
 }
 const away = (p: Vec3, t: Tri) => Math.min(...t.map((v) => len(sub(v, p))));
 
@@ -55,19 +55,17 @@ export function deepOf(g: PartGeometry, f: Plane): number {
   return all.get(f.id)!;
 }
 
-/** 点到了件上的 p（零件自己的坐标），是哪一处 */
-export function featureAt(g: PartGeometry, all: Features, p: Vec3): Feature | null {
-  for (const f of all.features) {
-    if (isRound(f) || Math.abs(dot(unit(f.normal), sub(p, f.point))) > OFF) continue;
-    if (patchOf(g, f).some((t) => inside(p, t, unit(f.normal)))) return f;
-  }
-  for (const f of all.features) {
-    if (!isRound(f)) continue;
+/** p（零件自己的坐标）在哪几处上：棱边上不止一处。平面在前，off 是离开多少还算在上面 */
+export function featuresAt(g: PartGeometry, all: Features, p: Vec3, off = OFF): Feature[] {
+  const on = (f: Feature) => {
+    if (!isRound(f)) return Math.abs(dot(unit(f.normal), sub(p, f.point))) <= off && patchOf(g, f).some((t) => inside(p, t, unit(f.normal), off));
     const n = unit(f.axis.dir);
     const v = sub(p, f.axis.point);
     const along = f.ends.map((e) => dot(sub(e.at, f.axis.point), n)).sort((a, b) => a - b);
     const z = dot(v, n);
-    if (z > along[0] - OFF && z < along[1] + OFF && Math.abs(len(sub(v, [n[0] * z, n[1] * z, n[2] * z])) - f.drawn_diameter / 2) < 0.1) return f;
-  }
-  return null;
+    return z > along[0] - off && z < along[1] + off && Math.abs(len(sub(v, [n[0] * z, n[1] * z, n[2] * z])) - f.drawn_diameter / 2) < 0.1;
+  };
+  return [...all.features.filter((f) => !isRound(f) && on(f)), ...all.features.filter((f) => isRound(f) && on(f))];
 }
+/** 点到了件上的 p，是哪一处 */
+export const featureAt = (g: PartGeometry, all: Features, p: Vec3): Feature | null => featuresAt(g, all, p)[0] ?? null;

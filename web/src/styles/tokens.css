@@ -8,6 +8,8 @@
   --track: #c4c8cd;
   --accent: #2457d6;
   --bad: #c8281e;
+  /* 装得上、只是余量小：比不通过轻一档 */
+  --slight: #8a5a00;
   --good: #17794a;
   --on-solid: #ffffff;
 
@@ -27,4 +29,8 @@
     --fs-body: 16px;
     --fs-verdict: 17px;
   }
+}
+/* 这一条里原来用红的地方都换成轻一档的 */
+.slight {
+  --bad: var(--slight);
 }
