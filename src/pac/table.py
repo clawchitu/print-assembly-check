@@ -167,6 +167,7 @@ class Table:
             _obj(raw.get(k, {}), k)
         self.raw, self.parts = raw, parts
         self.instances = self._instances(raw.get("instances"))
+        self._own_rows()
         self.steps = self._steps(raw.get("steps"))
         used = {n for s in self.steps for n in self._brings(s)}
         self.used = [n for n in self.instances if n in used]
@@ -209,6 +210,8 @@ class Table:
             if "size" in r and "spec" in r:
                 raise TableError(f"{where} 的 size 和 spec 只能写一个")
             bought = Table._library(r, where) if "library" in r else {}
+            if not bought and (it := next((i for i in items().values() if i.sha256 == r["file"] and i.model != "exact"), None)):
+                raise TableError(f"{where} 的文件是库里的 {it.label}，画得是示意：写上 library: \"{it.id}\"，没量过的才说得清")
             for h in r.get("holes") or []:
                 _known(_obj(h, f"{where} 的 holes"), {"id", "from", "to", "diameter", "fit", "label"}, f"{where} 的 holes")
                 if not isinstance(h.get("id"), str) or not REF.fullmatch(f"{r['id']}/{h['id']}"):
@@ -442,19 +445,22 @@ class Table:
             fit, why = "loose", f"孔比轴大 {gap:.2f} mm，像是只让它穿过去的"
         return {"gap_mm": round(gap, 4) + 0.0, "suggest": {"fit": fit, "text": why} if fit else None}
 
-    def _standard(self) -> dict:
-        """standard_parts: what the page says, and the parts that are from the library."""
-        said = dict(_obj(self.raw.get("standard_parts") or {}, "standard_parts"))
-        ours = {i["spec"]: items()[i["library"]].size for i in self.instances.values() if "library" in i and "spec" in i}
-        if twice := sorted(said.keys() & ours.keys()):
+    def _own_rows(self) -> None:
+        """A row of the library is for a part of the library, and the page has no say in it."""
+        ours = {i["spec"] for i in self.instances.values() if "library" in i and "spec" in i}
+        if twice := sorted(ours & (self.raw.get("standard_parts") or {}).keys()):
             raise TableError(f"standard_parts 里的 {twice[0]} 是库里的件，由库说，不要写")
-        if borrowed := sorted(i["id"] for i in self.instances.values() if "library" not in i and i.get("spec") in ours):
+        if borrowed := sorted(n for n, i in self.instances.items() if "library" not in i and i.get("spec") in ours):
             raise TableError(f"{borrowed[0]} 的 spec 是库里的件：是同一个件就写 library，不是就换个名字")
-        return said | ours
+
+    def _standard(self, names) -> dict:
+        """standard_parts: what the page says, and those of these parts that are from the library."""
+        ours = [i for i in (self.instances[n] for n in names) if "library" in i and "spec" in i]
+        return dict(self.raw.get("standard_parts") or {}) | {i["spec"]: items()[i["library"]].size for i in ours}
 
     def _said_size(self, n: str, key: str):
         inst = self.instances[n]
-        row = inst.get("size") if "spec" not in inst else self._standard().get(inst["spec"])
+        row = inst.get("size") if "spec" not in inst else self._standard([n]).get(inst["spec"])
         return row.get(key) if isinstance(row, dict) else None
 
     def _through(self, shaft: dict, line: list[dict], d: list[float], there: list[str], s: dict) -> tuple[list[dict], list[dict]]:
@@ -539,7 +545,7 @@ class Table:
         holds = [h for i, d in zip(rows, done) for h in d.holes if acts[i] is not self.done[i].actions or not d.missing]
         names = list(dict.fromkeys(n for i in rows for n in self._brings(self.steps[i])))
         shafts = {self.steps[i]["part"]: self.steps[i] for i in rows if self.steps[i]["action"] == "insert" and "shaft" in self.steps[i]}
-        parts, specs = {}, self._standard()
+        parts, specs = {}, self._standard(names)
         inputs = [x for d in done for x in d.inputs]
         for n in names:
             inst = self.instances[n]
@@ -550,7 +556,7 @@ class Table:
                 row["spec"] = inst["spec"]
             elif n in shafts or "size" in inst:
                 if n in specs:
-                    raise TableError(f"standard_parts 里的 {n} 和件重名，件上写 spec")
+                    raise TableError(f"standard_parts 里的 {n} 和件重名：" + ("件换个 id" if n in items() else "件上写 spec"))
                 row["spec"], specs[n] = n, {"label": row["label"]} | self._size(n, shafts.get(n)) | inst.get("size", {})
                 inputs += [{"ref": f"instances.{n}.size.{k}", "value": v, "from": "default" if k not in inst.get("size", {}) else
                             inst["from"].get(f"size.{k}") or inst["from"].get("size") or "unsaid"} for k, v in specs[n].items() if k not in ("label", "note")]

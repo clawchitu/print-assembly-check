@@ -9,6 +9,7 @@ import pytest
 
 from pac.library import items
 from pac.package import load
+from pac.table import Table
 from synth import plate
 from test_onestep import at, result, said, server  # noqa: F401
 from test_serve import ask, put, wait
@@ -77,14 +78,41 @@ def test_another_part_is_not_taken_for_it(server, laid, more, why):  # noqa: F81
 def test_the_page_cannot_write_over_a_row_of_the_library(server, laid):  # noqa: F811
     t = laid | {"standard_parts": {M3.id: {"diameter": 3}}}
     assert "由库说" in said(server, {"table": t, "step": "3"}, status=400)["error"]
+    t = t | {"steps": t["steps"][:2]}               # not even while no step has it
+    assert "由库说" in said(server, {"table": t}, "/api/tables", status=400)["error"]
+
+
+def test_a_drawing_nobody_measured_is_not_taken_without_its_name(server, laid):  # noqa: F811
+    pa = items()["pa3x8"]
+    t = copy.deepcopy(laid)
+    t["instances"][2] = {"id": "screw", "file": pa.sha256, "pose": laid["instances"][2]["pose"], "kind": "standard"}
+    assert 'library: "pa3x8"' in said(server, {"table": t, "step": "3"}, status=400)["error"]
+
+
+def test_the_page_cannot_say_it_guessed_and_the_gap_is_that_of_the_library(server, laid):  # noqa: F811
+    t = changed(laid, **{"from": {"model": "guess", "spec": "guess"}})
+    got = result(server, t, "3")
+    assert not got["guessed"] and {x["from"] for x in got["inputs"] if x["ref"] in ("instances.screw.model", "instances.screw.spec")} == {"data"}
+    i = Table._library({"library": M3.id, "file": M3.sha256}, "")
+    fake = Table.__new__(Table)
+    fake.raw, fake.instances = {}, {"screw": i | {"library": M3.id}}
+    assert fake._said_size("screw", "diameter") == M3.size["diameter"]
+
+
+def test_one_more_on_the_table_leaves_the_answers_as_they_are(server, laid):  # noqa: F811
+    keys = lambda t: {k: v["key"] for k, v in said(server, {"table": t}, "/api/tables", status=200)["steps"].items()}  # noqa: E731
+    more = items()["iso4762-m3x10"]
+    t = copy.deepcopy(laid)
+    t["instances"].append({"id": "more", "file": more.sha256, "pose": at(40, 0, 0), "library": more.id})
+    assert keys(t) == keys(laid)
 
 
 def test_a_part_that_is_not_from_the_library_cannot_borrow_its_sizes(server, laid):  # noqa: F811
-    pa = items()["pa3x8"]
+    other = items()["iso4032-m3"]
     t = copy.deepcopy(laid)
     t["instances"].append({"id": "real", "file": M3.sha256, "pose": at(40, 0, 0), "library": M3.id})         # in no step
-    t["instances"][2] = {"id": "screw", "file": pa.sha256, "pose": laid["instances"][2]["pose"], "kind": "standard", "model": "exact", "spec": M3.id}
-    for path in ("/api/checks", "/api/packages"):
+    t["instances"][2] = {"id": "screw", "file": other.sha256, "pose": laid["instances"][2]["pose"], "kind": "standard", "model": "exact", "spec": M3.id}
+    for path in ("/api/checks", "/api/packages", "/api/tables"):
         assert "screw 的 spec 是库里的件" in said(server, {"table": t} | ({"step": "3"} if path == "/api/checks" else {}), path, status=400)["error"]
 
 
