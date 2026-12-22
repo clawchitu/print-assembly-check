@@ -344,7 +344,8 @@ def test_a_file_that_points_to_other_files_is_not_given_to_the_kernel(tmp_path, 
     """The kernel opens them, by any path on this computer."""
     monkeypatch.setattr("pac.features.features", lambda *a: pytest.fail("it was read"))
     text = PIN.read_text()
-    for n, line in enumerate(("#9001=DOCUMENT_FILE('/etc/x.stp','','',#1,'','');", "#9001=( document_file() );")):
+    for n, line in enumerate(("#9001=DOCUMENT_FILE('/etc/x.stp','','',#1,'','');", "#9001=( document_file() );",
+                              "#9001=DCMFL('/etc/x.stp','','',#1,'','');")):
         f = tmp_path / f"{n}.step"
         f.write_text(text.replace("DATA;", "DATA;\n" + line, 1))
         part, glb = reading.read(f, digest(f))

@@ -12,6 +12,7 @@ import multiprocessing as mp
 import struct
 import sys
 import time
+from importlib.metadata import distributions
 from pathlib import Path
 
 from . import __version__
@@ -31,9 +32,14 @@ WORDS = {
 
 
 def _engine() -> str:
-    """The version, and what the code says that a result depends on: between two releases that changes too."""
+    """The version, and what the code and the kernel say that a result depends on: between two releases they change too."""
     here = Path(__file__).parent
-    return f"{__version__}+{hashlib.sha256(b''.join((here / n).read_bytes() for n in ('features.py', 'geom.py', 'holes.py', 'reading.py'))).hexdigest()[:8]}"
+    said = hashlib.sha256()
+    for name in ("features.py", "geom.py", "holes.py", "reading.py"):
+        said.update((here / name).read_bytes())
+    said.update(repr(sorted({(d.name, d.version) for n in ("build123d", "cadquery-ocp", "cadquery-ocp-novtk")
+                             for d in distributions(name=n)})).encode())
+    return f"{__version__}+{said.hexdigest()[:8]}"
 
 
 ENGINE = _engine()
@@ -41,7 +47,7 @@ ENGINE = _engine()
 
 def refers_to_files(data: bytes) -> bool:
     """A STEP file can have parts of it in other files, by their path on this computer."""
-    return b"DOCUMENT_FILE" in data.upper()
+    return any(word in data.upper() for word in (b"DOCUMENT_FILE", b"DCMFL"))       # its long and its short name
 
 
 def read(step: Path, sha: str) -> tuple[dict, bytes | None]:
@@ -53,7 +59,7 @@ def read(step: Path, sha: str) -> tuple[dict, bytes | None]:
     out = {"schema": SCHEMA, "sha256": sha, "engine": ENGINE, "bytes": step.stat().st_size, "usable": False, "problem": None,
            "features": None, "mesh": None}
     if refers_to_files(step.read_bytes()):          # before the kernel sees it: it would open them, wherever they are
-        return out | {"problem": "它引用了别的文件，这里只读传上来的这一个：导出时选「单个文件」"}, None
+        return out | {"problem": "它引用了别的文件，这里只读传上来的这一个：导出时选「单个文件」，挂着的图纸和文档也去掉"}, None
     try:
         found = features(step)
         if found["sha256"] != sha:
