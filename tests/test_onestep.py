@@ -135,6 +135,7 @@ def test_the_package_that_is_handed_out_gives_the_same(ready, table, tmp_path):
     assert status == 200
     zipfile.ZipFile(io.BytesIO(data)).extractall(tmp_path)
     pkg = load(tmp_path / "package")
+    assert "是猜的" not in build_report(pkg, [], None)["headline"]
     whole, one = build_report(pkg, run_checks(pkg), None), result(ready, table, "3")["report"]
     for action in ("3a", "3b"):
         assert shape_of(whole, action) == shape_of(one, action)
@@ -221,6 +222,17 @@ def test_what_was_guessed_stands_beside_the_answer(ready, table):
     assert report_id(r["report"]) == r["report"]["report_id"]
 
 
+def test_the_package_that_is_handed_out_says_it_too(ready, table, tmp_path):
+    from pac import requirements
+    table["steps"][2]["from"] = {"way": "guess", "hold": "guess"}
+    job = wait(ready, said(ready, {"table": table}, "/api/packages"))
+    zipfile.ZipFile(io.BytesIO(ask(ready, "GET", f"/api/packages/{job['key']}.zip")[1])).extractall(tmp_path)
+    pkg = load(tmp_path / "package")
+    assert "有 2 处是猜的" in build_report(pkg, run_checks(pkg, "2"), "2")["headline"]
+    (pkg.root / requirements.NAME).write_text(json.dumps(requirements.accept(pkg, "me")))
+    assert "是猜的" not in build_report(pkg, run_checks(pkg, "2"), "2")["headline"]         # a person has agreed
+
+
 def test_a_pin_that_nobody_holds_is_said(ready, table):
     del table["steps"][2]["hold"]
     r = result(ready, table, "3")
@@ -253,7 +265,30 @@ def test_a_pin_from_the_wrong_end(ready, table, parts):
     table["steps"][0]["installed"].append("floor")
     r = result(ready, table, "3")
     path = next(i for i in r["report"]["items"] if i["check"] == "path")
-    assert r["other_ways"] == [] and path["status"] == "fail" and any("猜的" in u for u in path["unknowns"])
+    assert r["other_ways"] == [] and path["status"] == "unchecked" and "试过的 2 个方向都进不去" in path["reason"]
+    # a person said so: it is said of that way
+    table["steps"][2]["from"] = {"way": "person"}
+    assert next(i for i in result(ready, table, "3")["report"]["items"] if i["check"] == "path")["status"] == "fail"
+
+
+def test_of_a_group_of_steps_only_the_guessed_one_is_tried_from_elsewhere(ready, table, parts):
+    table["instances"].append({"id": "roof", "file": parts["roof"][1]["sha256"], "pose": at(z=9)})
+    table["steps"][0]["installed"].append("roof")
+    for s, id_ in zip(table["steps"], ("1", "2a", "2b")):
+        s["id"] = id_
+    del table["steps"][2]["hold"]
+    table["steps"][1]["way"] = {"dir": [0, 0, 1]}               # a person says so: up through the plate
+    table["steps"][2]["from"] = {"way": "guess"}
+    r = result(ready, table, "2")
+    items = {i["id"]: i for i in r["report"]["items"]}
+    assert items["2a.path"]["status"] == "fail" and items["2b.path"]["status"] == "unchecked" and [w["dir"] for w in r["other_ways"]] == [[0, 0, 1]]
+
+
+def test_a_guessed_way_to_a_place_that_is_taken_is_no_way_at_all(ready, table):
+    table["instances"][1]["pose"] = at(z=3)
+    table["steps"][1]["from"] = {"way": "guess"}
+    items = {i["check"]: i["status"] for i in result(ready, table, "2")["report"]["items"]}
+    assert items["final_clear"] == items["path"] == "fail"
 
 
 # fingerprints

@@ -75,7 +75,7 @@ def check(folder: Path, draft: dict) -> dict:
     """pac.check/1 of one step. PackageError: the description contradicts itself in a way the table did not see."""
     from .engine import run_checks
     from .package import load
-    from .report import build_report, report_id, run_info
+    from .report import build_report, run_info
     step, lacks = draft["step"], [m for m in draft["missing"] if m["need"] == "fit"]
 
     def packed(root: Path, data: dict, fit: str = "loose"):
@@ -89,14 +89,12 @@ def check(folder: Path, draft: dict) -> dict:
         if lacks:
             items = _without_fits(items, lacks, lambda: run_checks(packed(Path(d) / "wide", draft["data"], "self_tap"), step))
         ways = []
-        if draft["others"] and any(i.check == "path" and i.failure == "blocked" for i in items):
-            items, ways = _other_ways(items, [(way, lambda k=k, data=data: packed(Path(d) / f"way{k}", data)) for k, (way, data) in enumerate(draft["others"])], step)
+        guessed = {a for s in draft["guessed_ways"] for a in draft["actions"][s]}
+        if any(i.check == "path" and i.failure == "blocked" and i.step in guessed for i in items):
+            items, ways = _other_ways(items, guessed, [(way, lambda k=k, data=data: packed(Path(d) / f"way{k}", data)) for k, (way, data) in enumerate(draft["others"])])
         report = build_report(pkg, items, step, run_info("serve"))
         assembly = json.loads((pkg.root / "assembly.json").read_bytes())
     inputs = _who_relies(draft, report)
-    if n := sum(1 for x in inputs if x["from"] == "guess" and x["items"]):          # beside what it says, and not only further down
-        report["headline"] += f"（有 {n} 处是猜的，没有人确认）"
-        report["report_id"] = report_id(report)
     return {"report": report, "assembly": assembly, "inputs": inputs, "other_ways": ways}
 
 
@@ -122,16 +120,18 @@ def _without_fits(items: list, lacks: list[dict], widest) -> list:
     return out
 
 
-def _other_ways(items: list, others: list[tuple[list[float], object]], step: str) -> tuple[list, list[dict]]:
-    """The way in was a guess and something is in it. That says nothing about the part when it goes in from somewhere else."""
-    from .core import PASS, UNCHECKED, unchecked
+def _other_ways(items: list, guessed: set[str], others: list[tuple[list[float], object]]) -> tuple[list, list[dict]]:
+    """`guessed`: the actions whose way was. The way in was a guess and something is in it. That says nothing about the part when it goes in from somewhere else."""
+    from .core import FAIL, PASS, UNCHECKED, unchecked
+    # where it ends up it is in something: then no way helps
+    home = any(i.check == "final_clear" and i.status == FAIL or i.check == "path" and i.details.get("final_position_clear") is False for i in items if i.step in guessed)
     until, ways, tried = time.monotonic() + OTHERS_LIMIT, [], 0
-    for way, packed in others:
+    for way, packed in others if not home else []:
         if time.monotonic() > until:
             break
         tried += 1
         try:
-            found = _way_in(packed(), step)
+            found = _way_in(packed(), guessed)
         except ValueError:
             continue
         if found.status == PASS:
@@ -139,24 +139,23 @@ def _other_ways(items: list, others: list[tuple[list[float], object]], step: str
             break
     out = []
     for i in items:
-        if i.check == "path" and i.failure == "blocked":
+        if i.check == "path" and i.failure == "blocked" and i.step in guessed:
             if ways:
                 i = unchecked(i.id, i.step, i.title, f"从猜的方向进不去（{i.summary}），从 {_arrow(ways[0]['dir'])} 方向可以。换成那个方向再查一次", i.depends_on)
-            else:
-                i.unknowns.append(f"装入方向是猜的；另外试了 {tried} 个方向，也没找到能进去的" if tried else "装入方向是猜的")
+            elif not home:      # a few straight lines are not all the ways there are
+                i = unchecked(i.id, i.step, i.title, f"装入方向是猜的，试过的 {tried + 1} 个方向都进不去，不等于没有别的路。从猜的方向：{i.summary}", i.depends_on)
         out.append(i)
     if ways:            # what was judged along the way that is no good
-        out = [unchecked(i.id, i.step, i.title, "要按能进去的方向再查", i.depends_on) if i.check in ("passage", "entry", "tool") and i.status != UNCHECKED else i for i in out]
+        out = [unchecked(i.id, i.step, i.title, "要按能进去的方向再查", i.depends_on) if i.step in guessed and i.check in ("passage", "entry", "tool") and i.status != UNCHECKED else i for i in out]
     return out, ways
 
 
-def _way_in(pkg, step: str):
-    """The one item of a step that says whether its part gets in."""
+def _way_in(pkg, actions: set[str]):
+    """The one item of these actions that says whether the part gets in."""
     from . import checks, route
     from .core import guarded
-    from .engine import select_steps
     from .locating import Session
-    s = next(s for s in select_steps(pkg, step) if s.action in ("place", "join", "insert"))
+    s = next(s for s in pkg.steps if s.id in actions and s.action in ("place", "join", "insert"))
     if s.action == "insert":
         ctx = Session(pkg).ctx(s)
         return guarded("way.path", s.id, "", [], lambda: checks._path_item(pkg, ctx, "way.path", "", [s.part, *s.raw.get("with", []), *ctx.installed]))

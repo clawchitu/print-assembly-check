@@ -488,6 +488,8 @@ class Table:
         data = {"schema": "pac.assembly/2", "name": one_line(self.raw.get("name") or "")[:200] or "没起名字", "units": "mm", "frame": "拼装页的台面坐标",
                 "parts": parts, "standard_parts": specs, "holes": holds, "steps": [a for i in rows for a in acts[i]]}
         data |= {k: self.raw[k] for k in AS_IT_IS - {"standard_parts"} if k in self.raw}
+        if guessed:
+            data["guessed"] = guessed
         data["notes"] = ([f"这些是网页猜的，没有人确认：{'、'.join(guessed)}"] if guessed else []) + [
             f"第 {d.id} 步没填全（{'、'.join(dict.fromkeys(m['text'] for m in d.missing))}），" + ("靠它的几条没查" if acts[i] is d.trial else f"只当 {self.steps[i]['part']} 放在那里") for i, d in zip(rows, done) if d.missing]
         out = Draft(data, {n: (self.instances[n]["file"], self.instances[n]["pose"]) for n in names}, [m for i in mine for m in self.done[i].missing],
@@ -500,11 +502,14 @@ class Table:
         """What the process that looks at the geometry is told, see `onestep`."""
         d = self.package(step)
         return {"step": step, "key": d.key, "data": d.data, "places": d.places, "missing": d.missing, "holes": d.holes, "inputs": d.inputs, "after": d.after,
-                "actions": d.actions, "others": self.others(step) if step is not None else []}
+                "actions": d.actions, "guessed_ways": [s["id"] for s in self._guessed_ways(step)] if step is not None else [], "others": self.others(step) if step is not None else []}
+
+    def _guessed_ways(self, step: str) -> list[dict]:
+        return [s for s in self.steps if belongs(s["id"], step) and "way" in s and "guess" in (s["from"].get("way"), s["from"].get("way.dir"))]
 
     def others(self, step: str) -> list[tuple[list[float], dict]]:
         """Other ways in for a step whose way is a guess: (direction, the package with it), the most likely first."""
-        mine = [s for s in self.steps if belongs(s["id"], step) and "way" in s and "guess" in (s["from"].get("way"), s["from"].get("way.dir"))]
+        mine = self._guessed_ways(step)
         if len(mine) != 1:
             return []
         s, size = mine[0], math.hypot(*mine[0]["way"]["dir"])

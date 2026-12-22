@@ -353,6 +353,12 @@ def _entry(pkg: Package, item: Item) -> dict:
             "depends_on": _references(pkg, step, item), "details": item.details}
 
 
+def _guesses(pkg: Package, baseline: str) -> str:
+    """Stands right beside what is concluded, until a person has agreed to what is asked."""
+    n = len(pkg.data.get("guessed", []))
+    return f"（有 {n} 处是猜的，没有人确认）" if n and baseline != "locked" else ""
+
+
 def build_report(pkg: Package, items: list[Item], step: str | None, run: dict | None = None) -> dict:
     """The whole report but for the pictures; `report_id` does not depend on those."""
     files = {p.file: p.sha256_found for p in pkg.parts.values()}
@@ -384,7 +390,7 @@ def build_report(pkg: Package, items: list[Item], step: str | None, run: dict | 
         "actions": {s.id: {"title": s.title, "action": s.action, "part": s.part, "repeat_of": s.id.partition("#")[0] if "#" in s.id else None,
                              "as_drawn": drawn.get(s.id, []), "not_compared": not_compared(pkg, s) if s.id in drawn else {}}
                     for s in pkg.steps},
-        "headline": headline(pkg, items, says["whole"], cover["unchecked_steps"]),
+        "headline": headline(pkg, items, says["whole"], cover["unchecked_steps"]) + _guesses(pkg, base["status"]),
         "verdict": says,
         "overall": overall(items),
         "overall_zh": STATUS_ZH[overall(items)],
