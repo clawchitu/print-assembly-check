@@ -31,6 +31,7 @@ from .stackups import CLAMPS, GRIPS, PRESS
 STOP = 0.5              # mm³: what a pulled part runs into has to be in its way by so much
 PULLS = (0.5, 1.0, 2.0, 3.0, 5.0, 8.0, 13.0, 21.0, 34.0)       # mm: how far out it is first looked for something in the way
 FACES = 12              # further ways to pull, out of the faces of the part
+WORK = 300              # looks at one pair on one way out; there are many ways, and one that is not shown in this is left open
 ADRIFT = 1.0            # mm: a part this far from all others hangs in the air
 TITLE = "留不留得住"
 LOOK = "能不能掉出来还没法证明，请人看一眼"        # for what hangs on a screw or pin
@@ -89,6 +90,7 @@ class Holding:
         self.begun = own
         for names in own.values():
             self.links += [Link(names[0], n, "", "state", "一开始就写着是连好的") for n in names[1:]]
+        self.open: dict[str, str] = {}          # {pin: why it may well be held by a hole although no hole that is written grips it}
         for s in pkg.steps:
             if s.action == "insert":
                 self._insert(s)
@@ -137,6 +139,8 @@ class Holding:
                 seen = [measured(f"depth.{h.id}", f"拧进 {h.label}", layers[h.id]["length_mm"], ref=f"holes.{h.id}")]
                 limits = [engine_limit("context.ENGAGE_MIN", ">=", f"depth.{h.id}")]
             self.links.append(Link(pin, h.part, step.id, "grip", f"{self.label(pin)} {'拧在' if h.fit in CLAMPS else '压在'} {self.label(h.part)} 里", why, bool(why), seen, limits))
+        if not bites and (why := self._not_shown(step, "holes")):
+            self.open[pin] = why
         around = [h for h in holes if h.fit not in GRIPS and h.part not in bites]
         rough = [n for n in dict.fromkeys(h.part for h in holes) if not self.solid(n)]
         pressed = self._pressed_by(step) if screw and not no and self.solid(pin) else set()
@@ -332,7 +336,7 @@ class Holding:
             me, it = self._turned(m, way), self._turned(n, way)
             end = max(it.body.box[1][2] - me.body.box[0][2] + 1.0, 0.0)
             rough = "schematic" in (self.pkg.parts[m].model, self.pkg.parts[n].model)
-            found = motion.travel(me, it, n, 0.0, end, MODEL_SLACK if rough else 0.0)
+            found = motion.travel(me, it, n, 0.0, end, MODEL_SLACK if rough else 0.0, budget=WORK)
             no = None
             if found.status != PASS and rough:
                 no = f"{self.label(n if self.pkg.parts[n].model == 'schematic' else m)} 只有示意模型，拉不拉得出来要对实物"
@@ -381,9 +385,9 @@ class Holding:
         """The words that say what holds one of these."""
         return next((s.raw["secured_by"] for s in self.pkg.steps if s.raw.get("secured_by") and (group & set(s.brings) or s.action == "join" and group & set(subjects(self.pkg, s)))), None)
 
-    def unsure(self, group) -> list[Link]:
-        """What may well hold these to others, though it was not shown."""
-        return [k for k in self.links if k.unsure and len({k.a, k.b} & group) == 1]
+    def unsure(self, group) -> bool:
+        """Whether something may well hold these to others, though it was not shown."""
+        return bool(self.open.keys() & group) or any(k.unsure and len({k.a, k.b} & group) == 1 for k in self.links)
 
     def own(self, name: str, step: Step) -> Link | None:
         """What was meant to hold a part to something that was there before it, and was not shown to. What is held by the part does not count."""
@@ -469,6 +473,8 @@ def _item(hold: Holding, step: Step, name: str, deps: list[str], said: dict[tupl
     out = f"，不算这个力，往 {_toward(pull.way)} 拿得出来" if pull and pull.way else ""
     if force:
         return left(f"{me} 说明里写靠「{force}」留住，引擎不查这种力{out}。装的时候拽一拽、倒过来看掉不掉")
+    if maybe := sorted(hold.open.keys() & group):
+        return left(f"{hold.open[maybe[0]]}。查清了就能判；先在装的时候拽一拽 {me}")
     if pull and pull.way and not hold.unsure(group):
         others = [hold.label(n) for n in pull.group if n != name]
         at = geom.inside_point(pkg.parts[name].shape.solids()[0])
@@ -478,10 +484,10 @@ def _item(hold: Holding, step: Step, name: str, deps: list[str], said: dict[tupl
                           details | {"gap_mm": round(room[0], 3), "nearest": room[1]}, deps,
                           [advice("say_secured", "核对它画的位置；确实有东西托着的，把那个件也写进来", reprint=False)],
                           evidence=lambda: Evidence([name], [], [measured("gap", "离最近的件", room[0])], [engine_limit("held.ADRIFT", "<=", "gap")], [spot]))
-        old = "先把说明的 schema 换成 pac.assembly/2，再" if step.action == "insert" and pkg.data["schema"] == "pac.assembly/1" else ""
+        details["fields"] = (["schema"] if step.action == "insert" and pkg.data["schema"] == "pac.assembly/1" else []) + [f"steps.{step.id}.secured_by"]       # the older format has none for a pin
         text = f"{me} 留不住：" + (f"和 {'、'.join(others[:4])}{' 等' if len(others) > 4 else ''} 一起，都没有连到底座，整组" if others else "没有螺丝或销留住它，") + f"往 {_toward(pull.way)} 直着就出来了，一路不碰"
         return failed(iid, step.id, TITLE, "falls_out", text, details, deps,
-                      [advice("say_secured", f"本来就靠卡扣、胶、磁铁或自重留住的，{old}在这一步写 secured_by，由人确认", reprint=False), advice("add_retainer", "加螺丝、紧配的销，或者一个后装的挡件")],
+                      [advice("say_secured", "本来就靠卡扣、胶、磁铁或自重留住的，在这一步写明靠什么，由人确认", reprint=False), advice("add_retainer", "加螺丝、紧配的销，或者一个后装的挡件")],
                       evidence=lambda: Evidence(sorted(group), [], [measured("way_out", "直着走这么远就完全出来了", pull.far)],
                                                 [computed_limit("no_way_out", "出得来的路", "<=", 0.0, "有一条能走通的路就是留不住", of="way_out")], [spot]))
     root = next((k for k in reversed(way) if k.why), None) or hold.own(name, step)
@@ -489,7 +495,8 @@ def _item(hold: Holding, step: Step, name: str, deps: list[str], said: dict[tupl
         first = said.setdefault((root.step, root.a, root.b), iid)
         return left((f"{root.why}：装好以后拽一拽、歪一歪 {me}" if root.why.endswith(LOOK) else f"{root.why}。查清了就能判；先在装的时候拽一拽 {me}") if first == iid else f"和 {next((hold.label(n) for n, i in hold.item_of.items() if i == first), first)} 是同一处没查清", first)
     if not hold.base:
-        return left("说明里没写整套装在什么上面（main 里没有 state）")
+        details["fields"] = ["steps[state].installed"]
+        return left("没写整套装在什么上面")
     if pull is None or pull.why:
         return left(pull.why if pull else f"{me} 留不留得住没查清")
     if pull.loose:

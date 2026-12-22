@@ -231,8 +231,9 @@ def _separated(me, fixed, gap, t):
     return b.min.Z - a.max.Z >= gap - EPS
 
 
-def travel(me: Part, fixed: Part, name: str, start: float, end: float, gap=0.0, probe_step=None) -> Result:
-    """For a positive gap certify room to the sides. A shortfall needs a separate
+def travel(me: Part, fixed: Part, name: str, start: float, end: float, gap=0.0, probe_step=None, budget: int | None = None) -> Result:
+    """`budget`: less work than BUDGET.
+    For a positive gap certify room to the sides. A shortfall needs a separate
     horizontal witness. This certificate starts outside, including for a side entry."""
     a, b = me.body.box, fixed.body.box
     low, high = sorted((start, end))
@@ -265,7 +266,7 @@ def travel(me: Part, fixed: Part, name: str, start: float, end: float, gap=0.0, 
     # At first contact the two ends then have the same height and are < gap apart.
     events = {start, end}
     curves = []
-    left = BUDGET
+    left = budget or BUDGET
     # On a vertical line, when travelling down, overlap ends only as the
     # moving upper end crosses the fixed lower end. Reverse both signs going
     # up. Keep even an exit exactly at the destination: the final pose could

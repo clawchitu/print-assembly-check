@@ -171,7 +171,7 @@ def test_a_loose_pin_fails_unless_something_is_said_to_keep_it(tmp_path):
     parts, holes = {"top": plate(7, 10), "low": plate(0, 3)}, [hole("a", "top", 10, 7), hole("b", "low", 3, 0)]
     it = {i.id: i for i in run_checks(load(build(tmp_path / "bare", parts, holes)))}["9.held"]
     assert out(it) and it.category == "comes_loose"
-    assert "pac.assembly/2" in it.suggestions[0]["text"]          # the older format has no `secured_by` for a pin
+    assert it.details["fields"] == ["schema", "steps.9.secured_by"]          # the older format has none for a pin
     f = build(tmp_path / "said", parts, holes) / "assembly.json"
     d = json.loads(f.read_text(encoding="utf-8"))
     d["schema"], d["plan"], d["steps"][1]["secured_by"] = "pac.assembly/2", [{"id": "1", "name": "放"}, {"id": "9", "name": "压"}], "胶"
