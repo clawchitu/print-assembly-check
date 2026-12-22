@@ -111,7 +111,7 @@ TOOLS = {
     "hex_1p5": {"label": "1.5 内六角扳手", "diameter": dim(1.73, "drawing", 1.7, 1.73, "对角约 1.73"), "reach": dim(40.0, "estimated", 30.0, 50.0, "短边长度，按常见 L 形扳手估")},
     "hex_2": {"label": "2 内六角批头", "diameter": dim(2.31, "drawing", 2.27, 2.31, "对角"), "reach": dim(60.0, "estimated", 50.0, 100.0), "straight": True},
     "hex_2p5": {"label": "2.5 内六角批头", "diameter": dim(2.89, "drawing", 2.85, 2.89, "对角"), "reach": dim(60.0, "estimated", 50.0, 100.0), "straight": True},
-    "ph0": {"label": "十字小螺丝刀 PH0", "diameter": dim(3.0, "estimated", 2.5, 3.5, "刀杆，没量"), "reach": dim(60.0, "estimated", 50.0, 100.0), "straight": True},
+    "ph0": {"label": "十字小螺丝刀 PH0", "diameter": dim(3.0, "estimated", 2.5, 3.5, "刀杆，没量"), "reach": dim(60.0, "estimated", 50.0, 100.0), "straight": True, "socket": False},
 }
 RULES = {"tip_min_gap": 1.0, "passage_min": 1.0, "head_recess_extra": 1.5, "min_gap": 1.0, "gear_min_depth_coef": 2.0, "gear_min_contact_ratio": 1.2,
          "axial_float_max": 0.6, "hands_max": 2}

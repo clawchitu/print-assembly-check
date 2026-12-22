@@ -10,7 +10,7 @@ RULE_KEYS = {"hands_max"}
 ACTIONS = {"orient"}
 STEP = {"mode", "gravity"}
 TABLE = {"standard_parts": {"head_diameter", "head_height", "outer_diameter", "inner_diameter", "thickness", "width", "height", "body_length", "bend_room", "insert_length"},
-         "tools": {"straight", "handle_diameter"}}
+         "tools": {"straight", "socket", "handle_diameter"}}
 
 
 def used(raw: dict, keys: set[str]) -> list[str]:

@@ -307,9 +307,9 @@ def _dim_tables(raw: Any, where: str, new: bool) -> dict[str, dict]:
     for name, row in raw.items():
         _known_keys(row, TABLE_KEYS[where] | (later.TABLE[where] | (MOVES if where == "standard_parts" else set()) if new else set()), f"{where}.{name}")
         for k, v in row.items():
-            if k == "straight":
+            if k in ("straight", "socket"):
                 if not isinstance(v, bool):
-                    raise PackageError(f"{where}.{name}.straight: must be true or false")
+                    raise PackageError(f"{where}.{name}.{k}: must be true or false")
             elif k in BY_VOLTAGE and where == "standard_parts":
                 if not isinstance(v, dict) or not v or not all(VOLTS.fullmatch(u) for u in v):
                     raise PackageError(f'{where}.{name}.{k}: expected {{"6": {{value, source}}, "7.4": ...}}, by volts')

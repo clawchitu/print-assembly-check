@@ -7,10 +7,11 @@ from typing import Any
 
 import build123d as bd
 
-from . import geom
+from . import geom, motion
 from .context import ENGAGE_MIN, StepContext
 from .core import PASS, UNCHECKED, Item, Unproved, _bad_parts, advice, failed, unchecked
 from .evidence import Evidence, anchor, computed_limit, dim_limit, dimension, engine_limit, measured, middle, span
+from .head import HANDLE
 from .locating import _hole_range, _untrusted
 from .package import Dim, Package, Step
 from .rough import MODEL_SLACK, add_evidence, doubt, holes_in, surely
@@ -41,6 +42,8 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
         return unchecked(iid, sid, title, f"螺丝咬在 {'、'.join(threads)} 里，要拧出来，不能顶；拧出来的路没查", deps)
     tool_d = pkg.spec_dim(pkg.tools, tool_key, "diameter", f"tools.{tool_key}")
     reach = pkg.spec_dim(pkg.tools, tool_key, "reach", f"tools.{tool_key}")
+    written = pkg.spec_dim(pkg.tools, tool_key, "handle_diameter", f"tools.{tool_key}")
+    handle = written if written and written.trusted else None
     if tool_d is None or reach is None:
         return unchecked(iid, sid, title, "没写用什么工具顶销，它多粗、能伸多长", deps, [f"steps.{sid}.removal_tool", "tools"])
     if not tool_d.trusted or not reach.trusted:
@@ -54,6 +57,7 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
     names = ctx.installed
     pb = ctx.pin_box
     r_tool = tool_d.hi / 2
+    r_hand = max(r_tool + HAND_ROOM, handle.hi / 2 if handle else 0.0)
     hole_parts = {h.part for h in ctx.through} | {u["part"] for u in ctx.undeclared if not u.get("maybe")}
     # the tool follows the pin through every bore, so it has to be thinner than the narrowest
     room = [(h.label, _hole_range(h, ctx.matches[h.id])) for h in ctx.through if ctx.matches[h.id].found and not ctx.matches[h.id].gap]
@@ -95,8 +99,38 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
         be there; `sure`: only if it is with its surface that much further in."""
         far, model = 1e4, pkg.parts[n].model
         more = 0.0 if model == "exact" else -MODEL_SLACK if sure else MODEL_SLACK if model == "schematic" else 0.0
-        _, box = geom.common_volume(ctx.local(n), geom.cylinder_z(r_tool + HAND_ROOM + more, -far, far))
+        _, box = geom.common_volume(ctx.local(n), geom.cylinder_z(r_hand + more, -far, far))
         return (box.min.Z, box.max.Z) if box else None
+
+    def perhaps(direction: int, obst: list[str], need: float) -> str:
+        """Why what makes the way in too long does not shut the tool out for sure: it is further out than all of the tool, or
+        beside a handle that is thin enough for it. Nothing, if the tool would vanish in there with its handle."""
+        whole = reach.hi + HANDLE
+
+        def deep(n: str, radius: float) -> float:
+            z = (pb.min.Z - whole, pb.min.Z) if direction > 0 else (pb.max.Z, pb.max.Z + whole)
+            more = MODEL_SLACK if pkg.parts[n].model == "schematic" else 0.0
+            _, box = geom.common_volume(ctx.local(n), geom.cylinder_z(radius + more, *z))
+            return 0.0 if box is None else pb.min.Z - box.min.Z if direction > 0 else box.max.Z - pb.max.Z
+        hand = {n: deep(n, r_hand) for n in obst}
+        if max(hand.values(), default=0.0) > whole - START_OUT - need:
+            return ""
+        rod = max((deep(n, handle.lo / 2) for n in obst), default=0.0) if handle else max(hand.values(), default=0.0)
+        out = {n: pb.min.Z - e[0] if direction > 0 else e[1] - pb.max.Z for n in obst if (e := around_tool(n))}
+        beyond = [n for n, v in out.items() if v > whole]
+        if rod + need + START_OUT > reach.lo or beyond and walled_in(direction, obst):
+            return ""
+        beside = [n for n, v in hand.items() if v + need + START_OUT > reach.lo]
+        return "；".join(f"{'、'.join(pkg.parts[n].label for n in x[:3])} {why}" for x, why in ((beside, "旁边手柄按尺寸放得下，松不松、手指够不够地方说不准"), (beyond, "比整把工具还远，能不能从侧面拿进来没查")) if x)
+
+    def walled_in(direction: int, obst: list[str]) -> bool:
+        """Whether no hand gets to that end of the pin on any way: closed all around, with openings too small for it. What is
+        around the axis from that end on, the gap around the pin or a hole on the other side, is no way in either."""
+        turn = bd.Location((0, 0, 0), (180, 0, 0)) if direction > 0 else bd.Location()
+        end = -pb.min.Z if direction > 0 else pb.max.Z
+        solids = [s.moved(turn) for shape in (ctx.pin, *(ctx.local(n) for n in obst if pkg.parts[n].model == "exact")) for s in shape.solids()]
+        low = min(s.bounding_box().min.Z for s in solids) - 1
+        return motion.shut_in([*solids, geom.cylinder_z(r_hand, low - 1, end - 0.01)], end + reach.lo, low, 0.0, lambda _: 2 * r_hand, r_hand)
 
     def attempt(direction: int, removed: list[str]) -> dict:
         obst = [n for n in names if n not in removed]
@@ -154,6 +188,8 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
         at_most = max(ends + [v + (MODEL_SLACK if pkg.parts[n].model == "schematic" else 0) for n, v in out_by.items()])
         if tool_len + at_least <= reach.lo < tool_len + at_most:
             out["doubts"].append(f"工具够不够长只差 {MODEL_SLACK:g} mm 以内，最外面的件不是准确的模型，要对实物")
+        elif tool_len > reach.lo and (why := perhaps(direction, obst, need)):
+            out["doubts"].append(why)
         elif tool_len > reach.lo:
             out["far_parts"] = outmost
             out["tool_too_short"] = f"工具要伸 {tool_len:.1f} mm，{tool_label} 最短只有 {reach.lo:g} mm"
@@ -173,6 +209,8 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
                 out["doubts"].append(f"顶出孔以后碰到 {pkg.parts[then[1]].label}，能不能从旁边拿出来没查")
             out["doubts"] += list(dict.fromkeys(doubt(pkg, r) for r in tool_by + pin_by if r["verdict"] == "unsure"))
             out["doubts"] += [f"路上 {ctx.snug_text(n)}" for n in ctx.snug(direction, world_hi if direction > 0 else world_lo, obst)]
+            if written and not handle:
+                out["doubts"].append("手柄多粗是估的，又没写误差范围")
             # the tool needs something to push on: the end of the pin has to be solid in the middle
             z0 = pb.min.Z if direction > 0 else pb.max.Z - PUSH_DEPTH
             core = geom.cylinder_z(PUSH_CORE * r_tool, z0, z0 + PUSH_DEPTH)
@@ -291,7 +329,7 @@ def _in_the_way(ctx: StepContext, tries: list[dict], tool_d: Dim, reach: Dim, to
             if any(m["key"] == f"tool_length_needed{far}" for m in ev.measurements):
                 ev.limits.append(dim_limit(f"tool_reach_min{far}", f"{tool} 最短能伸", "<=", reach.lo, reach, f"tools.{tool_key}.reach",
                                            f"tool_length_needed{far}"))
-        ev.limits += [engine_limit("removal.HAND_ROOM"), engine_limit("removal.START_OUT", ">=")]      # how far out the tool starts
+        ev.limits += [engine_limit("removal.HAND_ROOM"), *([engine_limit("head.HANDLE")] if any("tool_too_short" in t for t in tries) else []), engine_limit("removal.START_OUT", ">=")]      # how far out the tool starts
     if any(b for t in tries for b in t["blocked_by"] if "distance_from_pin_end_mm" not in b) or too_long:
         ev.limits.append(engine_limit("removal.EXIT_MORE", ">="))
     ev.__post_init__()

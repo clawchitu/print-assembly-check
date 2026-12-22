@@ -1152,7 +1152,8 @@
      100.0
     ]
    },
-   "straight": true
+   "straight": true,
+   "socket": false
   }
  },
  "patterns": {

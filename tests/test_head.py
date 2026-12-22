@@ -145,3 +145,86 @@ def test_countersunk_head_sits_against_its_cone(tmp_path):
     cover = PARTS["cover"] - bd.Pos(0, 0, 9.25) * bd.Cone(1.05, 1.95, 0.9) - cyl(1.95, 9.7, 11)
     i = turned(tmp_path, {"cover": cover}, pin=screw, wanted=[holes()[0] | {"from": [0, 0, 8.8]}, holes()[1]])["head"]
     assert i.status == UNCHECKED and "沉头" in i.reason
+
+
+def test_tool_ranges_and_socket(tmp_path):
+    tool = BIT | {"diameter": {"value": 2., "range": [1.9, 2.3], "source": "measured"}}
+    for d, want in [(1.8, FAIL), (2.2, UNCHECKED), (2.4, PASS)]:
+        lid = box(-6, 6, -6, 6, 30, 31) - cyl(d / 2, 29, 32)
+        assert turned(tmp_path / str(d), {"lid": lid}, tool=tool)["tool"].status == want
+    for d, want in [(5.5, FAIL), (6.5, PASS)]:
+        i = turned(tmp_path / str(d), {"well": well(d, 11.4)}, tool=BIT | {"diameter": 6, "socket": True})["tool"]
+        assert i.status == want
+    assert turned(tmp_path / "far", {"rib": box(5, 8, -3, 3, 310, 315)})["tool"].status == UNCHECKED
+
+
+@pytest.mark.parametrize("bad", [True, False])
+def test_diameter_and_height_at_their_limits(tmp_path, bad):
+    def size(lo, hi):
+        return {"value": lo, "source": "drawing", "range": [lo, hi]}
+    d = 3.9 if bad else 4.2
+    window = box(-8, 8, -8, 8, 17, 19) - box(-d/2, d/2, -4, 4, 16, 20)
+    want = UNCHECKED if bad else PASS
+    assert turned(tmp_path / "d", {"w": window}, head=HEAD | {"head_diameter": size(3.8, 4)})["path"].status == want
+    lip = box(2.1, 4, -2, 2, 11.5 if bad else 11.8, 12.5)
+    assert turned(tmp_path / "e", {"lip": lip}, head=HEAD | {"head_height": size(1.4, 1.6)})["head"].status == want
+    head = HEAD | {"head_height": size(1.2, 1.4) | {"value": 1.4}}
+    bottom = -1.1 if bad else -1.5
+    base = box(-10, 10, -10, 10, -3, 3) - cyl(.8, bottom, 4)
+    r = turned(tmp_path / "k", {"base": base}, head=head, wanted=holes(base=(3, bottom)))
+    assert r["overrun"].status == want and r["overrun"].details["longest_adds_mm"] == .2
+    rim = box(4, 9, -3, 3, 60, 61.3 if bad else 61.1)
+    i = turned(tmp_path / "l", {"rim": rim}, head=head, tool=BIT | {"handle_diameter": 16})["tool"]
+    assert i.status == want and ("头高 取有利的一头" in i.summary) == bad, i.summary
+
+
+def test_no_bearing_under_the_head_is_a_warning(tmp_path):
+    from synth import plate
+    wanted = holes()
+    wanted[0]["diameter"]["value"] = 4.4
+    r = turned(tmp_path, {"cover": plate(7, 10, 4.4)}, wanted=wanted)
+    assert r["head"].status == PASS and "压住盖板" in r["head"].summary
+
+
+@pytest.mark.parametrize("socket, top, want", [(None, 11.4, UNCHECKED), (False, 11.4, PASS), (True, 11.4, FAIL), (None, 14.4, FAIL), (False, 14.4, FAIL)])
+def test_rod_thicker_than_the_head(tmp_path, socket, top, want):
+    """A screwdriver stops on top of the head; only a socket goes around it. The wall is level with the head, or higher."""
+    tool = BIT | {"diameter": 4.5} | ({} if socket is None else {"socket": socket})
+    i = turned(tmp_path, {"well": well(4.3, top)}, tool=tool)["tool"]
+    assert i.status == want and (want != UNCHECKED or "套筒" in i.summary)
+
+
+def test_socket_is_true_or_false(tmp_path):
+    with pytest.raises(PackageError, match="socket"):
+        turned(tmp_path, tool=BIT | {"socket": "yes"})
+
+
+def test_what_a_range_does_not_excuse(tmp_path):
+    def size(v, lo, hi):
+        return {"value": v, "source": "drawing", "range": [lo, hi]}
+    thin = BIT | {"diameter": size(2, 1.9, 2.1)}
+    for model in ("exact", "envelope", "schematic"):
+        assert turned(tmp_path / model, {"lid": box(-3, 3, -3, 3, 30, 36)}, models={"lid": model}, tool=thin)["tool"].status == FAIL, model
+    taller = turned(tmp_path / "a", {"lid": box(-5, 5, -5, 5, 11.5, 11.9)}, head=HEAD | {"head_height": size(1.4, 1.4, 2.0)})
+    assert taller["tool"].status == FAIL
+    for n, d in (("b", 4.3), ("c", 3.7)):
+        i = turned(tmp_path / n, {"well": well(d)}, head=HEAD | {"head_height": size(1.4, 1.4, 1.6)})["head"]
+        assert i.status == FAIL and i.suggestions
+
+
+def test_a_socket_thinner_than_the_head(tmp_path):
+    i = turned(tmp_path, tool=BIT | {"diameter": 3, "socket": True})["tool"]
+    assert i.status == UNCHECKED and "套不住" in i.summary
+
+
+def test_the_biggest_head_only_has_to_pass_what_it_passes(tmp_path):
+    """A plate further out than where the screw starts: it is brought in from the side."""
+    head = HEAD | {"head_diameter": {"value": 3.8, "source": "drawing", "range": [3.7, 3.9]}}
+    r = [turned(tmp_path / n, {"lid": box(-30, 30, -30, 30, 60, 62)}, head=h)["path"].status for n, h in (("a", HEAD), ("b", head))]
+    assert r[0] == r[1]
+
+
+def test_a_head_that_is_drawn_lower_than_it_is_said_to_be(tmp_path):
+    rib = box(2.1, 5, -3, 3, 11.45, 11.5)
+    i = turned(tmp_path, {"rib": rib}, head=HEAD | {"head_height": {"value": 1.6, "source": "drawing"}}, tool=BIT | {"diameter": 4.5, "socket": False})["tool"]
+    assert i.status == UNCHECKED and "头高（写的和画的不一样）取有利" in i.summary.replace(" ", ""), i.summary
