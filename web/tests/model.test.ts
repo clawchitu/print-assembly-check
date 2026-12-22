@@ -46,9 +46,9 @@ describe('三态', () => {
     expect(m.steps[13].mark).toBe('unchecked');
   });
 
-  it('缺销径那份：8 条未查都写了原因', () => {
+  it('缺销径那份：9 条未查都写了原因', () => {
     const un = design('missing_pin_diameter').issues.filter((i) => i.status === 'unchecked');
-    expect(un).toHaveLength(8);
+    expect(un).toHaveLength(9);
     expect(un.every((i) => i.reason.length > 4)).toBe(true);
   });
 
@@ -59,9 +59,9 @@ describe('三态', () => {
 
 describe('结论', () => {
   it('公开样例的三句', () => {
-    expect(headline(sample('原样'), 14)).toBe('难装，装上后拆不出；左内连杆放入路线等 3 项没查');
-    expect(headline(sample('试改 A'), 14)).toBe('装上后拆不出；左内连杆放入路线等 4 项没查');
-    expect(headline(sample('试改 B'), 14)).toBe('左 A 销 Φ2×12 被线夹挡住，装不上；另有 5 项没查');
+    expect(headline(sample('原样'), 14)).toBe('难装，装上后拆不出；左内连杆放入路线等 4 项没查');
+    expect(headline(sample('试改 A'), 14)).toBe('装上后拆不出；左内连杆放入路线等 5 项没查');
+    expect(headline(sample('试改 B'), 14)).toBe('左 A 销 Φ2×12 被线夹挡住，装不上；另有 6 项没查');
   });
   it('照抄引擎按步写的，动作号换成第几个动作；没写就不替它下结论', () => {
     const b = structuredClone(designBundle('original'));
@@ -81,7 +81,7 @@ describe('结论', () => {
   it('按类拆开的数，和其余步数', () => {
     const m = design('original');
     expect(tally(m, 14)).toEqual([
-      { mark: 'hard', n: 3 }, { mark: 'cannot_remove', n: 1 }, { mark: 'unchecked', n: 3 }, { mark: 'pass', n: 5 },
+      { mark: 'hard', n: 3 }, { mark: 'cannot_remove', n: 1 }, { mark: 'unchecked', n: 4 }, { mark: 'pass', n: 5 },
     ]);
     expect(uncheckedSteps(m)).toBe(27);
     expect(tallySteps(m).reduce((a, t) => a + t.n, 0)).toBe(28);
@@ -115,12 +115,12 @@ describe('问题卡的内容', () => {
   const m = design('original');
   const issue = (id: string) => m.issues.find((i) => i.id === id)!;
 
-  it('标题和报告逐字一致', () => {
-    for (const i of m.issues) expect(i.sub ? `${i.heading}：${i.sub}` : i.heading).toBe(i.raw.title);
+  it('标题和报告逐字一致，只有「留不留得住」换了叫法', () => {
+    for (const i of m.issues) expect(i.sub ? `${i.heading}：${i.sub}` : i.heading).toBe(i.check === 'held' ? '固不固定得住' : i.raw.title);
   });
   it('几个关键数都在，小数位不变', () => {
     const all = text(m.issues.map((i) => detailOf(m, i)));
-    for (const n of ['3.65 mm', '38.6 mm', '30 mm', '3.66 mm', '5.61 mm', '0.10 mm']) expect(all).toContain(n);
+    for (const n of ['3.65 mm', '38.6 mm', '30 mm', '5.61 mm', '0.10 mm']) expect(all).toContain(n);
   });
   it('反向顶出：先给不用重打的，没查的那句跟着', () => {
     const d = detailOf(m, issue('14c.removal'));

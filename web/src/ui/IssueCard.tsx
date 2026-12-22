@@ -71,14 +71,14 @@ export function IssueBody({ model, issue, footer, noReason }: { model: Model; is
       {!noReason && <Body parts={d.body} />}
       {d.remedies.map((r, i) => (
         <div className="remedy" key={i}>
-          <span className={r.kind === 'no_reprint' ? 'tag solid' : 'tag'}>{REMEDY_LABEL[r.kind]}</span>
+          <span className={r.kind === 'no_reprint' ? 'tag solid' : 'tag'}>{issue.category === 'mismatch' && r.kind === 'change_model' ? '核对' : REMEDY_LABEL[r.kind]}</span>
           <p>
             {r.text}
             {triedText(r) && (!untried || i === d.remedies.length - 1) && <span className="muted small">（{untried && i ? '上面的' : ''}{triedText(r)}）</span>}
           </p>
         </div>
       ))}
-      {(d.noRemedy.length === 2 ? ['办法'] : d.noRemedy.map((k) => `${REMEDY_LABEL[k]}的办法`)).map((t) => (
+      {(issue.category === 'mismatch' && d.remedies.length ? [] : d.noRemedy.length === 2 ? ['办法'] : d.noRemedy.map((k) => `${REMEDY_LABEL[k]}的办法`)).map((t) => (
           <p key={t} className="muted">
             这一条程序没给{t}
           </p>

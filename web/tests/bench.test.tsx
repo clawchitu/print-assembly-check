@@ -196,7 +196,7 @@ describe('第 1 轮', () => {
     const c = show(structuredClone(sampleBundle('试改 A')));
     fireEvent.click([...c.querySelectorAll('[role="tab"]')].find((t) => t.textContent!.includes('动作 2'))!);
     expect(c.querySelector('.action-note')!.textContent).toContain('动作 2 没问题');
-    expect(c.querySelector('.gist')!.textContent).toMatch(/装上后拆不出.*还有 4 项没查/);
+    expect(c.querySelector('.gist')!.textContent).toMatch(/装上后拆不出.*还有 5 项没查/);
   });
   it('同一步两根销，只有第一根有图：看第二根时不给图', async () => {
     const b: any = structuredClone(sampleBundle('原样'));

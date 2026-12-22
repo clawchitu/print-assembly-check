@@ -3,7 +3,7 @@
 import { fitName } from './detail';
 import { type Model, partLabel } from './model';
 import type { Change } from './types';
-import { SIZE_KEY, STEP_KEY, same, showSize } from './words';
+import { SIZE_FIELD, STEP_KEY, same, showSize } from './words';
 
 const quote = (s: string) => `「${s}」`;
 const list = (v: unknown, f: (x: string) => string) => (Array.isArray(v) && v.length ? v.map((x) => f(String(x))).join('、') : '没写');
@@ -11,9 +11,14 @@ const list = (v: unknown, f: (x: string) => string) => (Array.isArray(v) && v.le
 const ACTION: Record<string, string> = { state: '开始时装好', place: '放入', insert: '插入', hold: '扶住对准', join: '把装好的一摊并进来', orient: '摆好姿势', connect: '插插头' };
 const KIND: Record<string, string> = { printed: '打印件', bought: '买来的件', standard: '标准件' };
 const FIXED: Record<string, string> = { fixed: '固定', wobbly: '只被销或螺丝带着', loose: '没固定' };
-const LIMIT: Record<string, string> = {
-  tight_max_clearance: '紧配合的间隙最多', slip_max_clearance: '滑配合的间隙最多', tight_max_interference: '紧配合的过盈最多', self_tap_max_interference: '自攻螺丝的过盈最多',
+/** 叫法照引擎的（src/pac/evidence.py）。没写单位的是毫米 */
+const LIMIT: Record<string, [string, string?]> = {
+  tight_max_clearance: ['紧配合的间隙最多'], slip_max_clearance: ['滑配合的间隙最多'], tight_max_interference: ['紧配合的过盈最多'], self_tap_max_interference: ['自攻螺丝的过盈最多'], heat_set_max_interference: ['热熔铜螺母的过盈最多'],
+  head_recess_extra: ['螺丝头那里的空，直径比头至少大'], tip_min_gap: ['螺丝尖往前离别的件至少'], passage_min: ['放进去的路上每边至少空'], min_gap: ['估的尺寸走到两头时，离别的件至少'],
+  gear_min_depth_coef: ['齿咬进去至少', '个模数'], gear_min_contact_ratio: ['齿轮的重合度至少', ''], axial_float_max: ['齿轮沿轴最多能窜'],
 };
+/** 没写咬多深、又有长齿的，引擎给的是每对齿轮各多少 */
+const eachPair = (v: object) => { const n = Object.values(v).map(Number); const [lo, hi] = [Math.min(...n), Math.max(...n)]; return lo === hi ? lo : `每对各算，${lo}～${hi}`; };
 /** 只说得出「改了」的几样：写出来是坐标和文件指纹，没人看得懂 */
 const CHANGED_ONLY: Record<string, string> = {
   bore: '指的是哪一段孔', reaches: '指的是哪一段孔', ends: '孔两头通不通', beyond: '孔写了多长', at: '孔的位置',
@@ -63,7 +68,7 @@ function say(m: Model, ref: string, value: any, old?: Model): Said {
     case 'plan':
       return { what: '步骤总表', fields: {} };
     case 'limits':
-      return { what: '配合松紧的界限', fields: Object.fromEntries(Object.entries(LIMIT).map(([k, w]) => [k, [w, mm]])) };
+      return { what: '检查用的界限', fields: Object.fromEntries(Object.entries(LIMIT).map(([k, [w, unit = 'mm']]) => [k, [w, (v) => (v === null || v === undefined ? '没写' : `${typeof v === 'object' ? eachPair(v) : v} ${unit}`.trim())]])) };
     case 'steps':
       return {
         what: step ? (step.action === 'state' ? '开始时装着的件' : `动作${quote(step.title)}`) : value?.part ? `装${part(value.part)}的一个动作` : '一个动作',
@@ -103,7 +108,7 @@ function say(m: Model, ref: string, value: any, old?: Model): Said {
       };
     case 'standard_parts':
     case 'tools':
-      return { what: named(table, id, table === 'tools' ? '工具' : '标准件'), fields: Object.fromEntries(Object.entries(SIZE_KEY).map(([k, w]) => [k, [w, showSize]])) };
+      return { what: named(table, id, table === 'tools' ? '工具' : '标准件'), fields: Object.fromEntries(Object.entries(SIZE_FIELD).map(([k, w]) => [k, [w, showSize]])) };
     default:
       return { what: '一处要求', fields: {} };
   }
@@ -194,7 +199,8 @@ export function askedOf(m: Model, refs: string[]): string[] {
       if (k in value && MAY_BE_EMPTY.has(k) && (!v || !v.length)) return agreed ? [`${name}：没写（不要补写）`] : [];
       // 孔径跟着模型走、又没限定范围的，本来就可以改
       if (!show || v === undefined || v === null || (Array.isArray(v) && !v.length) || (k === 'diameter' && v.source === 'model' && !v.range)) return [];
-      return [`${name}：${show(v)}`];
+      // 说明里没写的是引擎默认的，那个数没有实物数据。和确认时不一样的不说：看不出确认时是谁写的
+      return [`${name}：${show(v)}${k === 'gear_min_depth_coef' && !tail && !m.bundle.assembly.rules?.[k] ? '（引擎默认的，是估的）' : ''}`];
     });
     if (ref.startsWith('steps.') && value.direction) said.push('插入的方向不能改');
     if (ref.startsWith('holes.')) said.push('指的是哪一段孔不能换');

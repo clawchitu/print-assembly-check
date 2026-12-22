@@ -4,6 +4,7 @@ import { gistOf } from '../model/gist';
 import { type Issue, MARK_LABEL, type Model, issuesOf } from '../model/model';
 import { agreedShort } from '../model/requirements';
 import { hasOverview } from '../model/overview';
+import { cutText } from '../model/scene';
 import { tally } from '../model/verdict';
 import { comparePath, go, homePath, isBack, push, reportPath } from '../route';
 import { ActionCaveat, ActionNote, looseCount } from '../ui/ActionNote';
@@ -162,7 +163,7 @@ export function Bench({ model, issueId, samples, issueFooter }: BenchProps) {
       wide={wide || p.all}
       fallback={picture && imageUrl(model.id, picture)}
       onState={setCanPlay}
-      label={p.all ? '整套装完的 3D 画面' : `第 ${p.step} 步的 3D 画面${section ? (p.scene.out ? '，剖开到标出来的地方' : '，沿销轴剖开') : ''}`}
+      label={p.all ? '整套装完的 3D 画面' : `第 ${p.step} 步的 3D 画面${section ? cutText(p.scene) : ''}`}
     />
   );
   const empty = !p.scene.parts.length && (
@@ -317,7 +318,7 @@ export function Bench({ model, issueId, samples, issueFooter }: BenchProps) {
             {section && checked && (
               <label className="cut small muted">
                 切面位置
-                <input type="range" min={low} max={12} step={0.1} value={cutAt} aria-valuetext={`离销轴 ${(cutAt + p.scene.out).toFixed(1)} 毫米`} onChange={(e) => setCut(Math.abs(Number(e.target.value)) < 0.4 ? 0 : Number(e.target.value))} />
+                <input type="range" min={low} max={12} step={0.1} value={cutAt} aria-valuetext={`离轴线 ${(cutAt + p.scene.out).toFixed(1)} 毫米`} onChange={(e) => setCut(Math.abs(Number(e.target.value)) < 0.4 ? 0 : Number(e.target.value))} />
               </label>
             )}
             <Switch on={section} onChange={setSection}>剖面</Switch>

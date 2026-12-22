@@ -1,0 +1,405 @@
+{
+ "base": "r-b54b08542e4435b0",
+ "head": "r-ec8d327c4d9567fc",
+ "comparable": true,
+ "not_comparable_reason": null,
+ "counts": {
+  "new": 0,
+  "still": 1,
+  "resolved": 0,
+  "requirement_changed": 1,
+  "unchecked": 6,
+  "always_pass": 5
+ },
+ "new": [],
+ "still": [
+  {
+   "id": "14c.removal",
+   "title": "反向顶出：刚装完这一步时能不能把销顶出来",
+   "base_status": "fail",
+   "base_category": "cannot_remove",
+   "head_status": "fail",
+   "head_category": "cannot_remove",
+   "marks": [
+    "requirements_changed"
+   ],
+   "marks_zh": [
+    "要求也变了"
+   ],
+   "requirements": [
+    "parts.clip",
+    "before.14c"
+   ],
+   "summary": "不能直接顶出：从另一头顶，夹爪舵机 SC09 挡住工具（离销端 3.65 mm），工具要伸 38.6 mm，1.5 内六角扳手 最短只有 30 mm；从入口那头顶，夹爪舵机 SC09 挡住销（销只能走 3.65 mm）"
+  }
+ ],
+ "resolved": [],
+ "requirement_changed": [
+  {
+   "id": "14c.path",
+   "title": "整段直插：沿销轴一路压到底",
+   "base_status": "fail",
+   "base_category": "cannot_assemble",
+   "head_status": "pass",
+   "head_category": null,
+   "marks": [],
+   "marks_zh": [],
+   "requirements": [
+    "parts.clip",
+    "before.14c"
+   ],
+   "summary": "按模型尺寸，从入口上方 20 mm 一路压到底（说明写 20 mm），沿途和到位后都不碰（说明写了紧配合、自攻的孔壁除外）"
+  }
+ ],
+ "unchecked": [
+  {
+   "id": "14a.path",
+   "title": "放得进去吗：从外面放到位的路线",
+   "base_status": "unchecked",
+   "base_category": null,
+   "head_status": "unchecked",
+   "head_category": null,
+   "marks": [
+    "requirements_changed"
+   ],
+   "marks_zh": [
+    "要求也变了"
+   ],
+   "requirements": [
+    "parts.clip",
+    "before.14a"
+   ],
+   "summary": "未查：只看了放到位以后重不重叠，没查放进去的路线"
+  },
+  {
+   "id": "14a.held",
+   "title": "留不留得住",
+   "base_status": "unchecked",
+   "base_category": null,
+   "head_status": "unchecked",
+   "head_category": null,
+   "marks": [
+    "requirements_changed"
+   ],
+   "marks_zh": [
+    "要求也变了"
+   ],
+   "requirements": [
+    "parts.clip",
+    "steps.13",
+    "before.14a"
+   ],
+   "summary": "未查：左内连杆 套在 左 A 销 Φ2×12 上，能不能掉出来还没法证明，请人看一眼：装好以后拽一拽、歪一歪 左内连杆"
+  },
+  {
+   "id": "14c.press",
+   "title": "压不压得动：一根销几处紧配合",
+   "base_status": "unchecked",
+   "base_category": null,
+   "head_status": "pass",
+   "head_category": null,
+   "marks": [
+    "no_baseline",
+    "requirements_changed"
+   ],
+   "marks_zh": [
+    "以前没查，这次通过，没有可比的",
+    "要求也变了"
+   ],
+   "requirements": [
+    "parts.clip",
+    "before.14c"
+   ],
+   "summary": "只有 1 处紧配合；压入力未查（无试片数据）"
+  },
+  {
+   "id": "14c.entry",
+   "title": "找孔：每层入口容许偏多少、实际会偏多少（含导向）",
+   "base_status": "unchecked",
+   "base_category": null,
+   "head_status": "unchecked",
+   "head_category": null,
+   "marks": [
+    "requirements_changed"
+   ],
+   "marks_zh": [
+    "要求也变了"
+   ],
+   "requirements": [
+    "parts.clip",
+    "before.14c",
+    "before.14b"
+   ],
+   "summary": "未查：销在上面的孔里能晃，加上孔自己偏的、件能动的，不一定对得准 左内连杆（能偏 0.15，孔口只容许 0.10）、顶板（能偏 0.10，孔口只容许 0.05），要靠手找；看不见的孔口没有导向：左内连杆、顶板"
+  },
+  {
+   "id": "14c.sight",
+   "title": "视线：装的时候看不看得见下面的孔",
+   "base_status": "unchecked",
+   "base_category": null,
+   "head_status": "unchecked",
+   "head_category": null,
+   "marks": [
+    "requirements_changed"
+   ],
+   "marks_zh": [
+    "要求也变了"
+   ],
+   "requirements": [
+    "before.14c"
+   ],
+   "summary": "未查：视线本轮不做（第二轮做）"
+  },
+  {
+   "id": "14c.print_fit",
+   "title": "打印出来以后的松紧",
+   "base_status": "unchecked",
+   "base_category": null,
+   "head_status": "unchecked",
+   "head_category": null,
+   "marks": [
+    "requirements_changed"
+   ],
+   "marks_zh": [
+    "要求也变了"
+   ],
+   "requirements": [
+    "before.14c"
+   ],
+   "summary": "未查：没有同机同料的试片数据，只报了设计值"
+  }
+ ],
+ "always_pass": [
+  {
+   "id": "14a.final_clear",
+   "title": "放到位后和已装件不重叠",
+   "base_status": "pass",
+   "base_category": null,
+   "head_status": "pass",
+   "head_category": null,
+   "marks": [
+    "requirements_changed"
+   ],
+   "marks_zh": [
+    "要求也变了"
+   ],
+   "requirements": [
+    "parts.clip",
+    "before.14a"
+   ],
+   "summary": "左内连杆 放到位后不和已装件重叠"
+  },
+  {
+   "id": "14b.locating",
+   "title": "定位：不扶的时候孔会跑多远",
+   "base_status": "pass",
+   "base_category": null,
+   "head_status": "pass",
+   "head_category": null,
+   "marks": [
+    "requirements_changed"
+   ],
+   "marks_zh": [
+    "要求也变了"
+   ],
+   "requirements": [
+    "parts.clip",
+    "before.14b"
+   ],
+   "summary": "左内连杆 最多能横着跑 0.05 mm，不超过孔容许的 0.10 mm：放上去孔就基本对正（只算平移，转动没查）"
+  },
+  {
+   "id": "14c.pin",
+   "title": "销的模型和说明对得上",
+   "base_status": "pass",
+   "base_category": null,
+   "head_status": "pass",
+   "head_category": null,
+   "marks": [
+    "requirements_changed"
+   ],
+   "marks_zh": [
+    "要求也变了"
+   ],
+   "requirements": [
+    "before.14c"
+   ],
+   "summary": "模型里的销在说明写的轴线上，直径和长度也一致"
+  },
+  {
+   "id": "14c.holes",
+   "title": "孔和说明对得上（逐段）",
+   "base_status": "pass",
+   "base_category": null,
+   "head_status": "pass",
+   "head_category": null,
+   "marks": [
+    "requirements_changed"
+   ],
+   "marks_zh": [
+    "要求也变了"
+   ],
+   "requirements": [
+    "parts.clip",
+    "before.14c"
+   ],
+   "summary": "3 段孔都在销轴上找到了，孔径和位置和说明一致"
+  },
+  {
+   "id": "14c.fits",
+   "title": "每层配合（按设计值）",
+   "base_status": "pass",
+   "base_category": null,
+   "head_status": "pass",
+   "head_category": null,
+   "marks": [
+    "requirements_changed"
+   ],
+   "marks_zh": [
+    "要求也变了"
+   ],
+   "requirements": [
+    "parts.clip",
+    "before.14c"
+   ],
+   "summary": "护板 Ø2.20 插入 2.76：滑配合（单边 +0.096～+0.099）；左内连杆 Ø2.20 插入 3.40：滑配合（单边 +0.096～+0.099）；顶板 Ø2.00 插入 3.85：紧配合（单边 -0.004～-0.001）"
+  }
+ ],
+ "coverage_change": {
+  "total_steps": [
+   28,
+   28
+  ],
+  "checked_steps": [
+   1,
+   1
+  ],
+  "dropped_steps": [],
+  "dropped_items": []
+ },
+ "requirement_changes": [
+  {
+   "ref": "steps.13",
+   "kind": "modified",
+   "before": {
+    "action": "state",
+    "part": null,
+    "installed": [
+     "clip",
+     "gr_screws",
+     "horn_gr",
+     "horn_gr_screw",
+     "la_screws",
+     "link_a_r",
+     "palm",
+     "servo_gr"
+    ]
+   },
+   "after": {
+    "action": "state",
+    "part": null,
+    "installed": [
+     "gr_screws",
+     "horn_gr",
+     "horn_gr_screw",
+     "la_screws",
+     "link_a_r",
+     "palm",
+     "servo_gr"
+    ]
+   }
+  },
+  {
+   "ref": "before.14a",
+   "kind": "modified",
+   "before": {
+    "palm": "fixed",
+    "servo_gr": "fixed",
+    "horn_gr": "fixed",
+    "horn_gr_screw": "fixed",
+    "gr_screws": "fixed",
+    "link_a_r": "fixed",
+    "la_screws": "fixed",
+    "clip": "fixed"
+   },
+   "after": {
+    "palm": "fixed",
+    "servo_gr": "fixed",
+    "horn_gr": "fixed",
+    "horn_gr_screw": "fixed",
+    "gr_screws": "fixed",
+    "link_a_r": "fixed",
+    "la_screws": "fixed"
+   }
+  },
+  {
+   "ref": "before.14b",
+   "kind": "modified",
+   "before": {
+    "palm": "fixed",
+    "servo_gr": "fixed",
+    "horn_gr": "fixed",
+    "horn_gr_screw": "fixed",
+    "gr_screws": "fixed",
+    "link_a_r": "fixed",
+    "la_screws": "fixed",
+    "clip": "fixed",
+    "link_a_l": "loose"
+   },
+   "after": {
+    "palm": "fixed",
+    "servo_gr": "fixed",
+    "horn_gr": "fixed",
+    "horn_gr_screw": "fixed",
+    "gr_screws": "fixed",
+    "link_a_r": "fixed",
+    "la_screws": "fixed",
+    "link_a_l": "loose"
+   }
+  },
+  {
+   "ref": "before.14c",
+   "kind": "modified",
+   "before": {
+    "palm": "fixed",
+    "servo_gr": "fixed",
+    "horn_gr": "fixed",
+    "horn_gr_screw": "fixed",
+    "gr_screws": "fixed",
+    "link_a_r": "fixed",
+    "la_screws": "fixed",
+    "clip": "fixed",
+    "link_a_l": "loose"
+   },
+   "after": {
+    "palm": "fixed",
+    "servo_gr": "fixed",
+    "horn_gr": "fixed",
+    "horn_gr_screw": "fixed",
+    "gr_screws": "fixed",
+    "link_a_r": "fixed",
+    "la_screws": "fixed",
+    "link_a_l": "loose"
+   }
+  },
+  {
+   "ref": "parts.clip",
+   "kind": "removed",
+   "before": {
+    "file": "clip.step",
+    "kind": "printed",
+    "spec": null,
+    "fixed": "state"
+   },
+   "after": null
+  }
+ ],
+ "baseline_changed": false,
+ "same_version": false,
+ "engine_differs": false,
+ "stop": true,
+ "stop_reasons": [
+  "要求变了 5 处，要人确认"
+ ],
+ "summary_zh": "新增 0｜仍在 1｜解决 0｜要求变化 1｜未查 6｜一直通过 5｜停：先让人看\n- 要求变了 5 处，要人确认\n- 仍在｜14c.removal 反向顶出：刚装完这一步时能不能把销顶出来（要求变了：parts.clip、before.14c）：不能直接顶出：从另一头顶，夹爪舵机 SC09 挡住工具（离销端 3.65 mm），工具要伸 38.6 mm，1.5 内六角扳手 最短只有 30 mm；从入口那头顶，夹爪舵机 SC09 挡住销（销只能走 3.65 mm）\n- 要求变化｜14c.path 整段直插：沿销轴一路压到底（要求变了：parts.clip、before.14c）：按模型尺寸，从入口上方 20 mm 一路压到底（说明写 20 mm），沿途和到位后都不碰（说明写了紧配合、自攻的孔壁除外）\n- 未查｜14a.path 放得进去吗：从外面放到位的路线\n- 未查｜14a.held 留不留得住\n- 未查｜14c.press 压不压得动：一根销几处紧配合（以前没查，这次通过，没有可比的）：只有 1 处紧配合；压入力未查（无试片数据）\n- 未查｜14c.entry 找孔：每层入口容许偏多少、实际会偏多少（含导向）\n- 未查｜14c.sight 视线：装的时候看不看得见下面的孔\n- 未查｜14c.print_fit 打印出来以后的松紧"
+}

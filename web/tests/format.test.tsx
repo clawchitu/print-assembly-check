@@ -18,7 +18,7 @@ it('一步里条条都未查，和引擎一样不算查过，结果还看得到'
   });
   expect(uncheckedSteps(m)).toBe(28);
   expect(headline(m, 14)).toBe('还不能下结论：左内连杆放入路线等 12 项没查');
-  expect(m.issues).toHaveLength(12);
+  expect(m.issues).toHaveLength(13);
 });
 
 describe('编号', () => {

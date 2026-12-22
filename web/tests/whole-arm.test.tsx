@@ -14,7 +14,7 @@ import { IssueList } from '../src/ui/IssueList';
 import { Verdict, WholeVerdict } from '../src/ui/Verdict';
 import samples from '../public/reports/samples.json';
 import { arm, item } from './arm';
-import { sample, sampleCompare, stubCompare } from './fixtures';
+import { sample, sampleBundle, sampleCompare, stubCompare } from './fixtures';
 
 /** 两格 3D 收到的说明：画的是第几步 */
 const drawn = vi.hoisted(() => ({ labels: [] as string[] }));
@@ -311,10 +311,9 @@ it('真的右臂新旧两版：换过号的那几步说得出来，画出来的�
   }
   const { stop } = readCompare(sampleCompare('整臂旧版', '整臂新版'), old, now)!;
   expect(stop.map((r) => r.text)).toEqual([
-    '新冒出来 3 条有问题的',
     '34 条原来没问题，这次没查成，其中 32 条在换过号的步骤里，两版对不上',
     '3 条原来有问题，这次没查成，不算解决，其中 2 条在换过号的步骤里，两版对不上',
-    '56 条原来有，新的这份报告里没有了，都在换过号的步骤里，两版对不上',
+    '58 条原来有，新的这份报告里没有了，都在换过号的步骤里，两版对不上',
     // 旧版第 25 步「按上肩盖」现在是第 23 步，查过了，不说它「这次没查」
     '两版的要求有 151 处不一样，要人确认',
   ]);
@@ -325,7 +324,9 @@ it('真的右臂新旧两版：换过号的那几步说得出来，画出来的�
 
 it('资料正在更正的样例，结论前面都写着；复制出去的也带上，别的样例没有', () => {
   const said = '样例资料正在更正，结论先别当真';
-  const [old, now, step14] = [sample('整臂旧版'), sample('整臂新版'), sample('原样')];
+  // 现在没有正在更正的样例，照样子标两份
+  const fixing = (name: string) => { const b = sampleBundle(name); return buildModel({ ...b, version: { ...b.version!, fixing: said } }); };
+  const [old, now, step14] = [fixing('整臂旧版'), fixing('整臂新版'), sample('原样')];
   const text = (el: React.ReactElement) => { const { container, unmount } = render(el); const t = container.textContent!; unmount(); return t; };
   expect(text(<WholeVerdict model={now} />).startsWith(said)).toBe(true);
   expect(text(<Verdict model={now} step={3} />).startsWith(said)).toBe(true);
