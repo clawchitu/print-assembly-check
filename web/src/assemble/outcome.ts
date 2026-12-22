@@ -52,7 +52,9 @@ function humanly({ report, assembly, holes }: Checked): Pick<Checked, 'report' |
     const d = typeof h.diameter === 'number' ? h.diameter : h.diameter?.value;
     return { h, feature, name: mine.get(`${h.part}/${feature}`) ?? `${label(h.part)} 的孔${d ? ` ${dia(d)}` : ''}` };
   });
-  const put = new Map(all.flatMap(({ h, feature, name }) => [`${h.part} 的 ${feature}`, `${h.label}（${h.id}）`, `${h.label}`, `${h.id}`, `${h.part}/${feature}`].map((k): [string, string] => [k, name])));
+  // 两个孔同名的，光看名字分不出是哪个：不换
+  const twice = (label: unknown) => all.some((a) => a.h.label === label && a.name !== all.find((b) => b.h.label === label)!.name);
+  const put = new Map(all.flatMap(({ h, feature, name }) => [`${h.part} 的 ${feature}`, `${h.label}（${h.id}）`, ...(twice(h.label) ? [] : [`${h.label}`]), `${h.id}`, `${h.part}/${feature}`].map((k): [string, string] => [k, name])));
   const find = put.size ? new RegExp(`(?<![\\w.#-])(?:${[...put.keys()].sort((a, b) => b.length - a.length).map(esc).join('|')})(?![\\w~.#-])`, 'g') : null;
   const ids = new RegExp(`（(${Object.keys(assembly!.parts).map(esc).join('|')})）`, 'g');
   const bare = new RegExp(`(?<![\\w/.-])(${Object.keys(assembly!.parts).filter((k) => /^(?:i|own-)\d+$/.test(k)).map(esc).join('|') || '(?!)'})(?![\\w/.-])`, 'g');
