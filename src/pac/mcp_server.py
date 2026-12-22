@@ -51,7 +51,8 @@ def check_assembly(package_dir: str, step: str | int | None = None, out_dir: str
     requirements to make a check pass. Ask instead.
     Every item is pass / fail / unchecked. Unchecked is never a pass: it means an input was missing,
     out of date, or the check is not implemented yet (e.g. line of sight).
-    A failed item says what kind it is (category): cannot_assemble, hard_to_assemble, cannot_remove or low_margin.
+    A failed item says what kind it is (category): cannot_assemble, comes_loose, hard_to_assemble,
+    cannot_remove or low_margin.
     What to do about it, the numbers and where they come from: get_report with the report_id and the item's id.
     Returns those, the counts, a Chinese summary, every item (when there are more than 40, those that passed only by
     id), and the paths of the files written.

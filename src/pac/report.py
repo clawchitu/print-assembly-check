@@ -15,7 +15,7 @@ from itertools import groupby
 from pathlib import Path
 
 from . import __version__
-from .core import CATEGORY_ZH, DECIDES_ASSEMBLY, FAIL, NOT_YET, HARD, LOW, PASS, STATUS_ZH, STUCK, UNCHECKED, CANNOT, Item
+from .core import CATEGORY_ZH, DECIDES_ASSEMBLY, FAIL, NOT_YET, HARD, LOOSE, LOW, PASS, STATUS_ZH, STUCK, UNCHECKED, CANNOT, Item
 from .later import RULE_KEYS, as_drawn, not_compared, used
 from .package import Package, Step, nth
 from .requirements import compare, dropped_steps, fingerprint, read, requirements
@@ -151,7 +151,7 @@ def conclusion(pkg: Package, items: list[Item], only: list[str] = ()) -> str:
         if CANNOT in bad:
             return _cannot(pkg, items, short) + (f"；另有 {len(left)} 项没查" if left else "")
         if bad:
-            text = "，".join(zh for c, zh in ((HARD, "难装"), (STUCK, "装上后拆不出"), (LOW, "余量小")) if c in bad)
+            text = "，".join(zh for c, zh in ((LOOSE, "装上后留不住"), (HARD, "难装"), (STUCK, "装上后拆不出"), (LOW, "余量小")) if c in bad)
             return text + (f"；{_left_open(pkg, left, short)}" if left else "")
         if left and len(left) == len(_standing(items)):
             return f"已查的都通过；{_kinds(left)}没查"

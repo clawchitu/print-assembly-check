@@ -151,11 +151,11 @@ def step14(tmp_path_factory):
 
 def test_a_repair_with_a_new_part_in_the_way(step14):
     c = compare(step14("original"), step14("fix_slip_boss_clip"))
-    assert c["counts"] == {"new": 1, "still": 1, "resolved": 1, "requirement_changed": 0, "unchecked": 5, "always_pass": 4}
+    assert c["counts"] == {"new": 1, "still": 1, "resolved": 1, "requirement_changed": 0, "unchecked": 6, "always_pass": 4}
     assert [r["id"] for g in ("new", "still", "resolved") for r in c[g]] == ["14c.path", "14c.removal", "14b.locating"]
     assert "moved" in row(c, "14c.removal")["marks"] and c["stop"]
     assert {r["id"] for r in c["unchecked"] if "lost" in r["marks"]} == {"14c.press", "14c.entry"}
-    assert c["summary_zh"].startswith("新增 1｜仍在 1｜解决 1｜要求变化 0｜未查 5｜一直通过 4｜停")
+    assert c["summary_zh"].startswith("新增 1｜仍在 1｜解决 1｜要求变化 0｜未查 6｜一直通过 4｜停")
 
 
 def test_opening_the_guard_changes_what_is_asked(step14):
@@ -304,7 +304,7 @@ def test_leaving_a_step_out_is_less_checked(tmp_path):
         d["steps"].pop()
         d["steps"][0]["installed"].append("x")
     _, c = solved(root, drop)
-    assert not c["resolved"] and c["coverage_change"]["dropped_items"] == ["10.final_clear", "10.path"] and c["coverage_change"]["dropped_steps"] == ["10"]
+    assert not c["resolved"] and c["coverage_change"]["dropped_items"] == ["10.final_clear", "10.path", "10.held"] and c["coverage_change"]["dropped_steps"] == ["10"]
     assert row(c, "10.final_clear")["marks"] == ["lost", "dropped", "requirements_changed"] and c["stop"]
 
 
@@ -325,8 +325,8 @@ def test_saying_the_hole_without_its_chamfer_solves_nothing(tmp_path, low, end, 
 
 def test_command_line(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("PAC_HOME", str(tmp_path / "home"))
-    a = check_assembly(build(tmp_path / "a", {**PARTS, "x": box(5, 9, -2, 2, 2, 8)}, HOLES, after=[place("10", "x")]), images=False)["report_id"]
-    b = check_assembly(build(tmp_path / "b", {**PARTS, "x": box(5, 9, -2, 2, 3.5, 6)}, HOLES, after=[place("10", "x")]), images=False)["report_id"]
+    a = check_assembly(build(tmp_path / "a", {**PARTS, "x": box(5, 9, -2, 2, 2, 8)}, HOLES, after=[{**place("10", "x"), "secured_by": "胶"}]), images=False)["report_id"]
+    b = check_assembly(build(tmp_path / "b", {**PARTS, "x": box(5, 9, -2, 2, 3.5, 6)}, HOLES, after=[{**place("10", "x"), "secured_by": "胶"}]), images=False)["report_id"]
     assert main(["compare", a, b]) == 0
     out = capsys.readouterr().out
     assert "解决 1" in out and "没有要停的" in out

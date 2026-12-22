@@ -14,7 +14,7 @@ HOLES = [hole("a", "top", 10, 7), hole("b", "low", 3, 0)]
 
 def test_a_sound_assembly_passes(tmp_path):
     r = check(build(tmp_path, GOOD, HOLES))
-    assert {k for k, i in r.items() if i.status != PASS} == {"sight", "print_fit"}
+    assert {k for k, i in r.items() if i.status != PASS} == {"sight", "print_fit", "held"}         # nothing keeps this pin in
     assert r["press"].details["tight_layers"] == []
 
 

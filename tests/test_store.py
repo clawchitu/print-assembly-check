@@ -175,7 +175,7 @@ def test_folder_is_read_checked_and_kept_without_what_does_not_belong_to_it(tmp_
     at = home / "reports" / r["report_id"]
     assert {p.name for p in at.iterdir()} == {"report.json", "summary.md", "section_9.png"}
     text = (at / "summary.md").read_text(encoding="utf-8")
-    assert "全部通过" not in text and r["verdict"]["first_line"] in text and "assembly.json" not in text and "有 1 张图不在了" in text
+    assert "全部通过" not in text and r["verdict"]["first_line"] in text and "../assembly.json" not in text and "有 1 张图不在了" in text
     assert not (home / "log.jsonl").exists()
 
 

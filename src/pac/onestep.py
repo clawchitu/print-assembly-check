@@ -92,7 +92,9 @@ def check(folder: Path, draft: dict, scratch: Path | None = None) -> dict:
         pkg = packed(Path(d) / "package", draft["data"])
         items = run_checks(pkg, step)
         if lacks:
-            items = _without_fits(items, lacks, lambda: run_checks(packed(Path(d) / "wide", draft["data"], widest=True), step))
+            inserts = {s.id for s in pkg.steps if s.action == "insert"}         # whether a hole grips it is not known
+            items = _without_fits([i for i in items if i.check != "held" or i.step not in inserts], lacks, lambda: run_checks(packed(Path(d) / "wide", draft["data"], widest=True), step))
+        items = _with_what_is_there(items)
         ways = []
         guessed = {a for s in draft["guessed_ways"] for a in draft["actions"][s]}
         if any(i.check == "path" and i.failure == "blocked" and i.step in guessed for i in items):
@@ -125,6 +127,13 @@ def _widest_fit(data: dict, hole: dict, widths: list[float]) -> dict:
 
 
 WITHOUT_FIT = {"pin", "holes", "head", "tool", "sight", "print_fit"}         # what a fit has no part in
+
+
+def _with_what_is_there(items: list) -> list:
+    """Whether a part stays in is asked of the finished whole. What is on the table may not be all of it, and what is
+    still to come may well hold a part that comes off now."""
+    from .core import FAIL, unchecked
+    return [unchecked(i.id, i.step, i.title, "要等整套装完才能判：后面装的件可能会挡住它、固定它。" + i.summary, i.depends_on) if i.check == "held" and i.status == FAIL else i for i in items]
 
 
 def _without_fits(items: list, lacks: list[dict], widest) -> list:

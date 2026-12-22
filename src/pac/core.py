@@ -11,8 +11,8 @@ PASS, FAIL, UNCHECKED = "pass", "fail", "unchecked"
 STATUS_ZH = {PASS: "通过", FAIL: "不通过", UNCHECKED: "未查"}
 
 # what a failure means for the one who assembles it, worst first
-CANNOT, HARD, STUCK, LOW = "cannot_assemble", "hard_to_assemble", "cannot_remove", "low_margin"
-CATEGORY_ZH = {CANNOT: "装不上", HARD: "难装", STUCK: "拆不出", LOW: "余量小"}
+CANNOT, LOOSE, HARD, STUCK, LOW = "cannot_assemble", "comes_loose", "hard_to_assemble", "cannot_remove", "low_margin"
+CATEGORY_ZH = {CANNOT: "装不上", LOOSE: "留不住", HARD: "难装", STUCK: "拆不出", LOW: "余量小"}
 # (check, kind of failure) -> category. As drawn it collides, does not go in or is not what the description says:
 # it cannot be assembled. It goes, but only by feel, with force in several places or an extra hand: hard.
 FAILURES = {
@@ -32,6 +32,8 @@ FAILURES = {
     ("entry", "loose_part"): HARD,
     ("locating", "no_locator"): HARD,
     ("plug", "blocked"): CANNOT,
+    ("held", "adrift"): LOOSE,
+    ("held", "falls_out"): LOOSE,
     ("mesh", "mesh_shallow"): LOW,
     ("float", "floats"): LOW,
     ("stackup", "range_too_close"): LOW,

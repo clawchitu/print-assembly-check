@@ -5,7 +5,7 @@ appears and that the findings the change should not touch stay as they were.
 """
 from pac.core import FAIL, PASS, UNCHECKED
 
-STEP14 = ["14a.final_clear", "14a.path", "14b.locating", "14c.pin", "14c.holes", "14c.path", "14c.fits", "14c.press", "14c.entry",
+STEP14 = ["14a.final_clear", "14a.path", "14a.held", "14b.locating", "14c.pin", "14c.holes", "14c.path", "14c.fits", "14c.press", "14c.entry",
           "14c.removal", "14c.sight", "14c.print_fit"]
 
 
@@ -70,7 +70,7 @@ def test_deck_offset_is_not_reported_by_the_original(results):
 
 def test_missing_pin_diameter_marks_only_dependent_items_unchecked(results):
     base, r = status(results("original")), status(results("missing_pin_diameter"))
-    affected = {"14b.locating", "14c.pin", "14c.fits", "14c.press", "14c.entry", "14c.print_fit"}
+    affected = {"14a.held", "14b.locating", "14c.pin", "14c.fits", "14c.press", "14c.entry", "14c.print_fit"}
     for k in affected - {"14c.print_fit"}:
         assert r[k] == UNCHECKED, k
     for k in set(STEP14) - affected:
@@ -80,10 +80,10 @@ def test_missing_pin_diameter_marks_only_dependent_items_unchecked(results):
 def test_wrong_pin_version_marks_only_geometry_of_the_pin_unchecked(results):
     base, r = status(results("original")), status(results("wrong_pin_version"))
     # fits and press count only what the pin really engages, so they need its model too
-    affected = {"14c.pin", "14c.path", "14c.fits", "14c.press", "14c.removal"}
+    affected = {"14c.pin", "14c.path", "14c.fits", "14c.press", "14c.removal", "14a.held"}
     for k in affected:
         assert r[k] == UNCHECKED, k
-        assert "sha256" in results("wrong_pin_version")[k].summary
+        assert "sha256" in results("wrong_pin_version")[k].summary or k == "14a.held"
     for k in set(STEP14) - affected:
         assert r[k] == base[k], k
 

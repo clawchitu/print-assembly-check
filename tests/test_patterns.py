@@ -23,8 +23,8 @@ def _plate(z0, z1, bores):
 
 def four(root, low=(1.1,) * 4, plan=("1", "24"), change=lambda d: None, **insert):
     """Two plates and four pins of one pattern."""
-    build(root, {"top": _plate(7, 10, (1.1,) * 4), "low": _plate(0, 3, low), **{f"p#{k}": bd.Pos(*by) * cyl(1.0, -1, 11) for k, by in enumerate(FOUR, 1)}},
-          [hole("a", "top", 10, 7), hole("b", "low", 3, 0)], installed=["top", "low"], pin=cyl(1.0, 90, 102),
+    build(root, {"top": _plate(7, 10, (0.95,) * 4), "low": _plate(0, 3, low), **{f"p#{k}": bd.Pos(*by) * cyl(1.0, -1, 11) for k, by in enumerate(FOUR, 1)}},
+          [hole("a", "top", 10, 7, 1.9, "tight"), hole("b", "low", 3, 0)], installed=["top", "low"], pin=cyl(1.0, 90, 102),
           after=[{"id": "x", "action": "place", "part": f"p#{k}"} for k in range(1, 5)])
     f = root / "assembly.json"
     d = json.loads(f.read_text(encoding="utf-8"))
