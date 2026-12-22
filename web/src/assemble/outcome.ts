@@ -34,10 +34,12 @@ export function holeNames(holes: At[], nameOf: (id: string) => string): Map<stri
   }));
 }
 
-/** 检查程序退回时的话：件号换成名字；换完还有字段名的是写给程序看的，不给人看 */
+/** 检查程序退回时的话：件号换成名字；里面有字段名的是写给程序看的，不给人看 */
 export function plainWords(s: string, nameOf: (id: string) => string): string {
-  const said = s.replace(/(?<![\w/])(i\d+)\/[hsp]\d+/g, (_, id: string) => `${nameOf(id)} 的一处`).replace(/(?<![\w/])i\d+(?![\w/])/g, (id) => nameOf(id));
-  return /\b(?:way|fits|hold|place|insert|shaft|state|instances?|steps?|from|kind|schema|h\d+|s\d+)\b/.test(said) ? '' : said;
+  const ref = /(?<![\w/-])(?:i|own-)\d+(?:\/[hsp]\d+)?(?![\w/])/g;
+  // 换名字以前看：名字是人起的，里面有什么词都行
+  if (/\b(?:way|fits|hold|place|insert|shaft|state|instances?|steps?|from|kind|schema|h\d+|s\d+)\b/.test(s.replace(ref, ''))) return '';
+  return s.replace(/(?<![\w/-])((?:i|own-)\d+)\/[hsp]\d+/g, (_, id: string) => `${nameOf(id)} 的一处`).replace(/(?<![\w/-])(?:i|own-)\d+(?![\w/])/g, (id) => nameOf(id));
 }
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -53,7 +55,7 @@ function humanly({ report, assembly, holes }: Checked): Pick<Checked, 'report' |
   const put = new Map(all.flatMap(({ h, feature, name }) => [`${h.part} 的 ${feature}`, `${h.label}（${h.id}）`, `${h.label}`, `${h.id}`, `${h.part}/${feature}`].map((k): [string, string] => [k, name])));
   const find = put.size ? new RegExp(`(?<![\\w.#-])(?:${[...put.keys()].sort((a, b) => b.length - a.length).map(esc).join('|')})(?![\\w~.#-])`, 'g') : null;
   const ids = new RegExp(`（(${Object.keys(assembly!.parts).map(esc).join('|')})）`, 'g');
-  const bare = new RegExp(`(?<![\\w/.-])(${Object.keys(assembly!.parts).filter((k) => /^i\d+$/.test(k)).map(esc).join('|') || '(?!)'})(?![\\w/.-])`, 'g');
+  const bare = new RegExp(`(?<![\\w/.-])(${Object.keys(assembly!.parts).filter((k) => /^(?:i|own-)\d+$/.test(k)).map(esc).join('|') || '(?!)'})(?![\\w/.-])`, 'g');
   const say = (s: string) => (find ? s.replace(find, (k) => put.get(k)!) : s).replace(/（-?[\d.]+(?:, ?-?[\d.]+){2}）\s*方向/g, '另一个方向').replace(/[+−-][XYZ] ?方向/g, '另一个方向')
     .replace(/在说明里写进 located_by（[^（）]*）/g, '点下面「和它之间的空不判」').replace(ids, (_, id: string) => `（${label(id)}）`).replace(bare, label);
   // 只换给人看的字段，编号、件号留着：页面要靠它们对

@@ -17,13 +17,17 @@ export interface PartGeometry {
 
 const cache = new Map<string, Promise<PartGeometry>>();
 
-export function loadPart(url: string): Promise<PartGeometry> {
+async function getMesh(url: string): Promise<ArrayBuffer> {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`模型取不到（${r.status}）`);
+  return r.arrayBuffer();
+}
+
+/** get：不是直接下载的（要带口令）从哪里取 */
+export function loadPart(url: string, get: (url: string) => Promise<ArrayBuffer> = getMesh): Promise<PartGeometry> {
   let p = cache.get(url);
   if (!p) {
-    p = fetch(url).then(async (r) => {
-      if (!r.ok) throw new Error(`模型取不到（${r.status}）`);
-      return parsePart(await r.arrayBuffer());
-    });
+    p = get(url).then(parsePart);
     cache.set(url, p);
     // 失败的不留在缓存里，下次还能重试
     p.catch(() => cache.delete(url));

@@ -3,7 +3,7 @@ import { AZ, EL } from '../model/cut';
 import type { Vec3 } from '../model/types';
 import { type Features, isRound } from './features';
 import { type Piece, fits, openOf } from './mate';
-import { HERE, add, dot, moved, scale, sub } from './pose';
+import { HERE, add, dot, moved, placed, scale, sub } from './pose';
 
 const GAP = 7;
 const [a, e] = [(AZ * Math.PI) / 180, (EL * Math.PI) / 180];
@@ -20,16 +20,32 @@ const seen = ({ box: { min, max } }: Features) => {
   return { c, w: wide(RIGHT), h: wide(UP) };
 };
 
-/** first 摆在底座右手边第一个 */
-export function spread(parts: { id: string; features: Features }[], first?: string): Piece[] {
+/** 台上的几个件一共占多大地方：画面上的横、竖，和离人多远 */
+function taken(pieces: Piece[]) {
+  const all = pieces.flatMap(({ pose, features: { box: { min, max } } }) =>
+    [0, 1, 2, 3, 4, 5, 6, 7].map((i) => placed(pose, [i & 1 ? max[0] : min[0], i & 2 ? max[1] : min[1], i & 4 ? max[2] : min[2]])));
+  const span = (v: Vec3) => {
+    const d = all.map((p) => dot(p, v));
+    return [Math.min(...d), Math.max(...d)];
+  };
+  const [x, y, z] = [span(RIGHT), span(UP), span(NEAR)];
+  const mid = (s: number[]) => (s[0] + s[1]) / 2;
+  return { c: add(add(scale(RIGHT, mid(x)), UP, mid(y)), NEAR, mid(z)), w: x[1] - x[0], h: y[1] - y[0] };
+}
+
+/** first 摆在底座右手边第一个。on：已经在台上的，新来的排在它们外面 */
+export function spread(parts: { id: string; features: Features }[], first?: string, on: Piece[] = []): Piece[] {
+  if (on.length) return around(parts, taken(on), first);
   const base = parts.reduce((x, y) => (sizeOf(y.features) > sizeOf(x.features) ? y : x));
-  const mid = seen(base.features);
-  const rest = parts.filter((p) => p !== base).sort((x, y) => Number(y.id === first) - Number(x.id === first) || seen(y.features).h - seen(x.features).h);
+  return around(parts, seen(base.features), first, base.id);
+}
+function around(parts: { id: string; features: Features }[], mid: { c: Vec3; w: number; h: number }, first?: string, base?: string): Piece[] {
+  const rest = parts.filter((p) => p.id !== base).sort((x, y) => Number(y.id === first) - Number(x.id === first) || seen(y.features).h - seen(x.features).h);
   // 比底座高一截：多摞几个，整台就窄，件在画面上就大
   const room = Math.max(mid.h * 1.8, ...rest.map((p) => seen(p.features).h));
   /** 一边一边地排，一列放不下另起一列 */
   const sides = [1, -1].map((to) => ({ to, edge: mid.w / 2 + GAP, w: 0, used: Infinity }));
-  const spots = new Map([[base.id, { x: 0, y: 0 }]]);
+  const spots = new Map(base ? [[base, { x: 0, y: 0 }]] : []);
   for (const p of rest) {
     const { w, h } = seen(p.features);
     let s = p.id === first ? sides[0] : (sides.find((q) => q.used + h <= room) ?? sides.reduce((x, y) => (y.edge + y.w < x.edge + x.w ? y : x)));

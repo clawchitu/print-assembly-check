@@ -95,9 +95,14 @@ export function Stage(p: StageProps) {
     for (const q of table.pieces) if (spots.current.get(q.id) !== q.pose) viewer.setPose(q.id, q.pose);
     spots.current = new Map(table.pieces.map((q) => [q.id, q.pose]));
   }, [viewer, geometry, table.pieces]);
+  // 新来了件就退远一点，都看得见；人转好的角度不动
+  const count = useRef(0);
   useEffect(() => {
-    if (viewer && geometry) viewer.flyTo(viewer.fitView(AZ, EL), 0);
-  }, [viewer, geometry]);
+    if (!viewer || !geometry) return void (count.current = 0);
+    if (!count.current) viewer.flyTo(viewer.fitView(AZ, EL), 0);
+    else if (parts.length > count.current) viewer.flyTo(viewer.fitView(viewer.view.az, viewer.view.el));
+    count.current = parts.length;
+  }, [viewer, geometry, parts.length]);
 
   const deep = useMemo(() => depthNow(table), [table]);
   // 切面过轴线。插的过程中轴线不动，切面也不重算

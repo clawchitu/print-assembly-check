@@ -158,7 +158,7 @@ it('只用键盘和「对位…」：选两处就吸上，回车记下', async (
   await open();
   fireEvent.click(screen.getByRole('button', { name: '对位：左 A 销 Φ2×12' }));
   fireEvent.click(listed('左 A 销 Φ2×12', 's1'));
-  const palm = within(side()).getByText('手掌 v3', { selector: 'h3' }).closest('section')!;
+  const palm = within(side()).getByText('手掌 v3', { selector: 'h3' }).closest('details')!;
   const all = within(palm).getAllByRole('button').map((b) => b.textContent!);
   // 认不准的排最后，写明为什么
   const unsure = all.findIndex((t) => t.includes('认不准'));
@@ -347,7 +347,7 @@ it('「再对上一处」不列会让轴整根离开孔的面', async () => {
   align('左 A 销 Φ2×12', 's1', '手掌 v3', 'h2');
   fireEvent.click(screen.getByRole('button', { name: '再对上一处…' }));
   fireEvent.click(listed('左 A 销 Φ2×12', 'p1'));
-  const groups = [...side().querySelectorAll('section')].map((s) => s.querySelector('h3')!.textContent);
+  const groups = [...side().querySelectorAll('.as-list details')].map((s) => s.querySelector('h3')!.textContent);
   expect(groups).toContain('手掌 v3');
   expect(groups).not.toContain('舵盘中心螺丝');
 }, 20000);
@@ -594,7 +594,7 @@ it('清单上的叫法：孔带直径，平面说朝哪边、在哪里；同一�
   await open();
   for (const p of sample.parts) {
     fireEvent.click(screen.getByRole('button', { name: `对位：${p.name}` }));
-    const names = [...side().querySelectorAll('.as-list button')].map((b) => b.firstChild!.textContent!);
+    const names = [...side().querySelectorAll('.as-list [data-spot]')].map((b) => b.firstChild!.textContent!);
     expect(names.length).toBeGreaterThan(0);
     expect(new Set(names).size).toBe(names.length);
     expect(names.every((n) => /^(孔|轴) Ø[\d.]+　长|^(顶面|底面|左侧面|右侧面|前面|后面|斜面)/.test(n))).toBe(true);
@@ -765,4 +765,18 @@ it('选自己那一处时不分头：通孔两头都圈上', async () => {
   fireEvent.click(screen.getByRole('button', { name: '对位：左内连杆' }));
   listed('左内连杆', 'h1').focus();
   expect(c.querySelectorAll('.as-over .ring.first')).toHaveLength(2);
+}, 20000);
+
+it('选了一半换去对别的件：不带着上一个件选的那一处；小一点的面点开才列', async () => {
+  await open();
+  fireEvent.click(screen.getByRole('button', { name: '对位：左内连杆' }));
+  const few = side().querySelectorAll('[data-spot]').length;
+  fireEvent.click(screen.getByRole('button', { name: /^还有 \d+ 个小一点的面$/ }));
+  expect(side().querySelectorAll('[data-spot]').length).toBeGreaterThan(few);
+  fireEvent.click(listed('左内连杆', 'p1'));
+  expect(side().textContent).toContain('用它的');
+  fireEvent.click(screen.getByRole('button', { name: '对位：手掌 v3' }));
+  expect(side().textContent).toContain('先选它自己的哪一处');
+  fireEvent.keyDown(document.body, { key: 'Escape' });
+  expect(side().textContent).toContain('先试试');
 }, 20000);

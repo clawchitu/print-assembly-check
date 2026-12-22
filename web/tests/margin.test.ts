@@ -73,5 +73,7 @@ it.each([
   } }) as unknown as typeof issue;
   const said = (i: typeof issue) => marginOf(t, t.steps[0], HERE, i, (id) => geo.get(id))!.sides.map((s) => s.feature);
   expect(said(low(0, at))).toEqual(want);
+  // 离到位还差 2 mm 时量的：点在舵盘那时的位置上，要先退回到位的位置再认
+  if (me === 'i3' && to === 'i2') expect(said(low(2, [at[0], at[1], 16.4]))).toEqual(want);
   expect(said({ ...low(0, at), raw: { ...low(0, at).raw, details: {} } })).toEqual([null, null]);
 });
