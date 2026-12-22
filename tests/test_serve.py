@@ -363,3 +363,11 @@ def test_a_folder_that_was_open_to_others_is_closed(tmp_path):
 def test_every_reason_the_engine_gives_is_said_in_chinese():
     said = re.findall(r'(?:raise ValueError\(|return |else |if crossed else )"((?:a|no|has|cannot) [^"{}]+)"', (ROOT / "src/pac/geom.py").read_text())
     assert len(said) >= 6 and set(said) - {"a solid"} <= set(reading.WORDS), set(said) - set(reading.WORDS)
+
+
+def test_another_kernel_is_another_engine(monkeypatch):
+    found = [d for n in ("build123d", "cadquery-ocp", "cadquery-ocp-novtk") for d in reading.distributions(name=n)]
+    assert len({d.name for d in found}) >= 2, "a package has another name now: then old results pass for new ones"
+    assert reading._engine() == reading.ENGINE
+    monkeypatch.setattr(reading, "distributions", lambda name: [type("D", (), {"name": name, "version": "0"})])
+    assert reading._engine() != reading.ENGINE
