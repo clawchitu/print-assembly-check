@@ -4,7 +4,7 @@ import { cutOut } from './cut';
 import { entryLayer, fitText, playText } from './detail';
 import { type Finish, INTERIM_EXPLODE, interimFinish } from './interim';
 import { lotBase, lotsOf } from './lots';
-import type { RawStep, Vec3 } from './types';
+import type { Pose, RawStep, Vec3 } from './types';
 
 export type Role = 'plain' | 'new' | 'fail' | 'blocker' | 'ok';
 
@@ -19,7 +19,11 @@ export interface ScenePart {
   about: boolean;
   /** 相对装好位置的偏移 */
   offset: Vec3;
-  /** 播放时从哪里进来；null：引擎没给方向，原地淡入 */
+  /** 件自己转过、挪过时的姿态（拼装页）；报告里的件都画在装好的位置，没有这一项 */
+  pose?: Pose;
+  /** 剖面开着也不切它（拼装页里和这一处无关的件） */
+  whole?: boolean;
+  /** 播放时从哪里进来，和 offset 一样是相对的；null：引擎没给方向，原地淡入 */
   from: Vec3 | null;
   /** 这个动作新装的 */
   isNew: boolean;
