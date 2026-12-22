@@ -33,6 +33,7 @@ SEATED_AREA = 1.0       # mm2, estimated: less than this is an edge or a corner,
 SEAT_SKIN = 1e-3        # mm: a face that is turned a hair from the way is still flat to this
 FIT_DEPTH = 0.5         # mm, estimated: a round part has to be this deep in a round hole, once it is home, to be a fit of the two
 MOSTLY = 0.75           # share, estimated: a round wall with this much of it there still holds from all sides
+SIDES_MAX = 8           # flat sides of a part that are used to tell what is near it
 FITS_MAX = 3            # a part with more of them than this is looked at as if it had none: every one doubles the work
 SEAT_CUT = 1e-5         # mm: how far above the face the cut is when it is about whether the part gets past at all
 LOCATED_REACH = 2.0     # mm: looked this far for what a part is said to be located by
@@ -215,7 +216,7 @@ class Route:
         if not (rows := self.seats.get((m, f))):
             return f
         size = 4 * max(math.dist(*b.box) + max(abs(v) for c in b.box for v in c) for b in (self.bodies[m], self.bodies[f]))
-        return self._less(f, f"{f} over {m} {skin}", [bd.Plane(origin=u * (far - skin), z_dir=u).location * bd.Box(size, size, size, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)) for u, far in rows])
+        return self._less(f, f"{f} over {m} {skin}", [_half(u, far - skin, size) for u, far in rows])
 
     def _less(self, f: str, name: str, cuts: list[bd.Shape]) -> str | None:
         if name not in self.shapes:
@@ -294,6 +295,16 @@ class Route:
                 return result
         return motion.travel(self.parts[m], self.parts[f], f, self.length, 0.0, reach)
 
+    def _room_within(self, m: str, f: str, reach: float) -> bool:
+        """Whether there is `reach` of room, shown without what lies further out than that from the flat sides of the moving part: a wall
+        that runs along the way at one distance is near all the way, and there is no end to looking at it place by place."""
+        if self.side:
+            return False
+        sides = _outer_faces(self.shapes[m])[:SIDES_MAX]
+        size = 4 * max(math.dist(*b.box) + max(abs(v) for c in b.box for v in c) for b in (self.bodies[m], self.bodies[f]))
+        near = self._less(f, f"{f} within {reach} of {m}", [_half(u, far + reach + SIDE_TOL / 2, size) for u, far in sides]) if sides else f
+        return near is None or near != f and motion.travel(self.parts[m], self.parts[near], f, self.length, 0.0, reach).status == PASS
+
     def _first(self, m: str, f: str, hi: float, lo: float, sure: bool) -> tuple:
         """`hi`: they meet with this much to go; `lo`: they did not yet, or it is where the way starts."""
         def meet(t):
@@ -317,7 +328,7 @@ class Route:
         for t in heights:
             if best and best != checked:
                 checked = best
-                if best[0] <= SIDE_TOL or self.room_proof(m, f, best[0] - SIDE_TOL).status == PASS:
+                if best[0] <= SIDE_TOL or self.room_proof(m, f, best[0] - SIDE_TOL).status == PASS or self._room_within(m, f, best[0] - SIDE_TOL):
                     break
             far = best[0] if best else reach
             if not (lo[2] + t < b[2] and a[2] < hi[2] + t and all(lo[i] - far < b[i] and a[i] < hi[i] + far for i in (0, 1))):
@@ -394,6 +405,11 @@ def _round_walls(shape: bd.Shape, inward: bool) -> list[geom.Bore]:
         if sum(w[5] for w in rows) >= MOSTLY * 2 * math.pi * r * (hi - lo):
             out.append(geom.Bore(x, y, 2 * r, lo, hi, True))
     return out
+
+
+def _half(u: bd.Vector, far: float, size: float) -> bd.Shape:
+    """All that lies further out than `far` along `u`, as far as `size` goes."""
+    return bd.Plane(origin=u * far, z_dir=u).location * bd.Box(size, size, size, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
 
 
 def _out(shape: bd.Shape, u: bd.Vector) -> float:
