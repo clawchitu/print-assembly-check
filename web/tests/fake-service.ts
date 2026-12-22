@@ -11,6 +11,8 @@ export interface FakeOptions {
   slow?: number;
   /** 引擎按间隙猜得出哪几种 */
   suggest?: string | null;
+  /** 底座的那个孔认不准：没点名就只列出来，等人说是不是穿过它。must：不说清整步没法查 */
+  vague?: 'must' | 'extra';
   /** 猜的方向走不通时，另外走得通的 */
   other?: number[];
   /** 每条结果一律是这个 */
@@ -85,8 +87,9 @@ export class FakeService {
     const placed = table.steps.filter((x: any) => x.action === 'place' && Number(x.id) < Number(step)).map((x: any) => x.part);
     const holes = s.action === 'insert' ? [{ instance: base, feature: 'h2', certain: true, drawn_diameter: 2, secured: true }, ...placed.map((id: string) => ({ instance: id, feature: 'h1', certain: true, drawn_diameter: 2.1, secured: false }))]
       .map((h) => ({ ...h, fit: s.fits[`${h.instance}/${h.feature}`] ?? null, held: !!s.hold?.includes(h.instance) }))
-      .map((h) => ({ ...h, suggest: !h.fit && this.o.suggest ? { fit: this.o.suggest, text: '' } : null })) : [];
-    const missing = holes.filter((h) => !h.fit).map((h) => ({ step, need: 'fit', instance: h.instance, feature: h.feature, text: `${h.instance} 的孔没说松紧` }));
+      .map((h) => (this.o.vague && h.instance === base ? { ...h, certain: false, named: !!h.fit } : { ...h, named: true }))
+      .map((h) => ({ ...h, suggest: h.named && !h.fit && this.o.suggest ? { fit: this.o.suggest, text: '' } : null })) : [];
+    const missing = holes.filter((h) => !h.fit && (h.named || this.o.vague === 'must')).map((h) => ({ step, need: h.named ? 'fit' : 'hole', instance: h.instance, feature: h.feature, text: `${h.instance} 的孔没说松紧` }));
     return { missing, holes, after: [] };
   }
 
@@ -100,6 +103,7 @@ export class FakeService {
       ...i, id: i.id.replace(from, step), step, plan_step: step,
       ...(this.o.all && { status: this.o.all, category: null, reason: null, suggestions: [] }),
     }));
+    if (missing.some((m) => m.need === 'hole')) return { schema: 'pac.check/1', key, step, engine: 'fake', missing, holes, guessed: [], inputs: [], after: [], other_ways: [], report: null, assembly: null };
     const old = read.steps.find((x: any) => x.id === from);
     const guessed = table.steps.flatMap((x: any) => Object.entries(x.from ?? {}).filter(([k, v]) => v === 'guess' && (k !== 'hold' || x.hold)).map(([k]) => `steps.${x.id}.${k}`));
     return {

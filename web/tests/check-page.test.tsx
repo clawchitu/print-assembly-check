@@ -118,6 +118,41 @@ it('引擎猜得出松紧的不问人，标猜的，能改', async () => {
   await until(() => expect(fake.asked.at(-1).table.steps[1]).toMatchObject({ fits: { [`${id(PALM)}/h2`]: 'tight' }, from: { [`fits.${id(PALM)}/h2`]: 'person' } }));
 }, 20000);
 
+it('认不准的孔：先问是不是穿过它，图上圈出来，是的再问松紧；答完才点名交出去', async () => {
+  fake.o = { vague: 'must', suggest: 'slip', all: 'pass' };
+  await pinIn();
+  const asks = () => screen.getByRole('group', { name: /是不是要穿过/ });
+  await until(() => expect(asks()).toBeTruthy());
+  expect(asks().textContent).toContain('认不准的');
+  expect(document.querySelectorAll('.as-ask-one fieldset')).toHaveLength(1);
+  await until(() => expect(rail().querySelector('[data-mark]')?.getAttribute('data-mark')).toBe('unchecked'));
+  // 不替人猜
+  expect(fake.asked.at(-1).table.steps[1].fits).toEqual({});
+  const n = fake.asked.length;
+  press('是，要穿过');
+  expect(screen.getByRole('group', { name: /要哪一种/ })).toBeTruthy();
+  await beat(400);
+  // 只说了穿过、没说松紧：没有新东西可查
+  expect(fake.asked).toHaveLength(n);
+  press('压紧不动');
+  await until(() => expect(fake.asked.at(-1).table.steps[1]).toMatchObject({ fits: { [`${id(PALM)}/h2`]: 'tight' }, from: { [`fits.${id(PALM)}/h2`]: 'person' } }));
+  await until(() => expect(rail().querySelector('[data-mark]')?.getAttribute('data-mark')).toBe('pass'));
+}, 20000);
+it('认不准的孔说不穿过、不知道：都还是未查，能改口', async () => {
+  fake.o = { vague: 'extra', all: 'pass' };
+  await pinIn();
+  await until(() => press('不穿过'));
+  await until(() => expect(side().textContent).toMatch(/你说不穿过 .*找孔那一项还是未查/));
+  await until(() => expect(side().querySelector('.issue-list')).toBeTruthy());
+  // 别的都过了也不写通过
+  expect(rail().querySelector('[data-mark]')?.getAttribute('data-mark')).toBe('unchecked');
+  press('改');
+  press('不知道');
+  expect(side().textContent).toContain('不知道是不是穿过它，靠它的没查');
+  press('现在答');
+  expect(screen.getByRole('group', { name: /是不是要穿过/ })).toBeTruthy();
+}, 20000);
+
 it('查的时候接着改：旧的叫停，撤销回到查过的样子马上有结果', async () => {
   fake.o = { slow: 700, suggest: null, all: 'pass' };
   await pinIn(false);

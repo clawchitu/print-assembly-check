@@ -43,6 +43,18 @@ describe('交出去的台面', () => {
     expect(throughOf(t, t.steps[0]).some((h) => h.feature === palmHole.id && h.instance === PALM)).toBe(true);
     expect(JSON.stringify(asked)).not.toContain('fits.');
   });
+  it('只穿过认不准的孔：照样当压进去的交，不点名，让引擎说要问哪个；答了松紧才点名', () => {
+    const odd = { ...t, pieces: t.pieces.map((p) => (p.id === PALM ? { ...p, features: { ...p.features, features: p.features.features.map((f) => (f.kind === 'hole' ? { ...f, certain: false } : f)) } } : p)) };
+    // 人是对着面放下去的，没有指名哪个孔
+    const loose = { ...odd, steps: [{ ...odd.steps[0], mates: [{ ...odd.steps[0].mates[0], to: { instance: PALM, feature: 'p9' } }] }] };
+    const a = askFor(loose, 1, parts, new Sent());
+    expect(a.lacks).toBeUndefined();
+    expect(a.table.steps[1]).toMatchObject({ action: 'insert', fits: {} });
+    const k = `${PALM}/${palmHole.id}`;
+    // 说了穿过、没说松紧，还不算
+    expect(askFor(say(loose, 1, { holes: { [k]: 'yes' } }), 1, parts, new Sent()).table.steps[1].fits).toEqual({});
+    expect(askFor(say(loose, 1, { holes: { [k]: 'yes' }, fits: { [k]: 'loose' } }), 1, parts, new Sent()).table.steps[1]).toMatchObject({ fits: { [k]: 'loose' }, from: { [`fits.${k}`]: 'person' } });
+  });
   it('人说的写 person，盖过猜的；说不知道就不交', () => {
     const [k, gone] = [`${PALM}/${palmHole.id}`, `${PALM}/h3`];
     const key = fitsKey(t, t.steps[0]);
