@@ -245,4 +245,4 @@ def test_titles_of_a_section_name_the_action_not_its_number(tmp_path, monkeypatc
         monkeypatch.setattr(cls, f, lambda self, text, *a, _old=old, **k: said.append(text) or _old(self, text, *a, **k))
     pkg = load(build(tmp_path / "p", PARTS, HOLES))
     files, problems = sections.render_sections(pkg, "9", tmp_path)
-    assert files and not problems and any("压pin" in t for t in said) and not any("第 9 步" in t for t in said)
+    assert files and not problems and any("装pin" in t for t in said) and not any("第 9 步" in t for t in said)

@@ -590,3 +590,11 @@ def test_gear_on_an_axis_waits_for_a_screw_that_does_not_name_it(tmp_path, fit, 
         d["steps"][-1]["through"] = ["lidh", "seat"]
     i = pair(tmp_path, apart=11.95, bore=2.1, change=change)["gear.g.mesh"]
     assert i.status == UNCHECKED and ("waits_on" in i.details) == (fit == "self_tap")
+
+
+def test_the_screw_a_wheel_turns_on_is_called_one(tmp_path):
+    def change(d):
+        fits(d, {"fit": "tight", "diameter": 2.0}, {"fit": "tight", "diameter": 2.0})
+        d["parts"]["axle"]["label"] = "塞打螺丝"
+    r = pair(tmp_path, apart=11.9, bore=2.0, change=change)["gear.g.mesh"]
+    assert "和它的螺丝 塞打螺丝 是一起的，螺丝在" in r.reason

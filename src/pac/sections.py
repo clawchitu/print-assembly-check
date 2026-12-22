@@ -8,6 +8,7 @@ from pathlib import Path
 import build123d as bd
 
 from . import geom
+from .names import called
 from .package import Package, Step
 from .text import one_line, reason
 
@@ -84,6 +85,7 @@ def _draw(pkg: Package, s: Step, path: Path, missing: list[str]) -> None:
     from matplotlib.patches import Circle
 
     ctx = StepContext(pkg, s)
+    me = called(pkg, s)
     names = [n for n in ctx.installed + [ctx.moving] if pkg.parts[n].usable]
     # opaque: with transparency the edges of the triangles show through
     colors = {n: _lighter(PALETTE[i % len(PALETTE)], 0.25 + 0.3 * (i // len(PALETTE) % 3)) for i, n in enumerate(names)}
@@ -94,7 +96,7 @@ def _draw(pkg: Package, s: Step, path: Path, missing: list[str]) -> None:
         vol, box = geom.common_volume(ctx.obstacle(n), ctx.pin) if n != ctx.moving else (0.0, None)
         if vol > 0:         # said in words too: the cuts may miss it
             clash.append(ctx.obstacle(n) & ctx.pin)
-            notes.append(f"销和 {_text(pkg.parts[n].label)} 重叠，在 {box.min.Z:.1f}～{box.max.Z:.1f} mm")
+            notes.append(f"{me}和 {_text(pkg.parts[n].label)} 重叠，在 {box.min.Z:.1f}～{box.max.Z:.1f} mm")
     pb = ctx.pin_box
     zs = [z for h in ctx.through for z in ctx.hole_local(h)[1]]
     z_lo, z_hi = min(pb.min.Z, min(zs)) - 6, max(pb.max.Z, max(zs)) + 4
@@ -117,7 +119,7 @@ def _draw(pkg: Package, s: Step, path: Path, missing: list[str]) -> None:
         hits = [t for c in clash for t in _section_polys(c, cut, lambda v: (v.X, v.Z))]
         if clash:           # in the legend even when this cut misses it
             ax.add_collection(PolyCollection(hits, facecolors=CLASH_COLOR, edgecolors=CLASH_COLOR, linewidths=0.6,
-                                             label="销和别的件重叠：装不进去"))
+                                             label=f"{me}和别的件重叠：装不进去"))
         for h in layers:
             (_, _), zz = ctx.hole_local(h)
             m = ctx.matches.get(h.id)
@@ -133,9 +135,9 @@ def _draw(pkg: Package, s: Step, path: Path, missing: list[str]) -> None:
         ax.set_xlim(-w, w)
         ax.set_ylim(z_lo, z_hi)
         ax.set_aspect("equal")
-        ax.set_title("沿销轴剖开", fontsize=10)
+        ax.set_title(f"沿{me}的轴线剖开", fontsize=10)
         ax.set_xlabel("x (mm，局部)")
-        ax.set_ylabel("沿销轴 (mm，0 = 入口面，往里为负)")
+        ax.set_ylabel(f"沿{me}的轴线 (mm，0 = 入口面，往里为负)")
         ax.legend(loc="lower left", fontsize=6, framealpha=0.8)
         for i, h in enumerate(layers):
             (_, _), zz = ctx.hole_local(h)
@@ -159,9 +161,9 @@ def _draw(pkg: Package, s: Step, path: Path, missing: list[str]) -> None:
                 a2.set_ylim(-r, r)
                 a2.set_aspect("equal")
                 a2.tick_params(labelsize=6)
-                title = f"{_text(h.label, 14)}（入口下 {-zc:.2f}）放销前" if row == 0 else "装上销以后"
+                title = f"{_text(h.label, 14)}（入口下 {-zc:.2f}）放{me}前" if row == 0 else f"装上{me}以后"
                 a2.set_title(title, fontsize=8)
-        fig.suptitle(f"{_text(pkg.name, 40)}｜压{_text(pkg.parts[s.part].label, 30)}，逐层剖面（虚线 = 说明写的孔）", fontsize=10)
+        fig.suptitle(f"{_text(pkg.name, 40)}｜装{_text(pkg.parts[s.part].label, 30)}，逐层剖面（虚线 = 说明写的孔）", fontsize=10)
         more = f"；另有 {len(notes) - 4} 处，见报告" if len(notes) > 4 else ""
         if notes:
             fig.text(0.5, 0.01, "\n".join(notes[:4]) + more, ha="center", va="bottom", fontsize=9, color="#b00020")

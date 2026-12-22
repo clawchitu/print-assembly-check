@@ -10,6 +10,7 @@ from .context import StepContext
 from .core import FAIL, PASS, UNCHECKED, Item, _bad_parts, advice, failed, guarded, unchecked
 from .evidence import Evidence, anchor, computed_limit, dimension, measured
 from .holes import POSITION_TOL, HoleMatch
+from .names import called, spoken
 from .package import Dim, Hole, Package, Step
 from .rough import MODEL_SLACK, rough_parts
 from .text import mm
@@ -137,7 +138,7 @@ def _allowed_offset(hole_d: float, pin: Dim, chamfer: float, fit: str = "") -> f
 def offset_limit(h: Hole, hole_d: float, pin: Dim, chamfer: float, of: str) -> dict:
     """What the hole allows, as a limit, with how it was worked out."""
     return computed_limit(f"allowed_offset.{h.id}", f"{h.label} 入口容许偏", "<=", round(_allowed_offset(hole_d, pin, chamfer, h.fit), 3),
-                          ("螺丝只要在孔的轴线上就找得到；" if h.fit in ("thread", "self_tap", "heat_set") else "") + f"（孔最小 {hole_d:.3g} − 销最大 {pin.hi:.4g}）÷ 2 + 入口倒角 {chamfer:.2g}", f"holes.{h.id}",
+                          ("销只要在孔的轴线上就找得到；" if h.fit in ("thread", "self_tap", "heat_set") else "") + f"（孔最小 {hole_d:.3g} − 销最大 {pin.hi:.4g}）÷ 2 + 入口倒角 {chamfer:.2g}", f"holes.{h.id}",
                           of=of, guessed="、".join(n for n, d in (("销径", pin), ("孔径", h.diameter)) if d.source == "estimated"))
 
 
@@ -266,7 +267,9 @@ def check_hold(sess: Session, step: Step, ins: Step | None = None) -> list[Item]
     items = [guarded(iid, step.id, title, deps, lambda p=p: _locating_item(sess, step, p, iid, title, deps)) for p in pins]
     k = min(range(len(items)), key=lambda i: (FAIL, UNCHECKED, PASS).index(items[i].status))
     if len(pins) > 1:
-        items[k].summary = f"几根销都靠这一步，最差的是 {sess.pkg.parts[pins[k].part].label}：{items[k].summary}"
+        one = len({called(sess.pkg, p) for p in pins}) == 1
+        items[k] = spoken(sess.pkg, pins[k], [items[k]])[0]
+        items[k].summary = f"{'几根销' if one else '几个件'}都靠这一步，最差的是 {sess.pkg.parts[pins[k].part].label}：{items[k].summary}"
     return [items[k]]
 
 

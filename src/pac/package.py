@@ -23,6 +23,7 @@ from . import joints, later
 from .geom import digest, load_step
 from .text import reason
 
+NOT_SAID = "没说要多紧，先写成过孔"          # `purpose` of a hole whose fit nobody has said: the one it has is a stand-in
 SCHEMAS = ("pac.assembly/1", "pac.assembly/2")        # /2 = /1 and more fields, all of them optional
 FITS = {"tight", "slip", "loose", "self_tap"}
 NEW_FITS = {"thread", "heat_set"}      # only in pac.assembly/2

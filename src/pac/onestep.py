@@ -79,7 +79,7 @@ def package(folder: Path, root: Path, data: dict, places: dict, scratch: Path | 
 def check(folder: Path, draft: dict, scratch: Path | None = None) -> dict:
     """pac.check/1 of one step. `scratch`: where what is only needed meanwhile goes, for whoever ends this process to clear away. PackageError: the description contradicts itself in a way the table did not see."""
     from .engine import run_checks
-    from .package import load
+    from .package import NOT_SAID, load
     from .report import build_report, run_info
     step, lacks = draft["step"], [m for m in draft["missing"] if m["need"] == "fit"]
 
@@ -109,7 +109,6 @@ def check(folder: Path, draft: dict, scratch: Path | None = None) -> dict:
 
 
 SHUT = ("blocked", "direction_blocked")          # nothing gets in along the way that was written; the second: the engine knows another
-NOT_SAID = "没说要多紧，先写成过孔"
 
 
 def _widest_fit(data: dict, hole: dict, widths: list[float]) -> dict:
