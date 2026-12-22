@@ -87,7 +87,7 @@ describe('照包里写的来', () => {
   it('一起选的动作文件读不懂、多出来的，说是哪个', async () => {
     const odd = async (...files: File[]) => (await findPackage([json(real), ...files]))!.odd;
     expect(await odd(json('{', 'a.json'), json({ x: 1 }, 'b.json'))).toEqual([{ name: 'a.json', why: '读不懂，没用上' }]);
-    expect(await odd(json({ schema: 'pac.motion/9' }, 'a.json'))).toEqual([{ name: 'a.json', why: '动作读不懂，没用上' }]);
+    expect(await odd(json({ schema: 'pac.motion/9' }, 'a.json'))).toEqual([{ name: 'a.json', why: '动作读不懂，没用上：这不是动作文件（pac.motion/1）' }]);
     expect(await odd(json(motion, 'a.json'), json(motion, 'b.json'))).toEqual([{ name: 'b.json', why: '一次只开一段动作，这一段没用上' }]);
   });
 });

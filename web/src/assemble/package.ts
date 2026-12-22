@@ -2,6 +2,7 @@
 // 怎么装的步骤不带进来：这里的步骤要知道孔对孔，包里没有写。
 import { type Own, EMPTY, type OwnJoint } from '../move/own';
 import type { Angles, Joint, Motion } from '../move/motion';
+import { ScriptError, fromFile } from '../move/script';
 import type { Vec3 } from '../model/types';
 import type { Kept } from '../ui/useKept';
 import type { Features } from './features';
@@ -63,10 +64,24 @@ export async function findPackage(files: File[]): Promise<Found | null> {
   }
   if (packs.length > 1) throw new PackError(`里面有 ${packs.length} 个装配包，一次放一个`);
   if (!isObject(packs[0].parts) || !Object.keys(packs[0].parts).length) throw new PackError('assembly.json 里没有写零件');
-  const isMotion = (x: unknown) => isObject(x) && /^pac\.motion\//.test(String(x.schema));
-  const good = read.findIndex((x) => isMotion(x) && (x as unknown as Motion).schema === 'pac.motion/1' && Array.isArray((x as unknown as Motion).rows));
-  const odd = said.flatMap((f, i) => (read[i] === null || (isMotion(read[i]) && i !== good) ? [{ name: f.name, why: read[i] === null ? '读不懂，没用上' : good < 0 ? '动作读不懂，没用上' : '一次只开一段动作，这一段没用上' }] : []));
-  return { pack: packs[0], motion: (read.find((x) => isObject(x) && x.schema === 'pac.motion/1' && Array.isArray(x.rows)) as Motion | undefined) ?? null, odd };
+  // 动作也先看过再上台：名字没写的补上，写错的说是哪一行
+  let motion: Motion | null = null;
+  const odd: Found['odd'] = [];
+  for (const [i, { name }] of said.entries()) {
+    const x = read[i];
+    if (x === null) odd.push({ name, why: '读不懂，没用上' });
+    if (!isObject(x) || !/^pac\.motion\//.test(String(x.schema))) continue;
+    if (motion) {
+      odd.push({ name, why: '一次只开一段动作，这一段没用上' });
+      continue;
+    }
+    try {
+      motion = fromFile(JSON.stringify(x), { joints: packs[0].joints ?? [], poses: packs[0].poses ?? {} });
+    } catch (e) {
+      odd.push({ name, why: `动作读不懂，没用上${e instanceof ScriptError ? `：${e.line ? `第 ${e.line} 行，` : ''}${e.message}` : ''}` });
+    }
+  }
+  return { pack: packs[0], motion, odd };
 }
 
 const shaOf = async (f: File) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', await f.arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('');

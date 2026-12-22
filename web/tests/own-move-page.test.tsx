@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { usable } from '../src/assemble/valid';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('three', async (orig) => ({
@@ -59,7 +60,13 @@ beforeEach(() => {
   history.replaceState(null, '', '/move#key=k');
   takeKey();
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => {
+  // 页面自己存的，下次一定打得开
+  const kept = localStorage.getItem('pac.bench');
+  cleanup();
+  vi.restoreAllMocks();
+  if (kept?.startsWith('{"schema"')) expect(usable(JSON.parse(kept))).toBe(true);
+});
 const beat = (ms = 60) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
 const until = (f: () => void) => vi.waitFor(async () => { await beat(); f(); }, { timeout: 8000 });
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
@@ -337,6 +344,33 @@ describe('打开装配包', () => {
   })], 'assembly.json');
   const steps = (names: string[]) => names.map((n) => new File([`文件 ${n}`], `${n}.step`));
   const drop = (...files: File[]) => fireEvent.change(document.querySelector('input[type=file]')!, { target: { files } });
+  it.each([['动作没写名字', { rows: [{ to: { shoulder: 30 }, seconds: 2 }] }], ['用几秒填得很小', null]])('%s，刷新还在', async (_, move) => {
+    fake.o.move = () => report([item('clear', 'pass')]);
+    render(<App />);
+    await until(() => expect(document.querySelector('input[type=file]')).toBeTruthy());
+    drop(pack('小臂', ['foot', 'nail', 'arm']), ...(move ? [new File([JSON.stringify({ schema: 'pac.motion/1', ...move })], 'move.json')] : []), ...steps(['foot', 'nail', 'arm']));
+    await until(() => expect(screen.getByLabelText('肩')).toBeTruthy());
+    if (!move) {
+      row(30);
+      await until(() => expect(screen.getByLabelText('第 1 行用几秒')).toBeTruthy());
+      type('第 1 行用几秒', '0.0005');
+    }
+    await until(() => expect(fake.moved.length).toBeGreaterThan(0));
+    await beat(400);
+    cleanup();
+    forget();
+    render(<App />);
+    await until(() => expect(document.querySelector('.mv-head')?.textContent).toContain('小臂'));
+    expect(screen.getByLabelText('第 1 行用几秒')).toHaveProperty('value', '2');
+  }, 20000);
+  it('存着、可是读不懂的台面，说取不回来，不当没存过', async () => {
+    localStorage.setItem('pac.bench', '{"schema":"pac.bench/9"}');
+    render(<App />);
+    await until(() => expect(document.body.textContent).toContain('上次的台面取不回来'));
+    expect(localStorage.getItem('pac.bench')).toBe('{"schema":"pac.bench/9"}');
+    press('重新开始');
+    await until(() => expect(document.querySelector('.as-drop')).toBeTruthy());
+  });
   it('名字、关节、限位都照包里的来；台上有东西先问换不换；刷新还在', async () => {
     fake.o.move = () => report([item('clear', 'pass')]);
     render(<App />);
