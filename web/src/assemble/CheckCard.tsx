@@ -156,40 +156,66 @@ function OtherWays({ got, table, step, onSay }: { got: Checked } & Pick<CheckCar
   );
 }
 
-/** 只问缺的。台面一交上去就知道缺什么，不等碰撞查完 */
+/** 只问缺的，一次一样。台面一交上去就知道缺什么，不等碰撞查完 */
 export function Question({ need: all, holes, table, step, nameOf, onSay, onAsk }: { need: Missing[]; holes: Hole[] } & Pick<CheckCardProps, 'table' | 'step' | 'nameOf' | 'onSay' | 'onAsk'>) {
   const need = all.filter((m) => m.step === String(step.n));
-  const said = step.said?.fits ?? {};
+  const { fits: said = {}, holes: passes = {} } = step.said ?? {};
   const holeName = namer(table, holes, nameOf);
-  const known = (m: (typeof need)[number]) => m.need === 'fit' && !!m.instance && !!m.feature && table.pieces.some((p) => p.id === m.instance);
-  const key = (m: (typeof need)[number]) => `${m.instance}/${m.feature}`;
-  const fits = need.filter(known);
-  const now = fits.find((m) => !said[key(m)]);
-  const skipped = fits.filter((m) => said[key(m)] === 'unknown');
+  const here = (at: { instance?: string | null; feature?: string | null }) => !!at.instance && !!at.feature && table.pieces.some((p) => p.id === at.instance);
+  const known = (m: Missing) => (m.need === 'fit' || m.need === 'hole') && here(m);
+  const key = (m: { instance?: string | null; feature?: string | null }) => `${m.instance}/${m.feature}`;
+  /** 不说清就整步没法查的 */
+  const must = new Set(need.filter((m) => known(m) && m.need === 'hole').map(key));
+  // 认不准的：先问是不是穿过它，是的再问松紧
+  const vague = new Set([...must, ...holes.filter((h) => h.named === false && here(h)).map(key)]);
+  const asked = [...new Set([...need.filter(known).map(key), ...vague])];
+  const open = asked.filter((k) => (vague.has(k) && !passes[k]) || ((!vague.has(k) || passes[k] === 'yes') && !said[k]));
   const rest = need.filter((m) => !known(m));
-  const at = now ? key(now) : '';
+  const at = open[0] ?? '';
   useEffect(() => {
     onAsk(at ? spotIn(at) : null);
     return () => onAsk(null);
   }, [at]);
-  const say = (k: string, v: Fit | 'unknown') => onSay({ fits: { ...said, [k]: v } });
-  if (!need.length) return null;
+  if (!asked.length && !rest.length) return null;
   const name = nameOf(step.id);
+  const say = (v: Fit | 'unknown') => onSay({ fits: { ...said, [at]: v } });
+  const pass = (v: 'yes' | 'no' | 'unknown') => onSay({ holes: { ...passes, [at]: v } });
+  /** 收回这一处说过的，重新问 */
+  const redo = (k: string) => {
+    const { [k]: _, ...fits } = said;
+    const { [k]: __, ...more } = passes;
+    onSay({ fits, holes: more });
+  };
+  const doubts = (k: string) => featureOf(pieceOf(table, spotIn(k).instance).features, spotIn(k).feature)?.doubts.map((d) => d.text).join('；');
+  const why = (k: string) => `这个孔检查程序认不准${doubts(k) && `：${doubts(k)}`}。`;
+  const later = open.length > 1 && `后面还有 ${open.length - 1} 个孔要问。`;
   return (
     <div className="as-ask-one">
-      {now && (
+      {at && (vague.has(at) && !passes[at] ? (
+        <fieldset>
+          <legend><b>{name}</b> 是不是要穿过 <b>{holeName(at)}</b>？图上亮着的就是它。</legend>
+          <div><button className="btn" onClick={() => pass('yes')}>是，要穿过</button><button className="btn" onClick={() => pass('no')}>不穿过</button><button className="btn" onClick={() => pass('unknown')}>不知道</button></div>
+          <p className="small muted">{why(at)}没答就是未查；说了要穿过，就按它该是个完整的孔来查。{later}</p>
+        </fieldset>
+      ) : (
         <fieldset>
           <legend><b>{name}</b> 在 <b>{holeName(at)}</b> 里，要哪一种？</legend>
-          <div>{choices(name).map((f) => <button key={f} className="btn" onClick={() => say(at, f)}>{FIT[f]}</button>)}<button className="btn" onClick={() => say(at, 'unknown')}>{FIT.unknown}</button></div>
-          <p className="small muted">画得多大看得出来，想要紧还是松只有你知道。没答的，靠它的几项就是未查。{fits.filter((m) => !said[key(m)]).length > 1 && `后面还有 ${fits.filter((m) => !said[key(m)]).length - 1} 个孔要问。`}</p>
+          <div>{choices(name).map((f) => <button key={f} className="btn" onClick={() => say(f)}>{FIT[f]}</button>)}<button className="btn" onClick={() => say('unknown')}>{FIT.unknown}</button></div>
+          <p className="small muted">{featureOf(pieceOf(table, spotIn(at).instance).features, spotIn(at).feature)?.certain === false && `${why(at)}按它该是个完整的孔来查。`}画得多大看得出来，想要紧还是松只有你知道。没答的，靠它的几项就是未查。{later}</p>
         </fieldset>
-      )}
-      {skipped.map((m) => (
-        <p key={key(m)} className="as-row small"><StatusMark mark="unchecked" /><span>{holeName(key(m))}：不知道要紧还是松，靠它的没查</span><button className="link" onClick={() => { const { [key(m)]: _, ...more } = said; onSay({ fits: more }); }}>现在答</button></p>
+      ))}
+      {asked.filter((k) => !open.includes(k)).map((k) => (
+        <p key={k} className="as-row small"><StatusMark mark="unchecked" /><span>{answered(k)}</span><button className="link" onClick={() => redo(k)}>{passes[k] === 'no' ? '改' : '现在答'}</button></p>
       ))}
       {rest.map((m) => <p key={m.text} className="as-row small"><StatusMark mark="unchecked" /><span>{m.text}</span></p>)}
     </div>
   );
+  function answered(k: string): string {
+    if (vague.has(k) && passes[k] === 'no') return `你说不穿过 ${holeName(k)}。检查程序认不准它，这一步还是未查`;
+    if (vague.has(k) && passes[k] === 'unknown') return `${holeName(k)}：不知道是不是穿过它，${must.has(k) ? '这一步没查' : '靠它的没查'}`;
+    const v = said[k];
+    return v && v !== 'unknown' ? `${holeName(k)}：你说${FIT[v]}，检查程序没把它算进去，靠它的没查` : `${holeName(k)}：不知道要紧还是松，靠它的没查`;
+  }
 }
 
 /** 这一步是按什么查的：哪几样是猜的、哪几样是人定的，当场能改。正在重查时也在，改到一半不会没了 */

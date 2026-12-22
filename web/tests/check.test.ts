@@ -1,7 +1,7 @@
 // 交给引擎的台面、只认最后一次、口令。引擎换成假的，回什么由用例定。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import sample from '../public/parts/walle_step14.json';
-import { type Asked, Sent, askFor, backward, fitsKey, holdOf, lotOf, throughOf, withHeld } from '../src/assemble/ask';
+import { type Asked, Sent, actionOf, askFor, backward, fitsKey, holdOf, lotOf, throughOf, withHeld } from '../src/assemble/ask';
 import { Checker } from '../src/assemble/checker';
 import type { Features, Round } from '../src/assemble/features';
 import { onTable } from '../src/assemble/mate';
@@ -42,6 +42,26 @@ describe('交出去的台面', () => {
   it('松紧没人说过就不填，不替人编', () => {
     expect(throughOf(t, t.steps[0]).some((h) => h.feature === palmHole.id && h.instance === PALM)).toBe(true);
     expect(JSON.stringify(asked)).not.toContain('fits.');
+  });
+  it('只穿过认不准的孔：照样当压进去的交，不点名，让引擎说要问哪个；答了松紧才点名', () => {
+    const odd = { ...t, pieces: t.pieces.map((p) => (p.id === PALM ? { ...p, features: { ...p.features, features: p.features.features.map((f) => (f.kind === 'hole' ? { ...f, certain: false } : f)) } } : p)) };
+    // 人是对着面放下去的，没有指名哪个孔
+    const loose = { ...odd, steps: [{ ...odd.steps[0], mates: [{ ...odd.steps[0].mates[0], to: { instance: PALM, feature: 'p9' } }] }] };
+    const a = askFor(loose, 1, parts, new Sent());
+    expect(a.lacks).toBeUndefined();
+    expect(a.table.steps[1]).toMatchObject({ action: 'insert', fits: {} });
+    const k = `${PALM}/${palmHole.id}`;
+    // 说了穿过、没说松紧，还不算
+    expect(askFor(say(loose, 1, { holes: { [k]: 'yes' } }), 1, parts, new Sent()).table.steps[1].fits).toEqual({});
+    expect(askFor(say(loose, 1, { holes: { [k]: 'yes' }, fits: { [k]: 'loose' } }), 1, parts, new Sent()).table.steps[1]).toMatchObject({ fits: { [k]: 'loose' }, from: { [`fits.${k}`]: 'person' } });
+  });
+  it('对着大过孔放、底下进的是认不准的小孔：算压进去，不当成放上去漏掉', () => {
+    const add = (certain: boolean): Table => ({ ...t, pieces: t.pieces.map((p) => (p.id !== PALM ? p : { ...p, features: { ...p.features, features: p.features.features.flatMap((f) => (f.id === palmHole.id ? [{ ...palmHole, certain }, { ...palmHole, id: 'h99', drawn_diameter: 8 }] : f.kind === 'hole' ? [] : [f])) } })) });
+    for (const certain of [true, false]) {
+      const b = add(certain);
+      const s = { ...b.steps[0], mates: [{ ...b.steps[0].mates[0], to: { instance: PALM, feature: 'h99' } }] };
+      expect(actionOf({ ...b, steps: [s] }, s)).toBe('insert');
+    }
   });
   it('人说的写 person，盖过猜的；说不知道就不交', () => {
     const [k, gone] = [`${PALM}/${palmHole.id}`, `${PALM}/h3`];

@@ -74,6 +74,8 @@ export interface Hole {
   instance: string;
   feature: string;
   certain: boolean;
+  /** false：引擎认不准、等人点名的。旧的引擎不写 */
+  named?: boolean;
   drawn_diameter: number;
   fit: unknown;
   /** 引擎按量出来的间隙猜的；看不出就没有 */
@@ -83,6 +85,7 @@ export interface Hole {
 }
 export interface Missing {
   step: string;
+  /** fit 松紧；hole 认不准的孔，要人说是不是穿过它；way、shaft 页面都会给；depth 页面自己加的 */
   need: string;
   instance?: string | null;
   feature?: string | null;

@@ -24,13 +24,13 @@ export function outcomeOf(got: Checked): Outcome {
   if (!seen.has(got)) seen.set(got, read(got));
   return seen.get(got)!;
 }
-type At = Pick<Hole, 'instance' | 'feature' | 'drawn_diameter'>;
-/** 一根销穿过的几个孔叫什么。同一个件上粗细一样的分不出来，按先后数 */
+type At = Pick<Hole, 'instance' | 'feature' | 'drawn_diameter' | 'named'>;
+/** 一根销穿过的几个孔叫什么。同一个件上粗细一样的分不出来，按先后数；认不准的引擎列在最后，不跟着数 */
 export function holeNames(holes: At[], nameOf: (id: string) => string): Map<string, string> {
-  const plain = holes.map((h) => `${nameOf(h.instance)} 的孔 ${dia(h.drawn_diameter)}`);
+  const plain = holes.map((h) => `${nameOf(h.instance)} 的孔 ${dia(h.drawn_diameter)}${h.named === false ? '（认不准的）' : ''}`);
   return new Map(holes.map((h, i) => {
     const same = plain.flatMap((p, j) => (p === plain[i] ? [j] : []));
-    return [`${h.instance}/${h.feature}`, same.length > 1 ? `${plain[i]}（先后第 ${same.indexOf(i) + 1} 个）` : plain[i]];
+    return [`${h.instance}/${h.feature}`, same.length > 1 ? h.named === false ? `${plain[i].slice(0, -1)}，第 ${same.indexOf(i) + 1} 个）` : `${plain[i]}（先后第 ${same.indexOf(i) + 1} 个）` : plain[i]];
   }));
 }
 
@@ -92,8 +92,8 @@ function read(got: Checked): Outcome {
   }
   const n = Number(got.step);
   const step = model.steps.find((s) => s.n === n);
-  // 还缺东西的，查出来的都过了也不能写通过
-  const mark = worst([step?.mark ?? 'unchecked', ...(got.missing.some((m) => m.step === got.step) ? (['unchecked'] as const) : [])]);
+  // 还缺东西的、有孔等人点名的，查出来的都过了也不能写通过
+  const mark = worst([step?.mark ?? 'unchecked', ...(got.missing.some((m) => m.step === got.step) || got.holes.some((h) => h.named === false) ? (['unchecked'] as const) : [])]);
   const first = issuesOf(model, n)[0];
   return { mark, model, text: first && markOf(first) === mark && first.status === 'fail' ? failText(first) : mark === 'unchecked' && step?.checked ? '查了一部分' : MARK_LABEL[mark], guessed: got.guessed.length, waived: got.report.items.filter((i) => i.step === got.step).flatMap((i) => waivedIn(i.details)) };
 }
