@@ -142,7 +142,7 @@ it('认不准的孔说不穿过、不知道：都还是未查，能改口', asyn
   fake.o = { vague: 'extra', all: 'pass' };
   await pinIn();
   await until(() => press('不穿过'));
-  await until(() => expect(side().textContent).toMatch(/你说不穿过 .*找孔那一项还是未查/));
+  await until(() => expect(side().textContent).toMatch(/你说不穿过 .*这一步还是未查/));
   await until(() => expect(side().querySelector('.issue-list')).toBeTruthy());
   // 别的都过了也不写通过
   expect(rail().querySelector('[data-mark]')?.getAttribute('data-mark')).toBe('unchecked');
