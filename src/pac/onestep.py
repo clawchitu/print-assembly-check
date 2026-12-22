@@ -9,6 +9,7 @@ import hashlib
 import io
 import itertools
 import json
+import math
 import re
 import shutil
 import tempfile
@@ -17,20 +18,23 @@ import zipfile
 from pathlib import Path
 
 from . import geom
+from .context import THREAD_CORE, THREAD_OVER
+from .reading import engine
 from .store import write
 from .text import canonical
 
 SCHEMA = "pac.check/1"
 HERE = [1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0, 0]
 OTHERS_LIMIT = 30.0     # seconds spent on other ways in when the one that was guessed is no good
+MADE_BY = engine(["geom.py", "onestep.py"])          # in the name of every part that is moved: another kernel may write it otherwise
 STAMP = "2000-01-01T00:00:00"           # in every file that is written here: the same part in the same place is the same file
 
 
-def place(files: Path, into: Path, sha: str, pose: list[float]) -> tuple[Path, str]:
+def place(files: Path, into: Path, sha: str, pose: list[float], scratch: Path | None = None) -> tuple[Path, str]:
     """(the part where it stands on the table, the fingerprint of that file). Not moved at all: the file as it came."""
     if pose == HERE:
         return files / f"{sha}.step", sha
-    name = hashlib.sha256(canonical([sha, [v + 0.0 for v in pose]])).hexdigest()
+    name = hashlib.sha256(canonical([MADE_BY, sha, [v + 0.0 for v in pose]])).hexdigest()
     out, note = into / f"{name}.step", into / f"{name}.json"
     try:
         said = json.loads(note.read_bytes())
@@ -44,7 +48,7 @@ def place(files: Path, into: Path, sha: str, pose: list[float]) -> tuple[Path, s
     t = gp_Trsf()
     t.SetValues(*pose)
     shape = bd.import_step(str(files / f"{sha}.step")).moved(bd.Location(t))
-    with tempfile.TemporaryDirectory(dir=into, prefix=".pac-") as d:
+    with tempfile.TemporaryDirectory(dir=scratch or into, prefix=".pac-") as d:
         part = Path(d) / "part.step"
         bd.export_step(shape, str(part), timestamp=STAMP)
         n = itertools.count(1)          # the kernel goes on counting these from one file to the next
@@ -60,38 +64,40 @@ def place(files: Path, into: Path, sha: str, pose: list[float]) -> tuple[Path, s
     return out, found
 
 
-def package(folder: Path, root: Path, data: dict, places: dict) -> None:
+def package(folder: Path, root: Path, data: dict, places: dict, scratch: Path | None = None) -> None:
     """Write the draft down as a package in `root`."""
     parts = {}
     for i, (n, (sha, pose)) in enumerate(places.items(), 1):
-        there, found = place(folder / "files", folder / "placed", sha, pose)
+        there, found = place(folder / "files", folder / "placed", sha, pose, scratch)
         name = f"{i:03d}_{n}.step"
         shutil.copyfile(there, root / name)
         parts[n] = {"file": name, "sha256": found} | data["parts"][n]
     (root / "assembly.json").write_bytes((json.dumps(data | {"parts": parts}, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
 
 
-def check(folder: Path, draft: dict) -> dict:
-    """pac.check/1 of one step. PackageError: the description contradicts itself in a way the table did not see."""
+def check(folder: Path, draft: dict, scratch: Path | None = None) -> dict:
+    """pac.check/1 of one step. `scratch`: where what is only needed meanwhile goes, for whoever ends this process to clear away. PackageError: the description contradicts itself in a way the table did not see."""
     from .engine import run_checks
     from .package import load
     from .report import build_report, run_info
     step, lacks = draft["step"], [m for m in draft["missing"] if m["need"] == "fit"]
 
-    def packed(root: Path, data: dict, fit: str = "loose"):
+    def packed(root: Path, data: dict, widest: bool = False):
         root.mkdir()
-        holes = [h if h["fit"] else h | {"fit": fit, "purpose": NOT_SAID} for h in data["holes"]]
-        package(folder, root, data | {"holes": holes}, draft["places"])
+        holes = [h if h["fit"] else h | (_widest_fit(data, h) if widest else {"fit": "loose"}) | {"purpose": NOT_SAID} for h in data["holes"]]
+        package(folder, root, data | {"holes": holes}, draft["places"], scratch)
         return load(root)
-    with tempfile.TemporaryDirectory(dir=folder, prefix=".in-") as d:
+    with tempfile.TemporaryDirectory(dir=scratch or folder, prefix=".in-") as d:
         pkg = packed(Path(d) / "package", draft["data"])
         items = run_checks(pkg, step)
         if lacks:
-            items = _without_fits(items, lacks, lambda: run_checks(packed(Path(d) / "wide", draft["data"], "self_tap"), step))
+            items = _without_fits(items, lacks, lambda: run_checks(packed(Path(d) / "wide", draft["data"], widest=True), step))
         ways = []
         guessed = {a for s in draft["guessed_ways"] for a in draft["actions"][s]}
         if any(i.check == "path" and i.failure == "blocked" and i.step in guessed for i in items):
-            items, ways = _other_ways(items, guessed, [(way, lambda k=k, data=data: packed(Path(d) / f"way{k}", data)) for k, (way, data) in enumerate(draft["others"])])
+            a = next(s for s in draft["data"]["steps"] if s["id"] in guessed and ("path" in s or "axis" in s))
+            items, ways = _other_ways(items, guessed, (a.get("path") or a["axis"])["dir"],
+                                      [(way, lambda k=k, data=data: packed(Path(d) / f"way{k}", data, widest=bool(lacks))) for k, (way, data) in enumerate(draft["others"])])
         report = build_report(pkg, items, step, run_info("serve"))
         assembly = json.loads((pkg.root / "assembly.json").read_bytes())
     inputs = _who_relies(draft, report)
@@ -99,6 +105,23 @@ def check(folder: Path, draft: dict) -> dict:
 
 
 NOT_SAID = "没说要多紧，先写成过孔"
+
+
+def _widest_fit(data: dict, hole: dict) -> dict:
+    """The fit that lets the thickest pin into this hole. Which it is depends on the hole: one that presses gives way by so much, a
+    thread up to the size of the screw."""
+    from .package import FIT_DEFAULTS, HEAT_SET, parse_dim
+    rules = FIT_DEFAULTS | HEAT_SET | data.get("fit_rules", {})
+    fit = max(("tight", "self_tap", "heat_set"), key=lambda f: rules[f"{f}_max_interference"])
+    pin = next(s["part"] for s in data["steps"] if hole["id"] in s.get("through", []))
+    wide = parse_dim(hole["diameter"], "").value
+    size = data["standard_parts"].get(data["parts"][pin].get("spec"), {}).get("diameter") or wide / THREAD_CORE      # unsaid: the largest thread this can be
+    thick = parse_dim(size, "").hi
+    if THREAD_CORE * thick <= wide and thick + THREAD_OVER - wide > rules[f"{fit}_max_interference"]:
+        return {"fit": "thread", "diameter": size}
+    return {"fit": fit}
+
+
 WITHOUT_FIT = {"pin", "holes", "head", "tool", "sight", "print_fit"}         # what a fit has no part in
 
 
@@ -107,7 +130,7 @@ def _without_fits(items: list, lacks: list[dict], widest) -> list:
     that give way to nothing. What is clear then is clear with any fit; what is in the way counts only when it still is in holes that
     give way as far as any (`widest`)."""
     from .core import FAIL, unchecked
-    why = "没说 " + "、".join(f"{m['instance']} 的 {m['feature']}" for m in lacks) + " 要多紧"
+    why = "、".join(dict.fromkeys(m["text"] for m in lacks))
     wide, out = None, []
     for i in items:
         if i.check in ("path", "final_clear") and i.status == FAIL:
@@ -120,14 +143,15 @@ def _without_fits(items: list, lacks: list[dict], widest) -> list:
     return out
 
 
-def _other_ways(items: list, guessed: set[str], others: list[tuple[list[float], object]]) -> tuple[list, list[dict]]:
-    """`guessed`: the actions whose way was. The way in was a guess and something is in it. That says nothing about the part when it goes in from somewhere else."""
+def _other_ways(items: list, guessed: set[str], first: list[float], others: list[tuple[list[float], object]]) -> tuple[list, list[dict]]:
+    """`guessed`: the actions whose way was, which was `first`. The way in was a guess and something is in it. That says nothing about the part when it goes in from somewhere else."""
     from .core import FAIL, PASS, UNCHECKED, unchecked
     # where it ends up it is in something: then no way helps
     home = any(i.check == "final_clear" and i.status == FAIL or i.check == "path" and i.details.get("final_position_clear") is False for i in items if i.step in guessed)
-    until, ways, tried = time.monotonic() + OTHERS_LIMIT, [], 0
+    until, ways, tried, left = time.monotonic() + OTHERS_LIMIT, [], 0, 0
     for way, packed in others if not home else []:
         if time.monotonic() > until:
+            left = len(others) - tried
             break
         tried += 1
         try:
@@ -137,13 +161,14 @@ def _other_ways(items: list, guessed: set[str], others: list[tuple[list[float], 
         if found.status == PASS:
             ways.append({"dir": way, "text": found.summary})
             break
+    late = f"（还有 {left} 个没来得及试）" if left else ""
     out = []
     for i in items:
         if i.check == "path" and i.failure == "blocked" and i.step in guessed:
             if ways:
-                i = unchecked(i.id, i.step, i.title, f"从猜的方向进不去（{i.summary}），从 {_arrow(ways[0]['dir'])} 方向可以。换成那个方向再查一次", i.depends_on)
+                i = unchecked(i.id, i.step, i.title, f"从猜的方向进不去（{i.summary}），{_arrow(first, ways[0]['dir'])}可以。换成那个方向再查一次", i.depends_on)
             elif not home:      # a few straight lines are not all the ways there are
-                i = unchecked(i.id, i.step, i.title, f"装入方向是猜的，试过的 {tried + 1} 个方向都进不去，不等于没有别的路。从猜的方向：{i.summary}", i.depends_on)
+                i = unchecked(i.id, i.step, i.title, f"装入方向是猜的，试过的 {tried + 1} 个方向都进不去，不等于没有别的路{late}。从猜的方向：{i.summary}", i.depends_on)
         out.append(i)
     if ways:            # what was judged along the way that is no good
         out = [unchecked(i.id, i.step, i.title, "要按能进去的方向再查", i.depends_on) if i.step in guessed and i.check in ("passage", "entry", "tool") and i.status != UNCHECKED else i for i in out]
@@ -162,20 +187,19 @@ def _way_in(pkg, actions: set[str]):
     return guarded("way.path", s.id, "", [], lambda: route._path_item(route.Route(pkg, s), "way.path", "", []))
 
 
-def _arrow(way: list[float]) -> str:
-    big = max(range(3), key=lambda i: abs(way[i]))
-    if abs(way[big]) > 0.9999:
-        return f"{'+' if way[big] > 0 else '−'}{'XYZ'[big]}"
-    return "（" + ", ".join(f"{v:.2f}" for v in way) + "）"
+def _arrow(first: list[float], way: list[float]) -> str:
+    """Another way in, in words: by how far it is from the one that was guessed. The page draws it."""
+    turned = math.degrees(math.acos(max(-1.0, min(1.0, sum(a * b for a, b in zip(first, way)) / math.hypot(*first) / math.hypot(*way)))))
+    return "反过来进" if turned > 179 else f"转 {turned:.0f}° 从另一边进"
 
 
-def bundle(folder: Path, draft: dict) -> bytes:
+def bundle(folder: Path, draft: dict, scratch: Path | None = None) -> bytes:
     """The whole package as a .zip. It is read once, so that nothing is handed out that `pac check` refuses."""
     from .package import load
-    with tempfile.TemporaryDirectory(dir=folder, prefix=".in-") as d:
+    with tempfile.TemporaryDirectory(dir=scratch or folder, prefix=".in-") as d:
         root = Path(d) / "package"
         root.mkdir()
-        package(folder, root, draft["data"], draft["places"])
+        package(folder, root, draft["data"], draft["places"], scratch)
         load(root)
         out = io.BytesIO()
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:

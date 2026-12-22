@@ -8,6 +8,8 @@ from __future__ import annotations
 import hashlib
 import json
 import secrets
+import shutil
+import tempfile
 import threading
 import time
 from collections import deque
@@ -22,11 +24,14 @@ from .text import canonical
 ENGINE = engine(sorted(p.name for p in Path(__file__).parent.glob("*.py")))
 LIMIT = 120.0           # seconds for one step
 MAX_WAITING = 200
+LEFT_OVER = 24 * 3600   # seconds after which what a server only needed meanwhile is nobody's any more
 KEEP = 30 * 24 * 3600   # seconds a result and a part that was moved are kept after they were last written
 
 
 class Checks:
     """In the folder of the server:
+
+        .steps-<...>/           what is only needed while something is worked on
 
         placed/<...>.step       a part where it stood on the table
         checks/<key>.json       pac.check/1
@@ -44,6 +49,10 @@ class Checks:
                         p.unlink()
                 except OSError:
                     pass
+        for left in folder.glob(".steps-*"):        # of a server that was killed. Another one may run, but it writes there all the time
+            if time.time() - left.stat().st_mtime > LEFT_OVER:
+                shutil.rmtree(left, ignore_errors=True)
+        self.scratch = Path(tempfile.mkdtemp(dir=folder, prefix=".steps-"))
         self.lock = threading.Condition()
         self.jobs: dict[str, dict] = {}
         self.waiting: deque[str] = deque()
@@ -156,10 +165,17 @@ class Checks:
                 if job["status"] == "running":
                     job |= {"seconds": self._seconds(job), "status": "failed" if error else "done", "error": error}
             if self.readers[0].process is None and not self.closed:         # it was ended: the other one is ready
+                self._clear()
                 self.readers.rotate(1)
                 self._start(self.readers[1])
         for r in self.readers:
             r.stop()
+        shutil.rmtree(self.scratch, ignore_errors=True)
+
+    def _clear(self) -> None:
+        """A process that is ended cannot put its own things away."""
+        for left in self.scratch.iterdir():
+            shutil.rmtree(left, ignore_errors=True)
 
     @staticmethod
     def _start(reader: Reader) -> None:
@@ -169,8 +185,10 @@ class Checks:
             pass                        # it is tried again when it is needed
 
     def _work(self, job: dict, task: dict) -> None:
+        self.scratch.mkdir(exist_ok=True)
+
         def ask():
-            got = self.readers[0].ask(task["what"], (self.folder, task), self.limit, lambda: self.closed or job["status"] == "cancelled")
+            got = self.readers[0].ask(task["what"], (self.folder, task, self.scratch), self.limit, lambda: self.closed or job["status"] == "cancelled")
             if isinstance(got, Exception):
                 raise got
             return got

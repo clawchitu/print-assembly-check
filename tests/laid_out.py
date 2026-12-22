@@ -131,12 +131,18 @@ def compare(package: Path, only: list[str]) -> int:
         raw, parts = laid_out(package, folder / "parts")
         for p in (folder / "parts").iterdir():
             p.rename(folder / "files" / f"{geom.digest(p)}.step")
-        table, bad, items, worst = Table(raw, parts), 0, 0, 0.0
+        table, bad, items, worst, asked = Table(raw, parts), 0, 0, 0.0, []
         for s in select_steps(whole, None):
             id_ = s.id.replace("#", ".")
             if only and s.id not in only:
                 continue
             draft = table.package(id_)
+            if draft.missing and all(m["need"] == "fit" and f["suggest"] for m in draft.missing for f in draft.holes if (f["instance"], f["feature"]) == (m["instance"], m["feature"])):
+                # a wider place of a hole that the written package names once: the table asks about it, and here takes what it suggests
+                asked.append(id_)
+                raw["steps"] = [s | {"fits": s["fits"] | {f"{f['instance']}/{f['feature']}": f["suggest"]["fit"] for f in draft.holes if f["fit"] is None}} if s["id"] == id_ else s for s in raw["steps"]]
+                table = Table(raw, parts)
+                draft = table.package(id_)
             if draft.missing:
                 print(id_, "MISSING", draft.missing)
                 bad += 1
@@ -151,7 +157,7 @@ def compare(package: Path, only: list[str]) -> int:
                 if a.get(k) != b.get(k):
                     bad += 1
                     print(id_, k, "\n  written ", a.get(k), "\n  laid out", b.get(k), flush=True)
-        print(f"{items} items, {bad} differ, slowest {worst:.1f} s")
+        print(f"{items} items, {bad} differ, slowest {worst:.1f} s; asked about a wider place of a hole: {' '.join(asked) or 'none'}")
     return bad
 
 

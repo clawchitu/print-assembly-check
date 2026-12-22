@@ -173,7 +173,7 @@ def test_without_a_fit_what_does_not_rely_on_it_is_checked(ready, table):
     items = {i["check"]: i for i in r["report"]["items"] if i["step"] == "3b"}
     assert {k: i["status"] for k, i in items.items() if k in ("pin", "holes", "path")} == {k: "pass" for k in ("pin", "holes", "path")}
     for k in ("fits", "press", "entry", "removal"):
-        assert items[k]["status"] == "unchecked" and "要多紧" in items[k]["reason"], k
+        assert items[k]["status"] == "unchecked" and "没说底板 的孔要多紧" in items[k]["reason"], k
     assert items.keys() == full.keys() and any("没填全" in n for n in r["report"]["notes"])
 
 
@@ -190,6 +190,54 @@ def test_a_pin_thicker_than_its_hole_is_not_in_the_way_before_somebody_says_the_
     table["instances"][2]["file"] = geom.digest(tmp_path / "far.step")
     path = next(i for i in result(ready, table, "3")["report"]["items"] if i["id"] == "3b.path")
     assert path["status"] == "fail"
+
+
+def test_a_threaded_hole_nobody_said_the_fit_of_is_not_in_the_way(ready, table, tmp_path):
+    for n, shape in (("block", box(-15, 15, -15, 15, 0, 12) - cyl(2.1, -1, 13)), ("m5", cyl(2.5, 0, 16)), ("tight", box(-15, 15, -15, 15, 0, 12) - cyl(1.5, -1, 13))):
+        bd.export_step(shape, str(tmp_path / f"{n}.step"), timestamp=onestep.STAMP)
+        assert wait(ready, put(ready, f"{n}.step", (tmp_path / f"{n}.step").read_bytes()))["status"] == "done"
+    t = {"schema": "pac.table/1", "instances": [{"id": n, "file": geom.digest(tmp_path / f"{n}.step"), "pose": at(z=z)} for n, z in (("block", 0), ("m5", 2))],
+         "steps": [{"id": "1", "action": "state", "installed": ["block"]}, {"id": "2", "action": "insert", "part": "m5", "shaft": "s1", "way": {"dir": [0, 0, -1]}}]}
+
+    def path():
+        return next(i for i in result(ready, t, "2")["report"]["items"] if i["check"] == "path")["status"]
+    t["steps"][1]["fits"] = {"block/h1": {"fit": "thread", "diameter": 5}}
+    assert path() == "pass"
+    del t["steps"][1]["fits"]
+    assert path() == "unchecked"
+    t["steps"][1]["from"] = {"way": "guess"}
+    assert path() == "unchecked"
+    del t["steps"][1]["from"]
+    t["instances"][0]["file"] = geom.digest(tmp_path / "tight.step")            # 3.0: no thread of 5 is cut in that
+    assert path() == "fail"
+
+
+def test_a_hole_the_checks_would_ask_for_is_asked_for_first(ready, table, parts, tmp_path):
+    """The screw is 2 wide with a head of 5. Its shank goes through a hole of 4 on the way: far too wide to hold it, and the checks want it named."""
+    for n, shape in (("screw", cyl(1, 0, 12) + cyl(2.5, 12, 14)), ("horn", box(-10, 10, -10, 10, 0, 2) - cyl(2.02, -1, 3)),
+                     ("slot", box(-10, 10, -10, 10, 0, 2) - cyl(2.02, -1, 3) - box(0, 11, -2.02, 2.02, -1, 3)), ("wide", box(-10, 10, -10, 10, 0, 2) - cyl(3.2, -1, 3))):
+        bd.export_step(shape, str(tmp_path / f"{n}.step"), timestamp=onestep.STAMP)
+        assert wait(ready, put(ready, f"{n}.step", (tmp_path / f"{n}.step").read_bytes()))["status"] == "done"
+    shaft = next(f for f in features(tmp_path / "screw.step")["features"] if f["kind"] == "shaft" and f["drawn_diameter"] == pytest.approx(2))
+    table["instances"][2] |= {"file": geom.digest(tmp_path / "screw.step"), "label": "螺丝"}
+    table["steps"][2]["shaft"] = shaft["id"]
+    table["instances"].append({"id": "horn", "file": geom.digest(tmp_path / "horn.step"), "pose": at(z=8), "label": "舵盘"})
+    table["steps"][0]["installed"].append("horn")
+    r = result(ready, table, "3")
+    assert [(m["instance"], m["text"]) for m in r["missing"]] == [("horn", "没说舵盘 的孔要多紧")]
+    hole = r["holes"][0]
+    assert hole["instance"] == "horn" and hole["fit"] is None and hole["suggest"]["fit"] == "loose" and hole["gap_mm"] == pytest.approx(2.04)
+    table["steps"][2]["fits"][f"horn/{hole['feature']}"] = "loose"
+    table["steps"][2]["from"] = {f"fits.horn/{hole['feature']}": "guess"}
+    r = result(ready, table, "3")
+    items = {i["check"]: i for i in r["report"]["items"] if i["step"] == "3b"}
+    assert r["missing"] == [] and r["guessed"] == [f"steps.3.fits.horn/{hole['feature']}"] and items["holes"]["status"] == "pass" and items["fits"]["status"] == "pass"
+    del table["steps"][2]["fits"][f"horn/{hole['feature']}"]
+    # not a round hole, or wider than the head by far: the checks do not want it either
+    for n in ("slot", "wide"):
+        table["instances"][3]["file"] = geom.digest(tmp_path / f"{n}.step")
+        r = result(ready, table, "3")
+        assert r["missing"] == [] and next(i for i in r["report"]["items"] if i["id"] == "3b.holes")["status"] == "pass", n
 
 
 def test_without_a_way_or_a_shaft_nothing_is_guessed(ready, table):
@@ -247,7 +295,7 @@ def test_a_guessed_way_that_is_blocked_does_not_say_it_cannot_be_assembled(ready
     table["steps"][1]["from"] = {"way": "guess"}
     r = result(ready, table, "2")
     path = next(i for i in r["report"]["items"] if i["check"] == "path")
-    assert path["status"] == "unchecked" and "从猜的方向进不去" in path["reason"] and "−Z" in path["reason"]
+    assert path["status"] == "unchecked" and "从猜的方向进不去" in path["reason"] and "反过来进可以" in path["reason"]
     assert [round(v, 6) for v in r["other_ways"][0]["dir"]] == [0, 0, -1]
     # that way it does go in
     table["steps"][1]["way"] = {"dir": r["other_ways"][0]["dir"]}
@@ -320,6 +368,12 @@ def test_who_guessed_it_is_part_of_the_fingerprint(table, known):
     assert keys(table, known)["2"] == before["2"] and keys(table, known)["3"] != before["3"]
 
 
+def test_the_nearer_word_about_where_a_way_is_from_counts(table, known):
+    for said, guessed in (({"way": "guess"}, ["3"]), ({"way": "guess", "way.dir": "person"}, []), ({"way": "person", "way.dir": "guess"}, ["3"])):
+        table["steps"][2]["from"] = said
+        assert Table(table, known).task("3")["guessed_ways"] == guessed
+
+
 def test_marks_of_the_page_do_not_matter(table, known):
     before = keys(table, known)
     table["instances"][1] |= {"mates": [{"kind": "coaxial"}], "open": [], "page": {"x": 1}}
@@ -344,12 +398,14 @@ def test_all_steps_at_a_glance(ready, table):
 
 def test_of_many_questions_in_a_lane_only_the_last_is_answered(ready, table):
     pids = {r.process.pid for r in ready.work.checks.readers}
-    jobs = []
+    jobs, first = [], copy.deepcopy(table)
+    first["instances"][1]["pose"] = at(x=0.0077, z=5)
+    said(ready, {"table": first, "step": "3"})            # keeps it busy while the others come in
     for i in range(20):
         t = copy.deepcopy(table)
         t["instances"][1]["pose"] = at(x=0.001 * i, z=5)
         jobs.append(said(ready, {"table": t, "step": "2", "lane": "drag"}))
-        time.sleep(0.02 if i % 4 else 0.3)
+        time.sleep(0.1 if i % 10 == 9 else 0)
     other = said(ready, {"table": table, "step": "3", "lane": "again"})
     assert wait(ready, jobs[-1])["status"] == "done" and wait(ready, other)["status"] == "done"
     now = [ask(ready, "GET", f"/api/jobs/{j['id']}")[1]["status"] for j in jobs]
@@ -372,6 +428,35 @@ def test_a_check_that_runs_can_be_stopped(ready, table):
     assert wait(ready, said(ready, {"table": table, "step": "2"}))["status"] == "done" and time.monotonic() - t < 20
     assert ask(ready, "GET", f"/api/checks/{job['key']}")[0] == 404
     assert ask(ready, "POST", "/api/jobs/" + "0" * 16 + "/cancel")[0] == 404
+    # what the process that was ended had in hand is gone too
+    until = time.monotonic() + 10
+    while any(ready.work.checks.scratch.iterdir()) and time.monotonic() < until:
+        time.sleep(0.05)
+    assert list(ready.work.checks.scratch.iterdir()) == [] and not list((ready.work.folder / "placed").glob(".*"))
+    assert not list(ready.work.folder.glob(".in-*"))
+
+
+def test_when_time_runs_out_it_says_what_was_not_tried(table, known, parts, tmp_path, monkeypatch):
+    (tmp_path / "files").mkdir()
+    (tmp_path / "placed").mkdir()
+    for path, f in parts.values():
+        (tmp_path / "files" / f"{f['sha256']}.step").write_bytes(path.read_bytes())
+    table["steps"][1] |= {"way": {"dir": [0, 0, 1]}, "from": {"way": "guess"}}
+    monkeypatch.setattr(onestep, "OTHERS_LIMIT", -1)
+    task = Table(table, known).task("2")
+    path = next(i for i in onestep.check(tmp_path, task)["report"]["items"] if i["check"] == "path")
+    assert path["status"] == "unchecked" and f"还有 {len(task['others'])} 个没来得及试" in path["reason"]
+
+
+def test_what_a_server_that_was_killed_left_behind_goes(tmp_path):
+    import os
+    for name, age in ((".steps-old", 2 * 24 * 3600), (".steps-new", 0)):
+        (tmp_path / name).mkdir()
+        os.utime(tmp_path / name, (time.time() - age,) * 2)
+    c = Checks(tmp_path)
+    assert not (tmp_path / ".steps-old").exists() and (tmp_path / ".steps-new").exists() and c.scratch.is_dir()
+    c.close()
+    assert not c.scratch.exists()
 
 
 def test_too_long_is_said(tmp_path, monkeypatch, table, known, parts):
@@ -409,6 +494,18 @@ def test_too_long_is_said(tmp_path, monkeypatch, table, known, parts):
     (lambda t: t["steps"][1].update(fits={}), "不能写"),
     (lambda t: t["instances"].clear(), "instances"),
     (lambda t: t["steps"][2].update(part=["pin"]), "哪一件"),
+    (lambda t: t["steps"][2].update(shaft=[]), "shaft"),
+    (lambda t: t["steps"][2].update(action=[]), "action"),
+    (lambda t: t["steps"][2].update(aligned_by={}), "aligned_by"),
+    (lambda t: t["steps"][2]["fits"].update({"plate/h1": []}), "fits"),
+    (lambda t: t["steps"][2]["fits"].update({"plate/h1": {"fit": {}}}), "fits"),
+    (lambda t: t["steps"][2]["way"].update(dir=3), "way.dir"),
+    (lambda t: t["instances"][2].update(spec=[]), "spec"),
+    (lambda t: t["instances"][2].update(holes=5), "holes"),
+    (lambda t: t["instances"][2].update(kind=[]), "kind"),
+    (lambda t: t.update(standard_parts=[]), "standard_parts"),
+    (lambda t: t.update(fit_rules=3), "fit_rules"),
+    (lambda t: t["steps"][2]["fits"].update({"plate/h1": {"fit": "slip", "diameter": []}}), "写错了"),
 ])
 def test_a_table_that_makes_no_sense(ready, table, change, words):
     change(table)
