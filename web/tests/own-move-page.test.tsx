@@ -213,6 +213,26 @@ describe('松手就查', () => {
     press('换掉第 2 行');
     expect(names()).toEqual(['画的样子', '肩 60°', '肩 −20°']);
   });
+  it('从文件读动作，能撤销；写错了说第几行，原来的不动；存成文件再读一样', async () => {
+    fake.o.move = clash;
+    await ready();
+    const give = (name: string, text: string) => fireEvent.change(screen.getByLabelText('选动作文件'), { target: { files: [new File([text], name)] } });
+    give('坏的.csv', '时间, 肩\n0, 0\n1, 二');
+    await until(() => expect(screen.getByRole('alert').textContent).toContain('坏的.csv 读不了：第 3 行，有一格不是数'));
+    expect(screen.getByPlaceholderText('肩 30°')).toBeTruthy();
+    give('挥手.csv', '时间, 肩\n0, 0\n1, 20\n3, -40');
+    await until(() => expect(screen.getByRole('button', { name: '肩 −40°' })).toBeTruthy());
+    expect(document.querySelector('.mv-table h2')!.textContent).toBe('挥手');
+    expect(screen.queryByRole('alert')).toBeNull();
+    let saved: Blob | null = null;
+    Object.assign(URL, { createObjectURL: (b: Blob) => { saved = b; return 'blob:x'; }, revokeObjectURL() {} });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { expect(this.download).toBe('挥手.json'); });
+    press('文件');
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '存成动作文件' }));
+    expect(JSON.parse(await saved!.text())).toEqual({ schema: 'pac.motion/1', name: '挥手', start: { j1: 0 }, rows: [{ to: { j1: 20 }, seconds: 1 }, { to: { j1: -40 }, seconds: 2 }] });
+    press('撤销');
+    expect(screen.getByRole('button', { name: '肩 30°' })).toBeTruthy();
+  });
   it('切到拼装页再回来，关节和动作都在', async () => {
     fake.o.move = clash;
     await ready();

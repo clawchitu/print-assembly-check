@@ -13,6 +13,7 @@ import { Icon } from '../ui/icons';
 import { Menu } from '../ui/Menu';
 import { type Stop, Sheet } from '../ui/Sheet';
 import { StatusMark } from '../ui/StatusMark';
+import { MotionFiles } from './MotionFiles';
 import { MoveStage, type Pivot } from './MoveStage';
 import { Timeline } from './Timeline';
 import { type Angles, type Joint, type Motion, angleAt, anglesOf, driven, legsOf, linksOf, nameOf, posesOf, secondsOf, times } from './motion';
@@ -328,6 +329,7 @@ export function MoveTable({ data, motion, onChange, checked, onOwn, own: mine }:
           <header>
             {choose}
             <span className="small muted">一共 {sec(total)} 秒</span>
+            {mine && own.length > 0 && <MotionFiles motion={motion} joints={joints} poses={data.poses} onLoad={load} />}
           </header>
           <table>
             <thead className="small muted"><tr><th colSpan={2}>到哪</th><th>用几秒</th><th>停几秒</th><th /></tr></thead>
