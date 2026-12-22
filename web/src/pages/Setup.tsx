@@ -52,6 +52,7 @@ export function Setup() {
       <h2>3. 用完</h2>
       <p>在终端里按 Ctrl+C{os === 'mac' && '（是 Control，不是 ⌘）'}，或者直接关掉终端。下次还是贴这一行。</p>
       <p>没打开？把终端里最后几行复制给你的 AI。</p>
+      <p className="small muted">给 uv 配过国内镜像（阿里云、腾讯云、华为云）而装不上：删掉命令里的 <code>--exclude-newer</code> 和它后面的日期，再贴。</p>
 
       <p className="muted small">装好占 1.3 GB。想删掉：在终端里运行 <code>uv cache clean</code>，再删掉{os === 'mac' ? '个人文件夹' : '用户文件夹'}里的 .pac；uv 自己<Out to="https://docs.astral.sh/uv/getting-started/installation/#uninstallation">这样删</Out>。Linux 用 Mac 那一行。程序是开源的，<Out to={REPO}>源代码在这里</Out>。</p>
       <p className="setup-acts"><button className="btn solid" onClick={() => go(assemblePath())}>先拼样例</button><button className="btn" onClick={() => go(homePath())}>回入口</button></p>
