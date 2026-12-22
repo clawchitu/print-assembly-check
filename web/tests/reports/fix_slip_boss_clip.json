@@ -1,19 +1,19 @@
 {
  "schema": "pac.report/2",
- "report_id": "r-4d38f1cc9216d0a2",
+ "report_id": "r-2d7d63af59965780",
  "versions": {
   "engine": "0.1.0",
   "rules": 1,
   "assembly_schema": "pac.assembly/2"
  },
  "fingerprints": {
-  "assembly": "cb080896cefd827cfec18aa8fdb0d2bb27b68ff8220597e32ec1761b715ca318",
-  "package": "a09fb4284e6986536278759c76b5af6f9f20ab198a73324a63434f9c95fce479",
-  "requirements": "3b7a3d8df88febd822b751d6c72d659ce308a4b55f0756defff2f2c475a8002f",
+  "assembly": "2218d006d84837d6a9da03f11a85d2aa30f891a3af6d010b1642c25cc9e6d974",
+  "package": "b3d05f4b415163d8d3f341c2cce57ed8c822c6183c976a3718c7898cbc1246a1",
+  "requirements": "20f5f9bdf1e78cbc9d29da03fbca760a4312cd0eb44a6bad6d50a170060259f9",
   "baseline": null
  },
  "run": {
-  "checked_at": "2026-12-21T06:42:05+00:00",
+  "checked_at": "2026-12-22T19:08:28+00:00",
   "via": "python",
   "client": null,
   "by": null
@@ -38,8 +38,8 @@
    "file": "palm.step",
    "label": "手掌 v3",
    "kind": "printed",
-   "sha256_expected": "45088b07964303c09fdab413cec7d63a22fe5356d145694dfb0501c70f758f68",
-   "sha256": "45088b07964303c09fdab413cec7d63a22fe5356d145694dfb0501c70f758f68",
+   "sha256_expected": "d4aa8a1e9506a41d17c89c33e33555c87f24ca7492f1423947bc4af93e59af85",
+   "sha256": "d4aa8a1e9506a41d17c89c33e33555c87f24ca7492f1423947bc4af93e59af85",
    "usable": true,
    "problem": null
   },
@@ -101,8 +101,8 @@
    "file": "link_a_l.step",
    "label": "左内连杆",
    "kind": "printed",
-   "sha256_expected": "6301b2b5bc98ba7b3d873b65300211a1e004881aa4bd40a1dddb1a3d67a19574",
-   "sha256": "6301b2b5bc98ba7b3d873b65300211a1e004881aa4bd40a1dddb1a3d67a19574",
+   "sha256_expected": "dee3cc9b216e74ad98332a4f0328e4d5da4185671be8c26cbb41286494d7cf6d",
+   "sha256": "dee3cc9b216e74ad98332a4f0328e4d5da4185671be8c26cbb41286494d7cf6d",
    "usable": true,
    "problem": null
   },
@@ -119,8 +119,8 @@
    "file": "clip.step",
    "label": "线夹（对照题加的）",
    "kind": "printed",
-   "sha256_expected": "4f52df1272a53e1aeef8db705fc81bedb931d3261dd22f9a16e6f9c1ac67bc3a",
-   "sha256": "4f52df1272a53e1aeef8db705fc81bedb931d3261dd22f9a16e6f9c1ac67bc3a",
+   "sha256_expected": "5ab802bba70f34d34396cd2c92b276bcbb2d2d1ccd720f265de0a03678fdc612",
+   "sha256": "5ab802bba70f34d34396cd2c92b276bcbb2d2d1ccd720f265de0a03678fdc612",
    "usable": true,
    "problem": null
   }
@@ -161,7 +161,15 @@
     "tight_max_clearance": 0.05,
     "slip_max_clearance": 0.4,
     "tight_max_interference": 0.1,
-    "self_tap_max_interference": 0.7
+    "self_tap_max_interference": 0.7,
+    "heat_set_max_interference": 0.4,
+    "tip_min_gap": 1.0,
+    "passage_min": 1.0,
+    "head_recess_extra": 1.5,
+    "min_gap": 1.0,
+    "gear_min_depth_coef": 2.0,
+    "gear_min_contact_ratio": 1.2,
+    "axial_float_max": 0.6
    },
    "steps.13": {
     "action": "state",
@@ -463,6 +471,8 @@
     },
     "counts_by_category": {
      "cannot_assemble": 0,
+     "data_mismatch": 0,
+     "comes_loose": 0,
      "hard_to_assemble": 0,
      "cannot_remove": 0,
      "low_margin": 0
@@ -486,6 +496,8 @@
     },
     "counts_by_category": {
      "cannot_assemble": 0,
+     "data_mismatch": 0,
+     "comes_loose": 0,
      "hard_to_assemble": 0,
      "cannot_remove": 0,
      "low_margin": 0
@@ -509,6 +521,8 @@
     },
     "counts_by_category": {
      "cannot_assemble": 0,
+     "data_mismatch": 0,
+     "comes_loose": 0,
      "hard_to_assemble": 0,
      "cannot_remove": 0,
      "low_margin": 0
@@ -532,6 +546,8 @@
     },
     "counts_by_category": {
      "cannot_assemble": 0,
+     "data_mismatch": 0,
+     "comes_loose": 0,
      "hard_to_assemble": 0,
      "cannot_remove": 0,
      "low_margin": 0
@@ -555,6 +571,8 @@
     },
     "counts_by_category": {
      "cannot_assemble": 0,
+     "data_mismatch": 0,
+     "comes_loose": 0,
      "hard_to_assemble": 0,
      "cannot_remove": 0,
      "low_margin": 0
@@ -578,6 +596,8 @@
     },
     "counts_by_category": {
      "cannot_assemble": 0,
+     "data_mismatch": 0,
+     "comes_loose": 0,
      "hard_to_assemble": 0,
      "cannot_remove": 0,
      "low_margin": 0
@@ -601,6 +621,8 @@
     },
     "counts_by_category": {
      "cannot_assemble": 0,
+     "data_mismatch": 0,
+     "comes_loose": 0,
      "hard_to_assemble": 0,
      "cannot_remove": 0,
      "low_margin": 0
@@ -624,6 +646,8 @@
     },
     "counts_by_category": {
      "cannot_assemble": 0,
+     "data_mismatch": 0,
+     "comes_loose": 0,
      "hard_to_assemble": 0,
      "cannot_remove": 0,
      "low_margin": 0
@@ -647,6 +671,8 @@
     },
     "counts_by_category": {
      "cannot_assemble": 0,
+     "data_mismatch": 0,
+     "comes_loose": 0,
      "hard_to_assemble": 0,
      "cannot_remove": 0,
      "low_margin": 0
@@ -670,6 +696,8 @@
     },
     "counts_by_category": {
      "cannot_assemble": 0,
+     "data_mismatch": 0,
+     "comes_loose": 0,
      "hard_to_assemble": 0,
      "cannot_remove": 0,
      "low_margin": 0
@@ -693,6 +721,8 @@
     },
     "counts_by_category": {
      "cannot_assemble": 0,
+     "data_mismatch": 0,
+     "comes_loose": 0,
      "hard_to_assemble": 0,
      "cannot_remove": 0,
      "low_margin": 0
@@ -716,6 +746,8 @@
     },
     "counts_by_category": {
      "cannot_assemble": 0,
+     "data_mismatch": 0,
+     "comes_loose": 0,
      "hard_to_assemble": 0,
      "cannot_remove": 0,
      "low_margin": 0
@@ -741,6 +773,8 @@
     },
     "counts_by_category": {
      "cannot_assemble": 0,
+     "data_mismatch": 0,
+     "comes_loose": 0,
      "hard_to_assemble": 0,
      "cannot_remove": 0,
      "low_margin": 0
@@ -764,15 +798,17 @@
     "counts": {
      "pass": 5,
      "fail": 2,
-     "unchecked": 5
+     "unchecked": 6
     },
     "counts_by_category": {
      "cannot_assemble": 1,
+     "data_mismatch": 0,
+     "comes_loose": 0,
      "hard_to_assemble": 0,
      "cannot_remove": 1,
      "low_margin": 0
     },
-    "conclusion": "左 A 销 Φ2×12 被线夹挡住，装不上；另有 5 项没查",
+    "conclusion": "左 A 销 Φ2×12 被线夹挡住，装不上；另有 6 项没查",
     "reason": null
    },
    {
@@ -791,6 +827,8 @@
     },
     "counts_by_category": {
      "cannot_assemble": 0,
+     "data_mismatch": 0,
+     "comes_loose": 0,
      "hard_to_assemble": 0,
      "cannot_remove": 0,
      "low_margin": 0
@@ -814,6 +852,8 @@
     },
     "counts_by_category": {
      "cannot_assemble": 0,
+     "data_mismatch": 0,
+     "comes_loose": 0,
      "hard_to_assemble": 0,
      "cannot_remove": 0,
      "low_margin": 0
@@ -837,6 +877,8 @@
     },
     "counts_by_category": {
      "cannot_assemble": 0,
+     "data_mismatch": 0,
+     "comes_loose": 0,
      "hard_to_assemble": 0,
      "cannot_remove": 0,
      "low_margin": 0
@@ -860,6 +902,8 @@
     },
     "counts_by_category": {
      "cannot_assemble": 0,
+     "data_mismatch": 0,
+     "comes_loose": 0,
      "hard_to_assemble": 0,
      "cannot_remove": 0,
      "low_margin": 0
@@ -883,6 +927,8 @@
     },
     "counts_by_category": {
      "cannot_assemble": 0,
+     "data_mismatch": 0,
+     "comes_loose": 0,
      "hard_to_assemble": 0,
      "cannot_remove": 0,
      "low_margin": 0
@@ -906,6 +952,8 @@
     },
     "counts_by_category": {
      "cannot_assemble": 0,
+     "data_mismatch": 0,
+     "comes_loose": 0,
      "hard_to_assemble": 0,
      "cannot_remove": 0,
      "low_margin": 0
@@ -929,6 +977,8 @@
     },
     "counts_by_category": {
      "cannot_assemble": 0,
+     "data_mismatch": 0,
+     "comes_loose": 0,
      "hard_to_assemble": 0,
      "cannot_remove": 0,
      "low_margin": 0
@@ -952,6 +1002,8 @@
     },
     "counts_by_category": {
      "cannot_assemble": 0,
+     "data_mismatch": 0,
+     "comes_loose": 0,
      "hard_to_assemble": 0,
      "cannot_remove": 0,
      "low_margin": 0
@@ -975,6 +1027,8 @@
     },
     "counts_by_category": {
      "cannot_assemble": 0,
+     "data_mismatch": 0,
+     "comes_loose": 0,
      "hard_to_assemble": 0,
      "cannot_remove": 0,
      "low_margin": 0
@@ -998,6 +1052,8 @@
     },
     "counts_by_category": {
      "cannot_assemble": 0,
+     "data_mismatch": 0,
+     "comes_loose": 0,
      "hard_to_assemble": 0,
      "cannot_remove": 0,
      "low_margin": 0
@@ -1021,6 +1077,8 @@
     },
     "counts_by_category": {
      "cannot_assemble": 0,
+     "data_mismatch": 0,
+     "comes_loose": 0,
      "hard_to_assemble": 0,
      "cannot_remove": 0,
      "low_margin": 0
@@ -1044,6 +1102,8 @@
     },
     "counts_by_category": {
      "cannot_assemble": 0,
+     "data_mismatch": 0,
+     "comes_loose": 0,
      "hard_to_assemble": 0,
      "cannot_remove": 0,
      "low_margin": 0
@@ -1067,6 +1127,8 @@
     },
     "counts_by_category": {
      "cannot_assemble": 0,
+     "data_mismatch": 0,
+     "comes_loose": 0,
      "hard_to_assemble": 0,
      "cannot_remove": 0,
      "low_margin": 0
@@ -1090,6 +1152,8 @@
     },
     "counts_by_category": {
      "cannot_assemble": 0,
+     "data_mismatch": 0,
+     "comes_loose": 0,
      "hard_to_assemble": 0,
      "cannot_remove": 0,
      "low_margin": 0
@@ -1104,50 +1168,60 @@
    "title": "第 13 步装完：右内连杆已用 2 颗舵盘螺丝装在舵盘上",
    "action": "state",
    "part": null,
-   "repeat_of": null
+   "repeat_of": null,
+   "as_drawn": [],
+   "not_compared": {}
   },
   "14a": {
    "title": "放左内连杆，齿咬上右内连杆",
    "action": "place",
    "part": "link_a_l",
-   "repeat_of": null
+   "repeat_of": null,
+   "as_drawn": [],
+   "not_compared": {}
   },
   "14b": {
    "title": "扶住左内连杆，保持孔对位",
    "action": "hold",
    "part": "link_a_l",
-   "repeat_of": null
+   "repeat_of": null,
+   "as_drawn": [],
+   "not_compared": {}
   },
   "14c": {
    "title": "Φ2×12 销从护板上面压下去，穿过护板、左内连杆、顶板",
    "action": "insert",
    "part": "pin_al",
-   "repeat_of": null
+   "repeat_of": null,
+   "as_drawn": [],
+   "not_compared": {}
   }
  },
- "headline": "左 A 销 Φ2×12 被线夹挡住，装不上；另有 5 项没查",
+ "headline": "左 A 销 Φ2×12 被线夹挡住，装不上；另有 6 项没查",
  "verdict": {
   "checked": "fail",
   "whole": "fail",
   "whole_zh": "不通过",
   "why_not_pass": [
    "有 2 条不通过",
-   "有 5 条未查",
+   "有 6 条未查",
    "其余 27 步未查",
    "有 8 个件只写了装完的状态，怎么装上的没查",
    "基准未确认"
   ],
-  "first_line": "共 28 步，查了 1 步（第 14 步），其余 27 步未查｜不通过 2（装不上 1、拆不出 1）｜未查 5（其中视线、打印后松紧 2）｜通过 5｜基准未确认，结果只供探索"
+  "first_line": "共 28 步，查了 1 步（第 14 步），其余 27 步未查｜不通过 2（装不上 1、拆不出 1）｜未查 6（其中视线、打印后松紧 2）｜通过 5｜基准未确认，结果只供探索"
  },
  "overall": "fail",
  "overall_zh": "不通过",
  "counts": {
   "pass": 5,
   "fail": 2,
-  "unchecked": 5
+  "unchecked": 6
  },
  "counts_by_category": {
   "cannot_assemble": 1,
+  "data_mismatch": 0,
+  "comes_loose": 0,
   "hard_to_assemble": 0,
   "cannot_remove": 1,
   "low_margin": 0
@@ -1230,7 +1304,113 @@
     "before.14a"
    ],
    "details": {
-    "reason": "只看了放到位以后重不重叠，没查放进去的路线"
+    "reason": "只看了放到位以后重不重叠，没查放进去的路线",
+    "fields": [
+     "steps.14a.path"
+    ]
+   }
+  },
+  {
+   "id": "14a.held",
+   "check": "held",
+   "step": "14a",
+   "plan_step": "14",
+   "title": "留不留得住",
+   "status": "unchecked",
+   "status_zh": "未查",
+   "category": null,
+   "category_zh": null,
+   "summary": "未查：左内连杆 套在 左 A 销 Φ2×12 上，能不能掉出来还没法证明，请人看一眼：装好以后拽一拽、歪一歪 左内连杆",
+   "reason": "左内连杆 套在 左 A 销 Φ2×12 上，能不能掉出来还没法证明，请人看一眼：装好以后拽一拽、歪一歪 左内连杆",
+   "suggestions": [],
+   "unknowns": [],
+   "subject": {
+    "part": "link_a_l",
+    "holes": []
+   },
+   "where": null,
+   "measurements": [],
+   "limits": [],
+   "margin": null,
+   "anchors": [],
+   "images": [],
+   "depends_on": [
+    "parts.palm",
+    "parts.servo_gr",
+    "parts.horn_gr",
+    "parts.horn_gr_screw",
+    "parts.gr_screws",
+    "parts.link_a_r",
+    "parts.la_screws",
+    "parts.clip",
+    "parts.link_a_l",
+    "parts.pin_al",
+    "limits",
+    "steps.13",
+    "steps.14a",
+    "steps.14c",
+    "holes.palm.A_l.guard",
+    "holes.link_a_l.A",
+    "holes.palm.A_l.deck",
+    "before.14a"
+   ],
+   "details": {
+    "links": [
+     {
+      "by": "14c",
+      "parts": [
+       "pin_al",
+       "palm"
+      ],
+      "how": "左 A 销 Φ2×12 压在 手掌 v3 里",
+      "shown": true,
+      "measurements": [
+       {
+        "key": "clearance.palm.A_l.deck",
+        "label": "顶板 最松时的直径间隙",
+        "value": -0.002,
+        "unit": "mm",
+        "source": "geometry",
+        "ref": "holes.palm.A_l.deck"
+       }
+      ],
+      "limits": [
+       {
+        "key": "grips.palm.A_l.deck",
+        "label": "最松时也要是过盈",
+        "op": "<",
+        "value": 0.0,
+        "unit": "mm",
+        "source": "computed",
+        "ref": null,
+        "basis": "geometry",
+        "basis_zh": "有间隙就会滑出来",
+        "measurement": "clearance.palm.A_l.deck"
+       }
+      ]
+     },
+     {
+      "by": "14c",
+      "parts": [
+       "pin_al",
+       "link_a_l"
+      ],
+      "how": "左内连杆 套在 左 A 销 Φ2×12 上",
+      "shown": false,
+      "measurements": [],
+      "limits": []
+     }
+    ],
+    "pulled": {
+     "ways": 36,
+     "way_out": null,
+     "with": [],
+     "stopped_by": [
+      "palm"
+     ],
+     "stopped_by_loose": []
+    },
+    "reason": "左内连杆 套在 左 A 销 Φ2×12 上，能不能掉出来还没法证明，请人看一眼：装好以后拽一拽、歪一歪 左内连杆"
    }
   },
   {
@@ -1467,14 +1647,14 @@
     {
      "key": "remaining",
      "label": "离装到位还差",
-     "value": 16.297,
+     "value": 16.299,
      "unit": "mm",
      "source": "geometry"
     },
     {
      "key": "overlap",
      "label": "碰到 线夹（对照题加的） 时重叠",
-     "value": 0.00569,
+     "value": 0.00266,
      "unit": "mm³",
      "source": "geometry"
     }
@@ -1511,7 +1691,7 @@
      "at": [
       -6.0,
       22.2,
-      29.498
+      29.499
      ],
      "text": "在这里碰到 线夹（对照题加的），离装到位还差 16.30 mm",
      "part": "clip",
@@ -1541,6 +1721,7 @@
     "standard_parts.pin_d2x12"
    ],
    "details": {
+    "resolution_mm": 0.005,
     "travel_mm": 32.0,
     "approach_mm": 20.0,
     "sample_step_mm": 0.5,
@@ -1548,20 +1729,21 @@
     "passed_through": [],
     "first_contact": {
      "part": "clip",
-     "remaining_mm": 16.297,
-     "tip_depth_mm": -4.297,
+     "hole": null,
+     "remaining_mm": 16.299,
+     "tip_depth_mm": -4.299,
      "tip_world": [
       -6.0,
       22.2,
-      29.497
+      29.499
      ],
      "layer": "不在任何一层孔里（途中）",
      "contact_layer": "不在任何一层孔里（途中）",
      "contact_depth_mm": [
       -4.3,
-      -4.297
+      -4.299
      ],
-     "volume_mm3": 0.00569
+     "volume_mm3": 0.00266
     }
    }
   },
@@ -1631,6 +1813,8 @@
       "fit": "slip",
       "fit_at_loosest": "slip",
       "declared_fit": "slip",
+      "same_size": true,
+      "guides_mm": 2.2,
       "entry_chamfer_mm": 0.0,
       "allowed_offset_mm": 0.096,
       "offset_mm": 0.0,
@@ -1662,6 +1846,8 @@
       "fit": "slip",
       "fit_at_loosest": "slip",
       "declared_fit": "slip",
+      "same_size": true,
+      "guides_mm": 2.2,
       "entry_chamfer_mm": 0.0,
       "allowed_offset_mm": 0.096,
       "offset_mm": 0.0,
@@ -1693,6 +1879,8 @@
       "fit": "tight",
       "fit_at_loosest": "tight",
       "declared_fit": "tight",
+      "same_size": true,
+      "guides_mm": 2.0,
       "entry_chamfer_mm": 0.0,
       "allowed_offset_mm": -0.004,
       "offset_mm": 0.0,
@@ -1793,8 +1981,8 @@
    "status_zh": "未查",
    "category": null,
    "category_zh": null,
-   "summary": "未查：销在上面的孔里还能晃（或没有孔扶着），不一定对得准 左内连杆、顶板，要靠手找；看不见的孔口没有导向：左内连杆、顶板",
-   "reason": "销在上面的孔里还能晃（或没有孔扶着），不一定对得准 左内连杆、顶板，要靠手找；看不见的孔口没有导向：左内连杆、顶板",
+   "summary": "未查：销在上面的孔里能晃，加上孔自己偏的、件能动的，不一定对得准 左内连杆（能偏 0.15，孔口只容许 0.10）、顶板（能偏 0.10，孔口只容许 0.05），要靠手找；看不见的孔口没有导向：左内连杆、顶板",
+   "reason": "销在上面的孔里能晃，加上孔自己偏的、件能动的，不一定对得准 左内连杆（能偏 0.15，孔口只容许 0.10）、顶板（能偏 0.10，孔口只容许 0.05），要靠手找；看不见的孔口没有导向：左内连杆、顶板",
    "suggestions": [],
    "unknowns": [],
    "subject": {
@@ -1855,7 +2043,7 @@
       "expected_offset_mm": 0.053,
       "status": "unchecked",
       "at_least": false,
-      "sway_mm": 0.1,
+      "sway_mm": 0.153,
       "guide": "孔口无导向（没有倒角或喇叭口）"
      },
      {
@@ -1883,7 +2071,7 @@
    "status_zh": "不通过",
    "category": "cannot_remove",
    "category_zh": "拆不出",
-   "summary": "不能直接顶出：从另一头顶，夹爪舵机 SC09 挡住工具（离销端 3.65 mm）、线夹（对照题加的） 挡住销（销只能走 2.81 mm），工具要伸 38.6 mm，1.5 内六角扳手 最短只有 30 mm；从入口那头顶，线夹（对照题加的） 挡住工具（离销端 2.80 mm）、夹爪舵机 SC09 挡住销（销只能走 3.66 mm）",
+   "summary": "不能直接顶出：从另一头顶，夹爪舵机 SC09 挡住工具（离销端 3.65 mm）、线夹（对照题加的） 挡住销（销只能走 2.80 mm），工具要伸 38.6 mm，1.5 内六角扳手 最短只有 30 mm；从入口那头顶，线夹（对照题加的） 挡住工具（离销端 2.80 mm）、夹爪舵机 SC09 挡住销（销只能走 3.65 mm）",
    "reason": null,
    "suggestions": [
     {
@@ -1895,7 +2083,7 @@
     {
      "kind": "change_model",
      "key": "tool_channel",
-     "text": "在销的另一头给顶出工具留通道（现在离销端 3.65 mm 就是 夹爪舵机 SC09）；给销留出退出的路（现在往回走 2.81 mm 就碰到 线夹（对照题加的））；工具也要换长一点的（要伸 38.6 mm，1.5 内六角扳手 最短只有 30 mm）",
+     "text": "在销的另一头给顶出工具留通道（现在离销端 3.65 mm 就是 夹爪舵机 SC09）；给销留出退出的路（现在往回走 2.80 mm 就碰到 线夹（对照题加的））；工具也要换长一点的（要伸 38.6 mm，1.5 内六角扳手 最短只有 30 mm）",
      "verified": false
     }
    ],
@@ -1935,7 +2123,7 @@
     {
      "key": "pin_travel_back",
      "label": "销往入口那头只能走",
-     "value": 2.805,
+     "value": 2.801,
      "unit": "mm",
      "source": "geometry"
     },
@@ -1949,7 +2137,7 @@
     {
      "key": "pin_travel",
      "label": "销往另一头只能走",
-     "value": 3.656,
+     "value": 3.652,
      "unit": "mm",
      "source": "geometry"
     },
@@ -2148,11 +2336,11 @@
        {
         "part": "clip",
         "what": "销退出的路被挡",
-        "pin_can_move_mm": 2.805,
+        "pin_can_move_mm": 2.801,
         "contact_world": [
          -6.0,
          22.2,
-         28.002
+         28.001
         ]
        }
       ],
@@ -2179,11 +2367,11 @@
        {
         "part": "servo_gr",
         "what": "销退出的路被挡",
-        "pin_can_move_mm": 3.656,
+        "pin_can_move_mm": 3.652,
         "contact_world": [
          -6.0,
          22.2,
-         9.547
+         9.549
         ]
        }
       ],
@@ -2232,7 +2420,7 @@
    "check": "sight",
    "step": "14c",
    "plan_step": "14",
-   "title": "视线：压销时看不看得见下面的孔",
+   "title": "视线：装的时候看不看得见下面的孔",
    "status": "unchecked",
    "status_zh": "未查",
    "category": null,
@@ -2321,6 +2509,6 @@
  ],
  "image_problems": [],
  "image_sha256": {
-  "section_14c.png": "8866ae0231c0db5e1261e395c5311fb9d813cdeb7c37bb2584c309a5c1a4a768"
+  "section_14c.png": "288f2696f32c00008eacd3e56a628a1f88dbc2c3b527b7a934584f6f2d92de2d"
  }
 }

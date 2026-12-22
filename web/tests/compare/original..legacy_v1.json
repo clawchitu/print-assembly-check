@@ -1,6 +1,6 @@
 {
- "base": "r-f7ee4147c496e50a",
- "head": "r-10096b0e64d71b8f",
+ "base": "r-d022dc283d32cd77",
+ "head": "r-6168084e6eb2859d",
  "comparable": true,
  "not_comparable_reason": null,
  "counts": {
@@ -8,7 +8,7 @@
   "still": 4,
   "resolved": 0,
   "requirement_changed": 0,
-  "unchecked": 3,
+  "unchecked": 4,
   "always_pass": 5
  },
  "new": [],
@@ -32,9 +32,15 @@
    "base_category": "hard_to_assemble",
    "head_status": "fail",
    "head_category": "hard_to_assemble",
-   "marks": [],
-   "marks_zh": [],
-   "requirements": [],
+   "marks": [
+    "requirements_changed"
+   ],
+   "marks_zh": [
+    "要求也变了"
+   ],
+   "requirements": [
+    "limits"
+   ],
    "summary": "2 处紧配合（护板 2.76、顶板 2.85 mm，共 5.61 mm），要同时压过去"
   },
   {
@@ -44,9 +50,15 @@
    "base_category": "hard_to_assemble",
    "head_status": "fail",
    "head_category": "hard_to_assemble",
-   "marks": [],
-   "marks_zh": [],
-   "requirements": [],
+   "marks": [
+    "requirements_changed"
+   ],
+   "marks_zh": [
+    "要求也变了"
+   ],
+   "requirements": [
+    "limits"
+   ],
    "summary": "找孔风险：左内连杆 是活动件，不扶能偏 ≥2.0 mm，只容许 0.10 mm；看不见的孔口没有导向：左内连杆、顶板"
   },
   {
@@ -56,10 +68,16 @@
    "base_category": "cannot_remove",
    "head_status": "fail",
    "head_category": "cannot_remove",
-   "marks": [],
-   "marks_zh": [],
-   "requirements": [],
-   "summary": "不能直接顶出：从另一头顶，夹爪舵机 SC09 挡住工具（离销端 3.65 mm），工具要伸 38.6 mm，1.5 内六角扳手 最短只有 30 mm；从入口那头顶，夹爪舵机 SC09 挡住销（销只能走 3.66 mm）"
+   "marks": [
+    "requirements_changed"
+   ],
+   "marks_zh": [
+    "要求也变了"
+   ],
+   "requirements": [
+    "limits"
+   ],
+   "summary": "不能直接顶出：从另一头顶，夹爪舵机 SC09 挡住工具（离销端 3.65 mm），工具要伸 38.6 mm，1.5 内六角扳手 最短只有 30 mm；从入口那头顶，夹爪舵机 SC09 挡住销（销只能走 3.65 mm）"
   }
  ],
  "resolved": [],
@@ -78,8 +96,26 @@
    "summary": "未查：只看了放到位以后重不重叠，没查放进去的路线"
   },
   {
+   "id": "14a.held",
+   "title": "留不留得住",
+   "base_status": "unchecked",
+   "base_category": null,
+   "head_status": "unchecked",
+   "head_category": null,
+   "marks": [
+    "requirements_changed"
+   ],
+   "marks_zh": [
+    "要求也变了"
+   ],
+   "requirements": [
+    "limits"
+   ],
+   "summary": "未查：左内连杆 套在 左 A 销 Φ2×12 上，能不能掉出来还没法证明，请人看一眼：装好以后拽一拽、歪一歪 左内连杆"
+  },
+  {
    "id": "14c.sight",
-   "title": "视线：压销时看不看得见下面的孔",
+   "title": "视线：装的时候看不看得见下面的孔",
    "base_status": "unchecked",
    "base_category": null,
    "head_status": "unchecked",
@@ -96,9 +132,15 @@
    "base_category": null,
    "head_status": "unchecked",
    "head_category": null,
-   "marks": [],
-   "marks_zh": [],
-   "requirements": [],
+   "marks": [
+    "requirements_changed"
+   ],
+   "marks_zh": [
+    "要求也变了"
+   ],
+   "requirements": [
+    "limits"
+   ],
    "summary": "未查：没有同机同料的试片数据，只报了设计值"
   }
  ],
@@ -106,8 +148,42 @@
   "14a.final_clear",
   "14c.pin",
   "14c.holes",
-  "14c.path",
-  "14c.fits"
+  {
+   "id": "14c.path",
+   "title": "整段直插：沿销轴一路压到底",
+   "base_status": "pass",
+   "base_category": null,
+   "head_status": "pass",
+   "head_category": null,
+   "marks": [
+    "requirements_changed"
+   ],
+   "marks_zh": [
+    "要求也变了"
+   ],
+   "requirements": [
+    "limits"
+   ],
+   "summary": "按模型尺寸，从入口上方 20 mm 一路压到底（说明写 20 mm），沿途和到位后都不碰（说明写了紧配合、自攻的孔壁除外）"
+  },
+  {
+   "id": "14c.fits",
+   "title": "每层配合（按设计值）",
+   "base_status": "pass",
+   "base_category": null,
+   "head_status": "pass",
+   "head_category": null,
+   "marks": [
+    "requirements_changed"
+   ],
+   "marks_zh": [
+    "要求也变了"
+   ],
+   "requirements": [
+    "limits"
+   ],
+   "summary": "护板 Ø2.00 插入 2.76：紧配合（单边 -0.004～-0.001）；左内连杆 Ø2.20 插入 4.40：滑配合（单边 +0.096～+0.099）；顶板 Ø2.00 插入 2.85：紧配合（单边 -0.004～-0.001）"
+  }
  ],
  "coverage_change": {
   "total_steps": [
@@ -156,6 +232,30 @@
     "28"
    ],
    "after": null
+  },
+  {
+   "ref": "limits",
+   "kind": "modified",
+   "before": {
+    "tight_max_clearance": 0.05,
+    "slip_max_clearance": 0.4,
+    "tight_max_interference": 0.1,
+    "self_tap_max_interference": 0.7,
+    "heat_set_max_interference": 0.4,
+    "tip_min_gap": 1.0,
+    "passage_min": 1.0,
+    "head_recess_extra": 1.5,
+    "min_gap": 1.0,
+    "gear_min_depth_coef": 2.0,
+    "gear_min_contact_ratio": 1.2,
+    "axial_float_max": 0.6
+   },
+   "after": {
+    "tight_max_clearance": 0.05,
+    "slip_max_clearance": 0.4,
+    "tight_max_interference": 0.1,
+    "self_tap_max_interference": 0.7
+   }
   }
  ],
  "baseline_changed": false,
@@ -163,7 +263,7 @@
  "engine_differs": false,
  "stop": true,
  "stop_reasons": [
-  "要求变了 1 处，要人确认"
+  "要求变了 2 处，要人确认"
  ],
- "summary_zh": "新增 0｜仍在 4｜解决 0｜要求变化 0｜未查 3｜一直通过 5｜停：先让人看\n- 要求变了 1 处，要人确认\n- 仍在｜14b.locating 定位：不扶的时候孔会跑多远：左内连杆 不扶的时候能横着跑 ≥2.0 mm，孔只容许偏 0.10 mm：没有有效定位，要靠手扶对孔\n- 仍在｜14c.press 压不压得动：一根销几处紧配合：2 处紧配合（护板 2.76、顶板 2.85 mm，共 5.61 mm），要同时压过去\n- 仍在｜14c.entry 找孔：每层入口容许偏多少、实际会偏多少（含导向）：找孔风险：左内连杆 是活动件，不扶能偏 ≥2.0 mm，只容许 0.10 mm；看不见的孔口没有导向：左内连杆、顶板\n- 仍在｜14c.removal 反向顶出：刚装完这一步时能不能把销顶出来：不能直接顶出：从另一头顶，夹爪舵机 SC09 挡住工具（离销端 3.65 mm），工具要伸 38.6 mm，1.5 内六角扳手 最短只有 30 mm；从入口那头顶，夹爪舵机 SC09 挡住销（销只能走 3.66 mm）\n- 未查｜14a.path 放得进去吗：从外面放到位的路线\n- 未查｜14c.sight 视线：压销时看不看得见下面的孔\n- 未查｜14c.print_fit 打印出来以后的松紧"
+ "summary_zh": "新增 0｜仍在 4｜解决 0｜要求变化 0｜未查 4｜一直通过 5｜停：先让人看\n- 要求变了 2 处，要人确认\n- 仍在｜14b.locating 定位：不扶的时候孔会跑多远：左内连杆 不扶的时候能横着跑 ≥2.0 mm，孔只容许偏 0.10 mm：没有有效定位，要靠手扶对孔\n- 仍在｜14c.press 压不压得动：一根销几处紧配合（要求变了：limits）：2 处紧配合（护板 2.76、顶板 2.85 mm，共 5.61 mm），要同时压过去\n- 仍在｜14c.entry 找孔：每层入口容许偏多少、实际会偏多少（含导向）（要求变了：limits）：找孔风险：左内连杆 是活动件，不扶能偏 ≥2.0 mm，只容许 0.10 mm；看不见的孔口没有导向：左内连杆、顶板\n- 仍在｜14c.removal 反向顶出：刚装完这一步时能不能把销顶出来（要求变了：limits）：不能直接顶出：从另一头顶，夹爪舵机 SC09 挡住工具（离销端 3.65 mm），工具要伸 38.6 mm，1.5 内六角扳手 最短只有 30 mm；从入口那头顶，夹爪舵机 SC09 挡住销（销只能走 3.65 mm）\n- 未查｜14a.path 放得进去吗：从外面放到位的路线\n- 未查｜14a.held 留不留得住\n- 未查｜14c.sight 视线：装的时候看不看得见下面的孔\n- 未查｜14c.print_fit 打印出来以后的松紧"
 }

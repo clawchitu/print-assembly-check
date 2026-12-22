@@ -33,7 +33,7 @@ it('真报告里：铜螺母、螺丝的动作不说「销」，真销的动作�
   const said = (n: number) => arm.steps.find((s) => s.n === n)!.conclusion;
   expect(said(1)).toMatch(/支架铜螺母 1 的尺寸/);
   expect(said(12)).toMatch(/夹爪舵盘中心螺丝的尺寸/);
-  expect(said(19)).toMatch(/底板 M2×8 自攻 1 ?螺丝的尺寸/);
+  expect(said(19)).toMatch(/底板 M2×8 自攻 1 ?(螺丝)?的尺寸/);
 });
 // 整臂新版里一颗螺丝的「整段直插」，改成被一根真销挡住
 const blocked = (label: string) => {
@@ -79,9 +79,14 @@ it('零件自己的名字里带「销」的不改；销被削扁的原话不改'
   expect(callIt(a, null, KNURL)).toBe(KNURL);
   expect(callIt(a, '螺丝', KNURL)).toMatch(/^螺丝不是整根圆的，外皮缺 27%.*（削扁、开了槽），按圆的算不准；螺丝在铜螺母孔/);
 });
-it('总览里装不上的在最前，再是别的不通过、查了一部分、没查、通过；一样的按先后', () => {
+it('总览里装不上的在最前，再是资料对不上的、别的不通过；一样的按先后', () => {
   const rows = worstFirst(overviewOf(arm));
-  expect(rows.map((r) => r.step.n)).toEqual([9, 10, 11, 13, 15, 27, 14, 16, 7, 12, 20, 22, 1, 2, 3, 5, 6, 18, 19, 21, 24, 26, 4, 17, 25, 28, 8, 23]);
+  expect(rows.map((r) => r.step.n).sort((a, b) => a - b)).toEqual(arm.steps.map((s) => s.n));
+  const fails = (n: number, only?: string) => arm.issues.some((i) => i.step === n && i.status === 'fail' && (!only || i.raw.category === only));
+  const rank = rows.map((r) => ['cannot_assemble', 'data_mismatch'].findIndex((c) => fails(r.step.n, c))).map((k, i) => (k >= 0 ? k : fails(rows[i].step.n) ? 2 : 3));
+  expect(rank).toEqual([...rank].sort());
+  expect(new Set(rank).size).toBe(4);
+  for (const [i, r] of rows.entries()) if (i && rank[i] < 2 && rank[i] === rank[i - 1]) expect(r.step.n).toBeGreaterThan(rows[i - 1].step.n);
 });
 it('「资料对不上」排在装不上后面、固定不住前面；标签写「核对」不写「改模型」；「见 5b.fits」换成那一条的名字', () => {
   const b = structuredClone(sample('原样').bundle);

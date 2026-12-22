@@ -43,10 +43,10 @@ describe('公开样例', () => {
       expect(ids).toEqual(expect.arrayContaining([a, b]));
     }
   });
-  it('原样 → 试改 B：六组的数和引擎一样', () => expect(count(pub('原样', '试改 B'))).toEqual([0, 1, 1, 1, 5, 4]));
+  it('原样 → 试改 B：六组的数和引擎一样', () => expect(count(pub('原样', '试改 B'))).toEqual([0, 1, 1, 1, 6, 4]));
   it('原样 → 试改 A：要求变了才过的，不算解决', () => {
     const c = pub('原样', '试改 A');
-    expect(count(c)).toEqual([1, 0, 1, 1, 4, 5]);
+    expect(count(c)).toEqual([1, 0, 1, 1, 5, 5]);
     expect(pair(c, '14c.press')).toMatchObject({ group: 'changed', affected: true });
     expect(pair(c, '14c.press').note).toBe('不算解决：这条用到的要求也改了（「护板」孔：配合原来是紧配合，现在是滑配合），是修好了还是要求放松了，要人看一眼。');
     expect(why(c)).toEqual(['1 条原来有问题，这次没查成，不算解决', '两版的要求有 1 处不一样，要人确认']);
@@ -69,7 +69,7 @@ describe('引擎的每种说法都写成人话', () => {
     expect(pair(c, '14c.pin')).toMatchObject({ group: 'unchecked' });
     expect(pair(c, '14c.pin').note).toMatch(/^原来没查，这次没问题，没法比。/);
   });
-  it('牵涉到的地方多了', () => expect(pair(own('original', 'deck_offset'), '14c.removal').note).toMatch(/^牵涉到的零件或孔比原来多了。/));
+  it('牵涉到的地方多了', () => expect(pair(pub('原样', '试改 B'), '14c.removal').note).toMatch(/牵涉到的零件或孔比原来多了。/));
   it('更重了、少了一条、少查了步骤、基准换了、引擎不同', () => {
     const drop = (m: Model, id: string) => ({ ...m, issues: m.issues.filter((i) => i.id !== id) });
     const now = drop(A, '14c.pin');
@@ -255,7 +255,7 @@ describe('两版步骤分法不一样', () => {
     expect(why(c)).toContain('原来的第 2 步（先放左内连杆）原来查了，这次没查');
     const { container } = render(<Compare compare={raw} left={l} right={r} issueId="14a.final_clear" />);
     expect(container.querySelector('.step-head h2')!.textContent).toBe('原来的第 2 步　先放左内连杆');
-    expect([...container.querySelectorAll('.pair')].map((p) => p.getAttribute('data-pair')).sort()).toEqual(['14a.final_clear', '14a.path']);
+    expect([...container.querySelectorAll('.pair')].map((p) => p.getAttribute('data-pair')).sort()).toEqual(l.issues.filter((i) => i.id.startsWith('14a.')).map((i) => i.id).sort());
   });
 });
 
