@@ -97,4 +97,10 @@ it('外面没给「空不判」按钮的，点开那条，按钮就在它下面�
   expect(b.queryByRole('button', { name: /和它之间的空不判/ })).toBeNull();
   fireEvent.click(b.getByRole('button', { name: '点开看细节' }));
   expect(b.getAllByRole('button', { name: /和它之间的空不判/ })).toHaveLength(1);
+  b.unmount();
+  // 插进去的一步没有这个按钮，就不能叫人点
+  const c = card({ ...table, steps: [{ ...step, said: { action: 'insert' } }] }, { leadMargin: m });
+  expect(c.container.textContent).toContain('怎么办');
+  expect(c.container.textContent).not.toContain('点下面这个');
+  expect(c.queryByRole('button', { name: /和它之间的空不判/ })).toBeNull();
 });
