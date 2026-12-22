@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { moved, placed } from '../src/assemble/pose';
 import { tableOf } from '../src/assemble/table';
 import { layoutOf } from '../src/move/guess';
-import { EMPTY, type Own, addJoint, alone, askMove, assign, axisOf, dropJoint, editJoint, follow, jointsOf, pivotsOf, scattered, standing, unsure, withServo } from '../src/move/own';
+import { EMPTY, type Own, addJoint, agree, alone, askMove, assign, axisOf, dropJoint, editJoint, follow, jointsOf, pivotsOf, scattered, standing, unsure, withServo } from '../src/move/own';
 import { anglesOf, posesOf } from '../src/move/motion';
 import { arm, face, part, round } from './arm-parts';
 
@@ -118,7 +118,8 @@ describe('人来改', () => {
     const { own, id } = add(EMPTY, 'arm', 'h1');
     const more = follow(own, id, 'bead', true);
     expect(of(more, id).moves).toContain('bead');
-    expect(of(more, id).from.moves).toBe('person');
+    expect(of(more, id).from.moves).toBe('guess');
+    expect(of(agree(more, id), id).from.moves).toBe('person');
     expect(more.lost).toEqual([]);
     const less = follow(more, id, 'bead', false);
     expect(of(less, id).moves).not.toContain('bead');

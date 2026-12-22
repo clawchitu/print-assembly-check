@@ -35,9 +35,10 @@ OTHERS = 12             # ways in that are tried when the one that was guessed i
 SAME_WAY = math.cos(math.radians(2))
 OURS = {"mates", "open", "page", "name"}                    # the page's own: may be there, are not looked at
 TOP = {"schema", "name", "instances", "steps", "page"}
-TURNS = {"joints", "poses", "fixed"}                         # as in assembly.json (docs/motion-format.md): only for what moves, no step asks for them
+TURNS = {"joints", "poses", "fixed", "up", "volts", "wires"} # as in assembly.json (docs/motion-format.md): only for what moves, no step asks for them
+WEIGHS = ("mass_g", "density_gcm3")                          # of an instance, as of a part there: only for what moves too
 AS_IT_IS = {"tools", "standard_parts", "fit_rules", "rules", "gears", "stackups"}          # as in assembly.json
-INSTANCE = {"id", "file", "pose", "label", "kind", "model", "size", "spec", "library", "holes", "from"} | OURS
+INSTANCE = {"id", "file", "pose", "label", "kind", "model", "size", "spec", "library", "holes", "from", "mass_g", "density_gcm3"} | OURS
 SAME = {"title", "note", "in", "part", "installed", "secured_by", "located_by", "tool", "removal_tool", "with", "sub", "for_holes", "aligned_by",
         "plug", "to", "port", "tool"}                       # of a step, as in assembly.json
 STEP = {"id", "action", "way", "shaft", "hold", "fits", "from"} | SAME | OURS
@@ -221,7 +222,7 @@ class Table:
                 for k in ("from", "to"):
                     _numbers(h.get(k), 3, f"{where} 的 holes {h['id']}.{k}")
             _obj(r.get("size", {}), f"{where} 的 size")
-            out[r["id"]] = {k: v for k, v in bought.items() if k == "label"} | r | {"pose": _pose(r.get("pose"), f"{where} 的 pose"), "from": _from(r.get("from"), INSTANCE, where) | dict.fromkeys(bought, "data")} | {
+            out[r["id"]] = {k: v for k, v in bought.items() if k == "label"} | r | {"pose": _pose(r.get("pose"), f"{where} 的 pose"), "from": _from(r.get("from"), INSTANCE - set(WEIGHS), where) | dict.fromkeys(bought, "data")} | {
                 k: v for k, v in bought.items() if k != "label"}
         return out
 
@@ -564,6 +565,8 @@ class Table:
             row = {"kind": inst.get("kind", "printed"), "label": str(inst.get("label") or n)} | ({"model": inst["model"]} if "model" in inst else {})
             inputs.append({"ref": f"instances.{n}.pose", "value": inst["pose"], "from": inst["from"].get("pose", "unsaid")})
             inputs += [{"ref": f"instances.{n}.{k}", "value": inst[k], "from": inst["from"].get(k, "unsaid")} for k in ("kind", "model", "spec") if k in inst]
+            if step is None:
+                row |= {k: inst[k] for k in WEIGHS if k in inst}
             if "spec" in inst:
                 row["spec"] = inst["spec"]
             elif n in shafts or "size" in inst:
@@ -616,7 +619,7 @@ class Table:
         rows = raw.get("rows")
         raw = raw | {k: angles(raw[k]) for k in ("start",) if k in raw} | (
             {"rows": [r | {"to": angles(r["to"])} if isinstance(r, dict) and "to" in r else r for r in rows]} if isinstance(rows, list) else {})
-        data = {k: d.data[k] for k in ("schema", "name", "units", "frame", "parts", "standard_parts", "rules", "gears", "joints", "fixed") if k in d.data} | {
+        data = {k: d.data[k] for k in ("schema", "name", "units", "frame", "parts", "standard_parts", "rules", "gears", "joints", "fixed", "up", "volts", "wires") if k in d.data} | {
             "holes": [], "steps": [{"id": "1", "action": "state", "installed": list(d.data["parts"])}]}
         if isinstance(data.get("gears"), list):
             data["gears"] = [{k: self._round_an_axis(w, d.data["holes"]) if k in ("a", "b") else w for k, w in g.items()} if isinstance(g, dict) else g for g in data["gears"]]

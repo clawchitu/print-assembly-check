@@ -122,8 +122,8 @@ export interface Now { word: string; why: string; how: string }
 
 /** 英文的件名和旁边的汉字之间空一格 */
 const airy = (s: string) => s.replace(/([\u4e00-\u9fff])([A-Za-z_])/g, '$1 $2').replace(/([A-Za-z_]\w*)([\u4e00-\u9fff])/g, '$1 $2');
-/** partial：查的时候少算了什么，一句一行。少算了会动的件，过了也不是真的过，哪里都不给绿的 */
-export function tell(m: Motion, legs: Leg[], b: Bundle, checked: MotionReport | null, now?: Now | null, partial: string[] = []): Told {
+/** partial：查的时候少算了什么，一句一行。少算了会动的件，过了也不是真的过，哪里都不给绿的。guess：哪几个关节跟着转的件还是猜的，人没看过也一样 */
+export function tell(m: Motion, legs: Leg[], b: Bundle, checked: MotionReport | null, now?: Now | null, partial: string[] = [], guess: string[] = []): Told {
   let t = told(m, legs, b, checked, now);
   if (checked && partial.length) {
     t = {
@@ -132,6 +132,15 @@ export function tell(m: Motion, legs: Leg[], b: Bundle, checked: MotionReport | 
       segs: [{ from: 0, to: legs.at(-1)?.t2 ?? 0, kind: 'open' }], rows: t.rows.map((r) => (r === 'pass' ? 'unchecked' : r)),
     };
     t.why = t.why.replace(/^整段不碰/, '算到的件整段不碰');
+  }
+  if (checked && guess.length) {
+    const clear = t.mark === 'pass';
+    const which = `${guess.slice(0, 2).join('、')}${guess.length > 2 ? `等 ${guess.length} 个关节` : ''}`;
+    t = {
+      ...t, ...(clear && { mark: 'unchecked', word: '没查完', head: '没查完', why: '整段不碰，但跟着转的件是猜的，请看一眼对不对' }),
+      bad: clear ? t.bad : [...t.bad, { mark: 'unchecked' as const, text: `跟着${which}转的件是猜的，请看一眼对不对` }],
+      segs: t.segs.map((s) => ({ ...s, kind: 'open' as const })), rows: t.rows.map((r) => (r === 'pass' ? 'unchecked' : r)),
+    };
   }
   return { ...t, head: airy(t.head), why: airy(t.why), how: airy(t.how), open: airy(t.open), bad: t.bad.map((x) => ({ ...x, text: airy(x.text) })) };
 }

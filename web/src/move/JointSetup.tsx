@@ -20,6 +20,8 @@ export interface JointSetupProps {
   onServo: (id: string | undefined) => void;
   onPicking: (on: boolean) => void;
   onAlone: () => void;
+  /** 猜的就是对的 */
+  onAgree: () => void;
   /** null：不动 */
   onAssign: (part: string, to: string | null) => void;
   /** 正指着说不准的哪一个 */
@@ -27,7 +29,7 @@ export interface JointSetupProps {
   onDone: () => void;
   onDrop: () => void;
 }
-export function JointSetup({ joint: j, now, picking, lost, servos, joints, onName, onLimits, onServo, onPicking, onAlone, onAssign, onPoint, onDone, onDrop }: JointSetupProps) {
+export function JointSetup({ joint: j, now, picking, lost, servos, joints, onName, onLimits, onServo, onPicking, onAlone, onAgree, onAssign, onPoint, onDone, onDrop }: JointSetupProps) {
   const [name, setName] = useState<string | null>(null);
   const [lo, hi] = j.limits;
   const stop = (k: 0 | 1, v: number | null) => onLimits(k ? [lo, v] : [v, hi]);
@@ -41,6 +43,7 @@ export function JointSetup({ joint: j, now, picking, lost, servos, joints, onNam
       <input className="mv-name" value={name ?? j.label} maxLength={40} aria-label="关节的名字" onChange={(e) => setName(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && save()} />
       <Line name="跟着转">
         <p>{j.moves.length} 个件{j.from.moves === 'guess' && <span className="small muted">　猜</span>}</p>
+        {j.from.moves === 'guess' && <button className="btn" onClick={onAgree}>对，就这些</button>}
         <button className="link" aria-pressed={picking} onClick={() => onPicking(!picking)}>{picking ? '点好了' : '不对，我来点'}</button>
         {picking && j.moves.length > 1 && <button className="link" onClick={onAlone}>只留我点的那个</button>}
         {j.only && <p className="small muted mv-only"><StatusMark mark="unchecked" size={14} />连着它一起动的别的件，这一版不会跟着转，查的只算这 {j.moves.length} 个</p>}

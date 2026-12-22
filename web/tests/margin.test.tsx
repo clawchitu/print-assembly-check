@@ -92,7 +92,11 @@ it('外面没给「空不判」按钮的，点开那条，按钮就在它下面�
   expect(buttons()).toHaveLength(1);
   fireEvent.click(a.getByRole('button', { name: '点开看细节' }));
   expect(buttons()).toHaveLength(1);
+  // 没交给引擎的写在外面，不用点开
   a.unmount();
+  const s = render(<StepCard table={table} step={table.steps[0]} nameOf={(x) => x} link="on" state={{ at: 'done', got: { ...got, skipped: ['甲 和 乙 的齿没查'] } } as any} out={null} margin={null} issue={null} onAgain={() => {}} onSay={() => {}} onOpenStep={() => {}} onIssue={() => {}} onAsk={() => {}} />);
+  expect(s.getByText('甲 和 乙 的齿没查')).toBeTruthy();
+  s.unmount();
   const b = card(table, {});
   expect(b.queryByRole('button', { name: /和它之间的空不判/ })).toBeNull();
   fireEvent.click(b.getByRole('button', { name: '点开看细节' }));

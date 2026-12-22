@@ -111,6 +111,8 @@ export interface Checked {
   guessed: string[];
   /** 猜的方向走不通，引擎另外找到走得通的 */
   other_ways?: { dir: Vec3; text: string }[];
+  /** 没交给引擎的，各说一句。引擎不知道，算没查完 */
+  skipped?: string[];
 }
 
 export const wait = (ms: number, signal: AbortSignal) =>
@@ -168,9 +170,13 @@ export async function sendPart(file: File, signal: AbortSignal, tell: (s: 'queue
   const max = await maxBytes();
   if (file.size > max) throw new ServiceError('refused', `超过 ${Math.round(max / 1048576)} MB，太大了`);
   const job = await finish(await call<Job>(`/api/parts?name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file, signal }), signal, (s) => (s === 'queued' || s === 'running') && tell(s));
-  const part = await call<{ schema: string; sha256: string; usable: boolean; problem: string | null; features: Features | null }>(`/api/parts/${job.sha256}`, { signal });
+  return readPart(job.sha256!, signal);
+}
+/** 以前传过、读好了的 */
+export async function readPart(sha256: string, signal: AbortSignal): Promise<Read> {
+  const part = await call<{ schema: string; sha256: string; usable: boolean; problem: string | null; features: Features | null }>(`/api/parts/${sha256}`, { signal });
   if (!part.usable) throw new ServiceError('refused', part.problem ?? '');
-  if (part.schema !== 'pac.part/1' || part.sha256 !== job.sha256 || part.features?.schema !== 'pac.features/1' || !part.features.box) throw new ServiceError('refused', '检查程序回的东西看不懂，两边版本可能对不上');
+  if (part.schema !== 'pac.part/1' || part.sha256 !== sha256 || part.features?.schema !== 'pac.features/1' || !part.features.box) throw new ServiceError('refused', '检查程序回的东西看不懂，两边版本可能对不上');
   return { sha256: part.sha256, features: part.features };
 }
 /** 标准件：检查程序自己有，叫它读好就行，不用传。它的库和网页的不一样就不用 */
@@ -207,11 +213,11 @@ export async function check(asked: Asked, lane: string, signal: AbortSignal): Pr
   const early = lacking(asked);
   if (early) return early;
   if (keyNow() === null) return keptCheck(asked);
-  const { table, step, lacks = [] } = asked;
+  const { table, step, lacks = [], skipped } = asked;
   return run('/api/checks', { table, step, lane }, signal, (got: Checked, key) => {
     // 不是这一步的、看不懂的，不拿来当结果
     if (got.schema !== 'pac.check/1' || got.step !== asked.step || got.key !== key || !Array.isArray(got.missing) || !Array.isArray(got.holes) || !Array.isArray(got.guessed)) return null;
-    return lacks.length ? { ...got, missing: [...got.missing, ...lacks] } : got;
+    return { ...got, ...(lacks.length && { missing: [...got.missing, ...lacks] }), ...(skipped && { skipped }) };
   });
 }
 /** 查一段动作，回来的是整份报告（pac.motion-report/1） */

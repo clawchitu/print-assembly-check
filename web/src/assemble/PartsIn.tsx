@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { StatusMark } from '../ui/StatusMark';
 import { Busy } from './CheckCard';
 import { setupPath } from '../route';
+import { clearBench } from './saved';
 import { type Coming, type Parts, filesOf } from './useParts';
 
 const SAY: Record<Exclude<Coming['at'], 'bad'>, string> = { sending: '正在传', queued: '排着队', running: '正在读', ready: '读好了，等别的' };
@@ -12,16 +13,17 @@ function Pick({ up, className, children }: { up: Parts; className: string; child
   return (
     <>
       <button className={className} onClick={() => input.current!.click()}>{children}</button>
-      <input ref={input} type="file" multiple accept=".step,.stp" hidden aria-label="选 STEP 文件" onChange={(e) => { up.add([...e.target.files!]); e.target.value = ''; }} />
+      <input ref={input} type="file" multiple accept=".step,.stp,.json" hidden aria-label="选 STEP 文件" onChange={(e) => { up.add([...e.target.files!]); e.target.value = ''; }} />
     </>
   );
 }
 
 /** 传到哪了、哪几个用不了、为什么 */
 function ComingList({ up }: { up: Parts }) {
-  if (!up.coming.length) return null;
-  return (
-    <ul className="as-coming small">
+  const { swap } = up;
+  return <>
+    {swap && <div role="group" aria-label="换成装配包"><p className="small">打开「{swap.name}」会换掉台上现在的</p><p className="as-row"><button className="btn" onClick={swap.yes}>换掉</button><button className="btn" onClick={swap.no}>不换</button></p></div>}
+    {up.coming.length > 0 && <ul className="as-coming small">
       {up.coming.map((c) => (
         <li key={c.key}>
           {c.at === 'bad' ? <StatusMark mark="fail" size={14} /> : <Busy size={14} />}
@@ -29,8 +31,8 @@ function ComingList({ up }: { up: Parts }) {
           {c.at === 'bad' && <button className="link" onClick={() => up.dismiss(c.key)}>知道了</button>}
         </li>
       ))}
-    </ul>
-  );
+    </ul>}
+  </>;
 }
 
 /** 整页都能接：拖到哪都算，不会让浏览器把文件打开 */
@@ -97,11 +99,15 @@ export function OwnNeeds({ up, asked, onLibrary }: { up: Parts; asked: boolean; 
 
 /** 零件清单底下 */
 export function AddMore({ up, onLibrary }: { up: Parts; onLibrary?: () => void }) {
+  const [asked, ask] = useState(false);
   return (
     <div className="as-more">
       <ComingList up={up} />
       <Pick up={up} className="btn">再加零件…</Pick>
       {onLibrary && <button className="btn" onClick={onLibrary}>标准件…</button>}
+      {asked ? (
+        <div role="group" aria-label="清空台面"><p className="small">台上的零件、步骤和关节都不要了？</p><p className="as-row"><button className="btn" onClick={clearBench}>清空</button><button className="btn" onClick={() => ask(false)}>算了</button></p></div>
+      ) : <button className="link small" onClick={() => ask(true)}>清空台面</button>}
     </div>
   );
 }
