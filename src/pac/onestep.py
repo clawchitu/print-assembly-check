@@ -180,8 +180,9 @@ def _other_ways(items: list, guessed: set[str], first: list[float], others: list
     out = []
     for i in items:
         if i.check == "path" and i.failure in SHUT and i.step in guessed:
+            shut = i.summary.partition("；往 ")[0].replace("按说明写的方向（往", "（往")          # nobody wrote it, and the other way comes after
             if ways:
-                i = unchecked(i.id, i.step, i.title, f"从猜的方向进不去（{i.summary}），{_arrow(first, ways[0]['dir'])}可以。换成那个方向再查一次", i.depends_on)
+                i = unchecked(i.id, i.step, i.title, f"从猜的方向进不去（{shut}），{_arrow(first, ways[0]['dir'])}可以。换成那个方向再查一次", i.depends_on)
             elif not home:      # a few straight lines are not all the ways there are
                 i = unchecked(i.id, i.step, i.title, f"装入方向是猜的，试过的 {tried + 1} 个方向都进不去，不等于没有别的路{late}。从猜的方向：{i.summary}", i.depends_on)
         out.append(i)
