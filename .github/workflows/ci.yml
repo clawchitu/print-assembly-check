@@ -60,7 +60,10 @@ jobs:
         run: npm run build
       - uses: astral-sh/setup-uv@v6
       - name: Wheel, with the pages in it
-        run: uv build --wheel --out-dir dist
+        run: |
+          uv build --wheel --out-dir dist
+          unzip -p dist/*.whl pac/site/licenses.md | grep "^## three"
+          unzip -p dist/*.whl pac/site/THIRD_PARTY_NOTICES.md | grep "(c) .* Arseny Kapoulkine"
         working-directory: .
       - uses: actions/upload-artifact@v4
         with:

@@ -26,5 +26,7 @@
 
 ## Web pages: React, three.js and what they need (MIT)
 
-Not in this repository. The pages that `npm run build` makes contain them, and so does a wheel built after it: the names, versions and
-full license texts are in `licenses.md` beside the pages (`pac/site/licenses.md` in the wheel), written by the build itself.
+Not in this repository. The pages that `npm run build` makes contain them, and so does a wheel built after it. Two files beside the pages
+(`pac/site/` in the wheel), written by the build itself, say what is in them: `licenses.md` has the names, versions and full license texts of the
+npm packages; `THIRD_PARTY_NOTICES.md` (here `web/THIRD_PARTY_NOTICES.md`) has what that list cannot see: the meshoptimizer decoder that comes
+inside three.js, and the texts taken from xiaobu-robot.

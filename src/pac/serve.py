@@ -50,8 +50,10 @@ ROOT = Path(__file__).parents[2]    # of the repository, when it runs from there
 
 
 def beside(there: Path, packed: str) -> Path:
-    """What the repository has at `there` is in the package itself, when that was installed from a wheel (hatch_build.py)."""
-    return there if there.is_dir() else Path(__file__).parent / packed
+    """What the repository has at `there` is in the package itself, when that was installed from a wheel (hatch_build.py). Its own goes first:
+    a wheel may have been put into a folder of somebody else's repository."""
+    own = Path(__file__).parent / packed
+    return own if own.is_dir() else there
 
 
 SITE = beside(ROOT / "web" / "dist", "site")        # the pages of web/, when somebody built them (npm run build)

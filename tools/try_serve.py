@@ -6,6 +6,7 @@ the sample are read, a step is checked, and the answer comes back. CI runs it on
 """
 from __future__ import annotations
 
+import contextlib
 import http.client
 import json
 import os
@@ -64,14 +65,15 @@ def main(which: str, folder: str) -> int:
         report = ask("GET", f"/api/checks/{done(ask('POST', '/api/checks', {'table': sample['table'], 'step': step}))['key']}")
         found = {i["id"]: i["status"] for i in report["report"]["items"]} if "report" in report else report
         print(json.dumps(found, ensure_ascii=False)[:600])
-        assert found
+        assert (found.get("14c.path"), found.get("14c.press")) == ("pass", "fail"), "not what is known of the sample"
         print(f"checked a step after {time.monotonic() - began:.0f} s")
         return 0
     finally:                    # the shell, uv, and what they started
         if os.name == "nt":
             subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], stdout=subprocess.DEVNULL)
         else:
-            os.killpg(p.pid, signal.SIGTERM)
+            with contextlib.suppress(ProcessLookupError):       # it ended by itself
+                os.killpg(p.pid, signal.SIGTERM)
         p.wait(30)
 
 
