@@ -350,9 +350,13 @@
   gap: 2px;
   width: 100%;
 }
+.as-list summary {
+  min-height: 32px;
+  line-height: 32px;
+  cursor: pointer;
+}
 .as-list h3 {
-  margin-top: 6px;
-  color: var(--muted);
+  display: inline;
   font-weight: 600;
 }
 .as-list button {

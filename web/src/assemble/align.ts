@@ -22,17 +22,18 @@ export interface Row {
 }
 const FACES = 12;
 
-/** 孔和轴在前，细的先；平面只留最大的几个，贴着外边的先；认不准的排最后 */
-function listOf(p: Piece, g: PartGeometry): Row[] {
+/** 孔和轴在前，细的先；平面先只留最大的几个，贴着外边的先；认不准的排最后。wide：小一点的面也要。more：没列出来的有几个 */
+function listOf(p: Piece, g: PartGeometry, wide: boolean): { rows: Row[]; more: number } {
   const all = p.features.features;
   const rounds = all.filter(isRound).sort((a, b) => a.drawn_diameter - b.drawn_diameter);
   const flats = all.filter((f) => f.kind === 'plane');
   // 不到 1 mm² 的是螺丝槽、小倒边，不列；要用在 3D 里点
-  const faces = flats.filter((f) => f.certain && f.area >= 1).slice(0, FACES);
+  const seen = flats.filter((f) => f.certain && f.area >= 1).sort((a, b) => b.area - a.area);
+  const faces = wide ? seen : seen.slice(0, FACES);
   const unsure = [...rounds, ...flats].filter((f) => !f.certain);
   const names = namesOf(p, g, [...rounds.filter((f) => f.certain), ...faces, ...unsure]);
   const rows = (fs: Feature[]) => fs.map((f) => ({ f, name: names.get(f.id)! }));
-  return [...rows(rounds.filter((f) => f.certain)), ...rows(faces).sort((a, b) => Number(isOuter(b.name)) - Number(isOuter(a.name))), ...rows(unsure)];
+  return { more: seen.length - faces.length, rows: [...rows(rounds.filter((f) => f.certain)), ...rows(faces).sort((a, b) => Number(isOuter(b.name)) - Number(isOuter(a.name))), ...rows(unsure)] };
 }
 
 /** 对上以后轴整根离开了孔、或者扎过了底的，不算 */
@@ -49,11 +50,16 @@ function within(t: Table | null, id: string): Table | null {
   return q < u + 1e-6 || v < p + 1e-6 ? null : t;
 }
 
-export function alignOf(table: Table, id: string, mine: Feature | null, geometry: (id: string) => PartGeometry) {
+/** wide：哪几个件连小一点的面也列 */
+export function alignOf(table: Table, id: string, mine: Feature | null, geometry: (id: string) => PartGeometry, wide: readonly string[] = []) {
   const more = table.held?.id === id;
   const me = pieceOf(table, id);
-  const own = listOf(me, geometry(id));
-  const others = table.pieces.filter((p) => p.id !== id).map((p) => ({ id: p.id, rows: listOf(p, geometry(p.id)).map((r) => ({ ...r, f: onTable(p.pose, r.f) })) }));
+  const { rows: own, more: ownMore } = listOf(me, geometry(id), wide.includes(id));
+  const others = table.pieces.filter((p) => p.id !== id).map((p) => {
+    const { rows, more } = listOf(p, geometry(p.id), wide.includes(p.id));
+    // 孔、轴对不上平面，不用提
+    return { id: p.id, more: mine?.kind === 'plane' ? more : 0, rows: rows.map((r) => ({ ...r, f: onTable(p.pose, r.f) })) };
+  });
   const result = (a: Feature, instance: string, f: Feature, side?: 0 | 1): Table | null => {
     const picked = !f.certain || !a.certain;
     if (more) return within(snapMore(table, a.id, { instance, feature: f.id }, picked), id);
@@ -64,6 +70,7 @@ export function alignOf(table: Table, id: string, mine: Feature | null, geometry
   const kept = new Map<string, boolean>();
   return {
     mineName: mine && (own.find((r) => r.f.id === mine.id)?.name ?? namesOf(me, geometry(id), [...own.map((r) => r.f), mine]).get(mine.id)!),
+    leftMore: ownMore,
     left: mine ? [] : own.filter((r) => useful(r.f)),
     right: mine ? others.map((o) => ({ ...o, rows: o.rows.filter(({ f }) => result(mine, o.id, f)) })).filter((o) => o.rows.length) : [],
     result,

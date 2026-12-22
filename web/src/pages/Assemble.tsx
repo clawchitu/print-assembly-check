@@ -120,6 +120,8 @@ function Bench({ list, up, over }: { list: BenchPart[]; up: Parts | null; over: 
   /** 「对位…」里先选好的，自己的那一处 */
   const [mine, setMine] = useState<string | null>(null);
   const [point, setPoint] = useState<Spot | null>(null);
+  /** 清单里连小面也列出来的那几个件 */
+  const [wide, setWide] = useState<string[]>([]);
   const [say, setSay] = useState('');
   const [busy, setBusy] = useState(0);
   /** 选着看的那一步，默认是刚记的 */
@@ -142,6 +144,7 @@ function Bench({ list, up, over }: { list: BenchPart[]; up: Parts | null; over: 
     setAligning(null);
     setMine(null);
     setPoint(null);
+    setWide([]);
   };
   const drop = (t: Table) => {
     const fresh = !!t.held && (!history.now.held || t.held.mates.length !== history.now.held.mates.length);
@@ -185,8 +188,8 @@ function Bench({ list, up, over }: { list: BenchPart[]; up: Parts | null; over: 
 
   const align = useMemo(() => {
     if (!aligning || !geometry) return null;
-    return alignOf(table, aligning, pieceOf(table, aligning).features.features.find((f) => f.id === mine) ?? null, (id) => geometry.get(parts.find((p) => p.id === id)!.mesh)!);
-  }, [table, aligning, mine, geometry, parts]);
+    return alignOf(table, aligning, pieceOf(table, aligning).features.features.find((f) => f.id === mine) ?? null, (id) => geometry.get(parts.find((p) => p.id === id)!.mesh)!, wide);
+  }, [table, aligning, mine, geometry, parts, wide]);
   const aimAt = (s: Spot | null) => setPoint(s && s.instance === aligning ? { instance: s.instance, feature: s.feature, whole: true } : s);
   /** 清单里点的、3D 里点的都走这里 */
   const choose = (s: Spot) => {
@@ -199,7 +202,7 @@ function Bench({ list, up, over }: { list: BenchPart[]; up: Parts | null; over: 
   };
 
   // 手里还拖着的时候不收这几个键：松手时会把它们改的盖掉
-  const act = { keep, release, back, again, busy: !!live };
+  const act = { keep, release, back, again, close: closeList, held: !!held, busy: !!live };
   const keys = useRef(act);
   keys.current = act;
   useEffect(() => {
@@ -213,7 +216,7 @@ function Bench({ list, up, over }: { list: BenchPart[]; up: Parts | null; over: 
       if (k.busy || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
       // 焦点在别的按钮上时，回车是按那个按钮。按住不放只算一下
       if (e.key === 'Enter' && !e.repeat && !(e.target as Element).closest?.('button, a, input')) k.keep();
-      if (e.key === 'Escape') k.release();
+      if (e.key === 'Escape') (k.held ? k.release : k.close)();
     };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
@@ -311,7 +314,7 @@ function Bench({ list, up, over }: { list: BenchPart[]; up: Parts | null; over: 
                     </p>
                   )}
                 </div>
-                {free && !held && geometry && <button className="link small" aria-label={`对位：${p.name}`} onClick={() => { setAligning(p.id); pick(p.id); }}>对位…</button>}
+                {free && !held && geometry && <button className="link small" aria-label={`对位：${p.name}`} onClick={() => { closeList(); setAligning(p.id); pick(p.id); }}>对位…</button>}
               </li>
             );
           })}
@@ -321,7 +324,7 @@ function Bench({ list, up, over }: { list: BenchPart[]; up: Parts | null; over: 
 
       <aside className="card as-side" aria-label={held ? '这一步' : aligning ? '对位' : shown ? `第 ${shown.n} 步` : '怎么拼'}>
         {aligning && align && (
-          <AlignPanel a={align} id={aligning} more={held?.id === aligning} point={point} nameOf={nameOf} onPoint={aimAt} onPick={choose} onBack={() => setMine(null)} onClose={closeList} />
+          <AlignPanel a={align} id={aligning} more={held?.id === aligning} point={point} nameOf={nameOf} onPoint={aimAt} onPick={choose} onBack={() => setMine(null)} onWide={(id) => setWide((w) => [...w, id])} onClose={closeList} />
         )}
         {!aligning && held && <HeldCard table={table} nameOf={nameOf} onChange={(t) => !live && put(t)} onMore={() => setAligning(held.id)} now={!live && checks.link === 'on' && <HeldNow now={nowOf(steps.length + 1)} why={heldWhy(checks.of(steps.length + 1), nameOf)} />} />}
         {!aligning && !held && shown && <StepCard
