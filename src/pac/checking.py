@@ -22,7 +22,10 @@ from .table import Table
 from .text import canonical
 
 ENGINE = engine(sorted(p.name for p in Path(__file__).parent.glob("*.py")))
+MOTION = "pac.move/1"
 LIMIT = 120.0           # seconds for one step
+MOTION_LIMIT = 300.0    # seconds for one motion, getting the arm ready included
+PATIENCE = 120.0        # of these for the motion itself: what is left then is said to be unchecked
 MAX_WAITING = 200
 LEFT_OVER = 24 * 3600   # seconds after which what a server only needed meanwhile is nobody's any more
 KEEP = 30 * 24 * 3600   # seconds a result and a part that was moved are kept after they were last written
@@ -36,11 +39,12 @@ class Checks:
         placed/<...>.step       a part where it stood on the table
         checks/<key>.json       pac.check/1
         packages/<key>.zip
+        moves/<key>.json        pac.move/1
     """
 
     def __init__(self, folder: Path, limit: float = LIMIT):
         self.folder, self.limit = folder, limit
-        for name in ("placed", "checks", "packages"):
+        for name in ("placed", "checks", "packages", "moves"):
             (folder / name).mkdir(parents=True, exist_ok=True, mode=0o700)
             (folder / name).chmod(0o700)
             for p in (folder / name).iterdir():
@@ -69,7 +73,17 @@ class Checks:
         keys = {} if step is None else {n: s["key"] for n, s in self.look(table).items()}
         job = {"id": secrets.token_hex(8), "kind": "check" if step is not None else "package", "step": step, "lane": lane, "key": self._key(task["key"]), "keys": keys,
                "status": "queued", "seconds": 0.0, "error": None}
-        there = (self.result if step is not None else self.zip)(job["key"]) is not None
+        return self._put(job, task, (self.result if step is not None else self.zip)(job["key"]) is not None)
+
+    def ask_motion(self, table: Table, motion, lane: str | None) -> dict | None:
+        """The job that checks a motion. One that was not finished in time is looked at again."""
+        task = table.motion(motion) | {"what": "move", "patience": PATIENCE}
+        job = {"id": secrets.token_hex(8), "kind": "motion", "lane": lane, "key": self._key(task["key"]), "status": "queued", "seconds": 0.0, "error": None}
+        found = self.motion(job["key"])
+        return self._put(job, task, found is not None and found["report"]["complete"])
+
+    def _put(self, job: dict, task: dict, there: bool) -> dict | None:
+        lane = job["lane"]
         with self.lock:
             if lane is not None:
                 for old in self.jobs.values():
@@ -131,6 +145,13 @@ class Checks:
             return None
         return out if isinstance(out, dict) and (out.get("schema"), out.get("engine"), out.get("key")) == (SCHEMA, ENGINE, key) else None
 
+    def motion(self, key: str) -> dict | None:
+        try:
+            out = json.loads((self.folder / "moves" / f"{key}.json").read_bytes())
+        except (OSError, ValueError):
+            return None
+        return out if isinstance(out, dict) and (out.get("schema"), out.get("engine"), out.get("key")) == (MOTION, ENGINE, key) else None
+
     def zip(self, key: str) -> bytes | None:
         try:
             return (self.folder / "packages" / f"{key}.zip").read_bytes()
@@ -154,11 +175,11 @@ class Checks:
             except Stopped:
                 pass
             except TimeoutError:
-                error = f"查了 {self.limit:g} 秒还没查完，放弃了"
+                error = f"查了 {MOTION_LIMIT if task['what'] == 'move' else self.limit:g} 秒还没查完，放弃了"
             except ChildProcessError:
-                error = "几何内核查这一步时崩了"
+                error = "几何内核查到一半崩了" if task["what"] == "move" else "几何内核查这一步时崩了"
             except ValueError as exc:
-                error = f"台面写错了：{exc}"
+                error = str(exc) if task["what"] == "move" else f"台面写错了：{exc}"
             except Exception as exc:  # noqa: BLE001 - the thread has to go on with the next one
                 error = f"没查成：{getattr(exc, 'strerror', None) or exc or type(exc).__name__}"
             with self.lock:
@@ -188,12 +209,17 @@ class Checks:
         self.scratch.mkdir(exist_ok=True)
 
         def ask():
-            got = self.readers[0].ask(task["what"], (self.folder, task, self.scratch), self.limit, lambda: self.closed or job["status"] == "cancelled")
+            got = self.readers[0].ask(task["what"], (self.folder, task, self.scratch), MOTION_LIMIT if task["what"] == "move" else self.limit, lambda: self.closed or job["status"] == "cancelled")
             if isinstance(got, Exception):
                 raise got
             return got
         if task["what"] == "bundle":
             return write(self.folder / "packages" / f"{job['key']}.zip", ask())
+        if task["what"] == "move":
+            out = {"schema": MOTION, "key": job["key"], "engine": ENGINE, "report": ask()}
+            if not out["report"]["complete"] and (found := self.motion(job["key"])) and found["report"]["complete"]:
+                return              # asked twice, and the one before got further
+            return write(self.folder / "moves" / f"{job['key']}.json", json.dumps(out, ensure_ascii=False).encode("utf-8"))
         out = {"schema": SCHEMA, "key": job["key"], "step": job["step"], "engine": ENGINE, "report": None, "assembly": None, "other_ways": [], "missing": task["missing"], "holes": task["holes"],
                "inputs": [{k: v for k, v in x.items() if k != "hole"} | {"items": []} for x in task["inputs"]]}
         if all(m["need"] == "fit" for m in task["missing"]):

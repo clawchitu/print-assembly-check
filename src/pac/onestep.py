@@ -210,6 +210,26 @@ def _arrow(first: list[float], way: list[float]) -> str:
     return "反过来进" if turned > 179 else f"转 {turned:.0f}° 从另一边进"
 
 
+_LAST: dict = {}         # the arm that was looked at last: getting it ready takes longer than many a motion
+
+
+def move(folder: Path, draft: dict, scratch: Path) -> dict:
+    """pac.motion-report/1 of one motion."""
+    from . import moves
+    from .joints import Linkage
+    from .package import load
+    key = canonical([draft["data"], draft["places"]])
+    if _LAST.get("key") != key:
+        if "root" in _LAST:
+            shutil.rmtree(_LAST["root"], ignore_errors=True)
+        _LAST.clear()
+        root = _LAST["root"] = Path(tempfile.mkdtemp(dir=scratch, prefix=".in-"))         # before anything can go wrong: the next one clears it away
+        package(folder, root, draft["data"], draft["places"], scratch)
+        pkg = load(root)
+        _LAST.update(pkg=pkg, clear=moves.Clear(pkg, Linkage(pkg.joints, pkg.parts), moves.min_gap(pkg)), key=key)
+    return moves.check(_LAST["pkg"], draft["motion"], patience=draft["patience"], prepared=_LAST["clear"])
+
+
 def bundle(folder: Path, draft: dict, scratch: Path | None = None) -> bytes:
     """The whole package as a .zip. It is read once, so that nothing is handed out that `pac check` refuses."""
     from .package import load
