@@ -4,10 +4,10 @@ import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
 import { AlignPanel } from '../assemble/AlignPanel';
 import { Busy, whyNot } from '../assemble/CheckCard';
 import type { State } from '../assemble/checker';
-import { Stage } from '../assemble/Stage';
+import { Stage, type StageProps } from '../assemble/Stage';
 import { ConfirmBar, HeldCard, StepCard } from '../assemble/StepCard';
 import { type Spot, alignOf } from '../assemble/align';
-import { find } from '../assemble/mate';
+import { type Piece, find } from '../assemble/mate';
 import { firstTry, spread } from '../assemble/layout';
 import { type Near, snapTo } from '../assemble/near';
 import { type History, type Table, arrive, canTake, commit, groupOf, letGo, pieceOf, record, redo, say as sayIn, start, stepOf, tableOf, takeAway, undo } from '../assemble/table';
@@ -90,6 +90,8 @@ function Bench({ list, all: every, up, over, wants }: { list: BenchPart[]; all: 
   const table = live ?? history.now;
   const { held, steps } = table;
 
+  const reach = useRef<((x: number, y: number) => Vec3) | null>(null);
+  const room = useRef<StageProps['room']['current']>(null);
   const head = useRef<HTMLElement>(null);
   const headH = useRect(head).height;
   const list1 = useRef<HTMLUListElement>(null);
@@ -114,7 +116,12 @@ function Bench({ list, all: every, up, over, wants }: { list: BenchPart[]; all: 
       // 人拖过来的放在松手的地方，别的自己找空处
       const byHand = fresh.filter((p) => p.at).map((p) => ({ id: p.id, features: p.features, pose: moved(HERE, sub(p.at!, mid(p))) }));
       const rest = fresh.filter((p) => !p.at);
-      setHistory((h) => arrive(h, [...byHand, ...(rest.length ? spread(rest, undefined, [...everOn(h), ...byHand]) : [])]));
+      // 画面上有空处就放在那，镜头不用动；放不下再排到外面去
+      const put = (on: Piece[]) => {
+        const spots = room.current?.(rest.map((p) => p.features), on);
+        return spots ? rest.map((p, i) => ({ id: p.id, features: p.features, pose: moved(HERE, sub(spots[i], mid(p))) })) : spread(rest, undefined, on);
+      };
+      setHistory((h) => arrive(h, [...byHand, ...(rest.length ? put([...everOn(h), ...byHand]) : [])]));
       setSay(`放上台 ${fresh.length} 个：${fresh.map((p) => p.name).join('、')}`);
     }
     setParts(loaded.list);
@@ -191,7 +198,6 @@ function Bench({ list, all: every, up, over, wants }: { list: BenchPart[]; all: 
   const [asking, setAsking] = useState<{ instance: string; feature: string } | null>(null);
   /** 标准件开着没有 */
   const [shelf, setShelf] = useState(false);
-  const reach = useRef<((x: number, y: number) => Vec3) | null>(null);
   const put = (t: Table, words = '') => {
     setLive(null);
     setBusy(0);
@@ -359,7 +365,7 @@ function Bench({ list, all: every, up, over, wants }: { list: BenchPart[]; all: 
         <Stage
           table={table} parts={scene} geometry={geometry} insets={shelf ? SHELVED : INSETS} section={cut}
           picked={aligning ? null : picked} onPick={pick} onLive={setLive} onDrop={drop} onUse={use} point={point ?? (shownNow ? asking : null)} marks={where.marks} faces={where.faces}
-          reach={reach} calm={parts.flatMap((p) => (p.at ? [p.id] : []))}
+          reach={reach} room={room} calm={parts.flatMap((p) => (p.at ? [p.id] : []))}
           aim={align} onAim={aimAt} onSpot={choose}
           onBusy={() => { setBusy((n) => n + 1); setSay('先把这一步记下来，或者松开'); }}
           hint={held || picked || !geometry ? null : !up && guide ? { id: guide.id, text: '　这一步拼它' } : up && try1 && here.split(',').includes(try1.id) && !steps.length ? { id: try1.id, text: '　拖它去对孔' } : null}

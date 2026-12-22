@@ -25,8 +25,10 @@ const LATER: Record<string, string> = {
   model: '零件模型和实物像不像', stackups: '估的尺寸带动别的件', straight: '工具是不是直的',
   ...Object.fromEntries(['head_diameter', 'head_height', 'outer_diameter', 'inner_diameter', 'thickness', 'width', 'height', 'body_length', 'bend_room'].map((k) => [k, '螺丝头、垫片或插头的尺寸'])),
 };
+/** 只差模型不准这一样的，直接说是怎么回事 */
+const ROUGH = '这一步用到的件，有的没照真的量过，画的只是大概样子，装不装得上说不准';
 export const laterText = (s: string) =>
-  s.replace(/(?<=用到了本版还不会查的写法：)[\w、]+/, (list) => [...new Set(list.split('、').map((k) => (Object.hasOwn(LATER, k) ? LATER[k] : '一种新写法')))].join('、'));
+  s.replace(/用到了本版还不会查的写法：model(?![\w、])/, ROUGH).replace(/(?<=用到了本版还不会查的写法：)[\w、]+/, (list) => [...new Set(list.split('、').map((k) => (Object.hasOwn(LATER, k) ? LATER[k] : '一种新写法')))].join('、'));
 
 /** 引擎的整句里还剩几处说明里的字段名和内部说法，换成人话。part：零件名怎么叫，不是零件就没有 */
 export const plainWords = (s: string, part: (name: string) => string | undefined): string =>

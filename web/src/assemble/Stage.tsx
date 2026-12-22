@@ -7,11 +7,12 @@ import { type Insets, Viewer, basis } from '../three/viewer';
 import { NoStage } from '../ui/NoStage';
 import { Overlay } from './Overlay';
 import type { Align, Spot } from './align';
-import { isRound } from './features';
-import { onTable } from './mate';
+import { type Features, isRound } from './features';
+import { type Frame, roomFor } from './layout';
+import { type Piece, onTable } from './mate';
 import { featureAt } from './patch';
 import { type Cam, type Drag, type Near, type Target, AROUND, depthNow, dragTo, grab, rank, targetsFor } from './near';
-import { add, dot, flat, home, len, scale, sub, unit } from './pose';
+import { HERE, add, dot, flat, home, len, placed, scale, sub, unit } from './pose';
 import { type Table, groupOf, pieceOf } from './table';
 
 export interface StageProps {
@@ -42,6 +43,8 @@ export interface StageProps {
   faces: Spot[];
   /** 屏幕上这一点在台上哪里，和现在看着的中间一样远。Stage 自己填 */
   reach: { current: ((x: number, y: number) => Vec3) | null };
+  /** 画面上露出来的空处，一个件一处：件的正中间放哪。有一个放不下就是 null */
+  room: { current: ((fresh: Features[], on: Piece[]) => Vec3[] | null) | null };
   /** 人拖过来放下的件：放在手边了，镜头不用动 */
   calm: string[];
   /** 先拖它试试 */
@@ -49,7 +52,18 @@ export interface StageProps {
 }
 const FAR = 3;
 
+/** 件在画面上占的那一块 */
+function frame(v: Viewer, { pose, features: { box: { min, max } } }: Pick<Piece, 'pose' | 'features'>): Frame {
+  const all = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => v.project(placed(pose, [i & 1 ? max[0] : min[0], i & 2 ? max[1] : min[1], i & 4 ? max[2] : min[2]])));
+  const [x, y] = [all.map((p) => p.x), all.map((p) => p.y)];
+  return [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)];
+}
+/** 四块卡中间露出来的地方 */
+const open = (v: Viewer, { top, right, bottom, left }: Insets): Frame => [left, top, v.canvas.clientWidth - right, v.canvas.clientHeight - bottom];
+const within = (a: Frame, b: Frame) => a[0] >= b[0] && a[1] >= b[1] && a[2] <= b[2] && a[3] <= b[3];
+
 /** 3D 和上面的圈、轴线、刻度。按住件是拖件，按住空处是转 */
+
 export function Stage(p: StageProps) {
   const host = useRef<HTMLDivElement>(null);
   const [viewer, setViewer] = useState<Viewer | null>(null);
@@ -99,14 +113,14 @@ export function Stage(p: StageProps) {
     for (const q of table.pieces) if (spots.current.get(q.id) !== q.pose) viewer.setPose(q.id, q.pose);
     spots.current = new Map(table.pieces.map((q) => [q.id, q.pose]));
   }, [viewer, geometry, table.pieces]);
-  // 新来了件就退远一点，都看得见；人转好的角度不动
+  // 新来的件有一点在画面外，才退远；都看得见就不动镜头。人转好的角度不动
   const known = useRef<string[]>([]);
   useEffect(() => {
     const was = known.current;
     known.current = viewer && geometry ? parts.map((q) => q.name) : [];
     if (!viewer || !geometry) return;
     if (!was.length) viewer.flyTo(viewer.fitView(AZ, EL), 0);
-    else if (parts.length > was.length && parts.some((q) => !was.includes(q.name) && !now.current.calm.includes(q.name))) viewer.flyTo(viewer.fitView(viewer.view.az, viewer.view.el));
+    else if (parts.length > was.length && parts.some((q) => !was.includes(q.name) && !now.current.calm.includes(q.name) && !within(frame(viewer, pieceOf(now.current.table, q.name)), open(viewer, now.current.insets)))) viewer.flyTo(viewer.fitView(viewer.view.az, viewer.view.el));
   }, [viewer, geometry, parts.length]);
 
   const deep = useMemo(() => depthNow(table), [table]);
@@ -125,6 +139,21 @@ export function Stage(p: StageProps) {
     const mid = viewer.view.target.toArray();
     const c = cam.project(mid);
     return add(mid, cam.span(x - r.left - c.x, y - r.top - c.y));
+  });
+  p.room.current = viewer && cam && ((fresh, on) => {
+    const area = open(viewer, insets);
+    const busy = on.map((q) => frame(viewer, q));
+    const spots: Vec3[] = [];
+    for (const features of fresh) {
+      const [x0, y0, x1, y1] = frame(viewer, { pose: HERE, features });
+      const at = roomFor([x1 - x0, y1 - y0], area, busy);
+      if (!at) return null;
+      busy.push([at[0] - (x1 - x0) / 2, at[1] - (y1 - y0) / 2, at[0] + (x1 - x0) / 2, at[1] + (y1 - y0) / 2]);
+      const mid = viewer.view.target.toArray();
+      const c = cam.project(mid);
+      spots.push(add(mid, cam.span(at[0] - c.x, at[1] - c.y)));
+    }
+    return spots;
   });
   const lookFor = (id: string, t: Table) =>
     groupOf(t, id).length > 1 ? [] : targetsFor(pieceOf(t, id), t.pieces.filter((q) => q.id !== id), (at, out, on) => out.reduce((s, x, i) => s + x * cam!.toward[i], 0) < 0.02 || viewer!.occluded(add(at, out, 0.05), on));
