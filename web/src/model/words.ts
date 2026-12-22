@@ -20,10 +20,10 @@ export const STEP_KEY: Record<string, string> = {
 /** 说明里能写、引擎这一版还不会查的（`src/pac/later.py`）。引擎报未查时列的是字段名 */
 const LATER: Record<string, string> = {
   in: '在哪一摊上装', join: '把装好的一摊并进来', sub: '把装好的一摊并进来', orient: '这一步怎么摆', gravity: '这一步怎么摆',
-  connect: '插插头', plug: '插插头', to: '插插头', port: '插插头', tool: '拧它的工具', with: '跟着装上的垫片', path: '从哪边放',
+  connect: '插插头', plug: '插插头', to: '插插头', port: '插插头', wide: '插插头', full_turn: '齿轮要不要量一整圈', tool: '拧它的工具', with: '跟着装上的垫片', path: '从哪边放',
   located_by: '靠哪些件定位', mode: '怎么托住', thread: '金属螺纹孔', heat_set: '热熔铜螺母的孔', modelled: '模型里没画的孔',
   model: '零件模型和实物像不像', stackups: '估的尺寸带动别的件', straight: '工具是不是直的',
-  ...Object.fromEntries(['head_diameter', 'head_height', 'outer_diameter', 'inner_diameter', 'thickness', 'width', 'height', 'body_length', 'bend_room'].map((k) => [k, '螺丝头、垫片或插头的尺寸'])),
+  ...Object.fromEntries(['head_diameter', 'head_height', 'outer_diameter', 'inner_diameter', 'thickness', 'width', 'height', 'body_length', 'bend_room', 'insert_length'].map((k) => [k, '螺丝头、垫片或插头的尺寸'])),
 };
 /** 只差模型不准这一样的，直接说是怎么回事 */
 const ROUGH = '这一步用到的件，有的没照真的量过，画的只是大概样子，装不装得上说不准';
@@ -42,6 +42,6 @@ export const plainWords = (s: string, part: (name: string) => string | undefined
 
 const SIZE_FIELD: Record<string, string> = {
   ...SIZE_KEY, head_diameter: '头的直径', head_height: '头的高度', outer_diameter: '外径', inner_diameter: '内径', thickness: '厚度',
-  width: '宽', height: '高', body_length: '插头长度', bend_room: '线弯过来要多长', handle_diameter: '手柄多粗',
+  width: '宽', height: '高', body_length: '插头长度', bend_room: '线弯过来要多长', insert_length: '插进口里多长', handle_diameter: '手柄多粗',
 };
 export const sizeField = (k: string): string => SIZE_FIELD[k] ?? '一处尺寸';
