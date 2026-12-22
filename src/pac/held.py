@@ -4,8 +4,10 @@ and for a pin that no hole grips. Where exactly it sits, and whether it can turn
 "Pass" comes from three proofs only, worked out from what the main assembly stands on outwards, so that two loose parts
 never keep each other:
 - a screw that bites, or a pin that is tight whatever its real size, goes through a hole of the part whose rim is whole. On
-  both sides of the part the pin itself (its head) or what it bites into is wider than that rim, all round. A round hole does
-  not go over a ring that is wider, whatever way the part is shifted or leans: no play is measured for this;
+  both sides of the part, past all of its holes on that pin, comes a ring that is wider than that rim: the head of the pin, or
+  what grips the pin on that same side. Pin and rings are then one piece, like a dumbbell. A round hole does not go over a ring
+  that is wider, whatever way the part is shifted or leans: no play is measured for this. A pin that ends in the part or in a
+  loose hole is no such piece: the part leans and goes round its end;
 - it grips the part itself;
 - the part is shut in: the biggest ball found in it cannot get out between the walls, on any way at all. A wall is only what is
   one with the base. A part that hangs on screws may turn a little, and how far that goes is not worked out: it is no wall.
@@ -32,7 +34,7 @@ from .stackups import CLAMPS, GRIPS, PRESS
 SEAT = 0.2              # mm: so wide a ring has to meet, all round
 RING = 3.0              # mm: so far out from a hole such a ring is looked for
 DEEP = 0.05             # mm: and it has to be so thick
-STILL_ON = 1.0          # mm: slid as far as it goes, a part has to be so far on its pin (all of it when it is thinner)
+GRIP = 1.0              # mm: past the part, so much of the pin has to be in the hole that grips it there
 STOP = 0.5              # mm³: what a pulled part runs into has to be in its way by so much
 PULLS = (0.5, 1.0, 2.0, 3.0, 5.0, 8.0, 13.0, 21.0, 34.0)       # mm: how far out it is first looked for something in the way
 FACES = 12              # further ways to pull, out of the faces of the part
@@ -60,6 +62,14 @@ class Layer:
     part: str
     label: str
     widest: float                   # mm: the diameter it may have at most
+    z0: float
+    z1: float
+
+
+@dataclass
+class Grip:
+    """A hole that a pin or screw was shown to be held in, along the axis of that step."""
+    part: str
     z0: float
     z1: float
 
@@ -108,6 +118,7 @@ class Holding:
         for names in own.values():
             self.links += [Link(names[0], n, "", "state", "一开始就写着是连好的") for n in names[1:]]
         self.layers: list[Layer] = []
+        self.grips: dict[str, list[Grip]] = {}          # {step: ...}
         for s in pkg.steps:
             if s.action == "insert":
                 self._insert(s)
@@ -166,6 +177,8 @@ class Holding:
             elif not no:
                 seen = [measured(f"depth.{h.id}", f"拧进 {h.label}", layers[h.id]["length_mm"], ref=f"holes.{h.id}")]
                 limits = [engine_limit("context.ENGAGE_MIN", ">=", f"depth.{h.id}")]
+            if not why:
+                self.grips.setdefault(step.id, []).append(Grip(h.part, *layers[h.id]["z"]))
             self.links.append(Link(pin, h.part, step.id, "grip", f"{self.label(pin)} {'拧在' if h.fit in CLAMPS else '压在'} {self.label(h.part)} 里", why, bool(why), seen, limits))
         for h in (h for h in holes if h.fit not in GRIPS and h.part not in bites):
             why = no or (f"{h.label} 的直径是估的" if h.diameter.source == "estimated" else "") or self._vague(pin, h.part)
@@ -253,24 +266,21 @@ class Holding:
         done: dict[tuple[str, str], Link] = {}
         for at in self.layers:
             pin, key = at.step.part, (at.step.id, at.part)
-            if key in done:
+            if key in done or len(self.local(at.step, pin).solids) != 1:         # in two pieces it is no one rod
                 continue
-            # what is one with the pin; a washer or another loose part may be shifted itself, and its rim may miss this one
-            stops = [pin, *(k.b for k in self.links if k.step == at.step.id and k.kind == "grip" and not k.why)]
-            got = [min(((*s, n) for a in self.layers if a.step is at.step and a.part == at.part
-                        for n in stops if n != at.part and self.solid(n) and (s := self._stop(a, n, up))), default=None) for up in (True, False)]
+            mine, rod = [a for a in self.layers if a.step is at.step and a.part == at.part], self.local(at.step, pin).box
+            got = []
+            for up, end in ((True, max(mine, key=lambda a: a.z1)), (False, min(mine, key=lambda a: a.z0))):
+                # what is one with the pin on this side; a washer or another loose part may be shifted itself, and its rim may miss this one
+                stops = [pin, *(g.part for g in self.grips.get(at.step.id, ()) if g.part != at.part and (
+                    min(g.z1, rod[1][2]) - max(g.z0, end.z1) if up else min(g.z1, end.z0) - max(g.z0, rod[0][2])) >= GRIP - 1e-6)]
+                got.append(min(((*s, n) for n in dict.fromkeys(stops) if self.solid(n) and (s := self._stop(end, n, up))), default=None))
             if None in got:
                 continue
             (u, _, nu), (d, _, nd) = got
-            rod = self.local(at.step, pin).box
-            on = min(min(at.z1 + m, rod[1][2]) - max(at.z0 + m, rod[0][2]) for m in (u, -d))
-            need = min(STILL_ON, at.z1 - at.z0)
-            if on < need - 1e-6:
-                continue
             how = f"{self.label(at.part)} 套在 {self.label(pin)} 上，一头被 {self.label(nu)}{'的头' if nu == pin else ''}、另一头被 {self.label(nd)} 整圈挡住"
-            seen = [measured("along", f"{self.label(at.part)} 沿 {self.label(pin)} 直着滑最多", u + d), measured("still_on", "滑到头还套着", on)]
-            done[key] = Link(pin, at.part, at.step.id, "ring", how, "", False, seen, [engine_limit("held.STILL_ON", ">=", "still_on") if need == STILL_ON else
-                             computed_limit("still_on", "滑到头还套着", ">=", need, "整个孔都还在销上", of="still_on")])
+            seen = [measured("along", f"{self.label(at.part)} 沿 {self.label(pin)} 直着滑最多", u + d)]
+            done[key] = Link(pin, at.part, at.step.id, "ring", how, "", False, seen)
             self.links.append(done[key])
         for at in self.layers:
             if (key := (at.step.id, at.part)) in done:
@@ -279,7 +289,7 @@ class Holding:
             clamped = screw and at.part in self._pressed_by(at.step)
             rough = [self.label(n) for n in dict.fromkeys(self.pkg.holes[h].part for h in at.step.raw["through"]) if n != at.part and not self.solid(n)]
             why = (f"{self.label(at.part)} 套在 {self.label(pin)} 上，挡着它的 {'、'.join(rough)} 模型不准，要对实物" if rough else
-                   f"{self.label(at.part)} 套在 {self.label(pin)} 上，两头没有都被整圈挡住（孔不是整圈封口、{'头' if screw else '挡着的面'}不比孔大，或者挡着它的件自己也是套着的）" + ("；螺丝压着才不滑，这个力没查" if clamped else ""))
+                   f"{self.label(at.part)} 套在 {self.label(pin)} 上，两头没有都被整圈挡住（孔不是整圈封口、{'头' if screw else '挡着的面'}不比孔大，或者挡着它的件没在这一头咬住{self.label(pin)}）" + ("；螺丝压着才不滑，这个力没查" if clamped else ""))
             done[key] = Link(pin, at.part, at.step.id, "ring", f"{self.label(at.part)} 套在 {self.label(pin)} 上", why, clamped or bool(rough))
             self.links.append(done[key])
 
