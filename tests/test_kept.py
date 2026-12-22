@@ -14,7 +14,9 @@ KEPT = Path(__file__).parent.parent / "web" / "public" / "parts" / "walle_step14
 
 @pytest.fixture(scope="module")
 def server(tmp_path_factory):
-    s = Server(Work(tmp_path_factory.mktemp("kept") / "work", readers=2))
+    work = Work(tmp_path_factory.mktemp("kept") / "work", readers=2)
+    work.checks.limit = 300.0           # what is asked here is what it answers, not how fast beside a whole arm on the same machine
+    s = Server(work)
     threading.Thread(target=s.serve_forever, daemon=True).start()
     for job in ask(s, "POST", "/api/samples/walle_step14")[1]["jobs"]:
         assert wait(s, job)["status"] == "done"

@@ -46,7 +46,7 @@ def said(server, body, path="/api/checks", status=202):
 
 def result(server, table, step, **more):
     job = wait(server, said(server, {"table": table, "step": step} | more), 300)
-    assert job["status"] == "done", job
+    assert job["status"] == "done", job.get("error")
     return ask(server, "GET", f"/api/checks/{job['key']}")[1]
 
 
