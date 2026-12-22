@@ -129,9 +129,12 @@ void main() {
 const LINE_FS = /* glsl */`
 uniform vec3 color;
 uniform float opacity;
+uniform float dash;        // 虚线一段多长，设备像素；0 是实线
 #include <clipping_planes_pars_fragment>
 void main() {
   #include <clipping_planes_fragment>
+  // 曲线的边是一小段一小段的，按屏幕位置断开，不按每段的长度
+  if (dash > 0.0 && mod(gl_FragCoord.x + gl_FragCoord.y, dash * 2.0) > dash * 1.2) discard;
   gl_FragColor = vec4(color, opacity);
   #include <colorspace_fragment>
 }`;
@@ -177,7 +180,7 @@ export function makeLineMaterial(color: THREE.ColorRepresentation, opacity: numb
     vertexShader: LINE_VS, fragmentShader: LINE_FS,
     uniforms: {
       color: { value: new THREE.Color(color) }, opacity: { value: opacity },
-      resolution: { value: new THREE.Vector2(1, 1) }, linewidth: { value: 1 }, depthBias: { value: 0 },
+      resolution: { value: new THREE.Vector2(1, 1) }, linewidth: { value: 1 }, dash: { value: 0 }, depthBias: { value: 0 },
     },
     transparent: true, depthWrite: false, clipping: true,
   });

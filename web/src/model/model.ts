@@ -1,7 +1,8 @@
 // 报告 → 页面用的样子。页面和 3D 只认这里的类型，不直接碰引擎字段。
 import { interimPackageName } from './interim';
 import { writeOut } from './repeat';
-import { laterText } from './words';
+import { lotBase } from './lots';
+import { laterText, plainWords } from './words';
 import type { Bundle, Change, PlanRow, RawAssembly, RawItem, RawStep } from './types';
 
 /** 引擎的四类，和它没归类的 */
@@ -107,8 +108,8 @@ export const worst = (marks: Mark[]): Mark =>
   marks.reduce<Mark>((a, b) => (severity(b) < severity(a) ? b : a), marks.length ? 'pass' : 'unchecked');
 
 const CATEGORIES = new Map<unknown, Category>([['cannot_assemble', 'cannot_assemble'], ['hard_to_assemble', 'hard'], ['cannot_remove', 'cannot_remove'], ['low_margin', 'low_margin']]);
-/** 问题号的最后一段：哪种检查 */
-const checkOf = (id: string) => id.split('.').pop() ?? id;
+/** 哪种检查：问题号的最后一段。估的尺寸是 `stackup.<说明里起的名>`，最后一段是名字不是检查 */
+const checkOf = (id: string) => (id.startsWith('stackup.') ? 'stackup' : (id.split('.').pop() ?? id));
 
 function toStatus(s: string): Status {
   // 不认识的一律当未查，绝不当通过
@@ -161,7 +162,22 @@ export function shortLabel(label: string): string {
   return label.replace(/（.*?）/g, '').trim();
 }
 
+/** 一份说明算一次就够的东西：整条手臂九十多个件、七百多条，每句话都重来一遍要好几秒 */
+export const once = <T>(make: (a: RawAssembly) => T) => {
+  const kept = new WeakMap<RawAssembly, T>();
+  return (a: RawAssembly): T => {
+    if (!kept.has(a)) kept.set(a, make(a));
+    return kept.get(a)!;
+  };
+};
+const labelsIn = once(() => new Map<string, string>());
+
 export function partLabel(b: Bundle, part: string): string {
+  const known = labelsIn(b.assembly);
+  if (!known.has(part)) known.set(part, labelOf(b, part));
+  return known.get(part)!;
+}
+function labelOf(b: Bundle, part: string): string {
   const label = b.assembly.parts[part]?.label;
   if (!label) return '一个没写名字的零件';
   // 括号里的备注去掉后和别的零件重名，就留着：分得清谁是谁全靠它
@@ -190,37 +206,48 @@ const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** 引擎的整句里偶尔夹着内部编号（零件名、孔号、文件名、动作号），换成人看得懂的名称 */
 export function forHumans(b: Bundle, text: string, names?: Names): string {
-  return tidy(quoted(b, laterText(text).replace(/（[^（）]*\.(step|stp)[^（）]*）/gi, ''), names));
+  return tidy(plainWords(quoted(b, laterText(text).replace(/（[^（）]*\.(step|stp)[^（）]*）/gi, ''), names), (p) => (b.assembly.parts[p] ? partLabel(b, p) : undefined)));
 }
 
 /** 引擎写好的结论照抄，只把里面的编号换成页面上的叫法。步骤和动作先认：换完只剩数字，后面不会再碰 */
-const quoted = (b: Bundle, text: string | undefined, names?: Names) => nameParts(b, names ? nameSteps(text ?? '', names) : (text ?? ''));
+const quoted = (b: Bundle, text: string | undefined, names?: Names) => nameParts(b, nameLots(b, names ? nameSteps(text ?? '', names) : (text ?? '')));
+
+/** 分开装的一摊，说明里只有代号，引擎写「hand 这一摊」：用它最先放好的那个件叫它 */
+const nameLots = (b: Bundle, text: string) =>
+  text.replace(/(?<![\w.#-])([\w.#-]+) 这一摊/g, (all, name: string) => {
+    const base = lotBase(b.assembly, name);
+    return base && b.assembly.parts[base] ? `${spaced(partLabel(b, base))}这一摊` : all;
+  });
 
 /** 报告里真有的几个编号，长的先认。前面要么是句首，要么是标点 */
-const oneOf = (ids: string[]) => `(?:${ids.sort((x, y) => y.length - x.length).map(esc).join('|')})`;
+export const oneOf = (ids: string[]) => `(?:${ids.sort((x, y) => y.length - x.length).map(esc).join('|')})`;
 const AT_START = '(?<=^|[；：，、（])';
 /**
  * 零件和孔的内部名换成标签。引擎写的本来就是标签（没写标签的，内部名就是它唯一的名字，照样显示），只在几处固定的说法里带编号：「标签（孔号）」「孔号 在模型里没找到」
  * 「孔号 没有哪根……的销穿过」「零件名：文件有什么问题」。拿说明里的编号去对，不猜它长什么样：引擎不限制写法。
  */
-function nameParts(b: Bundle, text: string): string {
-  const { parts, holes = [] } = b.assembly;
+const nameParts = (b: Bundle, text: string): string => swapsIn(b.assembly).reduce((t, [find, put]) => t.replace(find, put), text);
+type Swap = [RegExp, (found: string) => string];
+const swapsIn = once((assembly): Swap[] => {
+  const b = { assembly } as Bundle;
+  const { parts, holes = [] } = assembly;
+  const out: Swap[] = [];
   const label = new Map(holes.map((h) => [String(h.id), h.label]));
   // 「标签（孔号）」去掉孔号。有一个就在谁的标签里时，这句话说的是谁分不出来，整份都不去，照引擎原句
   const labels = [...Object.values(parts), ...holes].map((x) => x.label);
   const tagged = new Map(holes.flatMap((h) => [h.label, h.id].map((l): [string, string] => [`${l}（${h.id}）`, h.label])));
-  if (tagged.size && ![...tagged.keys()].some((t) => labels.some((l) => l.includes(t)))) text = text.replace(new RegExp(oneOf([...tagged.keys()]), 'g'), (t) => tagged.get(t)!);
+  if (tagged.size && ![...tagged.keys()].some((t) => labels.some((l) => l.includes(t)))) out.push([new RegExp(oneOf([...tagged.keys()]), 'g'), (t) => tagged.get(t)!]);
   if (holes.length) {
     const id = oneOf([...label.keys()]);
-    const missing = new RegExp(`${AT_START}${id}(?:、${id})*(?= (?:在模型里没找到|没有哪根靠这一步对位的销穿过))`, 'g');
-    text = text.replace(missing, (ids) => ids.replace(new RegExp(`(?<=^|、)${id}(?=、|$)`, 'g'), (one) => label.get(one)!));
+    const each = new RegExp(`(?<=^|、)${id}(?=、|$)`, 'g');
+    out.push([new RegExp(`${AT_START}${id}(?:、${id})*(?= (?:在模型里没找到|没有哪根靠这一步对位的销穿过))`, 'g'), (ids) => ids.replace(each, (one) => label.get(one)!)]);
   }
   // 几个零件标签一模一样时，引擎在标签后面加零件名「螺丝 screw#3」：换成第几个
   const alike = new Map(Object.keys(parts).flatMap((k) => (whichOne(parts, k) ? [[`${squeeze(parts[k].label)} ${k}`, partLabel(b, k)]] : [])));
-  if (alike.size) text = text.replace(new RegExp(`${oneOf([...alike.keys()])}(?![\\w.#-]) ?`, 'g'), (t) => alike.get(t.trim())!);
-  const trouble = new RegExp(`${AT_START}${oneOf(Object.keys(parts))}(?=：(?:缺文件|读不了|文件版本和说明不符|说明里没记文件指纹))`, 'g');
-  return text.replace(trouble, (id) => partLabel(b, id));
-}
+  if (alike.size) out.push([new RegExp(`${oneOf([...alike.keys()])}(?![\\w.#-]) ?`, 'g'), (t) => alike.get(t.trim())!]);
+  out.push([new RegExp(`${AT_START}${oneOf(Object.keys(parts))}(?=：(?:缺文件|读不了|文件版本和说明不符|说明里没记文件指纹))`, 'g'), (id) => partLabel(b, id)]);
+  return out;
+});
 
 /** 步骤号的写法引擎有限制 */
 const ID = '[\\w.#-]+';

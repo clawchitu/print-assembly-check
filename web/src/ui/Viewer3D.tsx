@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { AZ, EL, cutNormal } from '../model/cut';
 import type { SceneSpec } from '../model/scene';
 import type { Vec3 } from '../model/types';
 import type { PartGeometry } from '../three/loader';
-import { type Insets, type View, Viewer, basis } from '../three/viewer';
+import { type Insets, type View, Viewer } from '../three/viewer';
 import { LabelLayer } from './LabelLayer';
 import { NoStage } from './NoStage';
 import './viewer.css';
@@ -25,6 +26,8 @@ export interface Viewer3DProps {
   viewKey?: string;
   /** 窄的地方装不下全部零件，镜头对准标注点放大几倍 */
   closeUp?: number;
+  /** 镜头看整套，不只看这一处的几个件 */
+  wide?: boolean;
   /** 镜头由别的画面带着走，自己不取景 */
   still?: boolean;
   /** 3D 起不来时显示的剖面图 */
@@ -36,35 +39,10 @@ export interface Viewer3DProps {
   onState?: (ok: boolean) => void;
 }
 
-const AZ = -62;
-const EL = 16;
 const NONE: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
-/** 过轴线、最朝着相机的那个切面方向。先在坐标轴里挑，斜着的轴挑不到，就用视线去掉沿轴的那一份 */
-export function cutNormal(dir: Vec3, az = AZ, el = EL): Vec3 {
-  const eye = basis(az, el).z;
-  const all: Vec3[] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
-  const score = (n: Vec3) => n[0] * eye.x + n[1] * eye.y + n[2] * eye.z;
-  return all
-    .filter((n) => Math.abs(n[0] * dir[0] + n[1] * dir[1] + n[2] * dir[2]) < 1e-3 * Math.hypot(...dir))
-    .sort((a, b) => score(b) - score(a))[0] ?? across(dir, [eye.x, eye.y, eye.z]);
-}
-function across(dir: Vec3, eye: Vec3): Vec3 {
-  const len = Math.hypot(...dir);
-  const u = dir.map((x) => x / len);
-  const strip = (v: Vec3) => {
-    const along = v[0] * u[0] + v[1] * u[1] + v[2] * u[2];
-    return v.map((x, i) => x - along * u[i]) as Vec3;
-  };
-  let n = strip(eye);
-  // 正好顺着轴看过去，哪边都一样
-  if (Math.hypot(...n) < 1e-3) n = strip([1, 0, 0]);
-  const m = Math.hypot(...n);
-  return n.map((x) => x / m) as Vec3;
-}
-
 export function Viewer3D(props: Viewer3DProps) {
-  const { scene, loadMesh, section, cutAt = 0, explode = false, insets = NONE, playback = null, viewKey = '', closeUp = 1, still = false } = props;
+  const { scene, loadMesh, section, cutAt = 0, explode = false, insets = NONE, playback = null, viewKey = '', closeUp = 1, wide = false, still = false } = props;
   const host = useRef<HTMLDivElement>(null);
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
@@ -132,13 +110,13 @@ export function Viewer3D(props: Viewer3DProps) {
     };
   }, [viewer, parts, loadMesh]);
 
-  const axis = scene.axis;
+  const { axis, out } = scene;
   useEffect(() => {
     if (!viewer || !loaded) return;
     if (!section || !axis) return viewer.setSection(null);
     const normal = cutNormal(axis.dir);
-    viewer.setSection({ point: axis.point.map((p, i) => p + normal[i] * cutAt) as Vec3, normal });
-  }, [viewer, loaded, section, cutAt, axis]);
+    viewer.setSection({ point: axis.point.map((p, i) => p + normal[i] * (cutAt + out)) as Vec3, normal });
+  }, [viewer, loaded, section, cutAt, axis, out]);
 
   useEffect(() => viewer?.setExplode(explode ? 1 : 0), [viewer, explode]);
 
@@ -150,21 +128,21 @@ export function Viewer3D(props: Viewer3DProps) {
   useEffect(() => {
     if (!viewer || !loaded || still) return;
     // 只换零件（同一个角度切换两版）时镜头不动
-    const key = [viewer, viewKey, explode, insetKey, closeUp, playing && parts];
+    const key = [viewer, viewKey, explode, insetKey, closeUp, wide, playing && parts];
     const was = flown.current;
     const moved = !was || was.length !== key.length || key.some((x, i) => x !== was[i]);
     if (!moved && (sizeAt.current === size || touched.current)) return;
     const go = (ms: number) => {
       const l = scene.labels[0];
-      const focus = closeUp > 1 && l ? { at: l.to ? (l.at.map((p, i) => (p + l.to![i]) / 2) as Vec3) : l.at, zoom: closeUp } : undefined;
-      const view: View = viewer.fitView(AZ, EL, { focus, route: playing });
+      const focus = closeUp > 1 && l && !wide ? { at: l.to ? (l.at.map((p, i) => (p + l.to![i]) / 2) as Vec3) : l.at, zoom: closeUp } : undefined;
+      const view: View = viewer.fitView(AZ, EL, { focus, route: playing, only: wide ? [] : scene.frame });
       viewer.flyTo(view, ms);
     };
     go(moved && was?.[0] === viewer ? 420 : 0);
     flown.current = key;
     sizeAt.current = size;
     touched.current = false;
-  }, [viewer, loaded, size, viewKey, explode, insetKey, closeUp, still, playing && parts]);
+  }, [viewer, loaded, size, viewKey, explode, insetKey, closeUp, wide, still, playing && parts]);
 
   useEffect(() => {
     // 换了动作、新零件还没到：旧的停住，不能把旧动作播完当成新动作播完

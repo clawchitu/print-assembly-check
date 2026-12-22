@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { sliceMesh } from '../src/three/lines';
 import { openEdges, parsePart } from '../src/three/loader';
-import { cutNormal } from '../src/ui/Viewer3D';
+import { cutNormal } from '../src/model/cut';
 import { beside } from '../src/ui/LabelLayer';
 import { layoutLabels } from '../src/ui/labelLayout';
 import { sampleBundle, samples } from './fixtures';

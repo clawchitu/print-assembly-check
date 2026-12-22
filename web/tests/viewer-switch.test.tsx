@@ -27,6 +27,8 @@ vi.mock('three', async (orig) => ({
     forceContextLoss() {}
   },
 }));
+import { Vector3 } from 'three';
+import { cutNormal } from '../src/model/cut';
 import { buildScene } from '../src/model/scene';
 import { type PartGeometry, parsePart } from '../src/three/loader';
 import type { Viewer } from '../src/three/viewer';
@@ -153,11 +155,18 @@ it('开剖面：被切掉的那半先画、画在最底下；关掉就没有', a
   expect(await draw({ section: false })).toEqual([{ s: main, clear: true }]);
   // 影子画完只清深度，正常零件盖在上面，不能把影子一起擦掉
   expect(await draw({ section: true })).toEqual([{ s: under, clear: true }, '清深度', { s: main, clear: false }]);
-  for (const cutAt of [0, 2]) {
+  const sides = new Set<number>();
+  for (const cutAt of [0, 2, -12]) {
     await draw({ section: true, cutAt });
     for (const n of nodes.values()) {
       const [keep] = n.solid.material.clippingPlanes;
-      expect(n.ghost.group.visible).toBe(true);
+      // 切面没穿过、整个留下的件，没有被切掉的那半；整个被切掉的只剩影子
+      const box = n.g.geom.boundingBox!.clone().translate(n.group.position);
+      const side = keep.intersectsBox(box) ? 0 : Math.sign(keep.distanceToPoint(box.getCenter(new Vector3())));
+      sides.add(side);
+      expect(n.ghost.group.visible).toBe(side <= 0);
+      expect(n.solid.visible).toBe(side >= 0);
+      expect(n.cap.visible).toBe(side === 0 && n.part.closed);
       expect(n.ghost.group.position).toEqual(n.group.position);
       // 正好是切掉的那一侧：两边合起来是整件，不重不漏
       for (const m of [n.ghost.fill, n.ghost.line]) {
@@ -167,6 +176,8 @@ it('开剖面：被切掉的那半先画、画在最底下；关掉就没有', a
       }
     }
   }
+  // 三种都碰到了：被切的、整个留下的、整个切掉的
+  expect([...sides].sort()).toEqual([-1, 0, 1]);
   // 有问题的件，被切掉的那半也偏红；别的件不偏
   for (const n of nodes.values()) {
     const { r, g } = n.ghost.fill.material.color;
@@ -194,4 +205,30 @@ it('没有装入方向、原地淡入的件：淡入完才有影子', async () =
   expect(fresh.ghost.group.visible).toBe(false);
   act(() => v.settle());
   expect(fresh.ghost.group.visible).toBe(true);
+});
+
+it('切面照场景算好的数往外让；镜头对着说的那几个件，「看整套」才看全部', async () => {
+  const scene = { ...buildScene(sample('原样'), 14, 3, null), labels: [], frame: ['pin_al'] };
+  const props = { ...common, section: true, viewKey: 'a' };
+  const r = render(<Viewer3D {...props} scene={{ ...scene, out: 0 }} />);
+  await wait();
+  const [plane, near] = [(v as any).plane.clone(), v.view.mmPerPx];
+  r.rerender(<Viewer3D {...props} scene={{ ...scene, out: 3 }} />);
+  await wait();
+  expect(Math.abs((v as any).plane.constant - plane.constant)).toBeCloseTo(3);
+  // 标的地方落在切掉的那半里：牌子还在，只是引线变虚
+  const spot = cutNormal(scene.axis!.dir).map((n, i) => scene.axis!.point[i] + n * 4) as [number, number, number];
+  expect([v.project(spot).visible, v.occluded(spot)]).toEqual([true, true]);
+  r.rerender(<Viewer3D {...props} scene={{ ...scene, out: 3 }} wide />);
+  await wait();
+  expect(v.view.mmPerPx).toBeGreaterThan(near * 1.1);
+});
+
+it('没查的那条说的件落在切掉的那半里：影子也描虚线', async () => {
+  const scene = buildScene(sample('原样'), 14, 3, null);
+  const parts = scene.parts.map((p) => ({ ...p, about: p.name === 'palm' }));
+  render(<Viewer3D {...common} section scene={{ ...scene, parts }} viewKey="a" />);
+  await wait();
+  act(() => (v as any).draw());
+  for (const n of (v as any).nodes.values()) expect(n.ghost.line.material.uniforms.dash.value > 0).toBe(n.part.name === 'palm');
 });
