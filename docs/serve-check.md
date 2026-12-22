@@ -52,7 +52,7 @@
 | 放好的件靠什么固定（卡扣、胶） | `place` 的 `secured_by` | 当它会动，不能当挡块 |
 | 销和螺丝的实际尺寸 | 件的 `size`：`diameter`、`length`、`head_diameter`……，写法见装配包的「尺寸怎么写」 | 按画的直径和长度，来源记 `model` |
 
-销穿过哪些孔不用网页说：引擎按位置找，网页只点了一个也会全找出来。检查里会嫌「说明里没写」的孔都在 `holes[]` 里，包括比销大一截、只是让它穿过去的（到螺丝头的半径再加 0.5 mm 为止；`model` 写 `schematic` 的件再放宽 1 mm）。比这更大的、认不准的（`certain` 是 `false`：开了槽、不是一整圈……）和只有销的尖头伸进去的不列，引擎要是在意，找孔那条报未查并写明是哪个；真是给它穿的，网页在 `fits` 里点名也收，那就按点了名的查，孔壁不完整会报不通过。
+销穿过哪些孔不用网页说：引擎按位置找，网页只点了一个也会全找出来。检查里会嫌「说明里没写」的孔都在 `holes[]` 里，包括比销大一截、只是让它穿过去的（到螺丝头的半径再加 0.5 mm 为止；`model` 写 `schematic` 的件再放宽 1 mm）。比这更大的的和只有销的尖头伸进去的不列。**认不准的**（`certain` 是 `false`：开了槽、不是一整圈、文件里有几个实体……）列出来，`named` 是 `false`，不替人写进装配包，也不给 `suggest`：找孔那条报未查。真是给它穿的，要人在 `fits` 里点名，点了就按点名的查，孔壁不完整会报不通过。销只穿过认不准的孔，或者 `hold` 扶着的件只有这种孔，就缺了非有不可的，记进 `missing`（`need` 是 `hole`），这一步未查，别的步照查。
 
 `tool`、`removal_tool`（配台面顶层的 `tools`）、`with`、`located_by`、`in`、`join`、`hold` 和 `connect` 步骤、`fit_rules`、`rules`、`gears`、`stackups` 也收，写法和装配包一样，网页第一版可以不用。
 
@@ -70,11 +70,11 @@
 | 字段 | 说明 |
 |---|---|
 | `schema`、`key`、`step`、`engine` | |
-| `report` | `pac.report/2`，只含这一步，`step_filter` 就是它。结论看 `overall` 和 `items[]`，原因看 `summary`、`reason`，撞在哪看 `where`、`anchors[]`（台面坐标）。`inputs`、`items` 里的件号就是网页交的 `id`，孔号是 `件/特征号`，孔的 `label` 是「手掌 的孔」，一颗销穿过同一件的几个孔时是「手掌 的第 2 个孔」，按销走到的先后数；同一个孔第二根销再用时是 `件/特征号~步骤号`。没有剖面图。缺装入方向或轴时是 `null`，页面写未查 |
+| `report` | `pac.report/2`，只含这一步，`step_filter` 就是它。结论看 `overall` 和 `items[]`，原因看 `summary`、`reason`，撞在哪看 `where`、`anchors[]`（台面坐标）。`inputs`、`items` 里的件号就是网页交的 `id`，孔号是 `件/特征号`，孔的 `label` 是「手掌 的孔」，一颗销穿过同一件的几个孔时是「手掌 的第 2 个孔」，按销走到的先后数；同一个孔第二根销再用时是 `件/特征号~步骤号`。没有剖面图。缺装入方向、轴或要人点名的孔时是 `null`，页面写未查 |
 | `assembly` | 这次查用的装配说明（`pac.assembly/2`），用来把孔号、动作号换成人话。`report` 是 `null` 时它也是 |
 | `other_ways[]` | 猜的方向走不通、另外找到的：`dir`、`text`。没有就是空的 |
-| `missing[]` | 缺什么：`step`、`need`（`fit` / `way` / `shaft`）、`instance`、`feature`、`text` 一句话，用件的 `label` 说 |
-| `holes[]` | 引擎找到这根销穿过的孔，按先后：`instance`、`feature`、`certain`、`drawn_diameter`、`fit`（没填是 `null`）；`gap_mm` 孔径减轴径，按引擎实际用的尺寸；`suggest` 猜的松紧 `{"fit", "text"}`，看不出是 `null`；`secured` 到这一步时这件固定住了没有；`held` 这一步有没有扶着它 |
+| `missing[]` | 缺什么：`step`、`need`（`fit` / `way` / `shaft` / `hole`）、`instance`、`feature`、`text` 一句话，用件的 `label` 说 |
+| `holes[]` | 引擎找到这根销穿过的孔，按先后：`instance`、`feature`、`certain`、`drawn_diameter`、`fit`（没填是 `null`）；`named` 有没有写进装配包，`false` 是认不准、等人点名的；`gap_mm` 孔径减轴径，按引擎实际用的尺寸；`suggest` 猜的松紧 `{"fit", "text"}`，看不出是 `null`；`secured` 到这一步时这件固定住了没有；`held` 这一步有没有扶着它 |
 | `inputs[]` | 这一步用到的每个输入：`ref`（比如 `steps.3.way`、`steps.3.fits.palm/h2`、`instances.pin_a.size.diameter`）、`value`、`from`、`items` 靠它的问题号。前面的步里影响到这一步的也在里面 |
 | `guessed[]` | `inputs` 里 `from` 是 `guess` 的 `ref`。不是空的，页面要写「有 N 处是猜的」；每条问题卡按 `items` 对 |
 | `after[]` | 这一步的结果靠前面哪几步 |

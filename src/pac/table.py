@@ -77,6 +77,7 @@ class _Done:
     trial: list[dict] = field(default_factory=list)         # the actions, when only fits are missing: what does not rely on them can be looked at
     found: list[dict] = field(default_factory=list)
     inputs: list[dict] = field(default_factory=list)
+    widths: dict[str, list[float]] = field(default_factory=dict)
 
 
 def _obj(x, where: str) -> dict:
@@ -354,18 +355,26 @@ class Table:
             if abs(abs(_dot(d, shaft["dir"])) - 1) > PARALLEL ** 2 / 2:
                 raise TableError(f"{where}的 way.dir 和轴 {s['shaft']} 不平行")
             d = [math.copysign(1.0, _dot(d, shaft["dir"])) * v for v in shaft["dir"]]
-            holes = self._through(shaft, [f for f in shafts.values() if f["line"] == shaft["line"]], d, there, s)
+            line = [f for f in shafts.values() if f["line"] == shaft["line"]]
+            holes, vague = self._through(shaft, line, d, there, s)
             for h in holes:
                 # a second pin in the same hole describes it anew: from its own side, with its own fit
                 h["name"] = h["ref"] if self.names.setdefault(h["ref"], s["id"]) == s["id"] else f"{h['ref']}~{s['id']}"
+                # how wide the pin is where it is in this hole or has been through it
+                out.widths[h["name"]] = sorted({f["d"] for f in line if max(_dot(p, d) for p in f["at"]) > _dot(h["from"], d) + ENGAGE_MIN})
                 fit = h["fit"]
-                out.found.append({"instance": h["part"], "feature": h["id"], "certain": h["certain"], "drawn_diameter": h["d"], "fit": fit} | self._gap(me, shaft, h))
+                out.found.append({"instance": h["part"], "feature": h["id"], "certain": h["certain"], "drawn_diameter": h["d"], "fit": fit, "named": True} | self._gap(me, shaft, h))
                 if fit is None:
                     lacks("fit", f"没说{h['label']}要多紧", h["part"], h["id"])
                 elif not h["undrawn"]:
                     used("fits", fit, f"fits.{h['ref']}")
                     out.inputs[-1]["hole"] = h["name"]
-            if not holes:
+            # what it goes through but nobody can be sure of: only a person can say that it is meant to
+            out.found += [{"instance": h["part"], "feature": h["id"], "certain": h["certain"], "drawn_diameter": h["d"], "fit": None, "gap_mm": self._gap(me, shaft, h)["gap_mm"], "suggest": None, "named": False} for h in vague]
+            for h in vague:
+                if not holes or h["part"] in s.get("hold", []) and all(x["part"] != h["part"] for x in holes):
+                    lacks("hole", f"{h['of']} 上那个 Ø{h['d']:.2f} 的孔认不准，要人说是不是穿过它、要多紧", h["part"], h["id"])
+            if not holes and not vague:
                 raise TableError(f"{where}：{self.called(me)} 没有穿过任何孔。不穿孔的件用 place")
             if left := set(s.get("fits", {})) - {h["ref"] for h in holes}:
                 raise TableError(f"{where}的 fits 里 {one_line(min(left))[:130]} 不是这根轴穿过的孔")
@@ -423,14 +432,16 @@ class Table:
         row = inst.get("size") if "spec" not in inst else (self.raw.get("standard_parts") or {}).get(inst["spec"])
         return row.get(key) if isinstance(row, dict) else None
 
-    def _through(self, shaft: dict, line: list[dict], d: list[float], there: list[str], s: dict) -> list[dict]:
+    def _through(self, shaft: dict, line: list[dict], d: list[float], there: list[str], s: dict) -> tuple[list[dict], list[dict]]:
         """The holes this shaft has gone into by the time it is home, in the order it comes to them: those the checks would ask for,
         or the page could not say how tight they are. A hole much wider than the shaft and its head, and one nobody can be sure of,
-        count only when the page names them: named by us, what is odd about it would be held against the parts."""
+        count only when the page names them: named by us, what is odd about it would be held against the parts. The second list has those
+        nobody can be sure of."""
         fits, axis = s.get("fits", {}), shaft["at"][0]
         tip = max(_dot(p, d) for f in line for p in f["at"])            # of the round part, as in StepContext.not_reached
+        point = max(_dot(p, d) for f in line for p in f["mouth"])
         wide = max(f["d"] for f in line) / 2 + WIDER
-        out = []
+        out, vague = [], []
         for n in there:
             inst = self.instances[n]
             label = str(inst.get("label") or n)
@@ -447,8 +458,11 @@ class Table:
             for h in rows:
                 a, b = sorted(h["at"], key=lambda p: _dot(p, d))
                 asked = h["ref"] in fits
-                if (1 - abs(_dot(h["dir"], d)) > PARALLEL ** 2 / 2 or _off(a, axis, d) > SEARCH_RADIUS or _dot(a, d) > tip - ENGAGE_MIN
-                        or not asked and (h["d"] / 2 > near or not h["certain"])):
+                if (1 - abs(_dot(h["dir"], d)) > PARALLEL ** 2 / 2 or _off(a, axis, d) > SEARCH_RADIUS or _dot(a, d) > (point if asked else tip) - ENGAGE_MIN
+                        or not asked and h["d"] / 2 > near):
+                    continue
+                if not asked and not h["certain"]:
+                    vague.append(h | {"part": n, "of": label})
                     continue
                 size = h["fit"]["diameter"] if isinstance(h["fit"], dict) and "diameter" in h["fit"] else h["size"]
                 out.append(h | {"part": n, "of": label, "from": a, "to": b, "size": size})
@@ -458,7 +472,7 @@ class Table:
         for i, h in enumerate(out):
             same = [k for k, x in enumerate(out) if x["part"] == h["part"]]
             h["label"] = h["label"] or (f"{h['of']} 的孔" if len(same) == 1 else f"{h['of']} 的第 {same.index(i) + 1} 个孔")
-        return out
+        return out, vague
 
     # --- a package ------------------------------------------------------------------------------
     def _select(self, step: str) -> list[int]:
@@ -535,13 +549,7 @@ class Table:
         d = self.package(step)
         return {"step": step, "key": d.key, "data": d.data, "places": d.places, "missing": d.missing, "holes": d.holes, "inputs": d.inputs, "after": d.after,
                 "actions": d.actions, "guessed_ways": [s["id"] for s in self._guessed_ways(step)] if step is not None else [], "others": self.others(step) if step is not None else [],
-                "widths": {s["part"]: self._widths(s) for s in self.steps if s["action"] == "insert" and "shaft" in s and step is not None and belongs(s["id"], step)}}
-
-    def _widths(self, s: dict) -> list[float]:
-        """How wide a pin is, from one place to the next."""
-        shafts = self._rounds(s["part"], "shaft")
-        line = next(f["line"] for f in shafts if f["id"] == s["shaft"])
-        return sorted({f["d"] for f in shafts if f["line"] == line})
+                "widths": {h: w for r, x in zip(self.steps, self.done) if step is not None and belongs(r["id"], step) for h, w in x.widths.items()}}
 
     def _guessed_ways(self, step: str) -> list[dict]:
         return [s for s in self.steps if belongs(s["id"], step) and "way" in s and (s["from"].get("way.dir") or s["from"].get("way")) == "guess"]

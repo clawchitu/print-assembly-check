@@ -251,6 +251,29 @@ def test_a_hole_with_a_slot_across_it_does_not_say_it_cannot_be_assembled(ready,
     assert items["path"] == "pass" and items["holes"] == "unchecked"
 
 
+def test_one_hole_nobody_can_be_sure_of_does_not_shut_the_whole_table(ready, table, tmp_path):
+    """The pin is in a slotted hole only: that step waits for a person to name it, the others are checked."""
+    shape = box(-10, 10, -10, 10, 0, 5) - cyl(1, -1, 6) - box(0, 11, -0.6, 0.6, 1, 3)
+    bd.export_step(shape, str(tmp_path / "slotted.step"), timestamp=onestep.STAMP)
+    assert wait(ready, put(ready, "slotted.step", (tmp_path / "slotted.step").read_bytes()))["status"] == "done"
+    table["instances"][0]["file"] = geom.digest(tmp_path / "slotted.step")
+    held = copy.deepcopy(table)
+    table["instances"][1]["pose"] = at(x=30)
+    for k in ("hold", "fits"):
+        del table["steps"][2][k]
+    assert result(ready, table, "2")["report"] and [s["missing"] for s in said(ready, {"table": table}, "/api/tables", 200)["steps"].values()][0] == []
+    r = result(ready, table, "3")
+    assert r["report"] is None and [(m["need"], m["instance"]) for m in r["missing"]] == [("hole", "plate")] and "底板 上那个 Ø2.00 的孔" in r["missing"][0]["text"]
+    assert [(h["instance"], h["named"], h["certain"], h["suggest"]) for h in r["holes"]] == [("plate", False, False, None)]
+    table["steps"][2]["fits"] = {f"plate/{r['missing'][0]['feature']}": "tight"}
+    r = result(ready, table, "3")
+    assert r["missing"] == [] and [h["named"] for h in r["holes"]] == [True] and r["report"]["items"]
+    # held by a hand, and that is all it is held by
+    held["steps"][2] |= {"hold": ["plate"], "fits": {k: v for k, v in held["steps"][2]["fits"].items() if k.startswith("link/")}}
+    r = result(ready, held, "3")
+    assert [(m["need"], m["instance"]) for m in r["missing"]] == [("hole", "plate")] and r["report"] is None
+
+
 def test_a_hole_only_the_point_of_the_pin_gets_to_is_not_missed_by_the_pin(ready, table, tmp_path):
     """The round part ends in the link, a point goes on into the plate."""
     shapes = {"pointed": cyl(1, 6, 14) + bd.Pos(0, 0, 5) * bd.Cone(0.1, 1, 2), "plate2": box(-10, 10, -10, 10, 0, 5) - cyl(1.1, -1, 6)}
