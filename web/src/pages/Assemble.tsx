@@ -132,12 +132,16 @@ function Bench({ list, up, over }: { list: BenchPart[]; up: Parts | null; over: 
   /** 选着看的那一步，默认是刚记的 */
   const [open, setOpen] = useState<number | null>(null);
   // 松了手的样子才查，拖到一半的不查
-  const checks = useChecks(history.now, parts, history.now.held ? history.now.steps.length + 1 : (open ?? history.now.steps.length), (from, f, n) => {
-    const next = withAir(from, f.step, { mm: f.mm, by: 'guess', for: n });
-    // 正拖着、已经又改过了：不插进来
-    if (!next || live || history.now !== from) return;
+  const checks = useChecks(history.now, parts, history.now.held ? history.now.steps.length + 1 : (open ?? history.now.steps.length), (f, n) => {
+    const from = history.now;
+    // 手里正拿着一个：等他放下
+    if (live || from.held) return false;
+    // 人自己定过、又装了别的退不开了：不替他改
+    const next = from.steps[f.step - 1].air?.by === 'person' ? null : withAir(from, f.step, { mm: f.mm, by: 'guess', for: n });
+    if (!next) return true;
     setHistory((h) => (h.now === from ? commit(h, next) : h));
-    setSay(`第 ${n} 步贴死会撞，${nameOf(from.steps[f.step - 1].id)} 先留 ${mm2(f.mm)} mm 的空，是猜的，能撤销`);
+    setSay(`第 ${n} 步贴死会撞，${nameOf(from.steps[f.step - 1].id)} 先留 ${mm2(f.mm)} mm 的空，是试出来的最小值，能撤销`);
+    return true;
   });
   const nowOf = (n: number) => brief(checks.of(n));
   /** 点开的那一条，记它的号；没点过就是最重的那条不通过，null 是人收起来了 */
@@ -219,6 +223,8 @@ function Bench({ list, up, over }: { list: BenchPart[]; up: Parts | null; over: 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const k = keys.current;
+      // 正在填数：撤销、回车都是填的那一格自己的
+      if ((e.target as Element).closest?.('input[type=number]')) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         if (k.busy) return;
@@ -284,7 +290,7 @@ function Bench({ list, up, over }: { list: BenchPart[]; up: Parts | null; over: 
   }, [done.join('\n')]);
   return (
     // 用鼠标点过的按钮不留着焦点：接着按回车是「记下」，不是再点它一次
-    <main className="assemble" onClick={(e) => e.detail > 0 && (document.activeElement as HTMLElement | null)?.blur()}>
+    <main className="assemble" onClick={(e) => e.detail > 0 && !(e.target as Element).closest('input[type=number]') && (document.activeElement as HTMLElement | null)?.blur()}>
       {lost ? (
         <Notice title="零件模型取不到"><p>检查一下网络，再刷新这一页。</p></Notice>
       ) : (
@@ -340,7 +346,7 @@ function Bench({ list, up, over }: { list: BenchPart[]; up: Parts | null; over: 
         {!aligning && held && <HeldCard table={table} nameOf={nameOf} onChange={(t) => !live && put(t)} onMore={() => setAligning(held.id)} now={!live && checks.link === 'on' && <HeldNow now={nowOf(steps.length + 1)} why={heldWhy(checks.of(steps.length + 1), nameOf)} />} />}
         {!aligning && !held && shown && <StepCard
           key={shown.n} table={table} step={shown} nameOf={nameOf} link={checks.link} state={checks.of(shown.n)} out={checks.stepOf(shown.n)} onAgain={checks.again}
-          air={checks.airOf(shown.n)} onTable={(t) => put(t)} onSay={(said: Said) => put(sayIn(table, shown.n, said))} onOpenStep={setOpen} issue={issue?.id ?? null} margin={where.margin} onIssue={setIssue} onAsk={setAsking}
+          air={checks.airOf(shown.n)} onStopAir={() => checks.stopAir(shown.n)} onTryAir={() => checks.tryAir(shown.n)} onTable={(t) => put(t)} onSay={(said: Said) => put(sayIn(table, shown.n, said))} onOpenStep={setOpen} issue={issue?.id ?? null} margin={where.margin} onIssue={setIssue} onAsk={setAsking}
           onUndo={history.now === table && shown.n === steps.length && history.past.at(-1)?.steps.length === shown.n - 1 ? back : undefined}
         />}
         {!aligning && !held && !shown && (

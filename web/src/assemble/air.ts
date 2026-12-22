@@ -64,10 +64,19 @@ export interface Found {
   step: number;
   mm: number;
 }
+/** 试到第几种、共几种、这一种留多少 */
+export interface Trying {
+  no: number;
+  of: number;
+  mm: number;
+}
 /** 一种一种试，头一个不撞的就是它。退的是前面那步时，那一步自己也不能撞上别的 */
-export async function findAir(t: Table, n: number, clash: string[], ask: (t: Table, n: number) => Asked, check: (a: Asked) => Promise<Checked>): Promise<Found | null> {
+export async function findAir(t: Table, n: number, clash: string[], ask: (t: Table, n: number) => Asked, check: (a: Asked) => Promise<Checked>, tell: (x: Trying) => void = () => {}): Promise<Found | null> {
+  const steps = airSteps(t, n, clash);
+  let no = 0;
   for (const mm of TRY) {
-    for (const s of airSteps(t, n, clash)) {
+    for (const s of steps) {
+      tell({ no: ++no, of: TRY.length * steps.length, mm });
       const table = withAir(t, s.n, { mm, by: 'guess', for: n });
       if (!table) continue;
       let clear = true;

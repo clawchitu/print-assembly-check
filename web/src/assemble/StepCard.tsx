@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { StatusMark } from '../ui/StatusMark';
 import { Basis, CheckCard, type CheckCardProps, Question, Result, Waived, Waiting, whyNot } from './CheckCard';
 import { type Found, MOST, airOf, withAir } from './air';
@@ -98,6 +98,7 @@ export function HeldCard({ table, nameOf, onChange, onMore, now: seen }: { table
   );
 }
 
+type Tried = Found | 'none' | 'stopped' | null;
 export interface StepCardProps extends CheckCardProps {
   link: Link;
   state: State | null;
@@ -105,11 +106,13 @@ export interface StepCardProps extends CheckCardProps {
   onAgain: () => void;
   onUndo?: () => void;
   /** 贴死了会撞的，试出来留多少空就不撞 */
-  air?: Found | 'none' | null;
+  air?: Tried;
+  onStopAir?: () => void;
+  onTryAir?: () => void;
   onTable?: (t: Table) => void;
 }
 /** 记下的一步和它的结果 */
-export function StepCard({ link, state, out, onAgain, onUndo, air = null, onTable: put = () => {}, ...p }: StepCardProps) {
+export function StepCard({ link, state, out, onAgain, onUndo, air = null, onTable: put = () => {}, onStopAir, onTryAir, ...p }: StepCardProps) {
   const { table, step, nameOf } = p;
   const n = byPerson(step);
   const why = whyNot(link, state, nameOf);
@@ -127,8 +130,8 @@ export function StepCard({ link, state, out, onAgain, onUndo, air = null, onTabl
             <p>{why}</p>
             {link !== 'off' && link !== 'key' && !got && <button className="btn" onClick={onAgain}>再查一次</button>}
           </>
-        ) : <Waiting s={state ?? { at: 'waiting' }} />}
-      <AirSaid air={got && air} step={step} table={table} nameOf={nameOf} onTable={put} />
+        ) : <Waiting s={state ?? { at: 'waiting' }} onStop={onStopAir} />}
+      <AirSaid air={got && air} step={step} table={table} nameOf={nameOf} onTable={put} onTry={onTryAir} />
       <AirRow step={step} table={table} nameOf={nameOf} onTable={put} />
       <Waived got={got} {...p} />
       {out && <Basis got={got} out={out} holes={holes} {...p} />}
@@ -141,34 +144,47 @@ export function StepCard({ link, state, out, onAgain, onUndo, air = null, onTabl
 }
 
 type AirProps = Pick<StepCardProps, 'table' | 'step' | 'nameOf'> & { onTable: (t: Table) => void };
-/** 面对着面留多少空。猜的写明是猜的，拨一下就算人定的 */
+/** 面对着面留多少空：拨、填都行。试出来的写明不是设计值，人动过就算人定的 */
 function AirRow({ table, step, nameOf, onTable: put }: AirProps) {
   const way = airOf(table, step);
   if (!way) return null;
   const mm = step.air?.mm ?? 0;
   const set = (x: number) => {
-    const next = withAir(table, step.n, { mm: x, by: 'person' });
-    if (next) put(next);
+    const next = Number.isFinite(x) && withAir(table, step.n, { mm: x, by: 'person' });
+    if (next && (next.steps[step.n - 1].air!.mm !== mm || step.air)) put(next);
   };
   return (
     <div className="as-steps as-air small">
-      <span>和 {nameOf(way.from)} 之间</span>
+      <span>和 {nameOf(way.from)} 之间留空</span>
       <button className="btn" aria-label="少留 0.1 毫米" disabled={mm <= 0} onClick={() => set(mm - 0.1)}>−</button>
-      <span>{mm ? `留空 ${mm2(mm)} mm` : '贴死'}</span>
+      <Mm key={mm} mm={mm} onSet={set} />
       <button className="btn" aria-label="多留 0.1 毫米" disabled={mm >= MOST} onClick={() => set(mm + 0.1)}>＋</button>
-      {step.air?.by === 'guess' && <i>猜的</i>}
+      {step.air?.by === 'guess' ? <i>试出来的最小值</i> : mm === 0 && <i>贴死</i>}
     </div>
   );
 }
+/** 填完按回车、点到别处都算 */
+function Mm({ mm, onSet }: { mm: number; onSet: (x: number) => void }) {
+  const [text, write] = useState(mm2(mm));
+  const done = () => {
+    const x = text.trim() === '' ? NaN : Number(text);
+    if (Number.isFinite(x) && x !== Number(mm2(mm))) onSet(x);
+    // 填得不对、超出范围的，照现在的数写回来
+    write(mm2(Number.isFinite(x) ? Math.min(MOST, Math.max(0, x)) : mm));
+  };
+  return <label><input type="number" aria-label="留空多少毫米" min={0} max={MOST} step={0.01} value={text} onChange={(e) => write(e.target.value)} onBlur={done} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }} />mm</label>;
+}
 /** 为了不撞留的空，和试过没用的，照实说 */
-function AirSaid({ air, table, step, nameOf, onTable: put }: AirProps & { air: Found | 'none' | null }) {
+function AirSaid({ air, table, step, nameOf, onTable: put, onTry }: AirProps & { air: Tried; onTry?: () => void }) {
   const by = table.steps.find((s) => s.air?.by === 'guess' && s.air.for === step.n && s.air.mm > 0);
   const gap = (s: Table['steps'][number]) => `${nameOf(s.id)} 和 ${nameOf(airOf(table, s)?.from ?? s.mates[0].to.instance)} 之间`;
-  if (by) return <p className="as-note small">贴死会撞。{gap(by)}留 {mm2(by.air!.mm)} mm 就不撞，先按这样摆，是猜的。</p>;
+  if (by) return <p className="as-note small">贴死会撞，{gap(by)}先留了 {mm2(by.air!.mm)} mm。这是试出来的最小值，不是设计值。知道设计留多少，{by.n === step.n ? '在下面直接填。' : `到第 ${by.n} 步里直接填。`}</p>;
   if (air === 'none') return <p className="as-note small">试过留 0.1～0.5 mm 的空，没找到不撞的摆法。</p>;
+  if (air === 'stopped') return <p className="as-note small">留一点空会不会就不撞，没试完，还不知道。{onTry && <button className="link" onClick={onTry}>再试</button>}</p>;
   if (!air) return null;
   const s = table.steps.find((x) => x.n === air.step)!;
-  return <p className="as-note small">这是贴死了才撞：{gap(s)}留 {mm2(air.mm)} mm 就不撞。<button className="link" onClick={() => { const t = withAir(table, air.step, { mm: air.mm, by: 'guess', for: step.n }); if (t) put(t); }}>这样摆</button></p>;
+  const next = withAir(table, air.step, { mm: air.mm, by: 'guess', for: step.n });
+  return <p className="as-note small">这是贴死了才撞：{gap(s)}留 {mm2(air.mm)} mm 就不撞，是试出来的最小值，不是设计值。{next && <button className="link" onClick={() => put(next)}>这样摆</button>}</p>;
 }
 
 export function ConfirmBar({ table, shake, onKeep, onRelease }: { table: Table; shake: boolean; onKeep: () => void; onRelease: () => void }) {

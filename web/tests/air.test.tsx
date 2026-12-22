@@ -1,5 +1,5 @@
 // 面对着面留多少空：贴死了撞的，试出来留一点就不撞，按那样摆，写明是猜的。引擎是假的：离得够远就说不重叠。
-import { act, cleanup, render, renderHook } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import sample from '../public/parts/walle_step14.json';
 import { airOf, airSteps, withAir } from '../src/assemble/air';
@@ -37,7 +37,7 @@ it('退开会把别处弄歪的不退；人定过的不替他改', () => {
 });
 
 /** clear：这张台面到位后撞不撞 */
-function engine(clear: (at: (id: string) => number, step: string) => boolean, broken = () => false) {
+function engine(clear: (at: (id: string) => number, step: string) => boolean, broken = () => false, slow = 0) {
   const jobs = new Map<string, any>();
   vi.stubGlobal('fetch', async (url: string, init: any = {}) => {
     const reply = (x: unknown, status = 200) => new Response(JSON.stringify(x), { status });
@@ -46,6 +46,7 @@ function engine(clear: (at: (id: string) => number, step: string) => boolean, br
       if (url === '/api/tables') return reply({ steps: { [n ?? table.steps.at(-1).id]: { missing: [], holes: [] } } });
       if (broken() && jobs.size) return reply({ error: '坏了' }, 400);
       const at = (id: string) => table.instances.find((x: any) => x.id === id).pose[11];
+      if (slow) await new Promise((x) => setTimeout(x, slow));
       const ok = clear(at, n);
       const id = `j${jobs.size}`;
       const items = [{ id: `${n}.final_clear`, step: n, status: ok ? 'pass' : 'fail', category: ok ? null : 'cannot_assemble', summary: '', title: '', details: ok ? {} : { overlaps: [{ part: n === '1' ? PALM : LINK }] } }];
@@ -60,9 +61,10 @@ function engine(clear: (at: (id: string) => number, step: string) => boolean, br
 }
 function bench(t: Table) {
   const all: any[] = [];
-  const r = renderHook(({ t }) => useChecks(t, parts, t.steps.length, (from, f, n) => all.push({ from, f, n })), { initialProps: { t } });
+  const free = { on: true };
+  const r = renderHook(({ t }) => useChecks(t, parts, t.steps.length, (f, n) => (free.on ? !!all.push({ f, n }) : false)), { initialProps: { t } });
   const settle = async (n: number) => vi.waitFor(async () => { await act(() => new Promise<void>((x) => setTimeout(x, 60))); expect(r.result.current.of(n)?.at).toMatch(/done|failed/); }, { timeout: 5000 });
-  return { all, r, settle };
+  return { all, free, r, settle };
 }
 
 it('前面那步贴死了才撞的：退前面那步，取头一个不撞的；试的时候不先说装不上', async () => {
@@ -71,7 +73,7 @@ it('前面那步贴死了才撞的：退前面那步，取头一个不撞的；�
   const seen: string[] = [];
   await vi.waitFor(async () => { await act(() => new Promise<void>((x) => setTimeout(x, 20))); seen.push(r.result.current.of(2)!.at); expect(all).toHaveLength(1); }, { timeout: 5000 });
   expect(seen.slice(0, -1)).not.toContain('done');
-  expect(all[0]).toMatchObject({ from: two, f: { step: 1, mm: 0.2 }, n: 2 });
+  expect(all[0]).toMatchObject({ f: { step: 1, mm: 0.2 }, n: 2 });
   // 换上以后：不撞了，结论旁边算上这一处猜的
   const next = withAir(two, 1, { mm: 0.2, by: 'guess', for: 2 })!;
   r.rerender({ t: next });
@@ -100,13 +102,63 @@ it('怎么留都撞的，照旧说装不上，写明试过；没试成的不说�
   expect(b.r.result.current.airOf(2)).toBeNull();
 }, 15000);
 
-it('卡上写明留了多少、是猜的；拨一下就算人定的', () => {
+const until = (ok: () => void) => vi.waitFor(async () => { await act(() => new Promise<void>((x) => setTimeout(x, 20))); ok(); }, { timeout: 5000 });
+it('试的时候说得出试到哪了；接着往后拼不打断它；手里拿着东西就等放下再换', async () => {
+  const jobs = engine((at, n) => n !== '2' || at(LINK) > 0.35, () => false, 80);
+  const { all, free, r } = bench(two);
+  await until(() => expect((r.result.current.of(2) as any).trying).toMatchObject({ of: 10, mm: 0.1 }));
+  free.on = false;
+  // 又记了一步，又放进来一个件
+  const more: Table = { ...two, steps: [...two.steps, step(3, 'i9', [flush('i9', OTHER, 'p1')])] };
+  r.rerender({ t: more });
+  await until(() => expect(r.result.current.airOf(2)).toMatchObject({ step: 1, mm: 0.4 }));
+  // 试过的那几种没有从头再来
+  const tries = [...jobs.values()].filter((j) => j.step === '2').length;
+  expect(tries).toBeLessThanOrEqual(9);
+  expect(all).toEqual([]);
+  free.on = true;
+  r.rerender({ t: { ...more } });
+  await until(() => expect(all).toEqual([{ f: { step: 1, mm: 0.4 }, n: 2 }]));
+}, 15000);
+it('叫停以后照实说撞，也说没试完；能再试', async () => {
+  const jobs = engine((at, n) => n === '1' || at(LINK) > 0.35, () => false, 80);
+  const { all, r, settle } = bench(two);
+  await until(() => expect((r.result.current.of(2) as any).trying).toBeTruthy());
+  act(() => r.result.current.stopAir(2));
+  await settle(2);
+  expect(r.result.current.airOf(2)).toBe('stopped');
+  expect((r.result.current.of(2) as any).got.report.items[0].status).toBe('fail');
+  const n = jobs.size;
+  await act(() => new Promise<void>((x) => setTimeout(x, 500)));
+  // 叫停时已经交出去的那一个，和第 1 步自己的，还会回来
+  expect(jobs.size).toBeLessThanOrEqual(n + 2);
+  expect(all).toEqual([]);
+  act(() => r.result.current.tryAir(2));
+  await until(() => expect(all).toHaveLength(1));
+}, 15000);
+
+it('卡上写明是试出来的最小值、不是设计值；拨一下、直接填数都算人定的，填错的不算', () => {
   const t = withAir(one, 1, { mm: 0.2, by: 'guess', for: 1 })!;
   let put: Table | null = null;
   const { container, getByRole } = render(<StepCard table={t} step={t.steps[0]} nameOf={(x) => x} link="on" state={null} out={null} margin={null} issue={null} onAgain={() => {}} onSay={() => {}} onOpenStep={() => {}} onIssue={() => {}} onAsk={() => {}} onTable={(x) => { put = x; }} />);
-  expect(container.querySelector('.as-air')!.textContent).toContain('留空 0.20 mm');
-  expect(container.querySelector('.as-air')!.textContent).toContain('猜的');
-  expect(container.textContent).toContain('贴死会撞');
+  expect(container.textContent).toContain('试出来的最小值，不是设计值');
   getByRole('button', { name: '多留 0.1 毫米' }).click();
   expect(put!.steps[0].air).toEqual({ mm: 0.3, by: 'person' });
+  const box = getByRole('spinbutton') as HTMLInputElement;
+  expect(box.value).toBe('0.20');
+  put = null;
+  fireEvent.change(box, { target: { value: '' } });
+  fireEvent.blur(box);
+  expect([put, box.value]).toEqual([null, '0.20']);
+  fireEvent.change(box, { target: { value: '0.25' } });
+  box.focus();
+  fireEvent.keyDown(box, { key: 'Enter' });
+  expect(put!.steps[0].air).toEqual({ mm: 0.25, by: 'person' });
+});
+it('正在试：写第几种、留多少，能叫停', () => {
+  const stop = vi.fn();
+  const { container, getByRole } = render(<StepCard table={two} step={two.steps[1]} nameOf={(x) => x} link="on" state={{ at: 'busy', since: Date.now(), trying: { no: 3, of: 10, mm: 0.2 } }} out={null} margin={null} issue={null} onAgain={() => {}} onStopAir={stop} onSay={() => {}} onOpenStep={() => {}} onIssue={() => {}} onAsk={() => {}} />);
+  expect(container.textContent).toContain('在试第 3 种，最多 10 种：留 0.20 mm');
+  getByRole('button', { name: '不试了' }).click();
+  expect(stop).toHaveBeenCalled();
 });

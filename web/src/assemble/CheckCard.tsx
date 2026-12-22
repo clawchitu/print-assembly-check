@@ -42,12 +42,22 @@ export function whyNot(link: Link, s: State | null, nameOf: NameOf = () => '一�
   return null;
 }
 
-export function Waiting({ s }: { s: State }) {
+export function Waiting({ s, onStop }: { s: State; onStop?: () => void }) {
   const [, tick] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
     const t = setInterval(tick, 1000);
     return () => clearInterval(t);
   }, []);
+  const air = s.at === 'busy' && s.trying;
+  if (air) {
+    return (
+      <>
+        <p className="as-verdict"><Busy size={20} /><b>贴死会撞，正在试留一点空</b></p>
+        <progress className="as-try" value={air.no - 1} max={air.of} aria-label="试了几种" />
+        <p className="small muted">在试第 {air.no} 种，最多 {air.of} 种：留 {mm2(air.mm)} mm。可以接着拼，不用等。{onStop && <button className="link" onClick={onStop}>不试了</button>}</p>
+      </>
+    );
+  }
   const secs = s.at === 'busy' ? Math.floor((Date.now() - s.since) / 1000) : 0;
   return (
     <>
