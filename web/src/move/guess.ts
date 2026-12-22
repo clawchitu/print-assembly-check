@@ -147,8 +147,21 @@ export function guessMoves({ ties, rounds, pins, bulk }: Layout, pool: string[],
   const beside = pool.filter((id) => id !== clicked && by(id, own(clicked)));
   // 螺丝压着的舵盘也在这根轴线上、也该跟着：可是没有一个像样的底座，就分不清，按连成一圈算
   const round = beside.filter((id) => moving.has(id) && !pins.includes(id));
-  // 长得不像销的转轴（带横孔的、异形的）也认：它自己哪儿也没固定住，还比绕过来的那个件小
-  const loose = still.length === 1 && !firm.some((t) => still.includes(t.a) || still.includes(t.b));
-  const ring = base ? (round.find((id) => bare(still) || (loose && big(still) < bulk[id])) ?? null) : null;
+  // 和点的那个件锁死的：两处以上不同的轴线穿在一起，转不开。只穿一处的，绕着它还能转
+  const rigid = new Set([clicked]);
+  const bolts = firm.filter((t) => t.bolt);
+  for (let grown = true; grown; ) {
+    grown = false;
+    const held = bolts.filter((t) => rigid.has(t.a) || rigid.has(t.b)).map((t) => t.line);
+    for (const id of moving) {
+      const at = rigid.has(id) ? [] : bolts.filter((t) => (t.a === id || t.b === id) && held.some((l) => sameLine(l, t.line)));
+      if (!at.some((t) => !sameLine(at[0].line, t.line))) continue;
+      rigid.add(id);
+      grown = true;
+    }
+  }
+  // 转轴那一摊长什么样都有（带横孔的、卡着开口销或轴挡的），不看它：这根轴上别的件跟着一起转，却没锁死在一起，还比它大，就是绕了一圈。光轴再长也不算大
+  const hub = still.filter((id) => !pins.includes(id));
+  const ring = base ? (round.find((id) => !hub.length || (big(hub) < bulk[id] && !rigid.has(id))) ?? null) : null;
   return { moves: pool.filter((id) => moving.has(id)), base, sides: across.length, beside, lost: left.flat(), ring };
 }

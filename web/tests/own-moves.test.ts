@@ -65,6 +65,23 @@ describe('猜哪些件跟着转', () => {
     const open = ps.filter((p) => !['right', 'p2', 'p4'].includes(p.id));
     expect(addJoint(tableOf(open), EMPTY, layoutOf(open), { instance: 'left', feature: 'h1' })!.own.joints[0]).toMatchObject({ base: 'hand', moves: ['left', 'jaw', 'p3'] });
   });
+  it('四连杆的转轴上卡着小件（开口销、带顶丝的轴挡）：也只算点的那个', () => {
+    const pin = (id: string, x: number, y: number, top = 10) => part(id, [x - 2, y - 2, 0], [x + 2, y + 2, top], [round('s1', 'shaft', 4, [x, y, 0], [x, y, top])]);
+    const bar = (id: string, z: number, ...at: [number, number][]) => part(id, [-5, -5, z], [45, 45, z + 5], at.map(([x, y], i) => round(`h${i + 1}`, 'hole', 4, [x, y, z], [x, y, z + 5])));
+    const rest = [bar('hand', 0, [0, 0], [40, 0]), bar('left', 5, [0, 0], [0, 40]), bar('right', 5, [40, 0], [40, 40]), bar('jaw', 0, [0, 40], [40, 40]), pin('p2', 40, 0), pin('p3', 0, 40), pin('p4', 40, 40)];
+    const first = (...axle: ReturnType<typeof arm>) => addJoint(tableOf([...axle, ...rest]), EMPTY, layoutOf([...axle, ...rest]), { instance: 'left', feature: 'h1' })!.own.joints[0];
+    // 销头上一个横孔，穿着开口销
+    const clevis = pin('p1', 0, 0, 16);
+    clevis.features.features.push(round('h1', 'hole', 1.2, [-2, 0, 13], [2, 0, 13]));
+    const split = part('split', [-5, -0.5, 12.5], [5, 0.5, 13.5], [round('s1', 'shaft', 1, [-5, 0, 13], [5, 0, 13])]);
+    expect(first(clevis, split)).toMatchObject({ only: true, moves: ['left'] });
+    // 光轴上套一个轴挡，侧面一颗顶丝
+    const collar = part('collar', [-5, -5, 10], [5, 5, 15], [round('h1', 'hole', 4, [0, 0, 10], [0, 0, 15]), round('h2', 'hole', 2.5, [2, 0, 12.5], [5, 0, 12.5])]);
+    const grub = part('grub', [2, -1.5, 11], [5, 1.5, 14], [round('s1', 'shaft', 3, [2, 0, 12.5], [5, 0, 12.5])]);
+    expect(first(pin('p1', 0, 0, 16), collar, grub)).toMatchObject({ only: true, moves: ['left'] });
+    // 光轴伸得比杆还长
+    expect(first(pin('p1', 0, 0, 200), collar, grub)).toMatchObject({ only: true, moves: ['left'] });
+  });
   it('转轴那个件自己不会被圈抢走', () => {
     const pin = (id: string, x: number, y: number) => part(id, [x - 2, y - 2, 0], [x + 2, y + 2, 10], [round('s1', 'shaft', 4, [x, y, 0], [x, y, 10])]);
     const bar = (id: string, z: number, ...at: [number, number][]) => part(id, [-5, -5, z], [45, 45, z + 5], at.map(([x, y], i) => round(`h${i + 1}`, 'hole', 4, [x, y, z], [x, y, z + 5])));
