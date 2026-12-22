@@ -137,7 +137,7 @@ def _allowed_offset(hole_d: float, pin: Dim, chamfer: float, fit: str = "") -> f
 def offset_limit(h: Hole, hole_d: float, pin: Dim, chamfer: float, of: str) -> dict:
     """What the hole allows, as a limit, with how it was worked out."""
     return computed_limit(f"allowed_offset.{h.id}", f"{h.label} 入口容许偏", "<=", round(_allowed_offset(hole_d, pin, chamfer, h.fit), 3),
-                          ("螺丝只要在孔的轴线上就找得到；" if h.fit in ("thread", "self_tap", "heat_set") else "") + f"（孔最小 {hole_d:.3g} − 销最大 {pin.hi:.4g}）÷ 2 + 入口倒角 {chamfer:.2g}", f"holes.{h.id}",
+                          ("它只要在孔的轴线上就找得到；" if h.fit in ("thread", "self_tap", "heat_set") else "") + f"（孔最小 {hole_d:.3g} − 销最大 {pin.hi:.4g}）÷ 2 + 入口倒角 {chamfer:.2g}", f"holes.{h.id}",
                           of=of, guessed="、".join(n for n, d in (("销径", pin), ("孔径", h.diameter)) if d.source == "estimated"))
 
 

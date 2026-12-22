@@ -11,6 +11,7 @@ import build123d as bd
 from . import geom, motion
 from .evidence import Fault, middle
 from .holes import DIAMETER_TOL, POSITION_TOL, SEARCH_RADIUS, WALL_MISSING_MAX, WALL_SLICE, WALL_SLICE_MAX, HoleMatch, as_described, match
+from .names import BRASS, called
 from .package import APPROACH, Dim, Hole, Package, Step
 from .rough import MODEL_SLACK, look, rough_parts
 from .shallow import SURFACE_TOL
@@ -217,7 +218,9 @@ class StepContext:
             b, z0, z1 = same[0], min(q.z0 for q in same), max(q.z1 for q in same)
             gone, worst = geom.shaft_missing(self.pin, b.diameter / 2, z0, z1, b.x, b.y)
             if gone > WALL_MISSING_MAX or worst > WALL_SLICE_MAX:
-                out.append(f"销不是整根圆的，外皮缺 {gone:.0%}、最差的 1 mm 缺 {worst:.0%}（削扁、开了槽），按圆销算不准")
+                much = f"外皮缺 {gone:.0%}、最差的 1 mm 缺 {worst:.0%}"
+                out.append(f"销外面有花纹，不是整圆（{much}），按圆的算不准" if called(self.pkg, self.step) == BRASS else
+                           f"销不是整根圆的，{much}（削扁、开了槽），按圆销算不准")
             # what sits in the holes has to be the shank itself, or a hole too small for it goes unnoticed
             # (a head or a collar is thicker, and shows up as a collision)
             d0 = b.diameter

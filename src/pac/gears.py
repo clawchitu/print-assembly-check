@@ -13,6 +13,7 @@ from . import geom, motion
 from .core import FAIL, PASS, UNCHECKED, Item, _bad_parts, advice, failed, guarded, unchecked
 from .evidence import Evidence, anchor, computed_limit, design_limit, measured
 from .holes import DIAMETER_TOL, POSITION_TOL
+from .names import called
 from .package import Hole, Package, Step
 from .rough import MODEL_SLACK
 from .stackups import CLAMPS, GRIPS, grown, tied
@@ -265,7 +266,7 @@ def _wheel(pkg: Package, plane: bd.Plane, raw: dict, pins: list[Step]) -> Wheel:
         _unsaid(pkg, plane, mine[0], own, at)
         held, doubt = _pin_held(pkg, mine[0], own)
         if carries and held:
-            raise Open(f"{part.label} 和它的销 {pkg.parts[axle].label} 是一起的，销在 {seats[0].label} 里是紧的：说不清是谁托着谁。真的不转不动，就写成 axis")
+            raise Open(f"{part.label} 和它的{(name := called(pkg, mine[0]))} {pkg.parts[axle].label} 是一起的，{name}在 {seats[0].label} 里是紧的：说不清是谁托着谁。真的不转不动，就写成 axis")
         if not held:      # the axle moves in what carries it, too
             loose = [h for h in seats if h.fit in ("slip", "loose")]
             if not all(h.diameter.trusted for h in loose):
@@ -423,7 +424,7 @@ def _float_item(sess, gear: dict, step: Step, wheels, there: list[str], iid: str
             goes[w.part] = grown({w.part, w.axle.part} if w.carries else {w.part}, ties)
             turning.append(w)
     if not turning:
-        return unchecked(iid, step.id, title, "说明里没有哪个齿轮是套在销上转的（axis_hole 指向一个滑配合的孔），窜多少没查", deps)
+        return unchecked(iid, step.id, title, "说明里没有哪个齿轮是套在销或螺丝上转的（axis_hole 指向一个滑配合的孔），窜多少没查", deps)
     reach, rows, adrift, open_, said = max(3.0, limit + 1.0), [], [], [], []
     for w in turning:
         box = w.shape.bounding_box()
@@ -451,7 +452,7 @@ def _float_item(sess, gear: dict, step: Step, wheels, there: list[str], iid: str
         bases = [n for n in ([pin] if w.held else w.seats) if n not in mine | along]
         stays = set.intersection(*(grown({n}, firm) for n in bases)) if bases else set()
         if not bases:
-            said.append(f"{pkg.parts[w.part].label} 和托着它的销的件像是固定在一起，说不清谁跟着它动")
+            said.append(f"{pkg.parts[w.part].label} 和托着它的{called(pkg, w.axle)}的件像是固定在一起，说不清谁跟着它动")
         unsure_of = [n for n in by if n and n not in stays]
         adrift += unsure_of
         rows.append({"part": w.part, "float_mm": round(sum(ways), 3), "least_mm": round(least, 3), "ways_mm": ways, "stopped_by": by, "met": met, "overlaps_as_drawn": already})

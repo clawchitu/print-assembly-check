@@ -82,7 +82,7 @@ def check_insert(sess: Session, step: Step) -> list[Item]:
     if step.raw.get("tool") or any(h.fit in ("thread", "self_tap") for h in ctx.through):
         turn, turned = (f"{sid}.tool", "工具够不够得着螺丝头"), everything + [f"tools.{step.raw.get('tool')}"]
         items.append(guarded(turn[0], sid, turn[1], turned, lambda: tool_item(sess, step, *turn, turned)))
-    items.append(unchecked(f"{sid}.sight", sid, "视线：压销时看不看得见下面的孔", "视线本轮不做（第二轮做）", []))
+    items.append(unchecked(f"{sid}.sight", sid, "视线：装的时候看不看得见下面的孔", "视线本轮不做（第二轮做）", []))
     items.append(unchecked(f"{sid}.print_fit", sid, "打印出来以后的松紧",
                            "没有同机同料的试片数据，只报了设计值", fit_deps))
     return items

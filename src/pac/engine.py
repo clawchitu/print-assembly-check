@@ -10,6 +10,7 @@ from .checks import check_insert
 from . import gears, stackups
 from .held import check_held
 from .core import Item, unchecked
+from .names import spoken
 from .odds import set_aside
 from .locating import Session, check_hold
 from .package import Package, PackageError, belongs, load
@@ -50,9 +51,9 @@ def run_checks(pkg: Package, step: str | None = None, unsaid: frozenset[str] = f
         elif s.action in ("place", "join"):
             items += check_put(sess, s)
         elif s.action == "hold":
-            items += check_hold(sess, s)
+            items += spoken(pkg, s, check_hold(sess, s))
         elif s.action == "insert":
-            items += check_insert(sess, s)
+            items += spoken(pkg, s, check_insert(sess, s))
         elif s.action == "connect":
             items += check_connect(sess, s)
         for at, fn, row in tables:
