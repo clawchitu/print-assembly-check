@@ -130,6 +130,8 @@
 .mv-ground polygon { fill: color-mix(in srgb, var(--accent) 16%, transparent); stroke: var(--accent); stroke-width: 1.6; stroke-dasharray: 6 4; }
 .mv-ground .mv-pivot { pointer-events: auto; }
 .mv-volts { display: flex; flex-wrap: wrap; gap: 6px; }
+.mv-volts [aria-pressed='true'] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); color: var(--accent); }
+.mv-joints .mv-weigh li.one { display: flex; justify-content: space-between; align-items: center; }
 .mv-unsaid { display: flex; align-items: center; gap: 6px; }
 .mv-note { padding: 0 8px 0 16px; }
 .mv-joints .mv-weigh li { display: grid; gap: 4px; padding: 6px 8px; }

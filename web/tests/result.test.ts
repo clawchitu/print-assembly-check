@@ -205,6 +205,12 @@ describe('舵机托不托得住、线够不够长', () => {
     const t = say({ ...good.checked, complete: true, items: [...base, pull('elbow', 'unchecked', undefined, blank), { ...cable('unchecked'), id: 'motion.wire' }, ...never] }, good.motion, { ...b, fill: true });
     expect(t).toMatchObject({ mark: 'unchecked', head: '没查完', why: '整段不碰；还有 1 项没查', how: '补上朝上、电压、手上拿多重，再查', fix: { load: true }, bad: [{ mark: 'unchecked', text: '线够不够长没查：线要写在装配包里，网页上还填不了' }] });
   });
+  it('行程的数是估的、没写范围：不是没写，照样数进还有几项', () => {
+    const items = base.map((i) => (i.id === 'motion.travel' ? { ...i, status: 'unchecked', summary: '未查：肩要 80 度，舵机的数是估的，没写范围' } : i));
+    const t = say({ ...good.checked, complete: true, items } as MotionReport, good.motion);
+    expect(t.why).toContain('还有 1 项没查');
+    expect(t.bad.some((x) => x.text.includes('没写行程'))).toBe(false);
+  });
   it('按别的重量查的，不能拿来配这一段', () => {
     const m = { ...good.motion, load: { grams: 100, on: 'x' } };
     expect(checkedFor(m, b.poses, b)).toBeNull();

@@ -67,7 +67,7 @@ export function Weights({ rows, motors, onSay }: { rows: Row[]; /** 有关节选
   const list = (all: Row[]) => (
     <ul className="mv-weigh">
       {all.map((r) => (
-        <li key={r.sha}>
+        <li key={r.sha} className={r.plain ? undefined : 'one'}>
           <p className="mv-unsaid">{!r.said && <StatusMark mark="unchecked" size={14} />}<span>{r.name}{r.count > 1 && ` ×${r.count}`}</span></p>
           <div>
             {r.plain && <Menu label={r.said && 'of' in r.said ? STUFF[r.said.of].name : '什么料'} value={r.said && 'of' in r.said ? r.said.of : ''} items={kinds} onPick={(id) => onSay([r.sha], { of: id as Stuff })} />}
