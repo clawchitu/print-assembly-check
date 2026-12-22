@@ -1,12 +1,11 @@
 import { type ReactNode, useId, useState } from 'react';
-import { type Evidence, type Remedy, detailOf } from '../model/detail';
+import { type Evidence, detailOf } from '../model/detail';
+import { REMEDY_LABEL, triedText } from '../model/gist';
 import { whichText } from '../model/alike';
 import { failText, type Issue, type Model, markOf, slight } from '../model/model';
 import { Icon } from './icons';
 import { StatusMark } from './StatusMark';
 import './issue.css';
-
-const REMEDY_LABEL: Record<Remedy['kind'], string> = { no_reprint: '不用重打', change_model: '改模型' };
 
 export function Body({ parts }: { parts: { lead?: string; text: string }[] }) {
   return parts.map((p, i) => (
@@ -27,13 +26,11 @@ export interface IssueCardProps {
   onPick?: (i: Issue) => void;
   /** 证据下面再放什么（「复制给我的 AI」从外面传进来） */
   footer?: ReactNode;
-  /** 只写最要紧的：一句原因和不用重打的办法 */
-  brief?: boolean;
   /** 没查的原因上面已经写了 */
   noReason?: boolean;
 }
 
-export function IssueCard({ model, issue, open, onToggle, same = [issue], onPick, footer, brief, noReason }: IssueCardProps) {
+export function IssueCard({ model, issue, open, onToggle, same = [issue], onPick, footer, noReason }: IssueCardProps) {
   const id = useId();
   return (
     <section className={issue.status === 'fail' ? `issue bad${slight(issue)}` : 'issue'} data-issue={issue.id}>
@@ -57,36 +54,36 @@ export function IssueCard({ model, issue, open, onToggle, same = [issue], onPick
             ))}
           </p>
         )}
-        {open && <IssueBody model={model} issue={issue} brief={brief} footer={footer} noReason={noReason} />}
+        {open && <IssueBody model={model} issue={issue} footer={footer} noReason={noReason} />}
       </div>
     </section>
   );
 }
 
 /** noReason：没查的原因上面已经写了 */
-export function IssueBody({ model, issue, brief, footer, noReason }: { model: Model; issue: Issue; brief?: boolean; footer?: ReactNode; noReason?: boolean }) {
+export function IssueBody({ model, issue, footer, noReason }: { model: Model; issue: Issue; footer?: ReactNode; noReason?: boolean }) {
   const d = detailOf(model, issue);
-  const quick = d.remedies.filter((r) => r.kind === 'no_reprint');
+  /** 都没试过的，只在最后说一次 */
+  const untried = d.remedies.every((r) => r.verified === false);
   return (
     <div className="issue-body">
-      {issue.sub && !brief && <p className="small muted">{issue.sub}</p>}
-      {brief ? <p>{d.short}</p> : !noReason && <Body parts={d.body} />}
-      {(brief ? quick : d.remedies).map((r, i) => (
+      {issue.sub && <p className="small muted">{issue.sub}</p>}
+      {!noReason && <Body parts={d.body} />}
+      {d.remedies.map((r, i) => (
         <div className="remedy" key={i}>
           <span className={r.kind === 'no_reprint' ? 'tag solid' : 'tag'}>{REMEDY_LABEL[r.kind]}</span>
           <p>
             {r.text}
-            {r.verified !== undefined && <span className="muted small">{r.verified ? '（已验证）' : '（建议，未验证）'}</span>}
+            {triedText(r) && (!untried || i === d.remedies.length - 1) && <span className="muted small">（{untried && i ? '上面的' : ''}{triedText(r)}）</span>}
           </p>
         </div>
       ))}
-      {!brief &&
-        (d.noRemedy.length === 2 ? ['办法'] : d.noRemedy.map((k) => `${REMEDY_LABEL[k]}的办法`)).map((t) => (
+      {(d.noRemedy.length === 2 ? ['办法'] : d.noRemedy.map((k) => `${REMEDY_LABEL[k]}的办法`)).map((t) => (
           <p key={t} className="muted">
-            引擎没给{t}
+            这一条程序没给{t}
           </p>
         ))}
-      {d.unknown && (!brief || quick.length > 0) && (
+      {d.unknown && (
         <p className="unknown small">
           <StatusMark mark="unchecked" />
           <span>
@@ -95,7 +92,7 @@ export function IssueBody({ model, issue, brief, footer, noReason }: { model: Mo
           </span>
         </p>
       )}
-      {!brief && (d.evidence || footer) && (
+      {(d.evidence || footer) && (
         <div className="issue-foot">
           {d.evidence && <EvidenceTable e={d.evidence} />}
           {footer}
@@ -111,7 +108,7 @@ function EvidenceTable({ e }: { e: Evidence }) {
   return (
     <div>
       <button className="evidence-head small link" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
-        证据：{e.title}
+        {e.title === '量到的数' ? e.title : `量到的数：${e.title}`}
         <Icon name={open ? 'up' : 'down'} />
       </button>
       <div id={id} hidden={!open} className="evidence">

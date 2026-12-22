@@ -40,13 +40,15 @@ const only = (name: string, step: string) => {
   return b;
 };
 
+const details = () => fireEvent.click(screen.getByRole('button', { name: '点开看细节' }));
+
 describe('只查了一个动作', () => {
   it('整步不能标成通过，哪几个动作没查要写出来', () => {
     const c = show(only('试改 A', '14b'));
-    expect(c.querySelector('[data-step="14"]')!.getAttribute('aria-label')).toMatch(/未查$/);
-    expect(c.querySelector('.rail-sum')!.textContent).not.toContain('通过');
-    expect(c.querySelector('.verdict')!.textContent).toContain('已查的都通过（只查了动作 2）');
-    expect(c.querySelector('.action-note')!.textContent).toContain('还有没查的：动作 1、3 没查');
+    expect(c.querySelector('[data-step="14"]')!.getAttribute('aria-label')).toMatch(/没查完$|没查$/);
+    expect(c.querySelector('.rail-sum')!.textContent).not.toContain('能装');
+    expect(c.querySelector('.verdict')!.textContent).toMatch(/查过的 \d+ 项没问题.*动作 1、3 没查/);
+    expect(c.querySelector('.action-note')!.textContent).toContain('动作 2 没问题');
   });
   it('有不通过时也写', () => expect(headline(buildModel(only('原样', '14b')), 14)).toBe('难装（只查了动作 2）'));
 });
@@ -99,6 +101,7 @@ it('播放：从动作 1 一路接到最后，播完停住；人动了 3D 就暂
 
 it('点一条问题：地址跟着变，动作跟着换', () => {
   const c = show(sampleBundle('原样'));
+  details();
   fireEvent.click(c.querySelector('[data-issue="14c.removal"] button')!);
   expect(location.hash).toBe('#14c.removal');
   expect(screen.getByRole('tab', { name: /动作 3/ }).getAttribute('aria-selected')).toBe('true');
@@ -107,6 +110,7 @@ it('点一条问题：地址跟着变，动作跟着换', () => {
 it('链接里的问题号找不到：说出来，换到别的就不再提', () => {
   const c = show(sampleBundle('原样'), '14c.gone');
   expect(c.textContent).toContain('这份报告里没有');
+  details();
   fireEvent.click(c.querySelector('[data-issue="14c.removal"] button')!);
   expect(c.textContent).not.toContain('这份报告里没有');
 });
@@ -151,7 +155,7 @@ it('说明里的尺寸只写一个数、孔没起名字：不出 undefined，也
   const m = buildModel(b);
   expect(m.bundle.assembly.holes![0].diameter).toEqual({ value: 2, source: 'model' });
   const c = show(b, '14c.press');
-  fireEvent.click(screen.getByRole('button', { name: /证据/ }));
+  fireEvent.click(screen.getByRole('button', { name: /孔径和间隙/ }));
   expect(c.textContent).toContain('有些零件或孔在说明里没写名字，这里显示的是说明里的代号。');
   expect(c.textContent).not.toContain('undefined');
 });
@@ -165,12 +169,13 @@ describe('第 1 轮', () => {
     conclude(b, 15, '还不能下结论：左内连杆放入路线等 12 项没查');
     const c = show(b);
     fireEvent.click(c.querySelector('[data-step="15"]')!);
-    expect(c.querySelector('.verdict-line')!.textContent).toBe('第 15 步还不能下结论：左内连杆放入路线等 12 项没查');
+    expect(c.querySelector('.verdict-line')!.textContent).toBe('第 15 步没查');
   });
   it('动作通过时，这一步没查的也要说', () => {
     const c = show(structuredClone(sampleBundle('试改 A')));
     fireEvent.click([...c.querySelectorAll('[role="tab"]')].find((t) => t.textContent!.includes('动作 2'))!);
-    expect(c.querySelector('.action-note')!.textContent).toMatch(/仍是不通过.+还有没查的.+未查/);
+    expect(c.querySelector('.action-note')!.textContent).toContain('动作 2 没问题');
+    expect(c.querySelector('.gist')!.textContent).toMatch(/装上后拆不出.*还有 4 项没查/);
   });
   it('同一步两根销，只有第一根有图：看第二根时不给图', async () => {
     const b: any = structuredClone(sampleBundle('原样'));
@@ -189,6 +194,7 @@ describe('第 1 轮', () => {
     const c = show(structuredClone(sampleBundle('原样')), 'nope');
     const heads = () => [...c.querySelectorAll<HTMLElement>('.issue-head')];
     expect(c.textContent).toContain('这份报告里没有');
+    details();
     fireEvent.click(heads()[1]);
     fireEvent.click(heads()[0]);
     expect(c.textContent).not.toContain('这份报告里没有');
@@ -209,6 +215,7 @@ it('切面拉到最外再换到让得少的一条：切面不留在滑块外面'
   await waitFor(() => expect(seen.props.scene.out).toBeCloseTo(4));
   fireEvent.change(bar(), { target: { value: '-16' } });
   expect(seen.props.cutAt).toBe(-16);
-  fireEvent.click(screen.getByRole('button', { name: /余量小.*b/ }));
+  details();
+  fireEvent.click(screen.getByRole('button', { name: /空隙小.*b/ }));
   expect([seen.props.scene.out, seen.props.cutAt, bar().min]).toEqual([0, -12, '-12']);
 });

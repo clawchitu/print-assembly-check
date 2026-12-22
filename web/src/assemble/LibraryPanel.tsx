@@ -28,7 +28,7 @@ function usePicture(item: Item | null): string | undefined {
   return item ? pictures.get(item.id) : undefined;
 }
 
-export function LibraryPanel({ onPlace, onClose }: { onPlace: (i: Item, at?: { x: number; y: number }) => void; onClose: () => void }) {
+export function LibraryPanel({ has, onPlace, onClose }: { /** 台上有几个 */ has: (id: string) => number; onPlace: (i: Item, at?: { x: number; y: number }) => void; onClose: () => void }) {
   const [groups, setGroups] = useState<Group[] | null>(null);
   const [failed, setFailed] = useState(0);
   const [words, setWords] = useState('');
@@ -95,7 +95,7 @@ export function LibraryPanel({ onPlace, onClose }: { onPlace: (i: Item, at?: { x
                 <>
                   <p>{g.name}</p>
                   <p className="as-lengths" role="group" aria-label={`${g.name}，长多少毫米`}>
-                    {g.items.map((i) => <button key={i.id} className={chosen === i.id ? 'chip on' : 'chip'} aria-label={i.label} aria-pressed={chosen === i.id} onClick={() => choose(i.id)}>{i.length}</button>)}
+                    {g.items.map((i) => <button key={i.id} className={`chip${chosen === i.id ? ' on' : ''}${caution(g, i) ? ' rough' : ''}`} title={caution(g, i)?.tag} aria-label={i.label} aria-pressed={chosen === i.id} onClick={() => choose(i.id)}>{i.length}</button>)}
                   </p>
                 </>
               )}
@@ -111,7 +111,7 @@ export function LibraryPanel({ onPlace, onClose }: { onPlace: (i: Item, at?: { x
             <div>
               <h3>{item.label}</h3>
               <button className="btn solid" onClick={() => onPlace(item)}>放到台上</button>
-              <p className="small muted">也可以把图拖过去</p>
+              <p className="small muted" role="status">{has(item.id) ? `已放到台上 ${has(item.id)} 个` : '也可以把图拖过去'}</p>
             </div>
           </div>
           {warn && <p className="as-care small"><StatusMark mark="unchecked" size={14} /><span>{warn.text}</span></p>}
@@ -120,7 +120,7 @@ export function LibraryPanel({ onPlace, onClose }: { onPlace: (i: Item, at?: { x
               {item.sizes.map((s) => (
                 <tr key={s.name}>
                   <th scope="row">{s.name}</th>
-                  <td><b>{sizeText(s)}</b>{s.range && <span className="muted">{rangeText(s)}</span>}</td>
+                  <td>{unsure(s) ? <span className="muted">{sizeText(s)}</span> : <b>{sizeText(s)}</b>}{s.range && <span className="muted">{rangeText(s)}</span>}</td>
                   <td className={unsure(s) ? 'as-unsure' : 'muted'}>{sourceText(s, group.family)}</td>
                 </tr>
               ))}

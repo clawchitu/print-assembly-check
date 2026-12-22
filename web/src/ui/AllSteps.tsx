@@ -25,7 +25,7 @@ export function StepTable({ model, step, onStep }: { model: Model; step: number 
           </button>
         ))}
       </div>
-      {only && KIND_MARK[only] !== 'unchecked' && open > 0 && <p className="all-steps-note small muted">另有 {open} 步没查或只查了一部分，不代表没问题。</p>}
+      {only && KIND_MARK[only] !== 'unchecked' && open > 0 && <p className="all-steps-note small muted">另有 {open} 步没查或没查完，不代表没问题。</p>}
       <ol className="all-steps">
         {list.map(({ step: s, kind, why, share, tally }) => (
           <li key={s.n}>
@@ -33,7 +33,7 @@ export function StepTable({ model, step, onStep }: { model: Model; step: number 
               <StatusMark mark={s.mark} />
               <span className="all-steps-n muted">{s.n}</span>
               <span className="all-steps-name">{s.name}</span>
-              <span className={kind === 'fail' ? `small bad-text${slightMark(s.mark)}` : 'muted small'}>{kind === 'fail' ? MARK_LABEL[s.mark] : kind === 'rest' ? MARK_LABEL.unchecked : KIND_LABEL[kind]}</span>
+              <span className={kind === 'fail' || kind === 'small' ? `small bad-text${slightMark(s.mark)}` : 'muted small'}>{kind === 'fail' || kind === 'small' ? MARK_LABEL[s.mark] : kind === 'rest' ? KIND_LABEL.gap : KIND_LABEL[kind]}</span>
               <span className="all-steps-why small">{why}</span>
               {(share || tally.length > 1) && (
                 <span className="all-steps-sum small muted">

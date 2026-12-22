@@ -296,7 +296,7 @@ function labelsRaw(m: Model, issue: Issue, off: (part: string) => Vec3): Label[]
 /** 牌子指着一个件：销和螺丝指头上，插头指插口，别的指中间 */
 function pointAt(m: Model, issue: Issue, off: (part: string) => Vec3): Label[] {
   const step = m.actions.find((a) => a.raw.id === issue.raw.step)?.raw;
-  const said = issue.status === 'unchecked' ? '没查，引擎没给位置' : issue.category ? failText(issue) : '这一项通过';
+  const said = issue.status === 'unchecked' ? '没查，引擎没给位置' : issue.category ? failText(issue) : '这一项没问题';
   const tone = toneOf(issue);
   if (step?.port && !seenWhole(issue)) return [{ at: step.port.point, lines: ['插口', said], tone }];
   const part = partsOf(m, issue).find((p) => m.bundle.meshes[p]?.box);

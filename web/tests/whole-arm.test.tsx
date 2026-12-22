@@ -36,7 +36,7 @@ describe('总览', () => {
     const rows = overviewOf(five());
     expect(rows.map((r) => r.kind)).toEqual(['gap', 'fail', 'rest', 'none', 'pass']);
     expect(rows[2].step.mark).toBe('unchecked');
-    expect(rows.map((r) => r.why)).toEqual(['孔径是估的', 'path：被手臂挡住', '能查的都通过，只剩视线 1 条，这一版引擎不查', '装配说明里没有这一步的做法', '这一步检查全部通过']);
+    expect(rows.map((r) => r.why)).toEqual(['孔径是估的', 'path：被手臂挡住', '能查的都没问题，只剩视线 1 条，这一版引擎不查', '装配说明里没有这一步的做法', '这一步检查全部通过']);
     expect(rows[0].share).toBe('没查的 5 条里有 2 条');
   });
   it('画出来的勾只有通过的那一步，和各行里「通过几条」的数', () => {
@@ -45,13 +45,13 @@ describe('总览', () => {
     expect([0, 1, 2, 3, 4].map(mark)).toEqual(['cannot_assemble', 'unchecked', 'unchecked', 'unchecked', 'pass']);
     // 不通过的排最前，每一行还写着自己是第几步
     expect([...container.querySelectorAll('.all-steps-n')].map((e) => e.textContent)).toEqual(['2', '1', '3', '4', '5']);
-    fireEvent.click(screen.getByRole('button', { name: '不通过' }));
+    fireEvent.click(screen.getByRole('button', { name: '有问题' }));
     expect(container.querySelectorAll('.all-steps li')).toHaveLength(1);
-    expect(screen.getByText(/另有 3 步没查或只查了一部分/)).toBeTruthy();
+    expect(screen.getByText(/另有 3 步没查或没查完/)).toBeTruthy();
   });
   it('只剩引擎不查的两样的那一行，写的是「未查」，不是「通过」', () => {
     const { container } = render(<StepTable model={five()} step={null} onStep={() => {}} />);
-    expect([...container.querySelectorAll('.all-steps li')].map((li) => li.querySelector('.all-steps-name + span')!.textContent)).toEqual(['装不上', '查了一部分', '未查', '没查', '通过']);
+    expect([...container.querySelectorAll('.all-steps li')].map((li) => li.querySelector('.all-steps-name + span')!.textContent)).toEqual(['装不上', '没查完', '没查完', '没查', '能装']);
   });
   it('有结果的条条都过，但有动作一条结果都没有：是只查了一部分', () => {
     const passed = item('1b.path', '1b', '1', 'pass');
@@ -74,7 +74,7 @@ describe('总览', () => {
   it('整套的结论：每种几步，记号和总览里一样，没查的不画勾', () => {
     const { container } = render(<WholeVerdict model={five()} />);
     expect([...container.querySelectorAll('.verdict-whole .tally')].map((t) => [t.textContent!.trim(), t.querySelector('svg')!.getAttribute('data-mark')])).toEqual([
-      ['不通过 1', 'fail'], ['查了一部分 1', 'unchecked'], ['只剩视线、打印后松紧没查 1', 'unchecked'], ['没查 1', 'unchecked'], ['通过 1', 'pass'],
+      ['有问题 1', 'fail'], ['没查完 1', 'unchecked'], ['只剩视线、打印后松紧没查 1', 'unchecked'], ['没查 1', 'unchecked'], ['能装 1', 'pass'],
     ]);
   });
   it('件名里有换行：总览照样打得开，那句话还在', () => {
@@ -123,15 +123,15 @@ describe('没查的按原因合', () => {
     for (const k of [1, 2]) b.assembly.parts[`s#${k}`] = { label: `螺丝 ${k}`, kind: 'standard' };
     const m = buildModel(b);
     const { container } = render(<IssueList model={m} step={1} openId="1b.x2" group={m.issues} onOpen={() => {}} onGroup={() => {}} />);
-    expect(container.textContent).toContain('没查的原因：被螺丝挡住，算不了');
+    expect(container.textContent).toContain('为什么没查：被螺丝挡住，算不了');
     expect(container.querySelector('.unchecked-each')!.textContent).toContain('被螺丝 2 挡住，算不了');
   });
   it('点一行选中这一组，点单独一条就展开它', () => {
     const m = five();
     const got: unknown[] = [];
     render(<IssueList model={m} step={1} openId={null} onOpen={(i) => got.push(i?.id)} onGroup={(g) => got.push(g?.map((i) => i.id))} />);
-    fireEvent.click(screen.getByText('没查的原因：孔径是估的'));
-    fireEvent.click(screen.getByText('没查的原因：看不见'));
+    fireEvent.click(screen.getByText('为什么没查：孔径是估的'));
+    fireEvent.click(screen.getByText('为什么没查：看不见'));
     expect(got).toEqual([['1b.pin', '1b.fits'], '1b.entry']);
   });
 });
@@ -146,14 +146,14 @@ describe('以后新加的检查，页面不认识也照样显示', () => {
     } as Partial<RawItem>);
   it.each([
     ['fail', 'other', 'fail', '手掌只靠一处摩擦'], ['pass', 'pass', 'gap', '手掌只靠一处摩擦'],
-    ['unchecked', 'unchecked', 'none', '没写靠什么留住'], ['maybe', 'unchecked', 'none', '引擎给了一个这个页面不认识的结果，按未查算'],
+    ['unchecked', 'unchecked', 'none', '没写靠什么留住'], ['maybe', 'unchecked', 'none', '引擎给了一个这个页面不认识的结果，按没查算'],
   ])('结果是 %s', (status, mark, kind, text) => {
     const m = buildModel(arm([extra(status, status === 'unchecked' ? { reason: '没写靠什么留住' } : {}), item('1b.fits', '1b', '1', 'unchecked', { reason: '孔径是估的' })]));
     const i = m.issues[0];
     expect(markOf(i)).toBe(mark);
     expect(overviewOf(m)[0].kind).toBe(kind);
     const { container } = render(<IssueList model={m} step={1} openId={i.id} onOpen={() => {}} onGroup={() => {}} />);
-    if (mark === 'pass') for (const b of screen.getAllByText(/通过/)) fireEvent.click(b);
+    if (mark === 'pass') for (const b of screen.getAllByText(/没问题的/)) fireEvent.click(b);
     expect(container.textContent).toContain('以后才有的检查');
     expect(container.textContent).toContain(text);
     expect(container.textContent).not.toMatch(/undefined|NaN|some_new|held_by/);
@@ -179,7 +179,7 @@ describe('同一个号在两版里是两件事', () => {
     fireEvent.click(screen.getByRole('button', { name: '第 2 步 不是同一步' }));
     expect(container.querySelector('.pairs')!.textContent).toMatch(/^两版的第 2 步不是同一件事。原来的第 2 步是「乙」。「丙」原来是第 3 步。/);
     expect(container.querySelector('.pairs [data-mark="pass"]')).toBeNull();
-    expect(screen.getByRole('button', { name: '第 1 步 未查' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '第 1 步 没查' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '原来的第 2 步 新版没有' }));
     expect(container.querySelector('.step-head h2')!.textContent).toBe('原来的第 2 步　乙');
   });
@@ -238,7 +238,7 @@ describe('步骤多的时候', () => {
     const [old, now] = [kit(ok('甲拧乙')), kit([...ok('甲拧乙'), ['拧', 'fail']])];
     expect([1, 2, 3, 4].map((n) => otherStep(old, now, n))).toEqual([null, null, null, null]);
     const c = show(old, now);
-    expect(said(c)).toContain('新冒出来 1 条不通过');
+    expect(said(c)).toContain('新冒出来 1 条有问题的');
     expect(said(c)).not.toContain('换过号');
     expect(c.querySelector('[data-pair="4a.path"]')).not.toBeNull();
     // 重名的有一个改了叫法，另一个没动
@@ -293,7 +293,7 @@ describe('步骤多的时候', () => {
     const [old, now] = [kit(ok('甲乙丙丁')), kit([['甲', 'pass'], ['丙', 'fail'], ['乙', 'pass'], ['丁', 'fail']])];
     const c = show(old, now);
     const said = [...c.querySelectorAll('.stop button')].find((b) => b.textContent!.includes('新冒出来'))!;
-    expect(said.textContent).toContain('新冒出来 2 条不通过，其中 1 条在换过号的步骤里，两版对不上');
+    expect(said.textContent).toContain('新冒出来 2 条有问题的，其中 1 条在换过号的步骤里，两版对不上');
     fireEvent.click(said);
     expect(c.querySelector('.step-head h2')!.textContent).toBe('第 4 步　丁');
   });
@@ -311,9 +311,9 @@ it('真的右臂新旧两版：换过号的那几步说得出来，画出来的�
   }
   const { stop } = readCompare(sampleCompare('整臂旧版', '整臂新版'), old, now)!;
   expect(stop.map((r) => r.text)).toEqual([
-    '新冒出来 3 条不通过',
-    '34 条原来通过，这次没查成，其中 32 条在换过号的步骤里，两版对不上',
-    '3 条原来不通过，这次没查成，不算解决，其中 2 条在换过号的步骤里，两版对不上',
+    '新冒出来 3 条有问题的',
+    '34 条原来没问题，这次没查成，其中 32 条在换过号的步骤里，两版对不上',
+    '3 条原来有问题，这次没查成，不算解决，其中 2 条在换过号的步骤里，两版对不上',
     '56 条原来有，新的这份报告里没有了，都在换过号的步骤里，两版对不上',
     // 旧版第 25 步「按上肩盖」现在是第 23 步，查过了，不说它「这次没查」
     '两版的要求有 151 处不一样，要人确认',

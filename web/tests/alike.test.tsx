@@ -88,7 +88,7 @@ describe('页面', () => {
   it('未查的条数还是 8；引擎这一版不查的两样合成一行，写明 8 条；内部编号不露', () => {
     const m = buildModel(load('four_ok'));
     const { container } = render(<IssueList model={m} step={24} openId={null} onOpen={() => {}} onGroup={() => {}} />);
-    expect(screen.getByText('未查 8')).toBeTruthy();
+    expect(screen.getByText('没查的 8 项')).toBeTruthy();
     expect([...container.querySelectorAll('.unchecked-row')].map((r) => r.textContent)).toEqual([expect.stringMatching(/^视线.*打印.*这一版引擎不查8 条$/)]);
     expect(container.textContent).not.toMatch(/#\d/);
   });

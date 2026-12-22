@@ -1,17 +1,19 @@
-import { type Mark, type Model, MARK_LABEL, severity, uncheckedSteps } from '../model/model';
+import { gistOf, othersText } from '../model/gist';
+import { ITEM_LABEL, type Mark, type Model, MARK_LABEL, issuesOf, severity, uncheckedSteps } from '../model/model';
 import { agreedShort, agreedText, changeText } from '../model/requirements';
-import { KIND_LABEL, KIND_MARK, countKinds, hasOverview, overviewOf } from '../model/overview';
-import { type Tally, headline, tally } from '../model/verdict';
+import { KIND_LABEL, KIND_MARK, countKinds, overviewOf } from '../model/overview';
+import { type Tally, topLine } from '../model/verdict';
 import { StatusMark } from './StatusMark';
 import './verdict.css';
 
+/** unit：数的是步，不是一条一条的 */
 export function Tallies({ list, unit = '', size = 20 }: { list: Tally[]; unit?: string; size?: number }) {
   return (
     <span className="tallies">
       {list.map((t) => (
         <span key={t.mark} className={t.mark === 'unchecked' ? 'tally muted' : 'tally'}>
           <StatusMark mark={t.mark} size={size} />
-          {t.label ?? MARK_LABEL[t.mark]} {t.n}
+          {t.label ?? (t.mark === 'pass' && !unit ? ITEM_LABEL.pass : MARK_LABEL[t.mark])} {t.n}
           {unit}
         </span>
       ))}
@@ -24,23 +26,22 @@ export function Fixing({ text, size = 20 }: { text: string; size?: number }) {
   return text ? <p className="verdict-fixing" role="note"><StatusMark mark="unchecked" size={size} />{text}</p> : null;
 }
 
-/** 一句结论 + 按类拆开的数 + 其余几步没查。两段一样大：没查的和查出来的一样要紧。 */
-/** alone：地方小，别的步骤怎么样不写，总览里有 */
-export function Verdict({ model, step, size = 20, showStep = true, alone = false }: { model: Model; step: number; size?: number; showStep?: boolean; alone?: boolean }) {
+/** 顶上两行：这一步怎么样；没查的有多少，别的步骤怎么样。按类拆开的数、要求有没有人确认过，在右边的细节里 */
+export function Verdict({ model, step, size = 20 }: { model: Model; step: number; size?: number }) {
+  const { mark, open } = gistOf(model, step);
+  const all = issuesOf(model, step).length > 0;
+  const rest = [all && open && `这一步${open}`, othersText(model, step)].filter(Boolean).join(' · ');
+  const bare = mark === 'pass' && model.steps.every((s) => s.mark === 'pass');
   return (
     <div className="verdict">
       <Fixing text={model.fixing} size={size} />
       <p className="verdict-line">
-        {showStep && <b>第 {step} 步</b>}
-        <span>{headline(model, step)}</span>
+        <b>第 {step} 步</b>
+        <span>{topLine(model, step)}</span>
       </p>
-      <Tallies list={tally(model, step)} size={size} />
-      {hasOverview(model) ? (alone ? <Agreed model={model} size={size} /> : <Whole model={model} except={step} size={size} />) : (
-        <>
-          <OtherSteps model={model} step={step} size={size} />
-          <Coverage model={model} step={step} size={size} />
-        </>
-      )}
+      {rest && !bare && <p className="verdict-rest small">{(open || model.steps.some((s) => s.n !== step && s.mark === 'unchecked') || !model.planKnown) && <StatusMark mark="unchecked" size={16} />}{rest}</p>}
+      {/* 确认过又改了的、记录坏了的，和从来没确认过不一样：不收 */}
+      {(model.agreed.state === 'changed' || model.agreed.state === 'invalid') && <Agreed model={model} size={size} />}
       <Caveats model={model} />
     </div>
   );
@@ -127,7 +128,7 @@ export function Coverage({ model, step, size = 20 }: { model: Model; step: numbe
   const rest = uncheckedSteps(model);
   // 正看着的这一步也没查时，「其余」就不对了
   const here = model.steps.some((s) => s.n === step && !s.checked);
-  const said = !model.planKnown ? '一共几步没写，报告里没有的步骤都没查' : !rest ? '' : here ? `连这一步，一共 ${rest} 步未查` : `其余 ${rest} 步未查`;
+  const said = !model.planKnown ? '一共几步没写，报告里没有的步骤都没查' : !rest ? '' : here ? `连这一步，一共 ${rest} 步没查` : `其余 ${rest} 步没查`;
   return (
     <>
       {said && <p className="verdict-rest"><StatusMark mark="unchecked" size={size} />{said}</p>}

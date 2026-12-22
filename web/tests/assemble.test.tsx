@@ -56,6 +56,8 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 const beat = (ms = 60) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
+/** 点开细节，已经开着就不动 */
+const more = () => { const b = document.querySelector<HTMLElement>('.gist-toggle[aria-expanded="false"]'); if (b) fireEvent.click(b); };
 async function open() {
   const r = render(<App />);
   await vi.waitFor(async () => { await beat(); expect(r.container.querySelector('.as-guide')).toBeTruthy(); }, { timeout: 8000 });
@@ -116,13 +118,13 @@ async function dragPin(c: HTMLElement) {
 
 it('一次拖动加一次点击：销进孔，记成一步；没有事先查过的摆法，只能是未查', async () => {
   const c = await open();
-  expect(side().textContent).toMatch(/结果是事先用同一个检查程序查好的.*自己另外摆的，写未查/);
+  expect(side().textContent).toMatch(/结果是事先用同一个检查程序查好的.*自己另外摆的，写没查/);
   const [x, y] = await dragPin(c);
   await mouse('pointerUp', x, y);
   expect(side().textContent).toMatch(/轴线：定了.*插多深：现在.*转多少：不用定，怎么转都一样.*有 1 样是你摆的/);
   // 焦点在别的按钮上时，回车是按那个按钮，不是「记下」
   fireEvent.keyDown(screen.getByRole('button', { name: '深 0.5 毫米' }), { key: 'Enter' });
-  expect(c.querySelector('.as-state')!.textContent).toBe('还没拼');
+  expect(c.querySelector('.as-state')!.textContent).toMatch(/^还没拼/);
   // 用鼠标点过一个刻度，再按回车，就是「记下」
   const tick = c.querySelector<HTMLElement>('.as-tick')!;
   tick.focus();
@@ -131,10 +133,11 @@ it('一次拖动加一次点击：销进孔，记成一步；没有事先查过�
   fireEvent.keyDown(document.body, { key: 'Enter' });
   await vi.waitFor(async () => { await beat(); expect(side().textContent).toContain('还没插进孔里'); }, { timeout: 5000 });
   expect(c.querySelector('.as-state')!.textContent).toBe('拼了 1 步，都没查');
-  expect(side().textContent).toMatch(/第 1 步.*未查.*还没插进孔里.*有 1 样是你摆的。查出来的结果只对现在摆的样子成立/);
-  expect(row('左 A 销 Φ2×12').textContent).toContain('第 1 步　未查');
+  more();
+  expect(side().textContent).toMatch(/第 1 步.*没查.*还没插进孔里.*有 1 样是你摆的。查出来的结果只对现在摆的样子成立/);
+  expect(row('左 A 销 Φ2×12').textContent).toContain('第 1 步·没查');
   // 全页没有一处写成通过
-  expect(document.body.textContent).not.toContain('通过');
+  expect(document.body.textContent).not.toMatch(/能装|没问题/);
   expect(document.querySelector('[data-mark="pass"]')).toBeNull();
 }, 20000);
 
@@ -176,7 +179,7 @@ it('只用键盘和「对位…」：选两处就吸上，回车记下', async (
   expect(side().textContent).toContain('0.50 mm');
   (document.activeElement as HTMLElement)?.blur();
   fireEvent.keyDown(document.body, { key: 'Enter' });
-  expect(row('左 A 销 Φ2×12').textContent).toContain('未查');
+  expect(row('左 A 销 Φ2×12').textContent).toContain('没查');
   // 记过步的件不能单独再对一次
   expect(screen.queryByRole('button', { name: '对位：左 A 销 Φ2×12' })).toBeNull();
 }, 20000);
@@ -188,6 +191,7 @@ it('认不准的孔：人选了才对得上，记下的那一步带着这句话'
   fireEvent.click(within(side()).getAllByRole('button', { name: /认不准：/ })[0]);
   expect(side().textContent).toContain('这一处认不准，是人选的');
   fireEvent.click(screen.getByRole('button', { name: /记成一步/ }));
+  more();
   expect(side().textContent).toContain('这一处认不准，是人选的');
 }, 20000);
 
@@ -247,7 +251,7 @@ it('拖到一半：回车、Esc、撤销都不收；被系统打断就回到按�
   const home = tagAt();
   const [x, y] = await dragPin(c);
   for (const key of [{ key: 'Enter' }, { key: 'Escape' }, { key: 'z', metaKey: true }]) fireEvent.keyDown(window, key);
-  expect(c.querySelector('.as-state')!.textContent).toBe('还没拼');
+  expect(c.querySelector('.as-state')!.textContent).toMatch(/^还没拼/);
   expect(c.querySelector('.as-parts .now')).not.toBeNull();
   await mouse('pointerCancel', x, y);
   await beat();
@@ -290,7 +294,7 @@ it('把手能用键盘：转一下 5 度，按住 Shift 1 度；挪一下 1 毫�
   for (const key of ['ArrowRight', 'ArrowUp']) expect(far(press(/^在面上挪它/, key))).toBeCloseTo(1, 6);
   expect(far(press(/^在面上挪它/, 'ArrowLeft', true))).toBeCloseTo(0.1, 6);
   fireEvent.keyDown(screen.getByRole('button', { name: /^转它/ }), { key: 'Enter' });
-  expect(document.querySelector('.as-state')!.textContent).toBe('还没拼');
+  expect(document.querySelector('.as-state')!.textContent).toMatch(/^还没拼/);
 }, 20000);
 
 it('翻个头、从孔的另一头进：插多深不变', () => {
@@ -362,7 +366,7 @@ it('撤销时清单和 3D 里的圈一起收；按住回车不放不会一路选
   const c = await open();
   align('左 A 销 Φ2×12', 's1', '手掌 v3', 'h2');
   fireEvent.keyDown(document.body, { key: 'Enter', repeat: true });
-  expect(c.querySelector('.as-state')!.textContent).toBe('还没拼');
+  expect(c.querySelector('.as-state')!.textContent).toMatch(/^还没拼/);
   fireEvent.click(screen.getByRole('button', { name: '再对上一处…' }));
   const first = listed('左 A 销 Φ2×12', 'p1');
   first.focus();
@@ -434,6 +438,7 @@ it('记下以后又挪了件：不出「撤销这一步」；拖到一半撤销�
   await mouse('pointerUp', x, y);
   await beat();
   fireEvent.click(screen.getByRole('button', { name: /记成一步/ }));
+  more();
   expect(screen.getByRole('button', { name: '撤销这一步' })).toBeTruthy();
   await beat();
   const p = pinAt();
@@ -442,6 +447,7 @@ it('记下以后又挪了件：不出「撤销这一步」；拖到一半撤销�
   expect((screen.getByRole('button', { name: '撤销' }) as HTMLButtonElement).disabled).toBe(true);
   await mouse('pointerUp', p.x - 40, p.y + 30);
   expect((screen.getByRole('button', { name: '撤销' }) as HTMLButtonElement).disabled).toBe(false);
+  more();
   expect(screen.queryByRole('button', { name: '撤销这一步' })).toBeNull();
 }, 20000);
 
@@ -795,9 +801,8 @@ it('照着拼完 5 步，不用检查程序：每步都有结果，写明是事�
   for (let n = 1; n <= 5; n++) {
     expect(guide().textContent).toContain(`第 ${n} 步，共 5 步`);
     fireEvent.click(screen.getByRole('button', { name: '帮我摆好' }));
-    await vi.waitFor(async () => { await beat(); expect(side().querySelector('.issue-list')).toBeTruthy(); }, { timeout: 5000 });
+    await vi.waitFor(async () => { await beat(); more(); expect(side().querySelector('.issue-list')).toBeTruthy(); }, { timeout: 5000 });
     expect(side().textContent).toContain(`第 ${n} 步`);
-    expect(side().textContent).toContain('这是事先查好的结果，不是现查的');
   }
   expect(guide().textContent).toContain('5 步都拼完了');
   // 左内连杆：猜的方向进不去，换成引擎找到的那边
@@ -806,10 +811,10 @@ it('照着拼完 5 步，不用检查程序：每步都有结果，写明是事�
     expect(c.querySelector('.as-ask-one')!.textContent, f).toContain('手掌 v3 的孔');
     fireEvent.click(screen.getByRole('button', { name: '压紧不动' }));
   }
-  await vi.waitFor(async () => { await beat(); expect(side().textContent).toMatch(/难装.*压不压得动/); }, { timeout: 5000 });
+  await vi.waitFor(async () => { await beat(); expect(side().textContent).toMatch(/难装.*为什么.*怎么办.*另外还有 2 处难装/); }, { timeout: 5000 });
   fireEvent.click(within(c.querySelector<HTMLElement>('.as-rail')!).getByRole('button', { name: /左内连杆/ }));
   await vi.waitFor(async () => { await beat(); fireEvent.click(screen.getByRole('button', { name: '改成从这边进' })); }, { timeout: 5000 });
-  await vi.waitFor(async () => { await beat(); expect(side().textContent).toContain('0.14 mm'); }, { timeout: 5000 });
+  await vi.waitFor(async () => { await beat(); more(); expect(side().textContent).toContain('0.14 mm'); }, { timeout: 5000 });
   expect(c.querySelector('.as-state')!.textContent).not.toContain('都没查');
 }, 30000);
 

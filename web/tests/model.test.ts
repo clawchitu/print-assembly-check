@@ -66,10 +66,10 @@ describe('结论', () => {
   it('照抄引擎按步写的，动作号换成第几个动作；没写就不替它下结论', () => {
     const b = structuredClone(designBundle('original'));
     conclude(b, 14, '已查的都通过（只查了动作 14a、14c）');
-    expect(headline(buildModel(b), 14)).toBe('已查的都通过（只查了动作 1、3）');
+    expect(headline(buildModel(b), 14)).toBe('查过的都没问题（只查了动作 1、3）');
     conclude(b, 14, '');
     expect(headline(buildModel(b), 14)).toBe('报告没写这一步的结论，看下面每一条');
-    expect(headline(buildModel(b), 13)).toBe('未查：只写了装完的状态，没有检查');
+    expect(headline(buildModel(b), 13)).toBe('没查：只写了装完的状态，没有检查');
     delete b.report.plan;
     expect(headline(buildModel(b), 13)).toBe('这一步还没查');
   });

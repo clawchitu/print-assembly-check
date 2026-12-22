@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { type Action, MARK_LABEL } from '../model/model';
+import { type Action, ITEM_LABEL, MARK_LABEL } from '../model/model';
 import { StatusMark } from './StatusMark';
 
 export function ActionTabs({ actions, value, onPick }: { actions: Action[]; value: number; onPick: (n: number) => void }) {
@@ -25,7 +25,7 @@ export function ActionTabs({ actions, value, onPick }: { actions: Action[]; valu
         <button key={a.n} role="tab" aria-selected={a.n === value} tabIndex={a.n === value ? 0 : -1} onClick={() => onPick(a.n)}>
           <StatusMark mark={a.mark} />
           动作 {a.n}
-          <span className="sr-only">{MARK_LABEL[a.mark]}</span>
+          <span className="sr-only">{a.mark === 'pass' ? ITEM_LABEL.pass : MARK_LABEL[a.mark]}</span>
         </button>
       ))}
     </div>

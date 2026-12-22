@@ -89,7 +89,7 @@ it('「留不住」排在装不上后面、难装前面；不认识的类别照�
   Object.assign(fails[1], { category: 'melts', category_zh: '会化掉' });
   const m = buildModel(b);
   const got = fails.map((f) => m.issues.find((i) => i.id === f.id)!);
-  expect(got.map((i) => [i.category, failText(i)])).toEqual([['loose', '留不住'], ['other', '会化掉']]);
+  expect(got.map((i) => [i.category, failText(i)])).toEqual([['loose', '固定不住'], ['other', '会化掉']]);
   expect((['cannot_assemble', 'loose', 'hard'] as Mark[]).map(severity)).toEqual([...(['cannot_assemble', 'loose', 'hard'] as Mark[]).map(severity)].sort((x, y) => x - y));
   expect(tally(m, 14).find((t) => t.mark === 'other')).toMatchObject({ n: 1, label: '会化掉' });
   const { container } = render(<><StatusMark mark="loose" /><StepTable model={m} step={14} onStep={() => {}} /></>);

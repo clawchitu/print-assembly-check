@@ -1,0 +1,83 @@
+.gist {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+}
+.gist-word {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: var(--fs-title);
+}
+.gist-word > svg {
+  flex: none;
+  margin-top: 1px;
+}
+.gist-word b {
+  font-weight: 700;
+}
+.gist-row {
+  display: grid;
+  grid-template-columns: 3.6em minmax(0, 1fr);
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.gist-more {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  text-align: left;
+}
+.gist-more:hover span {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.gist-open {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.gist-open > svg {
+  flex: none;
+  margin-top: 3px;
+}
+/* 整段一起换行，别断在括号中间 */
+.gist .nowrap {
+  display: inline-block;
+}
+@media (max-width: 760px) {
+  .gist {
+    gap: 4px;
+  }
+}
+.gist-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+}
+/* 里面的问题卡自己带左右边距，贴着卡边放 */
+.gist-details {
+  width: calc(100% + 32px);
+  margin: 0 -16px;
+  border-top: 1px solid var(--line);
+}
+.gist-side {
+  display: grid;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+}
+.gist-side > h3 {
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+@media (pointer: coarse) {
+  .gist-more,
+  .gist-toggle {
+    min-height: 44px;
+  }
+}

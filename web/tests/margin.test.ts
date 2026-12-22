@@ -7,8 +7,7 @@ import sample from '../public/parts/walle_step14.json';
 import { Sent, askFor } from '../src/assemble/ask';
 import type { Features, Round } from '../src/assemble/features';
 import { marginOf } from '../src/assemble/margin';
-import { brief, fullText, outcomeOf } from '../src/assemble/outcome';
-import { stateText } from '../src/pages/Assemble';
+import { brief, fullText, outcomeOf, stateText } from '../src/assemble/outcome';
 import { align, onTable } from '../src/assemble/mate';
 import { HERE, moved, spun } from '../src/assemble/pose';
 import type { Checked } from '../src/assemble/service';
@@ -48,15 +47,15 @@ it('人说了靠它定位才交，写明是人说的', () => {
   expect(of(table).located_by).toBeUndefined();
   expect(of(say(table, 1, { snug: ['i1'] }))).toMatchObject({ located_by: ['i1'], from: { located_by: 'person' } });
 });
-it('没判的那一处不写成查过：结论、清单、顶上都带着「没判」', () => {
+it('没判的那一处不写成查过：结论、清单、顶上都带着「不判」', () => {
   const free = structuredClone(got);
   const item = free.report!.items.find((i) => i.id.endsWith('.passage'))!;
   Object.assign(item, { status: 'pass', category: null, reason: null, details: { located_by: [{ part: 'i1', gap_mm: 0.003 }] } });
   const now = brief({ at: 'done', got: free });
   expect(now).toMatchObject({ mark: 'pass', waived: [{ part: 'i1', gap: 0.003 }] });
-  expect(fullText(now)).toMatch(/^通过，1 处没判/);
-  expect(stateText([now])).toMatch(/^拼了 1 步：通过 1（有没判的/);
-  expect(JSON.stringify(outcomeOf(free).model!.issues.map((i) => i.title))).toContain('之间的没判');
+  expect(fullText(now)).toMatch(/^能装，1 处不判/);
+  expect(stateText([now])).toBe('拼了 1 步，都能装');
+  expect(JSON.stringify(outcomeOf(free).model!.issues.map((i) => i.title))).toContain('之间的空不判');
 });
 
 // 下面几条的点、方向、空多少，都是引擎对这个摆法真给的。点常落在孔口、轴端的棱边上，那里还有平面

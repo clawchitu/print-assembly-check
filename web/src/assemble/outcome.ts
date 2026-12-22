@@ -1,5 +1,6 @@
-// 引擎查完一步回来的东西 → 页面上写什么。没有报告、看不懂、缺东西的都算未查。
-import { MARK_LABEL, type Mark, type Model, buildModel, failText, issuesOf, markOf, worst } from '../model/model';
+// 引擎查完一步回来的东西 → 页面上写什么。没有报告、看不懂、缺东西的都算没查。
+import { gistOf, shortWord } from '../model/gist';
+import { MARK_LABEL, type Mark, type Model, buildModel, severity, worst } from '../model/model';
 import { BASE } from './ask';
 import type { State } from './checker';
 import type { Checked, Hole } from './service';
@@ -16,6 +17,8 @@ export interface Outcome {
   /** null：这一步没有报告 */
   model: Model | null;
   text: string;
+  /** 里面还有没查的：空隙小也好，都不能说「能装」 */
+  open: boolean;
   /** 靠了几处猜的 */
   guessed: number;
   /** 人说了靠它定位、所以没判的：和哪个件之间，量到空多少 */
@@ -75,7 +78,7 @@ function humanly({ report, assembly, holes }: Checked): Pick<Checked, 'report' |
   // 有一处没判的，不能和全查过的写得一样
   const items = said.items.map((i: { title: string; details?: unknown }) => {
     const free = waivedIn(i.details);
-    return free.length ? { ...i, title: `${i.title}（和 ${free.map((w) => label(w.part)).join('、')} 之间的没判）` } : i;
+    return free.length ? { ...i, title: `${i.title}（和 ${free.map((w) => label(w.part)).join('、')} 之间的空不判）` } : i;
   });
   return {
     // 备注里列着猜的几处，写的是字段名；页面自己有一张能改的
@@ -84,7 +87,7 @@ function humanly({ report, assembly, holes }: Checked): Pick<Checked, 'report' |
   };
 }
 
-const NONE: Outcome = { mark: 'unchecked', model: null, text: MARK_LABEL.unchecked, guessed: 0, waived: [] };
+const NONE: Outcome = { mark: 'unchecked', model: null, text: MARK_LABEL.unchecked, open: true, guessed: 0, waived: [] };
 function read(got: Checked): Outcome {
   if (!got.report || !got.assembly) return NONE;
   let model: Model;
@@ -101,17 +104,46 @@ function read(got: Checked): Outcome {
   const step = model.steps.find((s) => s.n === n);
   // 还缺东西的、有孔等人点名的，查出来的都过了也不能写通过。引擎自己多半也报未查，这里再保一道：页面写了「没答就是未查」
   const mark = worst([step?.mark ?? 'unchecked', ...(got.missing.some((m) => m.step === got.step) || got.holes.some((h) => h.named === false) ? (['unchecked'] as const) : [])]);
-  const first = issuesOf(model, n)[0];
-  return { mark, model, text: first && markOf(first) === mark && first.status === 'fail' ? failText(first) : mark === 'unchecked' && step?.checked ? '查了一部分' : MARK_LABEL[mark], guessed: got.guessed.length, waived: got.report.items.filter((i) => i.step === got.step).flatMap((i) => waivedIn(i.details)) };
+  return { mark, model, text: shortWord(model, n, mark), open: mark === 'unchecked' || gistOf(model, n).open !== '',
+    // 一项都没查成的，没有靠猜的结论
+    guessed: step?.checked ? got.guessed.length : 0, waived: got.report.items.filter((i) => i.step === got.step).flatMap((i) => waivedIn(i.details)) };
 }
 
 /** 这一步现在的记号和两三个字：步骤轨、零件清单、念出来的都用它 */
-export function brief(s: State | null): Pick<Outcome, 'text' | 'guessed' | 'waived'> & { mark: Mark | 'busy' } {
-  if (s?.at === 'busy') return { mark: 'busy', text: '正在查', guessed: 0, waived: [] };
+export function brief(s: State | null): Pick<Outcome, 'text' | 'open' | 'guessed' | 'waived'> & { mark: Mark | 'busy' } {
+  if (s?.at === 'busy') return { mark: 'busy', text: '正在查', open: true, guessed: 0, waived: [] };
   if (s?.at === 'done') return outcomeOf(s.got);
   return NONE;
 }
-/** 连着「有几处没判、有几处是猜的」一起说。没查的本来就没有结论，不用说 */
-export const fullText = (b: ReturnType<typeof brief>) => `${b.text}${b.waived.length ? `，${b.waived.length} 处没判` : ''}${b.guessed && b.mark !== 'unchecked' ? `，有 ${b.guessed} 处是猜的` : ''}`;
-/** 「没判的、猜的」：轨上、顶上写不下全句时用。都没有就是空的 */
-export const doubtsOf = (b: ReturnType<typeof brief>) => [b.waived.length && '没判的', b.guessed && b.mark !== 'unchecked' && '猜的'].filter(Boolean).join('、');
+/** 结论打了什么折扣：「1 处不判，有猜的」。没有就是空的。几处猜的、是哪几处，点开细节看 */
+export const doubtsOf = (b: Pick<Outcome, 'guessed' | 'waived'>) => [b.waived.length && `${b.waived.length} 处不判`, b.guessed && '有猜的'].filter(Boolean).join('，');
+/** 连着折扣一起说 */
+export const fullText = (b: ReturnType<typeof brief>, by = '，') => [b.text, doubtsOf(b)].filter(Boolean).join(by);
+
+export type Now = ReturnType<typeof brief>;
+/** 顶上那一句：拼了几步，只说最重的一件事。没查完的不说「能装」 */
+export function stateText(all: Now[]): string {
+  const n = all.length;
+  const at = (f: (a: Now) => boolean) => all.flatMap((a, i) => (f(a) ? [i + 1] : []));
+  const bad = [...all].filter((a) => a.mark !== 'busy' && a.mark !== 'low_margin' && severity(a.mark) < severity('unchecked')).sort((a, b) => severity(a.mark as Mark) - severity(b.mark as Mark))[0];
+  if (bad) return `拼了 ${n} 步：第 ${at((a) => a.text === bad.text).join('、')} 步${bad.text}`;
+  const [busy, open, small] = [at((a) => a.mark === 'busy'), at((a) => a.mark === 'unchecked'), at((a) => a.mark === 'low_margin')];
+  if (all.every((a) => a.text === MARK_LABEL.unchecked)) return `拼了 ${n} 步，都没查`;
+  if (busy.length) return `拼了 ${n} 步，正在查第 ${busy.join('、')} 步`;
+  const tight = small.length ? `${small.length} 步${all[small[0] - 1].text}` : '';
+  if (open.length) {
+    const none = at((a) => a.text === MARK_LABEL.unchecked).length;
+    return `拼了 ${n} 步，${[tight || '查过的没问题', open.length > none && `${open.length - none} 步没查完`, none && `${none} 步没查`].filter(Boolean).join('，')}`;
+  }
+  // 空隙小的那几步里还有没查的，就不说「能装」
+  if (all.some((a) => a.open)) return small.length === n ? `拼了 ${n} 步：${n > 1 ? '都' : ''}${all[0].text}` : `拼了 ${n} 步，${tight || '还有没查的'}`;
+  return `拼了 ${n} 步，都能装${tight && `，${tight}`}`;
+}
+/** 各有几步，和头一个是第几步 */
+export function countNow(all: Now[]): { now: Now; n: number; at: number }[] {
+  const by = new Map<string, { now: Now; n: number; at: number }>();
+  all.forEach((now, i) => by.set(now.text, { now, at: i + 1, ...by.get(now.text), n: (by.get(now.text)?.n ?? 0) + 1 }));
+  return [...by.values()].sort((a, b) => (a.now.mark === 'busy' ? 99 : severity(a.now.mark)) - (b.now.mark === 'busy' ? 99 : severity(b.now.mark)));
+}
+/** 等整套装完才能判的，每一步都有：整页只说一次 */
+export const waitsForAll = (model: Model | null) => !!model?.issues.some((i) => i.check === 'held' && i.status === 'unchecked' && /等整套装完/.test(i.reason));

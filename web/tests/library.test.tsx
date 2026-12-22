@@ -96,7 +96,7 @@ it('没量过的直说，照标准画的不多说；每个数都写着从哪来'
     }
   }
   const pa = groups.find((g) => g.family === 'tapping')!;
-  expect(pa.items[0].sizes.map((s) => sourceText(s, 'tapping'))).toEqual(Array(4).fill('没量过'));
+  expect(pa.items[0].sizes.map((s) => sourceText(s, 'tapping'))).toEqual(Array(4).fill('标称，没量过'));
 });
 
 it('网站上：搜、挑、放到台上；没有现查的结果，照着拼照样往下走；能拿走', async () => {
@@ -106,14 +106,14 @@ it('网站上：搜、挑、放到台上；没有现查的结果，照着拼照�
   fireEvent.change(within(shelf()).getByRole('searchbox'), { target: { value: 'pa3 8' } });
   fireEvent.click(within(shelf()).getByRole('button', { name: 'PA3×8 圆头自攻' }));
   const card = shelf().querySelector('.as-item')!;
-  expect(card.textContent).toContain('装它的那一步会写未查');
-  expect(card.textContent).toMatch(/长，连头10\.1 mm没量过/);
+  expect(card.textContent).toContain('装它的那一步会写没查');
+  expect(card.textContent).toMatch(/长，连头10\.1 mm标称，没量过/);
   expect(card.querySelector('details')!.textContent).toContain('出处：');
   press('放到台上');
   await until(() => expect(list()).toEqual([...sample.parts.map((p) => p.name), 'PA3×8 圆头自攻']));
   expect(document.querySelector('.as-head')!.textContent).toContain('样例零件，结果是事先查好的');
   press('帮我摆好');
-  await until(() => expect(document.querySelector('.as-side')!.textContent).toContain('这是事先查好的结果'));
+  await until(() => expect(document.querySelector('.as-side')!.textContent).toMatch(/空隙小.*为什么.*怎么办/));
   press('关上标准件');
   expect(shelf()).toBeNull();
   press('PA3×8 圆头自攻');

@@ -60,11 +60,13 @@ it('点一步到最重的那条，后退回到总览，不离开这份报告', a
   expect(location.pathname + location.hash).toBe(AT);
 });
 
+const details = () => fireEvent.click(screen.getByRole('button', { name: '点开看细节' }));
 it('没有不通过的一步：停在没查得最多的那个原因上，后退也回到总览', async () => {
   open();
   fireEvent.click(row('拧螺丝'));
   expect(whole()).toBe(false);
-  expect(screen.getByRole('button', { name: /没查的原因：孔径是估的/ }).getAttribute('aria-expanded')).toBe('true');
+  details();
+  expect(screen.getByRole('button', { name: /为什么没查：孔径是估的/ }).getAttribute('aria-expanded')).toBe('true');
   await waitFor(() => expect(seen.props.scene.labels.map((l: any) => l.lines)).toEqual([['螺丝', '没查']]));
   await back();
 });
@@ -93,6 +95,7 @@ it('点进去的那一步只有一个没查的原因、只有一条：那一条�
   history.pushState(null, '', AT);
   render(<Bench model={one} issueId={null} samples={[]} />);
   fireEvent.click(row('拧螺丝'));
+  details();
   expect(document.querySelector('.unchecked-head')!.getAttribute('aria-expanded')).toBe('true');
   expect(location.hash).toBe('#1b.pin');
 });
@@ -109,6 +112,6 @@ it('余量小在步骤轨、总览、3D 牌子上都是轻一档的样子，装�
   expect(red('2a.path')).not.toContain('bad slight');
   const { container } = render(<><StepTable model={both} step={null} onStep={() => {}} /><StepRail model={both} step={1} onStep={() => {}} /></>);
   const looks = [...container.querySelectorAll('.bad-text, .cell .bad')].map((e) => [e.textContent, e.classList.contains('slight')]);
-  expect(looks).toEqual(expect.arrayContaining([['余量小', true], ['装不上', false]]));
-  expect(looks.filter(([t]) => t === '余量小').every(([, s]) => s)).toBe(true);
+  expect(looks).toEqual(expect.arrayContaining([['空隙小', true], ['装不上', false]]));
+  expect(looks.filter(([t]) => t === '空隙小').every(([, s]) => s)).toBe(true);
 });

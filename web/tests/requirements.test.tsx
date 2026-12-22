@@ -6,7 +6,7 @@ import { type Model, buildModel } from '../src/model/model';
 import { changeText } from '../src/model/requirements';
 import type { Bundle, Change } from '../src/model/types';
 import { Compare } from '../src/pages/Compare';
-import { Verdict } from '../src/ui/Verdict';
+import { Agreed, Verdict } from '../src/ui/Verdict';
 import { design, designBundle, stubCompare } from './fixtures';
 
 const NOT_PASS = '结果只供参考，不算通过';
@@ -24,7 +24,7 @@ describe('页面上看得出要求确认没确认', () => {
     ['agreed_then_fix_slip_boss', ' 确认的有 1 处不一样，要重新确认', true],
     ['agreed_record_broken', '装配要求的确认记录坏了或被改过，要重新确认', true],
   ])('%s', (name, says, warns) => {
-    const { container } = render(<Verdict model={design(name)} step={14} />);
+    const { container } = render(<><Verdict model={design(name)} step={14} /><Agreed model={design(name)} /></>);
     const line = container.querySelector('.verdict-base')!.textContent!;
     expect(line).toContain(says);
     expect(line.includes(NOT_PASS)).toBe(warns);
@@ -32,8 +32,8 @@ describe('页面上看得出要求确认没确认', () => {
   });
   it('锁定了也不说通过，没查的照样写', () => {
     const { container } = render(<Verdict model={design('agreed')} step={14} />);
-    expect(container.textContent).toContain('其余 27 步未查');
-    expect(container.querySelector('.verdict-base')!.textContent).not.toContain('通过');
+    expect(container.textContent).toContain('其余 27 步都没查');
+    expect(container.textContent).not.toMatch(/通过|能装/);
   });
   it('变过的，列得出哪里变了', () => {
     const { container } = render(<Verdict model={design('agreed_then_fix_slip_boss')} step={14} />);
