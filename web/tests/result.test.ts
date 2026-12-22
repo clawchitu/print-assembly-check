@@ -14,7 +14,7 @@ const changed = (by: Record<string, Partial<CheckedItem>>, rest: Partial<Checked
 
 it('碰了：谁碰谁、在哪、改成多少不碰（查过的才说），后面的写没查', () => {
   const t = say(bad.checked);
-  expect(t).toMatchObject({ mark: 'fail', head: '会碰：手掌底板碰肩模块', why: '肘转到 −118.8°，手掌底板碰到肩模块（第 2 行，第 6.30 秒）', how: '肘只转到 −115°（查过：整段不碰）', open: '还有 4 项没查，6.30 秒以后的也没查', rows: ['pass', 'fail', 'unchecked'] });
+  expect(t).toMatchObject({ mark: 'fail', head: '会碰：手掌底板碰肩模块', why: '肘转到 −118.8°，手掌底板碰到肩模块（第 2 行，第 6.30 秒）', how: '肘只转到 −115°（查过：整段不碰）', open: '还有 10 项没查，6.30 秒以后的也没查', rows: ['pass', 'fail', 'unchecked'] });
   expect(t.better).toBe(good.motion);
   expect(t.segs.map((s) => [s.from, s.to, s.kind])).toEqual([[0, 6.299, 'clear'], [6.299, 9.5, 'open']]);
 });
@@ -47,7 +47,7 @@ it('绿的只画到引擎证明过的那一刻，每一处都算', () => {
 });
 it('整段不碰但有没查的：先说不碰，顶上写没查完，不给绿勾', () => {
   const t = say(good.checked, good.motion);
-  expect(t).toMatchObject({ mark: 'unchecked', head: '没查完', why: '整段不碰；还有 3 项没查', how: '补上舵机的行程和转速再查；齿面还不会查' });
+  expect(t).toMatchObject({ mark: 'unchecked', head: '没查完', why: '整段不碰；还有 9 项没查', how: '补上舵机的行程和转速再查；齿面还不会查' });
   expect(t.segs).toEqual([{ from: 0, to: 9.5, kind: 'clear' }]);
 });
 it('都查了都过了才是绿勾；时间到了没查完的不是', () => {

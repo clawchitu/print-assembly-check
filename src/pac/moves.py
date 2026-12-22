@@ -17,16 +17,16 @@ from typing import Any
 import build123d as bd
 import numpy as np
 
-from . import __version__, geom, turning
+from . import __version__, geom, strain, turning
 from .core import CATEGORY_ZH, FAIL, LOW, PASS, STATUS_ZH, UNCHECKED
 from .gears import TIP_TOL, axis_line, meshing
 from .joints import JointError, Linkage, check_angles
-from .package import Package, _unique_keys, parse_dim
+from .package import Dim, Package, PackageError, _unique_keys, parse_dim
 from .text import canonical, one_line
 from .turning import Between, Found, Late, Pair, Stretch, between, follow, skin
 
 SCHEMA, REPORT = "pac.motion/1", "pac.motion-report/1"
-RULES = 1                       # goes up when the same input gets another answer
+RULES = 2                       # goes up when the same input gets another answer
 MOST_ROWS, MOST_SECONDS, MOST_BYTES = 2000, 600.0, 1_000_000
 LEAST_SECONDS, MOST_DEGREES = 0.001, 3600.0      # of a row in which something moves, so that there is time to look at; and of any angle
 GAP = 1.0                       # mm that parts of different links keep while they move, when rules.motion_min_gap does not say (what xiaobu's arm was designed with)
@@ -58,6 +58,7 @@ class Motion:
     name: str
     rows: list[Row]
     raw: dict
+    load: strain.Load | None = None     # what is in the hand; None = the table does not say
 
     @property
     def seconds(self) -> float:
@@ -88,8 +89,8 @@ def read(source: dict | Path | str, pkg: Package, arm: Linkage) -> Motion:
             raise MotionError(f"读不了动作表：{getattr(exc, 'strerror', None) or exc}") from exc
     if not isinstance(source, dict) or source.get("schema") != SCHEMA:
         raise MotionError(f"动作表的 schema 要写 {SCHEMA}")
-    if extra := sorted(set(source) - {"schema", "name", "start", "rows"}):
-        raise MotionError(f"动作表里有不认识的字段 {extra[0]!r}（认识的有：schema、name、start、rows）")
+    if extra := sorted(set(source) - {"schema", "name", "start", "rows", "load"}):
+        raise MotionError(f"动作表里有不认识的字段 {extra[0]!r}（认识的有：schema、name、start、rows、load）")
     rows = source.get("rows")
     if not isinstance(rows, list) or not rows:
         raise MotionError("动作表里一行都没有")
@@ -137,7 +138,24 @@ def read(source: dict | Path | str, pkg: Package, arm: Linkage) -> Motion:
             raise MotionError(f"整段动作最多 {MOST_SECONDS:g} 秒，到第 {n} 行已经超了")
         out.append(Row(n, clock, end, until, arm.angles(now), arm.angles(to)))
         now, clock = to, until
-    return Motion(source.get("name") or "动作", out, source)
+    return Motion(source.get("name") or "动作", out, source, _load(source["load"], pkg) if "load" in source else None)
+
+
+def _load(raw: Any, pkg: Package) -> strain.Load:
+    if not isinstance(raw, dict) or "grams" not in raw:
+        raise MotionError("load 要写 {grams 几克, on 拿在哪个件上, at 重心在哪}；空手写 {\"grams\": 0}")
+    if extra := sorted(set(raw) - {"grams", "on", "at"}):
+        raise MotionError(f"load 里有不认识的字段 {extra[0]!r}（认识的有：grams、on、at）")
+    if "on" in raw and (not isinstance(raw["on"], str) or raw["on"] not in pkg.parts):
+        raise MotionError(f"load 写着拿在 {raw['on']!r} 上，可是没有这个件")
+    at = raw.get("at")
+    if at is not None and (not isinstance(at, list) or len(at) != 3 or not all(map(_number, at))):
+        raise MotionError("load 的 at 要写成三个数 [x, y, z]：重心在画的样子里的坐标")
+    try:
+        grams = Dim(0.0, "drawing") if _number(raw["grams"]) and raw["grams"] == 0 else parse_dim(raw["grams"], "load.grams")
+    except PackageError as exc:
+        raise MotionError(str(exc)) from exc
+    return strain.Load(grams, raw.get("on"), None if at is None else tuple(map(float, at)))
 
 
 # ---------------------------------------------------------------- limits
@@ -197,10 +215,10 @@ def servos(pkg: Package, arm: Linkage, rows: list[Row]) -> list[dict]:
             if j.servo is None or need == 0:
                 continue
             some, spec, name = True, pkg.standard[j.servo], one_line(j.label)
-            raw = [spec["travel_deg"]] if "travel_deg" in spec and key == "travel" else list(spec.get("speed_dps", {}).values()) if key == "speed" else []
+            raw = [spec["travel_deg"]] if "travel_deg" in spec and key == "travel" else [v for u, v in spec.get("speed_dps", {}).items() if pkg.volts in (None, u)] if key == "speed" else []
             dims = [parse_dim(r, key) for r in raw]
             if not dims:
-                open_.append(f"{name}的舵机没写{'行程' if key == 'travel' else '转速'}")
+                open_.append(f"{name}的舵机没写{'行程' if key == 'travel' else '转速' if pkg.volts is None else f'{pkg.volts} V 的转速'}")
             elif need > max(d.hi for d in dims) + 1e-9 and all(d.trusted for d in dims):
                 bad.append(f"{name}要 {_deg(need)} {unit}，舵机最多 {_deg(max(d.hi for d in dims))}")
             elif need > min(d.lo for d in dims) + 1e-9 or not all(d.trusted for d in dims):
@@ -251,7 +269,7 @@ class Clear:
         self.teeth = self._teeth()
         self.torn: list[tuple[str, str]] = []           # a pin and its hole that part when the joints turn as described
         self.looks: list[_Look] = []
-        sides: dict[tuple, tuple[dict[str, bd.Shape], turning.Skin]] = {}
+        self.sides = sides = {}                         # {(link, model): (its parts, their skin)}
         for link, names in arm.links.items():
             for model in ("exact", "envelope", "schematic"):
                 shapes, drawn = {}, {}
@@ -411,7 +429,8 @@ class Clear:
 def fingerprint(pkg: Package, motion: Any) -> str:
     """The same joints, the same motion, the same parts and the same engine: the same result."""
     said = {"engine": __version__, "rules": RULES, "motion": motion, "gap": min_gap(pkg), "servos": {j.servo: pkg.standard[j.servo] for j in pkg.joints if j.servo},
-            **{k: pkg.data.get(k) for k in ("joints", "gears", "poses", "fixed")}, "parts": {n: [p.sha256_found, p.model] for n, p in pkg.parts.items()}}
+            "weights": {n: [pkg.data["parts"][n].get(k) for k in ("mass_g", "density_gcm3")] + [pkg.standard.get(p.spec, {}).get("mass_g")] for n, p in pkg.parts.items()}, "share": strain.share(pkg),
+            **{k: pkg.data.get(k) for k in ("joints", "gears", "poses", "fixed", "up", "volts", "wires")}, "parts": {n: [p.sha256_found, p.model] for n, p in pkg.parts.items()}}
     return "m-" + hashlib.sha256(canonical(said)).hexdigest()[:16]
 
 
@@ -428,15 +447,18 @@ def check(pkg: Package, motion: dict | Path | str, patience: float = PATIENCE, p
     if not stretches and not arm.beyond(m.rows[0].angles):         # it begins at a limit and goes on from there
         stretches = [Stretch(m.rows[0].n, 0.0, 0.0, m.rows[0].angles, m.rows[0].angles)]
     until = time.monotonic() + patience
+    clear, found = None, None
     if stretches:
         clear = prepared or Clear(pkg, arm, min_gap(pkg))
         found = clear.run([stretches], until)
         items = [*_clear_items(clear, found, [stretches], until, None, over), *_gear_items(pkg, arm, [stretches])]
     else:
         items = [_item(k, title, UNCHECKED, "开始的姿势就超了限位，没查") for k, title in (("clear", CLEAR), ("gap", ROOM.format(min_gap(pkg))))]
-    items = [limits(arm, m.rows), *servos(pkg, arm, m.rows), *items]
     # the time may also have run out later, over how much further it could go: then that is not said
-    return _report(pkg, m.name, m.raw, m.seconds, items, None, not stretches or found.late is None and time.monotonic() < until)
+    done = not stretches or found.late is None and time.monotonic() < until
+    more, late = strain.strain(pkg, arm, m.load, stretches, over, clear, until)
+    items = [limits(arm, m.rows), *servos(pkg, arm, m.rows), *items, *(_item(*i) for i in more)]
+    return _report(pkg, m.name, m.raw, m.seconds, items, None, done and not late)
 
 
 def sweep(pkg: Package, patience: float = SWEEP_PATIENCE) -> dict:
@@ -655,7 +677,10 @@ def _report(pkg: Package, name: str, raw: dict, seconds: float, items: list[dict
     first = f"{one_line(name)}：{STATUS_ZH[overall]}。" + (f"{len(ways)} 段单独转" if ways is not None else f"一共 {seconds:.2f} 秒") + f"，不通过 {n[FAIL]}，未查 {n[UNCHECKED]}，通过 {n[PASS]}。"
     if ways is not None:
         first += "两个关节一起转的组合没查。"
-    first += "线够不够长、会不会被夹，舵机吃不吃力，起步急停，这些都还不会查。"
+        first += "线够不够长、舵机吃不吃力，体检里不算。"
+    first += "起步急停的冲力、夹东西的力、线会不会被夹，都还不会查。"
+    if (raw.get("load") or {}).get("grams"):
+        first += "手上拿的东西会不会碰到别的，没查。"
     mark = {PASS: "通过", FAIL: "不通过", UNCHECKED: "未查"}
     lines = [first, *(f"- {i['category_zh'] or mark[i['status']]}｜{i['title']}：{i['summary'].removeprefix('未查：')}" for i in items)]
     if ways is not None:

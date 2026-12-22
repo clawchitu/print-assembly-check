@@ -76,7 +76,7 @@ uv run pac check fixtures/walle_step14 --step 14
 - 压入力：不猜。「压不压得动」通过，只表示没有几处紧配合同时压、过盈没超限，不表示力气够。
 - 手够不够得着：不查，报告里也不会提。
 - 强度、寿命。
-- 动起来以后线够不够长、会不会被夹，舵机吃不吃力，齿轮转起来齿和齿碰不碰。写了关节的，动起来件和件碰不碰能查：`pac motion check`，见 [docs/motion-format.md](docs/motion-format.md)。
+- 动起来以后线会不会被夹，起步急停的冲力，夹不夹得住，齿轮转起来齿和齿碰不碰。写了关节的，动起来件和件碰不碰、舵机停着托不托得住、线够不够长能查：`pac motion check`，见 [docs/motion-format.md](docs/motion-format.md)。
 - 活动件只算平移，不算绕着别的点转。
 
 已知的小缺口记在 [docs/TODO.md](docs/TODO.md)。它是打印前的一道筛子，不能代替试装。
