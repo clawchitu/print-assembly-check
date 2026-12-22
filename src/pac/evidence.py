@@ -79,7 +79,7 @@ ENGINE = {
     "gears.HEIGHTS": ("沿高度切几刀看齿", "刀", "guess", "自己推的"),
     "gears.RING": ("看齿时切片厚度的一半", "mm", "guess", "自己定的计算精度"),
     "plug.CABLE": ("线至少这么粗（半径）", "mm", "guess", "自己估的：细的 USB 线直径 2 到 3"),
-    "plug.WAY_OUT": ("线能直着走这么远就算出得去", "mm", "guess", "自己估的"),
+    "plug.WAYS": ("插头和线往侧面试几个方向", "个", "guess", "自己定的：每 30° 一个"),
     "stackups.STEP": ("范围里每隔这么远试一个尺寸", "mm", "guess", "自己推的：只在两件靠得近时用"),
     "stackups.PRESS": ("螺丝再往前推这么多就碰到的，算它的头压着", "mm", "guess", "自己推的：比图上的取整误差大，比缝小"),
     "stackups.CLOSER": ("近了不到这么多不算变近", "mm", "guess", "自己定的计算精度"),

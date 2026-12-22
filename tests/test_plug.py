@@ -19,12 +19,12 @@ def wall(at, **k):
     return box(at, at + 2, k.get("y", -20), 20, -20, 20)
 
 
-def plug(root, there, usb=(), port=(), model="exact", change=None, step="20"):
+def plug(root, there, usb=(), port=(), model="exact", change=None, step="20", goes_in=None):
     build(root, {**BASE, "board": box(30, 50, -10, 10, -1, 1), **there}, HOLES)
     f = root / "assembly.json"
     d = json.loads(f.read_text(encoding="utf-8")) | {"schema": "pac.assembly/2"}
     d["parts"]["board"].update(kind="bought", model=model)
-    d["standard_parts"]["usb"] = {k: v for k, v in (USB | dict(usb)).items() if v}
+    d["standard_parts"]["usb"] = {k: v for k, v in (USB | dict(usb) | {"insert_length": goes_in}).items() if v}
     d["steps"].append({"id": "20", "action": "connect", "plug": "usb", "to": "board", "port": PORT | dict(port)})
     if change:
         change(d)
@@ -32,13 +32,46 @@ def plug(root, there, usb=(), port=(), model="exact", change=None, step="20"):
     return load(root) if step is None else {i.id: i for i in run_checks(load(root), step)}["20.plug"]
 
 
-@pytest.mark.parametrize("at, status", [(8.5, FAIL), (25.9, FAIL), (26.1, UNCHECKED), (33.9, UNCHECKED), (34.1, PASS)])
+@pytest.mark.parametrize("at, status", [(8.5, FAIL), (25.9, FAIL), (26.1, UNCHECKED), (33.9, UNCHECKED), (34.1, UNCHECKED)])
 def test_room_in_front(tmp_path, at, status):
-    """26 mm is the least the plug and its cable can do with, 34 the most they can ask for."""
+    """26 mm is the least the plug and its cable can do with, 34 the most they can ask for. Then the plug still has to
+    get there, and how far it goes into the port is not said."""
     i = plug(tmp_path, {"rib": wall(50 + at)})
     assert i.status == status
+    assert ("beside" in i.details) == (26 < at < 34) and (i.details.get("fields") == ["standard_parts.usb.insert_length"]) == (at > 34)
     if status == FAIL:
         assert i.category == CANNOT and i.details["room_mm"] == pytest.approx(at, abs=0.01) and i.evidence.parts == ["rib"] and len(i.evidence.anchors) == 2 and i.unknowns
+
+
+@pytest.mark.parametrize("at, depth, status, why", [
+    (39.9, 6, UNCHECKED, "一共空 40.00 mm"), (40.1, 6, PASS, "从旁边送到口前面"), (40.1, {"value": 6, "source": "measured", "range": [5, 7]}, UNCHECKED, "一共空 41.00 mm"),
+    (60, {"value": 6, "source": "estimated"}, UNCHECKED, "是估的"), (60, None, UNCHECKED, "说明里没写")])
+def test_from_a_side_it_has_to_back_off_first(tmp_path, at, depth, status, why):
+    """By as much as goes into the port, with all of its cable's bend still behind it."""
+    i = plug(tmp_path, {"rib": wall(50 + at)}, goes_in=depth)
+    assert i.status == status and why in i.summary
+    assert ("fields" in i.details) == (why in ("是估的", "说明里没写"))
+
+
+def test_what_goes_into_the_port_takes_up_room_too(tmp_path):
+    """Backed off by 6 mm its front still stands in a collar of 5.9 mm; and a ring in between is in the way of all of it."""
+    collar = box(50, 55.9, -10, 10, -10, 10) - box(49, 57, -7, 7, -7, 7)
+    for k, port in enumerate(({}, {"wide": [0, 1, 0]})):
+        assert plug(tmp_path / f"a{k}", {"collar": collar, "rib": wall(91)}, port=port, goes_in=6).status == UNCHECKED
+    ring, thin = box(75, 79, -10, 10, -10, 10) - box(74, 80, -2, 2, -2, 2), {"width": 10, "height": 10, "body_length": 15, "bend_room": 8}
+    assert plug(tmp_path / "b", {"ring": ring, "rib": wall(110)}, thin, goes_in=31).status == UNCHECKED
+
+
+def test_a_side_that_is_met_is_no_matter_of_length(tmp_path):
+    port = {"wide": [0, 1, 0]}
+    i = plug(tmp_path / "a", {"rib": wall(60, y=4)}, port=port)
+    assert i.status == FAIL and "长的那条边" in i.summary and "线弯" not in i.summary and [s["key"] for s in i.suggestions] == ["make_room"] and i.evidence.limits[0]["value"] == 18
+    i = plug(tmp_path / "far", {"rib": wall(60, y=4), "back": wall(80)}, port=port)          # what is on the axis is far enough away
+    assert i.status == FAIL and i.evidence.parts == ["rib"] and "线弯" not in i.summary
+    import build123d as bd
+    i = plug(tmp_path / "slanted", {"rib": bd.Pos(62, 0, 0) * bd.Rot(0, 0, 20) * bd.Box(2, 60, 40)}, port=port)
+    assert i.status == FAIL and "线弯" in i.summary and len(i.suggestions) == 2
+    assert plug(tmp_path / "b", {"rib": wall(68.02, y=4)}, port=port | {"point": [50.05, 0, 0]}).status == UNCHECKED       # 18.02 from the board, and it is 18 long
 
 
 def test_beside_the_plug_depends_on_how_it_is_turned(tmp_path):
@@ -52,7 +85,8 @@ def test_port_that_may_be_a_little_off(tmp_path):
     assert plug(tmp_path / "a", {"rib": wall(75.2)}, model="schematic").status == UNCHECKED      # 25.2 mm, and maybe 26.2
     i = plug(tmp_path / "b", {"rib": wall(74.8)}, model="schematic")
     assert i.status == FAIL and "再差 1 mm 也不够" in i.summary
-    assert plug(tmp_path / "c", {"rib": wall(84.5)}, model="schematic").status == UNCHECKED and plug(tmp_path / "d", {"rib": wall(85.1)}, model="schematic").status == PASS
+    assert plug(tmp_path / "c", {"rib": wall(84.5)}, model="schematic").status == UNCHECKED and plug(tmp_path / "d", {"rib": wall(85.1)}, model="schematic").status == UNCHECKED
+    assert [plug(tmp_path / f"e{k}", {"rib": wall(at)}, model="schematic", goes_in=6).status for k, at in enumerate((90.9, 91.1))] == [UNCHECKED, PASS]
 
 
 @pytest.mark.parametrize("model", ["envelope", "schematic"])
@@ -107,7 +141,7 @@ def test_into_a_part_that_is_not_there_yet(tmp_path):
 
 @pytest.mark.parametrize("x, want", [(49.95, PASS), (50.0, PASS)])
 def test_port_written_a_hair_inside(tmp_path, x, want):
-    assert plug(tmp_path, {"rib": wall(90)}, port={"point": [x, 0, 0]}).status == want
+    assert plug(tmp_path, {"rib": wall(95)}, port={"point": [x, 0, 0]}, goes_in=6).status == want
 
 
 def test_port_that_looks_into_the_board(tmp_path):
@@ -131,9 +165,78 @@ def test_cable_that_cannot_get_out(tmp_path):
     tube = box(50, 86, -12, 12, -12, 12) - box(49, 84.2, -8, 8, -8, 8)
     i = plug(tmp_path, {"tube": tube})
     assert i.status == UNCHECKED and "出不去" in i.reason
-    assert plug(tmp_path / "b", {"tube": tube - box(70, 90, 0, 20, -8, 8)}).status == PASS
+    assert plug(tmp_path / "b", {"tube": tube - box(70, 90, 0, 20, -8, 8)}).status == UNCHECKED  # only the cable fits
+    long = box(50, 96, -12, 12, -12, 12) - box(49, 94.2, -8, 8, -8, 8)
+    assert plug(tmp_path / "c", {"tube": long - box(50, 95, 0, 20, -8, 8)}, goes_in=6).status == PASS
+    assert plug(tmp_path / "d", {"tube": long - box(65, 95, 0, 20, -8, 8)}, goes_in=6).status == UNCHECKED
 
 
 def test_corner_of_the_plug_counts(tmp_path):
     """12 by 6: its corner is 6.7 from the axis."""
     assert plug(tmp_path, {"rib": wall(55, y=6.4)}).status == UNCHECKED
+
+
+@pytest.mark.parametrize("wide", [[0, 1, 0], [0, 0, 1]])
+def test_rectangular_window(tmp_path, wide):
+    y, z = (6.5, 3.5) if wide[1] else (3.5, 6.5)
+    shell = wall(53) - box(52, 56, -y, y, -z, z)
+    assert plug(tmp_path / "known", {"s": shell}, port={"wide": wide}).status == PASS
+    assert plug(tmp_path / "turned", {"s": shell}, port={"wide": [0, wide[2], wide[1]]}).status == FAIL
+    assert plug(tmp_path / "unknown", {"s": shell}).status == UNCHECKED
+    with pytest.raises(PackageError, match="perpendicular"):
+        plug(tmp_path / "bad", {}, port={"wide": [1, 0, 0]})
+
+
+# through a hole of 16 mm in the end of a closed case: no hand gets in there, and the text says that was not looked at
+@pytest.mark.parametrize("length,d,entry,cable", [(36, 16, "straight", True), (36, 3, None, True), (66, 0, None, False)])
+def test_cable_can_leave_but_plug_cannot_enter(tmp_path, length, d, entry, cable):
+    import build123d as bd
+    from synth import cyl
+    end = 50 + length
+    case = box(25, end + 2, -14, 14, -14, 14) - box(28, end, -12, 12, -12, 12)
+    if d:
+        case -= bd.Rot(0, 90, 0) * cyl(d / 2, end - 1, end + 3)
+    item = plug(tmp_path, {"case": case})
+    assert (item.details["entry"], item.details["cable_clear"]) == (entry, cable)
+    assert item.status == (PASS if entry and cable else UNCHECKED)
+
+
+@pytest.mark.parametrize("wide", [None, [0, 1, 0], [0, 1, 1], [0, 3, 1]])
+def test_in_from_above_whatever_way_it_is_turned(tmp_path, wide):
+    """An open box: the only way in is from above, then towards the port."""
+    tray = box(20, 160, -30, 30, -15, 40) - box(23, 157, -27, 27, -12, 41)
+    port = {"wide": wide} if wide else {}
+    assert plug(tmp_path / "open", {"tray": tray}, port=port, goes_in=6).status == PASS
+    assert plug(tmp_path / "shut", {"tray": tray, "lid": box(20, 160, -30, 30, 40, 43)}, port=port, goes_in=6).status == UNCHECKED
+
+
+def test_the_wide_side_is_the_longer_one(tmp_path):
+    """Whichever of the two is written as the width."""
+    tall, shell = {"width": 6, "height": 12}, wall(53) - box(52, 56, -6.5, 6.5, -3.5, 3.5)
+    assert plug(tmp_path / "a", {"s": shell}, tall, {"wide": [0, 1, 0]}).status == PASS
+    assert plug(tmp_path / "b", {"s": shell}, tall, {"wide": [0, 0, 1]}).status == FAIL
+    either = {"width": {"value": 9, "source": "measured", "range": [6, 12]}, "height": {"value": 9, "source": "measured", "range": [6, 12]}}
+    assert plug(tmp_path / "c", {"s": shell}, either, {"wide": [0, 1, 0]}).status == UNCHECKED
+
+
+@pytest.mark.parametrize("usb, half, r", [({}, (6.3, 3.3), 1.5), ({}, (6.3, 3.3), 3.2), ({"width": 8, "height": 8}, (4.3, 4.3), 4.29)])
+def test_only_the_corners_are_in_the_way(tmp_path, usb, half, r):
+    """Plugs have round corners, and how round is not said."""
+    import build123d as bd
+    hole = bd.Pos(54, 0, 0) * bd.Rot(0, 90, 0) * bd.extrude(bd.RectangleRounded(2 * half[1], 2 * half[0], r), 5, both=True)
+    assert plug(tmp_path, {"s": wall(53) - hole}, usb, {"wide": [0, 1, 0]}).status == UNCHECKED
+
+
+def test_no_new_ways_when_nobody_said_how_it_is_turned(tmp_path):
+    pkg = plug(tmp_path, {}, port={"dir": [-1, -1, -2]}, step=None)
+    from pac import geom, plug as p
+    ways = p._sideways(geom.axis_plane([0, 0, 0], pkg.steps[-1].raw["port"]["dir"]), False)
+    assert ways[0] == (1.0, 0.0) and len(ways) == p.WAYS
+
+
+def test_wide_may_be_rounded_but_not_absurd(tmp_path):
+    slant = {"dir": [-0.8729, -0.4364, -0.2182], "wide": [-0.4472, 0.8944, 0]}
+    assert plug(tmp_path / "a", {}, port=slant).status in (PASS, UNCHECKED)
+    for k, wide in enumerate(([0, 1e200, 0], [0.01, 1, 0], [0, 0, 0])):
+        with pytest.raises(PackageError, match="perpendicular"):
+            plug(tmp_path / f"b{k}", {}, port={"wide": wide})
