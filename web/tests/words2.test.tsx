@@ -119,3 +119,7 @@ it('「留不住」排在装不上后面、难装前面；不认识的类别照�
   expect(container.querySelector('[data-mark="loose"]')!.innerHTML).toContain('var(--bad)');
   expect(container.textContent).toContain('会化掉');
 });
+
+it('「见」的那一条在别的步，写明第几步：第 5 步自己也有动作 5，那颗是好的', () => {
+  for (const name of ['整臂新版', '整臂旧版']) expect(sample(name).issues.find((i) => i.id === '5a.held')!.reason).toContain('（见第 1 步动作 5 的「每层配合」）');
+});

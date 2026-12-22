@@ -3,7 +3,7 @@ import { cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { copyText } from '../src/model/copy';
 import { type Model, buildModel } from '../src/model/model';
-import { changeText } from '../src/model/requirements';
+import { askedOf, changeText } from '../src/model/requirements';
 import type { Bundle, Change } from '../src/model/types';
 import { Compare } from '../src/pages/Compare';
 import { Agreed, Verdict } from '../src/ui/Verdict';
@@ -52,10 +52,13 @@ describe('变了哪里，写成人话', () => {
     ['steps.14c', { through: ['palm.A_l.guard'] }, '要穿过的孔原来是「护板」、「左内连杆」、「顶板」，现在是「护板」'],
     ['steps.14c', { direction: [1, 0, 0] }, '插入的方向改了'],
     ['before.14c', { link_a_l: 'fixed' }, '「左内连杆」原来是没固定，现在是固定'],
-    ['limits', { gear_min_depth_coef: 1.5 }, ' 个模数，现在是1.5 个模数'],
+    ['limits', { gear_min_depth_coef: 1.5 }, '检查用的界限：齿咬进去至少原来是1.7 个模数，现在是1.5 个模数'],
+    ['limits', { gear_min_depth_coef: { g1: 1.7, g2: 2.04 } }, '齿咬进去至少原来是1.7 个模数，现在是每对各算，1.7～2.04 个模数'],
+    ['limits', { gear_min_depth_coef: { g1: 2.04 } }, '现在是2.04 个模数'],
     ['limits', { gear_min_contact_ratio: 1.1 }, '检查用的界限：齿轮的重合度至少原来是1.2，现在是1.1'],
     ['limits', { slip_max_clearance: 0.6 }, '检查用的界限：滑配合的间隙最多原来是0.4 mm，现在是0.6 mm'],
     ['tools.hex_1p5', { reach: { value: 60, source: 'measured', range: null } }, '能伸多长原来是40 mm（30～50，估的），现在是60 mm（实测）'],
+    ['standard_parts.bolt_m3x20', { insert_length: { value: 4, source: 'nominal', range: null } }, '插进口里多长原来是没写，现在是4 mm'],
   ])('%s %o', (ref, patch, want) => expect(text(ref, patch)).toContain(want));
 
   it('每一处要求，改、加、删都说得出来，不露内部编号', () => {
@@ -188,6 +191,12 @@ describe('确认记录被手工写成别的东西', () => {
 });
 
 describe('复制给 AI：带上不许改的要求', () => {
+  it('咬多深没写的是引擎默认的，说明那是估的；自己写的不说', () => {
+    const m = design('agreed');
+    expect(askedOf(m, ['limits']).join()).toContain('齿咬进去至少：1.7 个模数（引擎默认的，是估的）');
+    const own = edit('agreed', (b) => { b.assembly.rules = { gear_min_depth_coef: 2 }; b.report.requirements.entries.limits.gear_min_depth_coef = 2; });
+    expect(askedOf(own, ['limits']).join()).toMatch(/齿咬进去至少：2 个模数(?!（)/);
+  });
   it('确认的就是没写的，也说：不要补写', () => {
     expect(copy(design('agreed'), '14a.path')).toContain('靠什么固定：没写（不要补写）');
     expect(copy(design('original'), '14a.path')).not.toContain('没写');

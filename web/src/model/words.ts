@@ -40,7 +40,7 @@ export const plainWords = (s: string, part: (name: string) => string | undefined
     .replace(/gear_min_depth_coef/g, '啮合深度系数')
     .replace(/视线本轮不做（第二轮做）/g, '这一版还不查视线');
 
-const SIZE_FIELD: Record<string, string> = {
+export const SIZE_FIELD: Record<string, string> = {
   ...SIZE_KEY, head_diameter: '头的直径', head_height: '头的高度', outer_diameter: '外径', inner_diameter: '内径', thickness: '厚度',
   width: '宽', height: '高', body_length: '插头长度', bend_room: '线弯过来要多长', insert_length: '插进口里多长', handle_diameter: '手柄多粗',
 };

@@ -327,16 +327,18 @@ export function buildModel(given: Bundle): Model {
   }
 
   const headOf = (item: { id: string; title: string }) => (TITLE[checkOf(item.id)] ?? item.title).split('：')[0].replace(/（.*）$/, '');
-  /** 「见 5b.fits」：换成那一条在页面上叫什么，这一步有几条同名的写明是哪个动作；报告里没有那一条就不说 */
-  const seeing = (text: string) => text.replace(/（见 ([^（）\s]+)）/g, (_, id: string) => { 
+  /** 「见 5b.fits」：换成那一条在页面上叫什么；在别的步写明第几步，动作号每步从 1 数，不写会认成这一步的；这一步有几条同名的写明是哪个动作；报告里没有那一条就不说 */
+  const seeing = (text: string, here: number) => text.replace(/（见 ([^（）\s]+)）/g, (_, id: string) => { 
     const at = report.items.find((i) => i.id === id);
     if (!at) return '';
-    const twins = report.items.filter((i) => i.plan_step === at.plan_step && headOf(i) === headOf(at)).length > 1;
-    return `（见${twins && places.has(at.step) ? `动作 ${places.get(at.step)!.n} 的` : ''}「${headOf(at)}」）`;
+    const step = stepOf(at.step, at.plan_step);
+    const twins = report.items.filter((i) => stepOf(i.step, i.plan_step) === step && headOf(i) === headOf(at)).length > 1;
+    const where = [step !== here && `第 ${step} 步`, (twins || step !== here) && places.has(at.step) && `动作 ${places.get(at.step)!.n} `].filter(Boolean).join('');
+    return `（见${where && `${where}的`}「${headOf(at)}」）`;
   });
   const issues = report.items.map((item): Issue => {
     const kind = fastenerOf(assembly, actionSteps.find((s) => s.id === item.step));
-    const say = (text: string) => callIt(assembly, kind, forHumans(bundle, seeing(text), names));
+    const say = (text: string) => callIt(assembly, kind, forHumans(bundle, seeing(text, stepOf(item.step, item.plan_step)), names));
     const title = TITLE[checkOf(item.id)] ?? callIt(assembly, kind, item.title);
     const status = toStatus(item.status);
     const [heading, ...rest] = title.split('：');
