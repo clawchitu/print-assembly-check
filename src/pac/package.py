@@ -34,6 +34,7 @@ FIT_DEFAULTS = {"tight_max_clearance": 0.05, "slip_max_clearance": 0.4, "tight_m
 HEAT_SET = {"heat_set_max_interference": 0.4}       # only in pac.assembly/2
 RULE_DEFAULTS = {"tip_min_gap": 1.0, "passage_min": 1.0, "head_recess_extra": 1.5, "min_gap": 1.0,
                  "gear_min_depth_coef": 2.0, "gear_min_contact_ratio": 1.2, "axial_float_max": 0.6}                # design rules that are not about fits
+MOTION_RULES = {"motion_min_gap"}                   # only for what moves (moves.py); not among the defaults, so that a package without joints asks for the same as before
 APPROACH = 20.0         # mm above the entry a pin starts from, when the description does not say
 SOURCES = {"measured", "drawing", "model", "estimated"}
 SOURCE_ZH = {"measured": "实测", "drawing": "图纸", "model": "模型", "estimated": "估的"}
@@ -380,7 +381,7 @@ def _check_port(s: dict, parts: dict[str, Part], where: str) -> None:
 
 
 def _rules(raw: dict) -> dict[str, float]:
-    _known_keys(raw, set(RULE_DEFAULTS) | later.RULE_KEYS, "rules")
+    _known_keys(raw, set(RULE_DEFAULTS) | later.RULE_KEYS | MOTION_RULES, "rules")
     for k, v in raw.items():
         if not _is_number(v) or v < 0:
             raise PackageError(f"rules.{k}: must be a number, 0 or more")

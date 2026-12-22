@@ -22,7 +22,7 @@ from . import __version__
 from . import geom, later
 from .holes import POSITION_TOL, _chamfer
 from .locating import Session
-from .package import APPROACH, MOVES, Hole, Package, parse_dim
+from .package import APPROACH, MOTION_RULES, MOVES, Hole, Package, parse_dim
 from .text import canonical, deeper, no_twins, one_line, tidy
 
 SCHEMA = "pac.baseline/1"
@@ -86,7 +86,7 @@ def requirements(pkg: Package) -> dict[str, dict | list | None]:
     for j in pkg.joints:            # as read: neither its name nor the order things are written in is asked for
         out[f"joints.{j.id}"] = {"axis": {"point": list(j.point), "dir": list(j.dir)}, "base": j.base, "moves": sorted(j.moves), "drawn": j.drawn, "limits": j.limits and list(j.limits),
                                  "servo": j.servo, "follows": j.follows and {"joint": j.follows[0], "ratio": j.follows[1]}}
-    if rest := {k: v for k, v in (pkg.data.get("rules") or {}).items() if k in later.RULE_KEYS}:
+    if rest := {k: v for k, v in (pkg.data.get("rules") or {}).items() if k in later.RULE_KEYS | MOTION_RULES}:
         out["rules"] = rest
     return tidy(out)
 
