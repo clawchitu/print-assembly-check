@@ -27,7 +27,7 @@ Nothing has been released yet. The first release waits until the checks pass the
 - 买来的件可以写明模型只是包络或示意（`model`）：碰到它时只有确实挡住才报不通过，说不准的报未查。
 - 自己穿过自己的实体（画草图时线交叉了）不再当成好模型：读入时查出来，用到它的检查报未查。以前埋在它里面的件也报不重叠。
 - 圆角转弯的扫掠杆，内核读 STEP 时有的转角会读反、少掉一个球的实料：读入时认出来，用到它的检查报未查。
-- 标准件库（`src/pac/library`，见 docs/library.md）：M2、M2.5、M3 内六角圆柱头螺丝和 Φ2、Φ2.5、Φ3 圆柱销，每个尺寸写出处，带 STEP。螺母、轴承、自攻螺丝、热熔铜螺母、STS3215 和 SC09 舵机也有；没量过的写明，用到它的检查报未查。
+- 标准件库（`src/pac/library`，见 docs/library.md）：M2、M2.5、M3 内六角圆柱头螺丝和 Φ2、Φ2.5、Φ3 圆柱销，每个尺寸写出处，带 STEP。螺母、轴承、自攻螺丝、热熔铜螺母、STS3215 和 SC09 舵机也有；没量过的写明，用到它的检查报未查。`pac serve` 的台面按编号认库里的件，尺寸和模型准不准由库说。
 - `standard_parts` 认得会动的件的 `mass_g`、`travel_deg`，和按电压分的 `stall_kgcm`、`speed_dps`。装配检查不用它们。
 - `pac features <零件.step>`：列出一个零件上的孔、轴、平面（`pac.features/1`，见 docs/features-format.md），给以后的拼装页做吸附用。不完整的写明哪里不确定，不猜。
 - `pac serve`：只在本机的页面，把 STEP 拖进去，几秒内能转着看，写明能不能用和原因。只听 127.0.0.1，要口令，文件不出这台电脑（见 docs/serve.md）。

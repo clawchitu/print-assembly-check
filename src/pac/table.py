@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from .context import ENGAGE_MIN
 from .holes import SEARCH_RADIUS
 from .locating import Session
+from .library import items
 from .package import APPROACH, FIT_DEFAULTS, Hole, Package, Step, belongs, parse_dim
 from .rough import MODEL_SLACK
 from .text import canonical, one_line
@@ -34,7 +35,7 @@ SAME_WAY = math.cos(math.radians(2))
 OURS = {"mates", "open", "page", "name"}                    # the page's own: may be there, are not looked at
 TOP = {"schema", "name", "instances", "steps", "page"}
 AS_IT_IS = {"tools", "standard_parts", "fit_rules", "rules", "gears", "stackups"}          # as in assembly.json
-INSTANCE = {"id", "file", "pose", "label", "kind", "model", "size", "spec", "holes", "from"} | OURS
+INSTANCE = {"id", "file", "pose", "label", "kind", "model", "size", "spec", "library", "holes", "from"} | OURS
 SAME = {"title", "note", "in", "part", "installed", "secured_by", "located_by", "tool", "removal_tool", "with", "sub", "for_holes", "aligned_by",
         "plug", "to", "port", "tool"}                       # of a step, as in assembly.json
 STEP = {"id", "action", "way", "shaft", "hold", "fits", "from"} | SAME | OURS
@@ -207,6 +208,7 @@ class Table:
                 raise TableError(f"{where} 的 kind 要是 printed、bought、standard 之一")
             if "size" in r and "spec" in r:
                 raise TableError(f"{where} 的 size 和 spec 只能写一个")
+            bought = Table._library(r, where) if "library" in r else {}
             for h in r.get("holes") or []:
                 _known(_obj(h, f"{where} 的 holes"), {"id", "from", "to", "diameter", "fit", "label"}, f"{where} 的 holes")
                 if not isinstance(h.get("id"), str) or not REF.fullmatch(f"{r['id']}/{h['id']}"):
@@ -214,8 +216,21 @@ class Table:
                 for k in ("from", "to"):
                     _numbers(h.get(k), 3, f"{where} 的 holes {h['id']}.{k}")
             _obj(r.get("size", {}), f"{where} 的 size")
-            out[r["id"]] = r | {"pose": _pose(r.get("pose"), f"{where} 的 pose"), "from": _from(r.get("from"), INSTANCE, where)}
+            out[r["id"]] = {k: v for k, v in bought.items() if k == "label"} | r | {"pose": _pose(r.get("pose"), f"{where} 的 pose"), "from": _from(r.get("from"), INSTANCE, where) | dict.fromkeys(bought, "data")} | {
+                k: v for k, v in bought.items() if k != "label"}
         return out
+
+    @staticmethod
+    def _library(r: dict, where: str) -> dict:
+        """What the library says of a part that is said to be one of it: that is not for the page to say otherwise."""
+        item = items().get(r["library"]) if isinstance(r["library"], str) else None
+        if item is None:
+            raise TableError(f"{where} 的 library 写的 {one_line(r['library'])[:64]} 库里没有")
+        if wrong := sorted({"size", "spec", "model", "kind"} & r.keys()):
+            raise TableError(f"{where} 是库里的件，{'、'.join(wrong)} 由库说，不要写")
+        if r["file"] != item.sha256:
+            raise TableError(f"{where} 的文件和库里的 {item.label} 不是同一个：网页和检查程序的版本不一样，更新检查程序再试")
+        return {k: v for k, v in item.part().items() if k in ("label", "kind", "model", "spec")}
 
     def _steps(self, rows) -> list[dict]:
         if not isinstance(rows, list) or not rows:
@@ -427,9 +442,17 @@ class Table:
             fit, why = "loose", f"孔比轴大 {gap:.2f} mm，像是只让它穿过去的"
         return {"gap_mm": round(gap, 4) + 0.0, "suggest": {"fit": fit, "text": why} if fit else None}
 
+    def _standard(self) -> dict:
+        """standard_parts: what the page says, and the parts that are from the library."""
+        said = dict(_obj(self.raw.get("standard_parts") or {}, "standard_parts"))
+        ours = {i["spec"]: items()[i["library"]].size for i in self.instances.values() if "library" in i and "spec" in i}
+        if twice := sorted(said.keys() & ours.keys()):
+            raise TableError(f"standard_parts 里的 {twice[0]} 是库里的件，由库说，不要写")
+        return said | ours
+
     def _said_size(self, n: str, key: str):
         inst = self.instances[n]
-        row = inst.get("size") if "spec" not in inst else (self.raw.get("standard_parts") or {}).get(inst["spec"])
+        row = inst.get("size") if "spec" not in inst else self._standard().get(inst["spec"])
         return row.get(key) if isinstance(row, dict) else None
 
     def _through(self, shaft: dict, line: list[dict], d: list[float], there: list[str], s: dict) -> tuple[list[dict], list[dict]]:
@@ -514,7 +537,7 @@ class Table:
         holds = [h for i, d in zip(rows, done) for h in d.holes if acts[i] is not self.done[i].actions or not d.missing]
         names = list(dict.fromkeys(n for i in rows for n in self._brings(self.steps[i])))
         shafts = {self.steps[i]["part"]: self.steps[i] for i in rows if self.steps[i]["action"] == "insert" and "shaft" in self.steps[i]}
-        parts, specs = {}, {k: v for k, v in _obj(self.raw.get("standard_parts", {}), "standard_parts").items()}
+        parts, specs = {}, self._standard()
         inputs = [x for d in done for x in d.inputs]
         for n in names:
             inst = self.instances[n]
