@@ -345,6 +345,8 @@ def _stackups(raw: Any, parts: dict[str, Part]) -> list[dict]:
         _check_id(s["id"], where)
         if s["id"] in {o["id"] for o in out}:
             raise PackageError(f"{where}: duplicate id {s['id']!r}")
+        if s["id"] == "together":
+            raise PackageError(f"{where}: 'together' is kept for all of them at once")
         moves = s["moves"] if isinstance(s["moves"], list) else [s["moves"]]
         for n in (*moves, s["relative_to"]):
             if not isinstance(n, str) or n not in parts:

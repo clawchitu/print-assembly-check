@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 
 from .checks import check_insert
-from . import gears, stackups
+from . import gears, stackups, together
 from .held import check_held
 from .core import Item, unchecked
 from .names import spoken
@@ -58,6 +58,7 @@ def run_checks(pkg: Package, step: str | None = None, unsaid: frozenset[str] = f
             items += check_connect(sess, s)
         for at, fn, row in tables:
             items += fn(sess, row, s) if at == s.id else []
+        items += together.check(sess, s) if together.at_action(pkg) is s else []
         sess.done(s)
     items = set_aside(pkg, items, unsaid)
     held = check_held(pkg, items, [s for s in steps if s.id not in pkg.later])       # needs all of them: a part is held by what comes later
