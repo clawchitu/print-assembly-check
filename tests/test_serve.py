@@ -3,10 +3,14 @@ import http.client
 import json
 import os
 import re
+import signal
 import socket
 import struct
+import subprocess
+import sys
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import build123d as bd
@@ -244,3 +248,93 @@ def test_the_document_names_every_field(server):
     job = wait(server, put(server, "pin.step", PIN.read_bytes()))
     part = ask(server, "GET", f"/api/parts/{job['sha256']}")[1]
     assert set(job) | set(part) | set(part["mesh"]) | set(ask(server, "GET", "/api/state")[1]) <= named
+
+
+# it ends as it should
+
+@pytest.mark.skipif(os.name == "nt", reason="no such signals")
+def test_a_reader_that_nobody_is_left_to_stop_ends_by_itself():
+    reader = Reader()
+    reader.start()
+    try:
+        assert reader.pipe.recv() == "ready"
+        reader.pipe.send(("/dev/zero", "0" * 64, -4))           # never ends; one second is left
+        reader.process.join(20)
+        assert reader.process.exitcode == -signal.SIGALRM
+    finally:
+        reader.stop()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="no such signals")
+@pytest.mark.parametrize("how", [signal.SIGTERM, signal.SIGINT])
+def test_stopping_it_while_it_reads_leaves_no_process(tmp_path, how):
+    p = subprocess.Popen([sys.executable, "-m", "pac.cli", "serve", "--no-open", "--dir", str(tmp_path / "w")], stdout=subprocess.PIPE,
+                         stderr=subprocess.PIPE, text=True, start_new_session=True)
+    try:
+        p.stdout.readline()
+        port, key = re.search(r":(\d+)/#key=(\S+)", p.stdout.readline()).groups()
+        big = tmp_path / "big.step"                             # some seconds of work
+        bd.export_step(bd.Box(200, 200, 5) - bd.GridLocations(9, 9, 20, 20) * bd.Cylinder(2, 5), str(big))
+        c = http.client.HTTPConnection("127.0.0.1", int(port), timeout=30)
+        c.request("POST", "/api/parts?name=big.step", big.read_bytes(), {"X-Pac-Key": key})
+        job = json.loads(c.getresponse().read())
+        while job["status"] == "queued":
+            time.sleep(0.05)
+            c.request("GET", f"/api/jobs/{job['id']}", headers={"X-Pac-Key": key})
+            job = json.loads(c.getresponse().read())
+        assert job["status"] == "running"
+        p.send_signal(how)
+        out, err = p.communicate(timeout=20)
+        assert p.returncode == 0 and "停了" in out and "Traceback" not in err, err
+        until = time.monotonic() + 10
+        while time.monotonic() < until:
+            try:
+                os.killpg(p.pid, 0)
+            except (ProcessLookupError, PermissionError):
+                return
+            time.sleep(0.1)
+        pytest.fail("a process was left")
+    finally:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+
+
+def test_many_questions_at_once_are_all_answered(server):
+    with ThreadPoolExecutor(60) as pool:
+        assert [s for s, _ in pool.map(lambda _: ask(server, "GET", "/api/state"), range(300))] == [200] * 300
+
+
+def test_a_reader_that_cannot_start_is_tried_again(tmp_path, monkeypatch):
+    start, failed = Reader.start, []
+
+    def once(self):
+        if not failed:
+            failed.append(1)
+            raise BlockingIOError
+        start(self)
+    monkeypatch.setattr(Reader, "start", once)
+    work = Work(tmp_path, readers=1)
+    try:
+        job = work.add("pin.step", lambda piece: piece(PIN.read_bytes()))
+        until = time.monotonic() + 60
+        while work.job(job["id"])["status"] != "done" and time.monotonic() < until:
+            time.sleep(0.05)
+        assert work.job(job["id"])["status"] == "done"
+    finally:
+        work.close()
+
+
+def test_an_address_that_is_none(server):
+    with socket.create_connection(("127.0.0.1", server.port)) as s:
+        s.sendall(f"GET http://[ HTTP/1.1\r\nHost: 127.0.0.1:{server.port}\r\nX-Pac-Key: {server.key}\r\n\r\n".encode())
+        assert b" 400 " in s.recv(100)
+
+
+def test_what_a_killed_server_left_is_cleared(tmp_path):
+    for name, age in (("old", 2 * serve.LEFT_OVER), ("new", 0)):
+        (tmp_path / f".in-{name}").mkdir()
+        os.utime(tmp_path / f".in-{name}", (time.time() - age,) * 2)
+    Work(tmp_path, readers=0).close()
+    assert [p.name for p in tmp_path.glob(".in-*")] == [".in-new"]

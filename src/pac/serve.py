@@ -15,6 +15,8 @@ import json
 import queue
 import re
 import secrets
+import shutil
+import signal
 import tempfile
 import threading
 import time
@@ -35,7 +37,7 @@ MAX_WAITING = 200                   # files that wait to be read
 READERS = 3                         # files that are read at the same time; each takes about 400 MB
 LIMIT = 120.0                       # seconds for one file
 IDLE = 30.0                         # seconds without a byte before a connection is given up
-SHA = re.compile(r"[0-9a-f]{64}")
+LEFT_OVER = 24 * 3600               # seconds after which half a file is nobody's any more
 PAGE = Path(__file__).with_name("serve_page.html")
 
 
@@ -57,6 +59,12 @@ class Work:
         self.folder, self.limit = folder, limit
         for d in (folder, folder / "files", folder / "parts"):
             d.mkdir(parents=True, exist_ok=True, mode=0o700)
+        for left in folder.glob(".in-*"):           # of a server that was killed while a file came in
+            try:
+                if time.time() - left.stat().st_mtime > LEFT_OVER:
+                    shutil.rmtree(left)
+            except OSError:
+                pass
         self.lock = threading.Lock()
         self.jobs: dict[str, dict] = {}
         self.waiting: queue.Queue = queue.Queue()
@@ -84,7 +92,7 @@ class Work:
         with self.lock:
             for job in self.jobs.values():          # the same file, and nobody has read it yet: once is enough
                 if job["sha256"] == sha and job["status"] in ("queued", "running"):
-                    return dict(job)
+                    return dict(job) | {"name": name}
             job = {"id": secrets.token_hex(8), "sha256": sha, "name": name, "status": "queued", "seconds": 0.0, "error": None}
             self.jobs[job["id"]] = job
             if self.part(sha):
@@ -118,7 +126,10 @@ class Work:
         return part if same else None
 
     def _run(self, reader: Reader) -> None:
-        reader.start()
+        try:
+            reader.start()          # so that it is ready when the first file comes
+        except OSError:
+            pass                    # it is tried again with the first file
         while (id_ := self.waiting.get()) is not None and not self.closed:
             job = self.jobs[id_]
             with self.lock:
@@ -137,17 +148,21 @@ class Work:
                 error = f"存不下来：{getattr(exc, 'strerror', None) or type(exc).__name__}"
             with self.lock:
                 job |= {"status": "failed" if error else "done", "error": error, "seconds": round(time.monotonic() - job["started"], 1)}
+        reader.stop()
 
     def close(self) -> None:
         self.closed = True
         for _ in self.threads:
             self.waiting.put(None)
         for r in self.readers:
-            r.stop()
+            r.interrupt()
+        for t in self.threads:
+            t.join(10)
 
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+    request_queue_size = 128        # a page asks about all its files at once; the usual 5 turns some of them away
 
     def __init__(self, work: Work, port: int = 0):
         self.work, self.key = work, secrets.token_urlsafe(32)
@@ -181,8 +196,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def _answer(self, what) -> None:
         try:
-            self._let_in()
-            what(urlsplit(self.path))
+            try:
+                url = urlsplit(self.path)
+            except ValueError:
+                raise Refused(400, "地址写错了") from None
+            self._let_in(url)
+            what(url)
         except Refused as exc:
             self.close_connection = True        # what else was sent is not read
             self._send(exc.status, {"error": str(exc)})
@@ -190,14 +209,14 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection = True
             self._send(500, {"error": f"读写不了：{exc.strerror or type(exc).__name__}"})
 
-    def _let_in(self) -> None:
+    def _let_in(self, url) -> None:
         here = {f"{h}:{self.server.port}" for h in (HOST, "localhost")}
         if self.headers.get_all("Host") is None or len(self.headers.get_all("Host")) != 1 or self.headers["Host"].lower() not in here:
             raise Refused(403, "只能从本机地址打开")
         origin = self.headers.get("Origin")
         if origin is not None and origin.lower() not in {f"http://{h}" for h in here}:
             raise Refused(403, "别的网页不能用这个服务")
-        if self.command == "GET" and urlsplit(self.path).path == "/":
+        if self.command == "GET" and url.path == "/":
             return                              # the empty page: it has the key from the address and gets everything with it
         said = self.headers.get("X-Pac-Key", "")
         if not hmac.compare_digest(said.encode("utf-8", "replace"), self.server.key.encode()):
@@ -264,6 +283,7 @@ def run(folder: str | None = None, port: int = 0, open_page: bool = True) -> int
         work.close()
         raise ValueError(f"{port} 这个端口用不了：{exc.strerror}") from exc
     print(f"打开这个地址（只有这台电脑能打开，口令在地址里，别发给别人）：\n  {server.address}\n零件存在 {where}。按 Ctrl-C 停。", flush=True)
+    signal.signal(signal.SIGTERM, signal.default_int_handler)      # ends like Ctrl-C, with its processes
     if open_page:
         import webbrowser
         webbrowser.open(server.address)

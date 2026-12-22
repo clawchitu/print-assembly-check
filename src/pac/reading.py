@@ -6,6 +6,7 @@ gets an answer all the same.
 from __future__ import annotations
 
 import json
+import math
 import multiprocessing as mp
 import struct
 import sys
@@ -101,8 +102,12 @@ def _serve(pipe) -> None:
         from . import features  # noqa: F401 - takes seconds: now, not when the first file is waiting
         pipe.send("ready")
         while True:
-            step, sha = pipe.recv()
+            step, sha, limit = pipe.recv()
+            if hasattr(signal, "alarm"):
+                signal.alarm(math.ceil(limit) + 5)      # when nobody is left to stop us; it works inside the kernel too
             pipe.send(read(Path(step), sha))
+            if hasattr(signal, "alarm"):
+                signal.alarm(0)
     except (EOFError, BrokenPipeError):
         sys.exit(0)
 
@@ -127,7 +132,7 @@ class Reader:
             self.start()
         try:
             until = time.monotonic() + limit
-            self.pipe.send((str(step), sha))
+            self.pipe.send((str(step), sha, limit))
             while True:
                 if not self.pipe.poll(max(0.0, until - time.monotonic())):
                     raise TimeoutError
@@ -138,6 +143,11 @@ class Reader:
             if isinstance(exc, TimeoutError):
                 raise
             raise ChildProcessError from exc
+
+    def interrupt(self) -> None:
+        """From another thread: what is being read ends, and the thread that reads puts things in order."""
+        if (process := self.process) is not None:
+            process.kill()
 
     def stop(self) -> None:
         if self.process is not None:

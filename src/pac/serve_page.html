@@ -31,11 +31,15 @@ const $ = (id) => document.getElementById(id);
 let key = new URLSearchParams(location.hash.slice(1)).get('key');
 if (key) { sessionStorage.setItem('pac-key', key); history.replaceState(null, '', '/'); }
 else key = sessionStorage.getItem('pac-key') || '';
+addEventListener('hashchange', () => location.reload());        // 重启以后，新地址贴进了旧页面
+
 
 async function ask(path, options = {}) {
   let r;
-  try { r = await fetch(path, { ...options, headers: { 'X-Pac-Key': key } }); }
-  catch { throw new Error('连不上：终端里的 pac serve 还开着吗？'); }
+  for (let left = 3; !r; left--) {
+    try { r = await fetch(path, { ...options, headers: { 'X-Pac-Key': key } }); }
+    catch { if (!left) throw new Error('连不上：终端里的 pac serve 还开着吗？'); await wait(500); }
+  }
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `出错了（${r.status}）`);
   return r;
 }
@@ -87,16 +91,12 @@ addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('ov
 addEventListener('dragleave', (e) => { if (!e.relatedTarget) drop.classList.remove('over'); });
 addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); [...e.dataTransfer.files].forEach(add); });
 
-// 只画一个件：三角形按朝向着色，拖动旋转，滚轮缩放
-function show(canvas, data) {
-  const view = new DataView(data), jsonBytes = view.getUint32(12, true);
-  const doc = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 20, jsonBytes))), start = 28 + jsonBytes;
-  const [at, tri] = doc.accessors, [atView, triView] = doc.bufferViews;
-  const pos = new Float32Array(data.slice(start + atView.byteOffset, start + atView.byteOffset + atView.byteLength));
-  const idx = new Uint32Array(data.slice(start + triView.byteOffset, start + triView.byteOffset + triView.byteLength));
-  const middle = at.min.map((v, i) => (v + at.max[i]) / 2), size = Math.hypot(...at.min.map((v, i) => at.max[i] - v)) || 1;
-  const gl = canvas.getContext('webgl2', { antialias: true, alpha: true });
-  if (!gl) return;
+// 三角形按朝向着色，拖动旋转，滚轮缩放。浏览器最多留十几个 WebGL 画面，所以全页只用一个，画完抄到各自的画布上
+let shared = null;
+function painter() {
+  if (shared) return shared;
+  const canvas = document.createElement('canvas'), gl = canvas.getContext('webgl2', { antialias: true, alpha: true, preserveDrawingBuffer: true });
+  if (!gl) return null;
   const shader = (kind, text) => { const s = gl.createShader(kind); gl.shaderSource(s, text); gl.compileShader(s); return s; };
   const p = gl.createProgram();
   gl.attachShader(p, shader(gl.VERTEX_SHADER, `#version 300 es
@@ -105,21 +105,37 @@ function show(canvas, data) {
   gl.attachShader(p, shader(gl.FRAGMENT_SHADER, `#version 300 es
     precision highp float; in vec3 v; out vec4 c;
     void main() { vec3 n = normalize(cross(dFdx(v), dFdy(v))); float l = 0.35 + 0.65 * max(0.0, dot(n, normalize(vec3(0.4, 0.6, 0.8)))); c = vec4(vec3(0.62, 0.70, 0.80) * l, 1.0); }`));
-  gl.linkProgram(p); gl.useProgram(p);
+  gl.linkProgram(p); gl.useProgram(p); gl.enable(gl.DEPTH_TEST);
+  return (shared = { canvas, gl, p });
+}
+function show(canvas, data) {
+  const view = new DataView(data), jsonBytes = view.getUint32(12, true);
+  const doc = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 20, jsonBytes))), start = 28 + jsonBytes;
+  const [at, tri] = doc.accessors, [atView, triView] = doc.bufferViews;
+  const pos = new Float32Array(data.slice(start + atView.byteOffset, start + atView.byteOffset + atView.byteLength));
+  const idx = new Uint32Array(data.slice(start + triView.byteOffset, start + triView.byteOffset + triView.byteLength));
+  const middle = at.min.map((v, i) => (v + at.max[i]) / 2), size = Math.hypot(...at.min.map((v, i) => at.max[i] - v)) || 1;
+  const with_ = painter();
+  if (!with_) return;
+  const { gl, p } = with_, out = canvas.getContext('2d'), vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, pos, gl.STATIC_DRAW);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
   const a = gl.getAttribLocation(p, 'at'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 3, gl.FLOAT, false, 0, 0);
-  gl.enable(gl.DEPTH_TEST);
   const u = (n) => gl.getUniformLocation(p, n);
   let yaw = 0.6, tilt = -1.0, zoom = 1;
   function draw() {
-    const w = canvas.width = canvas.clientWidth * devicePixelRatio, h = canvas.height = canvas.clientHeight * devicePixelRatio;
+    const w = Math.round(canvas.clientWidth * devicePixelRatio), h = Math.round(canvas.clientHeight * devicePixelRatio);
+    if (!w || !h) return;
+    [canvas.width, canvas.height, with_.canvas.width, with_.canvas.height] = [w, h, w, h];
+    gl.bindVertexArray(vao);
     const [cy, sy, ct, st] = [Math.cos(yaw), Math.sin(yaw), Math.cos(tilt), Math.sin(tilt)], s = 1.9 * zoom / size;
     gl.viewport(0, 0, w, h); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.uniformMatrix3fv(u('turn'), false, [cy, ct * sy, st * sy, -sy, ct * cy, st * cy, 0, -st, ct]);
     gl.uniform3fv(u('middle'), middle);
     gl.uniform2f(u('scale'), w > h ? s * h / w : s, w > h ? s : s * w / h);
     gl.drawElements(gl.TRIANGLES, tri.count, gl.UNSIGNED_INT, 0);
+    out.drawImage(with_.canvas, 0, 0);
   }
   canvas.onpointerdown = (e) => canvas.setPointerCapture(e.pointerId);
   canvas.onpointermove = (e) => { if (e.buttons) { yaw += e.movementX * 0.01; tilt += e.movementY * 0.01; draw(); } };
