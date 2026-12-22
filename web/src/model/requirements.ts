@@ -17,6 +17,8 @@ const LIMIT: Record<string, [string, string?]> = {
   head_recess_extra: ['螺丝头那里的空，直径比头至少大'], tip_min_gap: ['螺丝尖往前离别的件至少'], passage_min: ['放进去的路上每边至少空'], min_gap: ['估的尺寸走到两头时，离别的件至少'],
   gear_min_depth_coef: ['齿咬进去至少', '个模数'], gear_min_contact_ratio: ['齿轮的重合度至少', ''], axial_float_max: ['齿轮沿轴最多能窜'],
 };
+/** 没写和「不」是两回事 */
+const either = (yes: string, no: string) => (v: unknown) => (v === true ? yes : v === false ? no : '没写');
 /** 没写咬多深、又有长齿的，引擎给的是每对齿轮各多少 */
 const eachPair = (v: object) => { const n = Object.values(v).map(Number); const [lo, hi] = [Math.min(...n), Math.max(...n)]; return lo === hi ? lo : `每对各算，${lo}～${hi}`; };
 /** 只说得出「改了」的几样：写出来是坐标和文件指纹，没人看得懂 */
@@ -108,7 +110,7 @@ function say(m: Model, ref: string, value: any, old?: Model): Said {
       };
     case 'standard_parts':
     case 'tools':
-      return { what: named(table, id, table === 'tools' ? '工具' : '标准件'), fields: Object.fromEntries(Object.entries(SIZE_FIELD).map(([k, w]) => [k, [w, showSize]])) };
+      return { what: named(table, id, table === 'tools' ? '工具' : '标准件'), fields: { ...Object.fromEntries(Object.entries(SIZE_FIELD).map(([k, w]) => [k, [w, showSize]])), ...(table === 'tools' && { straight: ['杆直不直', either('直的', '不直')], socket: ['套不套住螺丝头', either('套住的', '不套住')] }) } };
     default:
       return { what: '一处要求', fields: {} };
   }
