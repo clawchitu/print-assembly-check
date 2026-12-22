@@ -114,6 +114,8 @@ describe('「时间, 角度」和文件', () => {
     expect(fromFile(toFile(m, known), known).load).toEqual(load);
     expect(wrong(() => fromFile(toFile({ ...m, rows: [{ to: { 肘: 1 }, seconds: 1 }] }, known), { ...known, joints: [...joints, joint('j9', '肘')] }))).toEqual([1, '有 2 个关节都叫「肘」，先改个名字']);
     expect(fromTimes(toTimes({ ...m, rows: [{ to: { j1: 0 }, speed: 10, hold: 1 }] }, known), known).rows).toHaveLength(1);
+    const comma = { ...known, joints: [joint('j1', '肩,左')] };
+    expect(fromTimes(toTimes({ ...m, rows: [{ to: { j1: 5 }, seconds: 1 }] }, comma), comma).rows).toEqual([{ to: { j1: 5 }, seconds: 1 }]);
     expect(wrong(() => read('\n\n时间,肘\n0,0\n0,1', known))[0]).toBe(5);
   });
   it('自己认得出是哪一种；别人的文件关节按名字对上', () => {

@@ -511,10 +511,16 @@ describe('台面存成文件', () => {
       await until(() => expect(document.body.textContent).toContain(`坏的.zip　用不了：${why}`));
       press('知道了');
     }
+    // 零件这台电脑上都有，可是文件里没带、内容换过：不拿电脑上的补
+    const [foot, arm] = bench.parts.map((p: any) => `parts/${p.sha256}.step`);
+    for (const [files, names] of [[{}, 'foot、arm'], [{ [foot]: 'x' }, 'arm'], [{ [foot]: 'x', 'parts/nail.step': 'x' }, 'arm']] as const) {
+      drop(zipped({ 'bench.json': JSON.stringify(bench), ...files }));
+      await until(() => press('换掉'));
+      await until(() => expect(document.body.textContent).toContain(`用不了：里面这几个零件没有，或者改过了：${names}`));
+      press('知道了');
+    }
+    expect(arm).toContain('a2');
     fake.o.files = { 'foot.step': fake.o.files!['foot.step'] };
-    drop(zipped({ 'bench.json': JSON.stringify(bench) }));
-    await until(() => press('换掉'));
-    await until(() => expect(document.body.textContent).toContain('用不了：里面这几个零件没有，或者用不了：'));
     expect(document.querySelectorAll('.mv-pick .as-name')).toHaveLength(2);
     press('存成文件');
     await until(() => expect(document.body.textContent).toContain('没存成：有零件文件找不到了'));

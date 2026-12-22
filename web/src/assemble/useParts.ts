@@ -145,7 +145,11 @@ export function useParts(): Parts {
     return benchOf(pack, motion, all.map(({ id, file }) => ({ id, ...got.get(file)! })), count.current);
   }, odd);
   const openBench = (bench: Saved, name: string, files: File[]) => swapFor(name, async (say, cut) => {
-    await readAll(files, cut, (n) => say({ name: `${name}（${n} / ${files.length}）` }));
+    const got = await readAll(files, cut, (n) => say({ name: `${name}（${n} / ${files.length}）` }));
+    // 文件里带来的才算。这台电脑上正好有的也不拿来补：到别处就打不开了。标准件网站上有
+    const came = new Set([...got.values()].map((g) => g.mesh));
+    const short = bench.parts.filter((p) => !p.library && !came.has(OWN + p.sha256)).map((p) => p.name);
+    if (short.length) throw new PackError(`里面这几个零件没有，或者改过了：${short.slice(0, 3).join('、')}`);
     return unpack(bench).catch((e) => { throw e instanceof ServiceError && e.kind !== 'refused' ? e : new PackError(e instanceof BadBench ? '里面的台面读不懂' : e instanceof LostParts ? `里面这几个零件没有，或者用不了：${e.names.slice(0, 3).join('、')}` : '里面的台面读不懂'); });
   });
   /** 台上有东西就先问 */
