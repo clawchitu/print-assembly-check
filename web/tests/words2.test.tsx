@@ -123,3 +123,11 @@ it('「留不住」排在装不上后面、难装前面；不认识的类别照�
 it('「见」的那一条在别的步，写明第几步：第 5 步自己也有动作 5，那颗是好的', () => {
   for (const name of ['整臂新版', '整臂旧版']) expect(sample(name).issues.find((i) => i.id === '5a.held')!.reason).toContain('（见第 1 步动作 5 的「每层配合」）');
 });
+it('「见」写的第几步是页面上的号：说明里的编号不从 1 数，也不换两次', () => {
+  const b: any = structuredClone(sample('整臂新版').bundle);
+  b.report.plan.steps.unshift({ ...b.report.plan.steps[0], id: 'prep', name: '准备', actions: [] });
+  const m = buildModel(b);
+  const at = (x: string) => m.issues.find((i) => i.id === x)!;
+  expect([at('1d#1.fits').step, at('5a.held').step]).toEqual([2, 6]);
+  expect(at('5a.held').reason).toContain('（见第 2 步动作 5 的「每层配合」）');
+});

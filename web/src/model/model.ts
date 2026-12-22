@@ -328,17 +328,23 @@ export function buildModel(given: Bundle): Model {
 
   const headOf = (item: { id: string; title: string }) => (TITLE[checkOf(item.id)] ?? item.title).split('：')[0].replace(/（.*）$/, '');
   /** 「见 5b.fits」：换成那一条在页面上叫什么；在别的步写明第几步，动作号每步从 1 数，不写会认成这一步的；这一步有几条同名的写明是哪个动作；报告里没有那一条就不说 */
-  const seeing = (text: string, here: number) => text.replace(/（见 ([^（）\s]+)）/g, (_, id: string) => { 
-    const at = report.items.find((i) => i.id === id);
-    if (!at) return '';
-    const step = stepOf(at.step, at.plan_step);
-    const twins = report.items.filter((i) => stepOf(i.step, i.plan_step) === step && headOf(i) === headOf(at)).length > 1;
-    const where = [step !== here && `第 ${step} 步`, (twins || step !== here) && places.has(at.step) && `动作 ${places.get(at.step)!.n} `].filter(Boolean).join('');
-    return `（见${where && `${where}的`}「${headOf(at)}」）`;
-  });
+  const seeing = (text: string, here: number, rest: (x: string) => string) => {
+    // 先占住位置，别的字换完再填：这里写的已经是页面上的号，不能当成说明里的编号再换一次
+    const said: string[] = [];
+    const held = text.replace(/（见 ([^（）\s]+)）/g, (_, id: string) => {
+      const at = report.items.find((i) => i.id === id);
+      if (!at) return '';
+      const step = stepOf(at.step, at.plan_step);
+      const twins = report.items.filter((i) => stepOf(i.step, i.plan_step) === step && headOf(i) === headOf(at)).length > 1;
+      const where = [step !== here && `第 ${step} 步`, (twins || step !== here) && places.has(at.step) && `动作 ${places.get(at.step)!.n} `].filter(Boolean).join('');
+      said.push(`（见${where && `${where}的`}「${headOf(at)}」）`);
+      return String.fromCharCode(0xe000 + said.length - 1);
+    });
+    return rest(held).replace(/[\ue000-\uf8ff]/g, (c) => said[c.charCodeAt(0) - 0xe000] ?? c);
+  };
   const issues = report.items.map((item): Issue => {
     const kind = fastenerOf(assembly, actionSteps.find((s) => s.id === item.step));
-    const say = (text: string) => callIt(assembly, kind, forHumans(bundle, seeing(text, stepOf(item.step, item.plan_step)), names));
+    const say = (text: string) => callIt(assembly, kind, seeing(text, stepOf(item.step, item.plan_step), (x) => forHumans(bundle, x, names)));
     const title = TITLE[checkOf(item.id)] ?? callIt(assembly, kind, item.title);
     const status = toStatus(item.status);
     const [heading, ...rest] = title.split('：');

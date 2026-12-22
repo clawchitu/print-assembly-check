@@ -199,8 +199,8 @@ export function askedOf(m: Model, refs: string[]): string[] {
       if (k in value && MAY_BE_EMPTY.has(k) && (!v || !v.length)) return agreed ? [`${name}：没写（不要补写）`] : [];
       // 孔径跟着模型走、又没限定范围的，本来就可以改
       if (!show || v === undefined || v === null || (Array.isArray(v) && !v.length) || (k === 'diameter' && v.source === 'model' && !v.range)) return [];
-      // 说明里没写的是引擎默认的，那个数没有实物数据
-      return [`${name}：${show(v)}${k === 'gear_min_depth_coef' && !m.bundle.assembly.rules?.[k] ? '（引擎默认的，是估的）' : ''}`];
+      // 说明里没写的是引擎默认的，那个数没有实物数据。和确认时不一样的不说：看不出确认时是谁写的
+      return [`${name}：${show(v)}${k === 'gear_min_depth_coef' && !tail && !m.bundle.assembly.rules?.[k] ? '（引擎默认的，是估的）' : ''}`];
     });
     if (ref.startsWith('steps.') && value.direction) said.push('插入的方向不能改');
     if (ref.startsWith('holes.')) said.push('指的是哪一段孔不能换');

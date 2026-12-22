@@ -196,6 +196,9 @@ describe('复制给 AI：带上不许改的要求', () => {
     expect(askedOf(m, ['limits']).join()).toContain('齿咬进去至少：1.7 个模数（引擎默认的，是估的）');
     const own = edit('agreed', (b) => { b.assembly.rules = { gear_min_depth_coef: 2 }; b.report.requirements.entries.limits.gear_min_depth_coef = 2; });
     expect(askedOf(own, ['limits']).join()).toMatch(/齿咬进去至少：2 个模数(?!（)/);
+    // 确认时自己写了 2，后来删掉：2 是人定的
+    const changed = { ...m, agreed: { ...m.agreed, state: 'changed', changes: [{ ref: 'limits', kind: 'modified', before: { gear_min_depth_coef: 2 }, after: { gear_min_depth_coef: 1.7 } }] } } as unknown as Model;
+    expect(askedOf(changed, ['limits']).join()).toMatch(/齿咬进去至少：2 个模数（现在/);
   });
   it('确认的就是没写的，也说：不要补写', () => {
     expect(copy(design('agreed'), '14a.path')).toContain('靠什么固定：没写（不要补写）');
