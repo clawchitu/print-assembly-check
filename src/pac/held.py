@@ -315,8 +315,11 @@ class Holding:
     def _hits(self, m: str, n: str, way) -> bool:
         if (m, n, way) not in self._hit:
             me, it = self.body(m), self.body(n)
-            self._hit[m, n, way] = any((at := me.shifted(*(t * x for x in way))).near(it) and sum(abs(s.volume) for s in geom.common_pieces(at, it)) >= STOP
-                                       for t in PULLS)
+            at = [me.shifted(*(t * x for x in way)) for t in PULLS]
+            # where their boxes share most first; where these share less than STOP, the parts do too
+            most = sorted(((v, k) for k, a in enumerate(at) if (v := _shared(a, it)) >= STOP), reverse=True)
+            hit = any(sum(abs(s.volume) for s in geom.common_pieces(at[k], it)) >= STOP for _, k in most)
+            self._hit[m, n, way] = self._hit[n, m, tuple(-x for x in way)] = hit        # it is the same to pull the other one back
         return self._hit[m, n, way]
 
     def _way_out(self, lot, others: list[str], way) -> tuple[str | None, float]:
@@ -411,6 +414,11 @@ class Holding:
                     slack = MODEL_SLACK if any(self.pkg.parts[x].model != "exact" for x in (n, m)) else 0.0
                     best = min(best, (d - slack, m))
         return best
+
+
+def _shared(a: geom.Body, b: geom.Body) -> float:
+    """mm³: what the boxes of two parts have in common, solid by solid; the parts never have more."""
+    return sum(math.prod(max(0.0, min(p[1][i], q[1][i]) - max(p[0][i], q[0][i])) for i in range(3)) for _, p in a.solids for _, q in b.solids)
 
 
 def subjects(pkg: Package, step: Step) -> list[str]:

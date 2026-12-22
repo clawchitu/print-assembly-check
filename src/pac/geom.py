@@ -621,7 +621,7 @@ def cones(part: bd.Shape) -> list[Cone]:
 def wall_tangents(part: bd.Shape, others: list[bd.Shape], near: float) -> set[float]:
     """Directions (radians, 0..pi, in the XY plane) along the side walls of a part that are within
     `near` of one of the others: along flat walls, and along the axis of round ones."""
-    out = set()
+    out, boxed = set(), [(o, body(o).box) for o in others]
     for face in part.faces():
         surface = BRepAdaptor_Surface(face.wrapped, True)
         kind = surface.GetType()
@@ -636,7 +636,11 @@ def wall_tangents(part: bd.Shape, others: list[bd.Shape], near: float) -> set[fl
         if math.hypot(*along) <= 1e-3:
             continue
         a = round(math.atan2(along[1], along[0]) % math.pi, 7)
-        if a not in out and any(face.distance_to(o) <= near for o in others):
+        if a in out:
+            continue
+        b = face.bounding_box()
+        mine = tuple(b.min), tuple(b.max)
+        if any(_overlap(mine, box, near + 1e-3) and face.distance_to(o) <= near for o, box in boxed):       # far boxes: no need to measure
             out.add(a)
     return out
 
