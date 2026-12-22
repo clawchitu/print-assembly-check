@@ -1,7 +1,7 @@
 // 拼装页整页走一遍：真零件、真网格，只把 WebGL 那一层换掉。
 import fs from 'node:fs';
 import path from 'node:path';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 
 vi.mock('three', async (orig) => ({
@@ -143,6 +143,37 @@ it('点刻度定深度，Esc 松开回到原处，撤销和重做', async () => 
   expect(spot(c.querySelector('.as-tag.hint')!)).toEqual(home);
 }, 20000);
 
+it('只用键盘和「对位…」：选两处就吸上，回车记下', async () => {
+  await open();
+  fireEvent.click(screen.getByRole('button', { name: '对位：左 A 销 Φ2×12' }));
+  fireEvent.click(within(side()).getByRole('button', { name: /^轴 1/ }));
+  const palm = within(side()).getByText('手掌 v3', { selector: 'h3' }).closest('section')!;
+  const all = within(palm).getAllByRole('button').map((b) => b.textContent!);
+  // 认不准的排最后，写明为什么
+  const unsure = all.findIndex((t) => t.includes('认不准'));
+  expect(unsure).toBeGreaterThan(0);
+  expect(all.slice(unsure).every((t) => t.includes('认不准：'))).toBe(true);
+  fireEvent.click(within(palm).getByRole('button', { name: /^孔 2/ }));
+  expect(side().textContent).toContain('现在尖在孔口');
+  fireEvent.click(screen.getByRole('button', { name: '深 0.5 毫米' }));
+  expect(side().textContent).toContain('0.50 mm');
+  (document.activeElement as HTMLElement)?.blur();
+  fireEvent.keyDown(document.body, { key: 'Enter' });
+  expect(row('左 A 销 Φ2×12').textContent).toContain('未查');
+  // 记过步的件不能单独再对一次
+  expect(screen.queryByRole('button', { name: '对位：左 A 销 Φ2×12' })).toBeNull();
+}, 20000);
+
+it('认不准的孔：人选了才对得上，记下的那一步带着这句话', async () => {
+  await open();
+  fireEvent.click(screen.getByRole('button', { name: '对位：左 A 销 Φ2×12' }));
+  fireEvent.click(within(side()).getByRole('button', { name: /^轴 1/ }));
+  fireEvent.click(within(side()).getAllByRole('button', { name: /认不准：/ })[0]);
+  expect(side().textContent).toContain('这一处认不准，是人选的');
+  fireEvent.click(screen.getByRole('button', { name: /按现在摆的记/ }));
+  expect(side().textContent).toContain('这一处认不准，是人选的');
+}, 20000);
+
 it('一处没记下来就去拖别的件：不动它，提醒先记或者松开', async () => {
   const c = await open();
   const [px, py] = spot(c.querySelector('.as-tag.hint')!);
@@ -168,6 +199,11 @@ it('一处没记下来就去拖别的件：不动它，提醒先记或者松开'
 }, 20000);
 
 const cutOn = () => screen.getByRole('switch', { name: '剖面' }).getAttribute('aria-checked') === 'true';
+const align = (who: string, mine: RegExp, to: string, spotName: RegExp) => {
+  fireEvent.click(screen.getByRole('button', { name: `对位：${who}` }));
+  fireEvent.click(within(side()).getByRole('button', { name: mine }));
+  fireEvent.click(within(within(side()).getByText(to, { selector: 'h3' }).closest('section')!).getAllByRole('button', { name: spotName })[0]);
+};
 
 it('剖面：吸进孔自动切开，只切有关的件；当场关掉听人的；松开、记下以后回到原来的开关', async () => {
   const set = vi.spyOn(Viewer.prototype, 'setParts');
@@ -224,6 +260,27 @@ it('拖到一半：回车、Esc、撤销都不收；被系统打断就回到按�
   expect(screen.getByRole('button', { name: /按现在摆的记/ })).toBeTruthy();
 }, 20000);
 
+it('把手能用键盘：转一下 5 度，按住 Shift 1 度；挪一下 1 毫米；焦点在按钮上时回车不当成「记下」', async () => {
+  const set = vi.spyOn(Viewer.prototype, 'setPose');
+  await open();
+  align('左内连杆', /^平面 1　/, '手掌 v3', /^平面 8　/);
+  const last = () => set.mock.lastCall![1] as unknown as number[];
+  const turned = (a: number[], b: number[]) => (Math.acos(Math.min(1, ([0, 1, 2, 4, 5, 6, 8, 9, 10].reduce((s, i) => s + a[i] * b[i], 0) - 1) / 2)) * 180) / Math.PI;
+  const press = (name: RegExp, key: string, shiftKey = false) => {
+    const a = last();
+    fireEvent.keyDown(screen.getByRole('button', { name }), { key, shiftKey });
+    return [a, last()];
+  };
+  expect(turned(...(press(/^转它/, 'ArrowLeft') as [number[], number[]]))).toBeCloseTo(5, 4);
+  expect(turned(...(press(/^转它/, 'ArrowRight', true) as [number[], number[]]))).toBeCloseTo(1, 4);
+  // 面和画面斜着时也是走满 1 毫米
+  const far = ([a, b]: number[][]) => Math.hypot(b[3] - a[3], b[7] - a[7], b[11] - a[11]);
+  for (const key of ['ArrowRight', 'ArrowUp']) expect(far(press(/^在面上挪它/, key))).toBeCloseTo(1, 6);
+  expect(far(press(/^在面上挪它/, 'ArrowLeft', true))).toBeCloseTo(0.1, 6);
+  fireEvent.keyDown(screen.getByRole('button', { name: /^转它/ }), { key: 'Enter' });
+  expect(document.querySelector('.as-state')!.textContent).toBe('还没拼');
+}, 20000);
+
 it('翻个头、从孔的另一头进：插多深不变', () => {
   const list = sample.parts.map((p, i) => ({ id: `i${i + 1}`, name: p.name, features: p.features as unknown as Features }));
   const id = (name: string) => list.find((p) => p.name.includes(name))!.id;
@@ -231,7 +288,7 @@ it('翻个头、从孔的另一头进：插多深不变', () => {
   const t0 = tableOf(spread(list, pin));
   const own = pieceOf(t0, link).features.features.find((f) => f.id === 'h1')!;
   let t = snapTo(t0, link, own, { instance: pin, feature: find(t0.pieces, { instance: pin, feature: 's1' })!, side: 1 }, false);
-  const card = () => <HeldCard table={t} nameOf={(x) => x} onChange={(n) => { t = n; }} />;
+  const card = () => <HeldCard table={t} nameOf={(x) => x} onChange={(n) => { t = n; }} onMore={() => {}} />;
   const r = render(card());
   const steps = () => r.container.querySelector('.as-steps')!.textContent!;
   for (const name of ['翻个头', '从孔的另一头进']) {
@@ -245,6 +302,64 @@ it('翻个头、从孔的另一头进：插多深不变', () => {
     expect(pieceOf(t, link).pose).not.toEqual(pose);
   }
 });
+
+it('认不准的孔旁边有问号，点「用它对位」才对上，并记着是人选的', async () => {
+  const c = await open();
+  const [hx, hy] = spot(c.querySelector('.as-tag.hint')!);
+  const [x, y] = [hx + 22, hy + 14];
+  await mouse('pointerDown', x, y);
+  for (let i = 1; i <= 20; i++) await mouse('pointerMove', x - i * 6, y + i * 6, { altKey: true });
+  await mouse('pointerUp', x - 120, y + 120, { altKey: true });
+  await beat(250);
+  expect(c.querySelector('.as-parts .now')).toBeNull();
+  const ask = screen.getAllByRole('button', { name: /认不准$/ })[0];
+  fireEvent.click(ask);
+  // 说明牌紧跟着它的问号，按 Tab 下一个就到
+  expect(ask.nextElementSibling!.className).toContain('as-doubt');
+  expect(screen.getByText('不会自动吸上')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '用它对位' }));
+  expect(side().textContent).toContain('这一处认不准，是人选的');
+}, 20000);
+
+it.each([['左内连杆', null], ['左 A 销 Φ2×12', /^轴 1/]] as const)('「对位…」开着「%s」时把销拖着吸上：换成销的卡，没记的那一处不丢', async (who, mine) => {
+  const c = await open();
+  const [hx, hy] = spot(c.querySelector('.as-tag.hint')!);
+  fireEvent.click(screen.getByRole('button', { name: `对位：${who}` }));
+  if (mine) fireEvent.click(within(side()).getByRole('button', { name: mine }));
+  let i = 0;
+  const go = (type: 'pointerDown' | 'pointerMove' | 'pointerUp') => mouse(type, hx + 22 - i * 4, hy + 14 + i * 4);
+  await go('pointerDown');
+  while (!c.querySelector('.as-parts .now') && ++i < 60) await go('pointerMove');
+  await go('pointerUp');
+  expect(row('左 A 销 Φ2×12').textContent).toContain('吸上了');
+  expect(side().getAttribute('aria-label')).toBe('这一步');
+  expect(side().textContent).toContain('把 左 A 销 Φ2×12 插进 手掌 v3');
+}, 20000);
+
+it('「再对上一处」不列会让轴整根离开孔的面', async () => {
+  await open();
+  align('左 A 销 Φ2×12', /^轴 1/, '手掌 v3', /^孔 2/);
+  fireEvent.click(screen.getByRole('button', { name: '再对上一处…' }));
+  fireEvent.click(within(side()).getAllByRole('button', { name: /^平面 / })[0]);
+  const groups = [...side().querySelectorAll('section')].map((s) => s.querySelector('h3')!.textContent);
+  expect(groups).toContain('手掌 v3');
+  expect(groups).not.toContain('舵盘中心螺丝');
+}, 20000);
+
+it('撤销时清单和 3D 里的圈一起收；按住回车不放不会一路选到记下', async () => {
+  const c = await open();
+  align('左 A 销 Φ2×12', /^轴 1/, '手掌 v3', /^孔 2/);
+  fireEvent.keyDown(document.body, { key: 'Enter', repeat: true });
+  expect(c.querySelector('.as-state')!.textContent).toBe('还没拼');
+  fireEvent.click(screen.getByRole('button', { name: '再对上一处…' }));
+  const first = within(side()).getAllByRole('button', { name: /^(平面|轴) / })[0];
+  expect(fireEvent.keyDown(first, { key: 'Enter', repeat: true })).toBe(false);
+  expect(c.querySelector('.as-over .ring.first')).toBeTruthy();
+  fireEvent.keyDown(window, { key: 'z', metaKey: true });
+  expect(side().querySelector('.as-list')).toBeNull();
+  // 只剩选着的件最近的那一圈，清单指着的那一圈没了
+  expect(c.querySelectorAll('.as-over .ring.first').length).toBeLessThan(2);
+}, 20000);
 
 it('窄屏不能拼；入口页没有指过来的链接', async () => {
   wide.v = false;
@@ -423,4 +538,21 @@ it('拖到一半，焦点在卡上的按钮时按回车：不收', async () => {
   fireEvent.click(screen.getByRole('button', { name: '浅 0.5 毫米' }));
   expect(side().textContent).toBe(was);
   expect(c.querySelector('.as-parts .now')!.textContent).toContain('松手停在这');
+}, 20000);
+
+it('先贴面、再对孔：不列整根在孔外的', async () => {
+  await open();
+  align('左 A 销 Φ2×12', /^平面 1　/, '手掌 v3', /^平面 6　/);
+  fireEvent.click(screen.getByRole('button', { name: '再对上一处…' }));
+  fireEvent.click(within(side()).getByRole('button', { name: /^轴 1/ }));
+  expect([...side().querySelectorAll('section h3')].map((h) => h.textContent).filter((t) => t!.startsWith('夹爪舵盘'))).toEqual([]);
+}, 20000);
+
+it('两颗连着的螺丝：第一颗还停在孔口，也能再对第二颗', async () => {
+  await open();
+  align('舵机耳朵 M2×8 自攻 ×2', /^轴 2/, '手掌 v3', /^孔 6/);
+  fireEvent.click(screen.getByRole('button', { name: '再对上一处…' }));
+  fireEvent.click(within(side()).getByRole('button', { name: /^轴 4/ }));
+  fireEvent.click(within(within(side()).getByText('手掌 v3', { selector: 'h3' }).closest('section')!).getByRole('button', { name: /^孔 8/ }));
+  expect(side().textContent).toContain('转多少：定了');
 }, 20000);

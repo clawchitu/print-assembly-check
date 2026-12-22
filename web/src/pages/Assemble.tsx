@@ -1,11 +1,13 @@
 // 拼装页：把零件拖到一起，孔对孔、面贴面吸上，一步一步记下来。
 // 现在只有样例零件，也还没接引擎：记下的每一步都是未查。网站上没有这个页面的入口。
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { AlignPanel } from '../assemble/AlignPanel';
 import { Stage } from '../assemble/Stage';
 import { ConfirmBar, HeldCard, StepCard } from '../assemble/StepCard';
 import type { Features } from '../assemble/features';
 import { firstTry, spread } from '../assemble/layout';
-import { type History, type Table, commit, letGo, record, redo, start, stepOf, tableOf, undo } from '../assemble/table';
+import { type Near, snapTo } from '../assemble/near';
+import { type History, type Table, commit, groupOf, letGo, pieceOf, record, redo, start, stepOf, tableOf, undo } from '../assemble/table';
 import { drawThumbs } from '../assemble/thumbs';
 import { countText } from '../assemble/words';
 import type { Finish } from '../model/interim';
@@ -77,6 +79,8 @@ function Bench({ parts: list }: { parts: SamplePart[] }) {
 
   // ───────── 做一件事 ─────────
   const [picked, pick] = useState<string | null>(null);
+  const [aligning, setAligning] = useState<string | null>(null);
+  const [point, setPoint] = useState<{ instance: string; feature: string } | null>(null);
   const [say, setSay] = useState('');
   const [busy, setBusy] = useState(0);
   /** 选着看的那一步，默认是刚记的 */
@@ -88,29 +92,48 @@ function Bench({ parts: list }: { parts: SamplePart[] }) {
     if (words) setSay(words);
   };
   const told = (t: Table) => `吸上了：${nameOf(t.held!.id)} 对上 ${nameOf(t.held!.mates[0].to.instance)}`;
-  const drop = (t: Table) => put(t, t.held && (!history.now.held || t.held.mates.length !== history.now.held.mates.length) ? told(t) : '');
+  const closeList = () => {
+    setAligning(null);
+    setPoint(null);
+  };
+  const drop = (t: Table) => {
+    const fresh = !!t.held && (!history.now.held || t.held.mates.length !== history.now.held.mates.length);
+    // 开着清单时拖着吸上了：换成它的卡。一次只有一处没记的
+    if (fresh) closeList();
+    put(t, fresh ? told(t) : '');
+  };
   const keep = () => {
     if (!table.held) return;
     const n = steps.length + 1;
     put(record(table), `第 ${n} 步记下了，还没查`);
     setOpen(n);
     pick(null);
+    closeList();
   };
   const release = () => {
     if (!table.held) return;
     put(letGo(table), '松开了，回到原来的地方');
+    closeList();
   };
   const back = () => {
     setLive(null);
     setHistory(undo);
     setSay('撤销了');
     setOpen(null);
+    closeList();
   };
   const again = () => {
     setLive(null);
     setHistory(redo);
     setSay('重做了');
     setOpen(null);
+    closeList();
+  };
+  /** 人指名了要对这一处：用的就是牌子上说的那一对 */
+  const use = ({ target, mine }: Near) => {
+    const me = pieceOf(table, picked!);
+    const next = snapTo(table, me.id, me.features.features.find((f) => f.id === mine.id)!, target, true);
+    put(next, told(next));
   };
 
   // 手里还拖着的时候不收这几个键：松手时会把它们改的盖掉
@@ -126,8 +149,8 @@ function Bench({ parts: list }: { parts: SamplePart[] }) {
         return e.shiftKey ? k.again() : k.back();
       }
       if (k.busy || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
-      // 焦点在别的按钮上时，回车是按那个按钮
-      if (e.key === 'Enter' && !(e.target as Element).closest?.('button, a, input')) k.keep();
+      // 焦点在别的按钮上时，回车是按那个按钮。按住不放只算一下
+      if (e.key === 'Enter' && !e.repeat && !(e.target as Element).closest?.('button, a, input')) k.keep();
       if (e.key === 'Escape') k.release();
     };
     addEventListener('keydown', key);
@@ -158,7 +181,7 @@ function Bench({ parts: list }: { parts: SamplePart[] }) {
       ) : (
         <Stage
           table={table} parts={scene} geometry={geometry} insets={INSETS} section={cut}
-          picked={picked} onPick={pick} onLive={setLive} onDrop={drop}
+          picked={aligning ? null : picked} onPick={pick} onLive={setLive} onDrop={drop} onUse={use} point={point}
           onBusy={() => { setBusy((n) => n + 1); setSay('先把这一步记下来，或者松开'); }}
           hint={try1 && !steps.length && !held && !picked && geometry ? { id: try1.id, text: '　拖它去对孔' } : null}
         />
@@ -177,6 +200,7 @@ function Bench({ parts: list }: { parts: SamplePart[] }) {
         <h2>零件</h2>
         <ul>
           {parts.map((p) => {
+            const free = !stepOf(table, p.id) && groupOf(table, p.id).length === 1;
             return (
               <li key={p.id} className={picked === p.id || held?.id === p.id ? 'on' : undefined}>
                 {thumbs?.[p.id] ? <img src={thumbs[p.id]} width="36" height="36" alt="" /> : <span className="no-pic" aria-hidden="true" />}
@@ -184,20 +208,28 @@ function Bench({ parts: list }: { parts: SamplePart[] }) {
                   <p title={p.name}>{p.name}</p>
                   <p className="small">{status(p.id)}</p>
                 </div>
+                {free && !held && <button className="link small" aria-label={`对位：${p.name}`} onClick={() => { setAligning(p.id); pick(p.id); }}>对位…</button>}
               </li>
             );
           })}
         </ul>
       </aside>
 
-      <aside className="card as-side" aria-label={held ? '这一步' : shown ? `第 ${shown.n} 步` : '怎么拼'}>
-        {held && <HeldCard table={table} nameOf={nameOf} onChange={(t) => !live && put(t)} />}
-        {!held && shown && <StepCard table={table} step={shown} nameOf={nameOf} onUndo={history.now === table && shown.n === steps.length && history.past.at(-1)?.steps.length === shown.n - 1 ? back : undefined} />}
-        {!held && !shown && (
+      <aside className="card as-side" aria-label={held ? '这一步' : aligning ? '对位' : shown ? `第 ${shown.n} 步` : '怎么拼'}>
+        {aligning && (
+          <AlignPanel
+            table={table} id={aligning} nameOf={nameOf} onPoint={setPoint}
+            onDone={(t) => { if (live) return; put(t, t.held ? told(t) : ''); closeList(); }}
+            onClose={() => { closeList(); }}
+          />
+        )}
+        {!aligning && held && <HeldCard table={table} nameOf={nameOf} onChange={(t) => !live && put(t)} onMore={() => setAligning(held.id)} />}
+        {!aligning && !held && shown && <StepCard table={table} step={shown} nameOf={nameOf} onUndo={history.now === table && shown.n === steps.length && history.past.at(-1)?.steps.length === shown.n - 1 ? back : undefined} />}
+        {!aligning && !held && !shown && (
           <div className="as-body">
             <p>{try1 ? <>先试试：把 <b>{nameOf(try1.id)}</b> 拖到 <b>{nameOf(try1.base)}</b> 的孔上。</> : '拖一个件靠近另一个件。'}孔对孔、面贴面会自动吸上。</p>
             <p className="small muted">{countText(parts.map((p) => p.features))}</p>
-            <p className="small muted">按住空处是转，滚轮放大。</p>
+            <p className="small muted">按住空处是转，滚轮放大。不想拖，用左边每一行的「对位…」。</p>
           </div>
         )}
       </aside>
@@ -209,7 +241,7 @@ function Bench({ parts: list }: { parts: SamplePart[] }) {
         <ol className="as-rail" aria-label="拼了哪几步">
           {steps.map((s) => (
             <li key={s.n}>
-              <button className={!held && shown === s ? 'on' : undefined} aria-current={!held && shown === s ? 'step' : undefined} onClick={() => setOpen(s.n)}>
+              <button className={!held && shown === s ? 'on' : undefined} aria-current={!held && shown === s ? 'step' : undefined} onClick={() => { setOpen(s.n); closeList(); }}>
                 <StatusMark mark="unchecked" />
                 <span>{s.n}　{nameOf(s.id)}</span>
                 <span className="sr-only">，未查</span>

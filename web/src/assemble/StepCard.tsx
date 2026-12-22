@@ -13,7 +13,7 @@ const pair = (t: Table, h: Pick<Held, 'id' | 'mates'>, i = 0) => {
   return { me, mine: onTable(me.pose, mine), other: find(t.pieces, h.mates[i].to)! };
 };
 
-function Title({ table, held, nameOf }: { table: Table; held: Pick<Held, 'id' | 'mates' | 'off'>; nameOf: NameOf }) {
+function Title({ table, held, nameOf }: { table: Table; held: Pick<Held, 'id' | 'mates' | 'off' | 'picked'>; nameOf: NameOf }) {
   const { mine, other } = pair(table, held);
   const to = held.mates[0].to.instance;
   const over = thicker(mine, other);
@@ -28,6 +28,7 @@ function Title({ table, held, nameOf }: { table: Table; held: Pick<Held, 'id' | 
         </p>
       )}
       {more.length > 0 && <p className="small muted">同一根轴线上还有：{more.map((x) => `${nameOf(x.instance)} 的${spotShort(x.feature)}`).join('、')}</p>}
+      {held.picked && <p className="small">这一处认不准，是人选的。</p>}
       {held.off > 0.01 && <p className="bad small">第二处还差 {held.off.toFixed(2)} mm 没对准：两边的孔距不一样。</p>}
     </>
   );
@@ -43,7 +44,7 @@ function Line({ done, name, children }: { done: boolean; name: string; children:
 }
 
 /** 吸上了、还没记：定了哪几样，没定的现在是什么样、怎么调 */
-export function HeldCard({ table, nameOf, onChange }: { table: Table; nameOf: NameOf; onChange: (t: Table) => void }) {
+export function HeldCard({ table, nameOf, onChange, onMore }: { table: Table; nameOf: NameOf; onChange: (t: Table) => void; onMore: () => void }) {
   const h = table.held!;
   const { mine, other } = pair(table, h);
   const deep = depthNow(table);
@@ -86,6 +87,7 @@ export function HeldCard({ table, nameOf, onChange }: { table: Table; nameOf: Na
           return <Line key={o.kind} done={by !== null} name="在面上挪到哪">{by ? '定了' : '在面上拖它，或再对上一处孔'}</Line>;
         })}
       </ul>
+      {left > 0 && <button className="btn" onClick={onMore}>再对上一处…</button>}
       {left > 0 && <p className="as-note small">有 {left} 样是你摆的。查出来的结果只对现在摆的样子成立。</p>}
     </div>
   );

@@ -5,6 +5,9 @@ import type { Stop } from './mate';
 /** 毫米，两位小数；不写 -0.00 */
 export const mm2 = (x: number) => (Math.abs(x) < 0.005 ? 0 : x).toFixed(2);
 export const dia = (d: number) => `Ø${d.toFixed(2)}`;
+/** 一处叫什么：孔 2　Ø2.00 */
+export const spotName = (f: Feature) =>
+  f.kind === 'plane' ? `平面 ${f.id.slice(1)}　${f.area < 10 ? f.area.toFixed(1) : Math.round(f.area)} mm²` : `${f.kind === 'hole' ? '孔' : '轴'} ${f.id.slice(1)}　${dia(f.drawn_diameter)}　长 ${f.length.toFixed(1)}`;
 /** 说「谁的哪一处」时用 */
 export const spotShort = (f: Feature) => (f.kind === 'plane' ? '一个平面' : `${f.kind === 'hole' ? '孔' : '轴'} ${dia(f.drawn_diameter)}`);
 export const STOP: Record<Stop['kind'], string> = { tip_at_mouth: '尖在孔口', top_flush: '尾端和孔口平齐', shoulder: '台肩抵住孔口', tip_at_bottom: '尖到底' };

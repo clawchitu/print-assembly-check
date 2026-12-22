@@ -29,7 +29,8 @@
   left: 0;
   top: 0;
 }
-.as-over button {
+.as-over button,
+.as-doubt {
   pointer-events: auto;
 }
 .as-over path {
@@ -78,6 +79,28 @@
 .as-tag.hint b {
   color: var(--accent);
 }
+.as-ask {
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  color: var(--muted);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  text-align: center;
+  text-shadow: 0 0 3px var(--surface), 0 0 3px var(--surface);
+}
+.as-doubt {
+  z-index: 3;
+  display: grid;
+  gap: 4px;
+  width: 280px;
+  padding: 10px 14px 12px;
+}
+.as-doubt .btn {
+  justify-self: start;
+  height: 32px;
+  margin-top: 4px;
+}
 .as-tick {
   height: 28px;
   padding: 0 8px;
@@ -102,6 +125,10 @@
   background: var(--surface);
   color: var(--accent);
   touch-action: none;
+}
+/* 直接拖件就是挪，这个钮只给键盘用，鼠标穿过去按到件上 */
+.as-over .as-knob.move {
+  pointer-events: none;
 }
 .as-wait {
   position: absolute;
@@ -173,6 +200,19 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.as-parts li .link {
+  position: absolute;
+  right: 4px;
+  bottom: 0;
+  min-height: 28px;
+  padding: 0 6px;
+  opacity: 0;
+}
+.as-parts li:hover .link,
+.as-parts li.on .link,
+.as-parts li .link:focus-visible {
+  opacity: 1;
 }
 .as-parts .now {
   color: var(--accent);
@@ -291,6 +331,33 @@
   align-items: center;
   gap: 8px;
 }
+.as-align header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  width: 100%;
+}
+.as-list {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+}
+.as-list h3 {
+  margin-top: 6px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.as-list button {
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+.as-list button:hover,
+.as-list button:focus-visible {
+  background: var(--bg);
+}
+
 .as-confirm {
   position: absolute;
   right: 420px;

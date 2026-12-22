@@ -1,11 +1,12 @@
-import { type CSSProperties, type PointerEvent, useEffect, useRef } from 'react';
+import { type CSSProperties, Fragment, type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from 'react';
 import type { Vec3 } from '../model/types';
 import type { Viewer } from '../three/viewer';
 import type { StageProps } from './Stage';
 import { type Feature, isRound } from './features';
-import { type Cam, type Depth, type Near, type Pt, SNAP, pivotOf, second, setDepth, turnBy } from './near';
-import { add, cross, dot, flat, placed, scale, unit } from './pose';
+import { type Cam, type Depth, type Near, type Pt, SNAP, pivotOf, second, setDepth, slideBy, turnBy } from './near';
+import { add, cross, dot, flat, placed, scale, sub, unit } from './pose';
 import { type Table, isOpen, pieceOf } from './table';
+import { find } from './mate';
 import { STOP, spotShort } from './words';
 
 const MERGE_MM = 0.2;
@@ -38,7 +39,8 @@ export function ticksOf(d: Depth, pxPerMm: number) {
 
 const mine = (a: Near, b: Near) => a.target.instance === b.target.instance && a.target.feature.id === b.target.feature.id;
 
-export function Overlay({ table, parts, viewer, cam, near, dragging, deep, hover, hint, section, onLive, onDrop }: StageProps & { viewer: Viewer; cam: Cam; near: Near[]; dragging: boolean; deep: Depth | null; hover: string | null }) {
+export function Overlay({ table, parts, viewer, cam, near, dragging, deep, hover, hint, point, section, onLive, onDrop, onUse }: StageProps & { viewer: Viewer; cam: Cam; near: Near[]; dragging: boolean; deep: Depth | null; hover: string | null }) {
+  const [asked, ask] = useState<string | null>(null);
   const turning = useRef<{ base: Table; from: number; x: number; last: Table } | null>(null);
   const label = (id: string) => parts.find((p) => p.name === id)!.label;
   const middle = (id: string) => {
@@ -104,7 +106,28 @@ export function Overlay({ table, parts, viewer, cam, near, dragging, deep, hover
     },
     onPointerCancel: dropped,
     onLostPointerCapture: dropped,
+    onKeyDown: (e: KeyboardEvent) => {
+      const s = { ArrowLeft: 1, ArrowUp: 1, ArrowRight: -1, ArrowDown: -1 }[e.key];
+      if (!s || turning.current) return;
+      e.preventDefault();
+      onDrop(turnBy(table, ((up < 0 ? -s : s) * (e.shiftKey ? 1 : 5) * Math.PI) / 180));
+    },
   };
+  const nudge = (e: KeyboardEvent) => {
+    const s = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (!s || turning.current) return;
+    e.preventDefault();
+    const mm = Math.hypot(...cam.span(1, 0));
+    const face = find(table.pieces, h!.mates[0].to);
+    const by = cam.span(s[0] / mm, s[1] / mm);
+    // 画面上的一下压到面上会变短（侧面也贴着时压到那条线上），按真走的长度补足
+    const go = (k: number) => slideBy(table, scale(face && !isRound(face) ? flat(by, unit(face.normal)) : by, k));
+    const spotOf = (t: Table) => placed(pieceOf(t, h!.id).pose, [0, 0, 0]);
+    const far = Math.hypot(...sub(spotOf(go(1)), spotOf(table)));
+    if (far > 0.05) onDrop(go((e.shiftKey ? 0.1 : 1) / far));
+  };
+  const spot = point && find(table.pieces, point);
+  const spotAt = spot && (isRound(spot) ? spot.ends[spot.kind === 'hole' ? 0 : 1].mouth : spot.point);
 
   return (
     <div className="as-over">
@@ -130,6 +153,12 @@ export function Overlay({ table, parts, viewer, cam, near, dragging, deep, hover
             })}
           </g>
         )}
+        {spot && spotAt && (
+          <g className="ring first">
+            <path className="halo" d={shape(spot, spotAt, cam)} />
+            <path d={shape(spot, spotAt, cam)} />
+          </g>
+        )}
       </svg>
 
       {first && (
@@ -138,6 +167,18 @@ export function Overlay({ table, parts, viewer, cam, near, dragging, deep, hover
           {dragging && <span className="muted">{doubtful && doubtful.d < first.d ? '　这里认不准，不会自动吸上' : first.d < 60 ? '　再近一点就吸上' : ''}</span>}
         </p>
       )}
+      {!dragging && rings.filter((n) => !n.sure).map((n) => (
+        <Fragment key={n.target.key}>
+          <button
+            className="as-ask" style={at(cam.project(n.target.at))}
+            aria-label={`${label(n.target.instance)} 的${spotShort(n.target.feature)}，认不准`} aria-expanded={asked === n.target.key}
+            onPointerEnter={() => ask(n.target.key)} onFocus={() => ask(n.target.key)} onClick={() => ask(n.target.key)}
+          >
+            ?
+          </button>
+          {asked === n.target.key && <Doubt near={n} name={label(n.target.instance)} style={at(shift(cam.project(n.target.at), 14, 14))} onUse={onUse} onClose={() => ask(null)} />}
+        </Fragment>
+      ))}
 
       {deep && on && h && !dragging && isOpen(h, 'slide') && !turning.current && ticksOf(deep, perMm).map((t) => (
         <button
@@ -148,8 +189,13 @@ export function Overlay({ table, parts, viewer, cam, near, dragging, deep, hover
         </button>
       ))}
       {h && !dragging && pivot && !h.open.some((o) => o.kind === 'turn' && o.settled_by === 'same_shape') && (
-        <button className="as-knob turn" style={at(shift(middle(h.id), -14, -44))} aria-label="转它：左右拖" {...spin}>
+        <button className="as-knob turn" style={at(shift(middle(h.id), -14, -44))} aria-label="转它：左右拖，或者按左右键，一下 5 度" {...spin}>
           <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 12a7.5 7.5 0 0 1 14 0M3 12l-.6-3.6M3 12l3.5-1M17 12l.6-3.6M17 12l-3.5-1" /></svg>
+        </button>
+      )}
+      {h && !dragging && isOpen(h, 'slide_on') && (
+        <button className="as-knob move" style={at(shift(middle(h.id), -14, -10))} aria-label="在面上挪它：直接拖这个件，或者按方向键，一下 1 毫米" onKeyDown={nudge}>
+          <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 3v14M3 10h14M8 5l2-2 2 2M8 15l2 2 2-2M5 8l-2 2 2 2M15 8l2 2-2 2" /></svg>
         </button>
       )}
       {!dragging && !h && hint && <p className="as-tag hint" style={{ transform: `${at(shift(middle(hint.id), -22, -14)).transform} translateX(-100%)` }}><b>{label(hint.id)}</b>{hint.text}</p>}
@@ -159,3 +205,15 @@ export function Overlay({ table, parts, viewer, cam, near, dragging, deep, hover
   );
 }
 const shift = (p: Pt, x: number, y: number): Pt => ({ x: p.x + x, y: p.y + y });
+
+function Doubt({ near, name, style, onUse, onClose }: { near: Near; name: string; style: CSSProperties; onUse: (n: Near) => void; onClose: () => void }) {
+  return (
+    <div className="card as-doubt" style={style} onPointerLeave={onClose} onKeyDown={(e) => e.key === 'Escape' && (e.stopPropagation(), onClose())}>
+      <p><b>{name}</b> {spotShort(near.target.feature)}</p>
+      {near.target.feature.doubts.map((d) => <p key={d.code}>{d.text}</p>)}
+      {near.mine.doubts.map((d) => <p key={d.code}>自己这边：{d.text}</p>)}
+      <p className="muted small">不会自动吸上</p>
+      <button className="btn" onClick={() => onUse(near)}>用它对位</button>
+    </div>
+  );
+}
