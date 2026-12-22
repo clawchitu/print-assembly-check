@@ -74,12 +74,14 @@ def _files(assembly: dict) -> dict[str, str]:
 def _wrong(exc: ValueError) -> str:
     """What the engine says about a package is English, for whoever writes one by hand. The page says where it is, in Chinese."""
     text = str(exc)
-    if re.search(r"[\u4e00-\u9fff]", text.split(": ", 1)[-1]):
+    if re.search(r"[\u4e00-\u9fff]", re.sub(r"'[^']*'|\"[^\"]*\"", "", text.split(": ", 1)[-1])):        # a name in quotes is no sentence
         return f"装配包写错了：{text}"
     if m := re.match(r"parts\.(.+?): no step installs it", text):
         return f"装配包写错了：零件 {m[1]} 没有哪一步装它，要么写上装它的那一步，要么从零件表里去掉"
     where = text.split(": ", 1)[0] if ": " in text else ""
-    return f"装配包写错了{f'，在 {where}' if re.fullmatch(r'[^ ]{1,120}', where) else ''}。用 pac check 查这个包，会说错在哪"
+    m = re.fullmatch(r"step (\S{1,64})", where)
+    at = f"，在步骤 {m[1]}" if m else f"，在 {where}" if re.fullmatch(r"\S{1,120}", where) else ""
+    return f"装配包写错了{at}。用 pac check 查这个包，会说错在哪"
 
 
 class Wholes:

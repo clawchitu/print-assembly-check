@@ -177,6 +177,8 @@ describe('对文件', () => {
     expect(await odd([at('/包/assembly.json', pack), at('/包/baseline.json', { n: 1 }), at('/包/backup/baseline.json', { n: 2 })])).toEqual(['{"n":1}', ['别的文件夹里也有，只用了和 assembly.json 放在一起的那份']]);
     expect(await odd([at('assembly.json', pack), at('old/baseline.json', { n: 2 })])).toEqual([undefined, ['没和 assembly.json 放在一起，没用上']]);
     expect(await odd([json(pack), json({ n: 1 }, 'baseline.json')])).toEqual(['{"n":1}', []]);
+    // 两个 zip，最外面的不算在一起
+    expect(await odd([at('甲.zip/assembly.json', pack), at('乙.zip/baseline.json', { n: 2 })])).toEqual([undefined, ['没和 assembly.json 放在一起，没用上']]);
     expect(await odd([json(pack), json({ n: 1 }, 'baseline.json'), json({ n: 2 }, 'baseline.json')])).toEqual([undefined, ['有 2 份，不知道是哪一份，都没用上']]);
   });
   it('缺文件、换了版本：说是哪几个', async () => {

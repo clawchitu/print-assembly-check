@@ -133,6 +133,8 @@ def test_what_is_wrong_is_said_in_chinese():
     assert wholes._wrong(ValueError("parts.extra: no step installs it, so nothing would be checked against it")) == "装配包写错了：零件 extra 没有哪一步装它，要么写上装它的那一步，要么从零件表里去掉"
     assert wholes._wrong(ValueError("steps[1].fits: unknown fit")) == "装配包写错了，在 steps[1].fits。用 pac check 查这个包，会说错在哪"
     assert wholes._wrong(ValueError("a.step 引用了别的文件")) == "装配包写错了：a.step 引用了别的文件"
+    assert wholes._wrong(ValueError("steps[3]: unknown part '底座'")) == "装配包写错了，在 steps[3]。用 pac check 查这个包，会说错在哪"
+    assert wholes._wrong(ValueError("step 3: comes after 4")) == "装配包写错了，在步骤 3。用 pac check 查这个包，会说错在哪"
     assert wholes._wrong(ValueError("steps: x and y are never joined")) == "装配包写错了，在 steps。用 pac check 查这个包，会说错在哪"
 
 

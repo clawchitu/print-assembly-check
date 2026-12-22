@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { unzip } from '../src/assemble/unzip';
+import { folderOf, unzip } from '../src/assemble/unzip';
 import { zip } from './zip';
 
 const file = (b: Uint8Array<ArrayBuffer>) => new File([b], 'x.zip');
@@ -17,5 +17,6 @@ describe('打开 zip', () => {
     await expect(unzip(file(zip({ 'a.step': 'x' }, { lie: 600 * 1024 * 1024 })))).rejects.toThrow('太大了');
     // 苹果电脑压的多带的那份不是零件
     expect((await unzip(file(zip({ 'a.step': 'x', '__MACOSX/._a.step': 'y' })))).map((f) => f.name)).toEqual(['a.step']);
+    expect(folderOf((await unzip(new File([zip({ '里/a.step': 'x' })], '甲.zip')))[0])).toBe('甲.zip/里');
   });
 });
