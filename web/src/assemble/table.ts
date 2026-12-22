@@ -4,6 +4,7 @@ import type { Vec3 } from '../model/types';
 import { type Pose, cross, dot, len, unit } from './pose';
 import type { Feature } from './features';
 import type { Air } from './air';
+import type { Book } from './package';
 import type { Said } from './ask';
 
 /** 吸上了、还没记成一步的那个件 */
@@ -31,6 +32,8 @@ export interface Table {
   pieces: Piece[];
   held: Held | null;
   steps: Step[];
+  /** 从装配包打开的：包里关于整套的 */
+  book?: Book;
 }
 
 export const tableOf = (pieces: Piece[]): Table => ({ pieces, held: null, steps: [] });

@@ -1,4 +1,5 @@
 // 自己的零件动起来：放进来、点孔设关节、排动作、松手就查。引擎是假的，见 fake-service.ts。
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
@@ -25,6 +26,7 @@ vi.mock('../src/three/loader', async (orig) => {
 });
 import { App } from '../src/App';
 import { takeKey } from '../src/assemble/service';
+import { forget, keepAll, keptNow } from '../src/ui/useKept';
 import sample from '../public/parts/walle_step14.json';
 import { arm } from './arm-parts';
 import { FakeService } from './fake-service';
@@ -204,5 +206,150 @@ describe('松手就查', () => {
     press('动起来');
     await until(() => expect(document.querySelector('.mv-table')).toBeTruthy());
     expect(screen.getByRole('button', { name: '肩 30°' })).toBeTruthy();
+  });
+});
+
+describe('刷新不丢', () => {
+  /** 关了这一页再打开：内存里的都没了 */
+  const reload = async () => {
+    await beat(400);
+    cleanup();
+    forget();
+    render(<App />);
+  };
+  it('零件、关节和动作都回来，不用再传；拼装页也是', async () => {
+    fake.o.move = clash;
+    await open();
+    await shoulder();
+    press('设好了');
+    row(30);
+    const sent = fake.sent;
+    await reload();
+    await until(() => expect(document.querySelector('.mv-table')).toBeTruthy());
+    expect(screen.getByRole('button', { name: '肩 30°' })).toBeTruthy();
+    await until(() => expect(head()).toBe('会碰：arm 碰 nail'));
+    expect(fake.sent).toBe(sent);
+    expect(fake.moved.at(-1).table.instances.map((x: any) => x.label)).toEqual(['foot', 'nail', 'arm', 'cover', 'screw', 'pad', 'fore']);
+    press('拼装');
+    await until(() => expect(document.querySelectorAll('.as-parts li')).toHaveLength(7));
+  });
+  it('有零件找不到了：说清楚，一个都不摆；重新开始就回到放零件', async () => {
+    await open(['foot', 'arm']);
+    const files = fake.o.files!;
+    fake.o.files = { 'foot.step': files['foot.step'] };
+    await reload();
+    await until(() => expect(document.body.textContent).toContain('上次的台面取不回来'));
+    expect(document.body.textContent).toContain('检查程序那边找不到 arm 了，要重新放进来');
+    // 没重新开始以前还留着：文件回来了就能取
+    fake.o.files = files;
+    press('再试一次');
+    await until(() => expect(document.querySelectorAll('.mv-pick li')).toHaveLength(2));
+    fake.o.files = {};
+    await reload();
+    await until(() => press('重新开始'));
+    expect(document.querySelector('input[type=file]')).toBeTruthy();
+    await reload();
+    await until(() => expect(document.querySelector('input[type=file]')).toBeTruthy());
+  });
+  it('清空台面：先问一句，清了刷新也不回来', async () => {
+    await open(['foot', 'arm']);
+    press('清空台面');
+    press('算了');
+    expect(document.querySelectorAll('.mv-pick li')).toHaveLength(2);
+    press('清空台面');
+    press('清空');
+    expect(document.querySelector('.as-drop')).toBeTruthy();
+    await reload();
+    await until(() => expect(document.querySelector('.as-drop')).toBeTruthy());
+  });
+});
+
+describe('还在读的时候', () => {
+  const more = (...names: string[]) => fireEvent.change(document.querySelector('input[type=file]')!, { target: { files: names.map((n) => new File([new Uint8Array(9)], `${n}.step`)) } });
+  it('清空了，还在传的不会又冒出来', async () => {
+    await open(['foot']);
+    fake.o.reading = ['arm.step'];
+    more('arm');
+    await until(() => expect(document.body.textContent).toContain('arm.step'));
+    press('清空台面');
+    press('清空');
+    fake.o.reading = [];
+    await beat(1200);
+    expect(document.querySelector('.as-drop')).toBeTruthy();
+    expect(document.body.textContent).not.toContain('arm');
+  });
+  it('读好了还没轮到上台就刷新，也不丢', async () => {
+    await open(['foot']);
+    press('回去');
+    keepAll({ parts: [...keptNow<any[]>('parts')!, { ...keptNow<any[]>('parts')![0], id: 'own-99', name: '后来的' }] });
+    await beat(400);
+    cleanup();
+    forget();
+    history.replaceState(null, '', '/move');
+    render(<App />);
+    await until(() => expect([...document.querySelectorAll('.mv-pick .as-name')].map((x) => x.textContent)).toEqual(['foot', '后来的']));
+  });
+});
+
+describe('打开装配包', () => {
+  const pack = (label: string, names: string[]) => new File([JSON.stringify({
+    schema: 'pac.assembly/2', name: label,
+    parts: Object.fromEntries(names.map((n) => [n, { file: `${n}.step`, sha256: createHash('sha256').update(`文件 ${n}`).digest('hex'), label: `${n} 件`, kind: 'printed', ...(n === 'nail' && { model: 'schematic' }) }])),
+    joints: [{ id: 'shoulder', label: '肩', axis: { point: [0, 0, 0], dir: [0, 0, 1] }, base: 'foot', moves: ['arm'], drawn: 10, limits: [-90, 90] }],
+    poses: { 举: { shoulder: 60 } },
+  })], 'assembly.json');
+  const steps = (names: string[]) => names.map((n) => new File([`文件 ${n}`], `${n}.step`));
+  const drop = (...files: File[]) => fireEvent.change(document.querySelector('input[type=file]')!, { target: { files } });
+  it('名字、关节、限位都照包里的来；台上有东西先问换不换；刷新还在', async () => {
+    fake.o.move = () => report([item('clear', 'pass')]);
+    render(<App />);
+    await until(() => expect(document.querySelector('input[type=file]')).toBeTruthy());
+    drop(pack('小臂', ['foot', 'nail', 'arm']), ...steps(['foot', 'nail', 'arm']));
+    await until(() => expect(screen.getByLabelText('肩')).toBeTruthy());
+    expect(document.querySelector('.mv-head')!.textContent).toContain('小臂');
+    expect((screen.getByLabelText('肩') as HTMLInputElement).value).toBe('10');
+    row(30);
+    await until(() => expect(fake.moved).toHaveLength(1));
+    expect(fake.moved[0].table).toMatchObject({ instances: [{ id: 'foot', label: 'foot 件' }, { id: 'nail', model: 'schematic' }, { id: 'arm' }], joints: [{ id: 'shoulder', drawn: 10, limits: [-90, 90] }], poses: { 举: { shoulder: 60 } } });
+    await beat(400);
+    cleanup();
+    forget();
+    render(<App />);
+    await until(() => expect(screen.getByRole('button', { name: '肩 30°' })).toBeTruthy());
+    expect(document.querySelector('.mv-head')!.textContent).toContain('小臂');
+  });
+  it('已经设了关节也一样：先问换不换', async () => {
+    await open(['foot', 'arm']);
+    await shoulder();
+    press('设好了');
+    drop(pack('新的', ['foot', 'nail']), ...steps(['foot', 'nail']));
+    await until(() => expect(document.body.textContent).toContain('打开「新的」会换掉台上现在的'));
+    press('换掉');
+    await until(() => expect(document.querySelector('.mv-head')!.textContent).toContain('新的'));
+  });
+  it('空台上打开，还在读时又放了自己的件：读好了先问，不悄悄换掉', async () => {
+    fake.o.reading = ['nail.step'];
+    render(<App />);
+    await until(() => expect(document.querySelector('input[type=file]')).toBeTruthy());
+    drop(pack('新的', ['foot', 'nail']), ...steps(['foot', 'nail']));
+    await beat(100);
+    drop(new File([new Uint8Array(9)], 'arm.step'));
+    await until(() => expect(document.querySelectorAll('.mv-pick .as-name')).toHaveLength(1));
+    fake.o.reading = [];
+    await until(() => expect(document.body.textContent).toContain('打开「新的」会换掉台上现在的'));
+    expect([...document.querySelectorAll('.mv-pick .as-name')].map((x) => x.textContent)).toEqual(['arm']);
+    press('换掉');
+    await until(() => expect(document.querySelectorAll('.mv-pick li')).toHaveLength(2));
+  }, 15000);
+  it('换掉以前先问；读坏一个就不换', async () => {
+    await open(['foot', 'arm']);
+    drop(pack('新的', ['foot', 'nail']), ...steps(['foot', 'nail']));
+    await until(() => expect(document.body.textContent).toContain('打开「新的」会换掉台上现在的'));
+    press('不换');
+    expect(document.querySelectorAll('.mv-pick li')).toHaveLength(2);
+    drop(pack('新的', ['foot', 'nail']), ...steps(['foot']));
+    await until(() => press('换掉'));
+    await until(() => expect(document.body.textContent).toContain('用不了：有 1 个零件文件没找到'));
+    expect([...document.querySelectorAll('.mv-pick .as-name')].map((x) => x.textContent)).toEqual(['foot', 'arm']);
   });
 });

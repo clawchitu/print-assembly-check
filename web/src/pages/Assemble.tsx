@@ -38,6 +38,7 @@ import { AddMore, OwnNeeds, Start, useDrop } from '../assemble/PartsIn';
 import { GUIDE, carries, nextOf, placeNext } from '../assemble/guide';
 import { keyNow } from '../assemble/service';
 import { type BenchPart, type Parts, loadMesh, useParts } from '../assemble/useParts';
+import { Reopen } from '../assemble/Reopen';
 import { LibraryPanel } from '../assemble/LibraryPanel';
 import './assemble.css';
 
@@ -47,10 +48,16 @@ const SHELVED = { ...INSETS, left: 612 };
 const FINISH: Record<string, Finish> = { printed: 'printed', bought: 'bought', standard: 'steel' };
 const HOME: [number, number, number] = [0, 0, 0];
 
+/** 自己电脑上打开的，先取回上次的台面 */
 export function Assemble() {
+  return keyNow() !== null ? <Reopen><AssemblePage /></Reopen> : <AssemblePage />;
+}
+function AssemblePage() {
   const narrow = !matchMedia('(min-width: 760px)').matches && innerWidth < 760;
   const [own] = useState(() => keyNow() !== null);
   const up = useParts();
+  /** 打开了一个装配包：从头来 */
+  const [round] = useKept('round', 0);
   /** 网站上想放自己的零件：不收，说清要装什么 */
   const [wants, setWants] = useState(false);
   const over = useDrop(narrow ? null : own ? up : { add: () => setWants(true), none: () => setWants(true) });
@@ -62,7 +69,7 @@ export function Assemble() {
     };
   }, [narrow, own]);
   if (narrow) return <Notice title="拼装要在电脑上做"><p>手机上可以看做好的检查报告，也可以<button className="link" onClick={() => go(movePath())}>看手臂动起来</button>。</p></Notice>;
-  if (up.list.length) return <Bench list={up.list} all={up} up={own ? up : null} over={over} wants={wants} />;
+  if (up.list.length) return <Bench key={round} list={up.list} all={up} up={own ? up : null} over={over} wants={wants} />;
   if (own) return <Start up={up} over={over} />;
   if (up.failed) return <Notice title="零件取不到"><p>检查一下网络，再刷新这一页。</p></Notice>;
   return <p className="pad muted" role="status">正在取零件…</p>;

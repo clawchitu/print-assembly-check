@@ -9,6 +9,8 @@ import { type Sample, loadSamples } from './pages/source';
 import { FAIL_TEXT, useCompare, useModel } from './pages/useModel';
 import type { Issue, Model } from './model/model';
 import { reportPath, useRoute } from './route';
+import { startSaving } from './assemble/saved';
+import { keyNow } from './assemble/service';
 import { CopyForAi } from './ui/CopyForAi';
 
 // 看报告的人用不到，单独一包，不让他们下载
@@ -24,6 +26,7 @@ export function App() {
   useEffect(() => {
     loadSamples().then(setSamples, () => setOffline(true));
   }, []);
+  useEffect(() => (keyNow() !== null ? startSaving() : undefined), []);
   const listed = useMemo(() => samples.filter((s) => !s.fixing), [samples]);
   if (route.page === 'report') return <Report key={route.id} id={route.id} issue={route.issue} samples={samples} />;
   if (route.page === 'compare') return <Pair key={`${route.left}..${route.right}`} left={route.left} right={route.right} issue={route.issue} />;

@@ -1,4 +1,5 @@
 // 台上的样子 → 交给引擎查的台面（pac.table/1，docs/serve-check.md）。引擎还要、台上又没有的，能推的先填好，写明是猜的；推不出的不填。
+import { bookFor, notAsked } from './package';
 import type { Vec3 } from '../model/types';
 import { type Round, isRound } from './features';
 import { find, onTable } from './mate';
@@ -45,17 +46,22 @@ export interface OutStep {
   from: Record<string, From>;
 }
 export interface Asked {
-  table: { schema: 'pac.table/1'; name: string; instances: { id: string; file: string; pose: Pose; label: string; kind?: string; library?: string }[]; steps: OutStep[] };
+  table: { schema: 'pac.table/1'; name: string; instances: { id: string; file: string; pose: Pose; label: string; kind?: string; library?: string; model?: string; spec?: string }[]; steps: OutStep[]; [k: string]: unknown };
   step: string;
   /** 不用问引擎就知道还缺的，这一步和它以前的。不交出去 */
   lacks?: Missing[];
+  /** 装配包里写了、这一步交不出去的，各说一句。不交出去 */
+  skipped?: string[];
 }
 export interface Known {
   id: string;
   name: string;
   kind: string;
   library?: string;
+  extra?: Extra;
 }
+/** 装配包里写的：画得准不准、什么规格。照抄着交 */
+export interface Extra { model?: string; spec?: string }
 
 /** 正在对、还没记的那个件当成下一步 */
 export const withHeld = (t: Table): Step[] => (t.held ? [...t.steps, { ...t.held, n: t.steps.length + 1 }] : t.steps);
@@ -213,16 +219,18 @@ export function askFor(t: Table, n: number, parts: Known[], sent: Sent, guessed:
     return sent.same(`${bases[0]}|${id}`, [x[0], y[0], z[0], o[0], x[1], y[1], z[1], o[1], x[2], y[2], z[2], o[2]] as Pose);
   };
   const lacks = steps.flatMap((s) => lacksOf(t, s));
+  const skipped = notAsked(t, [...bases, ...steps.map((s) => s.id)], (id) => parts.find((p) => p.id === id)!.name);
   return {
     step: String(n),
-    ...(lacks.length && { lacks }),
+    ...(lacks.length && { lacks }), ...(skipped.length && { skipped }),
     table: {
       schema: 'pac.table/1',
       name: '拼装',
       instances: [...bases, ...steps.map((s) => s.id)].map((id) => {
-        const { name, kind, library } = parts.find((p) => p.id === id)!;
-        return { id, file: pieceOf(t, id).features.sha256, pose: poseOf(id), label: name, ...(library ? { library } : { kind }) };
+        const { name, kind, library, extra } = parts.find((p) => p.id === id)!;
+        return { id, file: pieceOf(t, id).features.sha256, pose: poseOf(id), label: name, ...(library ? { library } : { kind, ...extra }) };
       }),
+      ...bookFor(t, [...bases, ...steps.map((s) => s.id)], parts.flatMap((p) => p.library ?? [])),
       steps: [{ id: BASE, action: 'state', installed: bases, from: { installed: 'guess' } }, ...steps.map((s): OutStep => {
         // 还缺一样、引擎认不出这一步的，先当成放在那里：它自己是未查，后面的步照样能查
         const action = lacksOf(t, s).length ? 'place' : actionOf(t, s);
