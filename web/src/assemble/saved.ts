@@ -60,13 +60,23 @@ export function startSaving(): () => void {
   return () => { clearTimeout(t); off(); removeEventListener('pagehide', write); };
 }
 
-function read(): Saved | null {
+const stored = () => {
   try {
-    const got: unknown = JSON.parse(localStorage.getItem(KEY) ?? 'null');
-    return usable(got) ? got : null;
+    return localStorage.getItem(KEY);
   } catch {
     return null;
   }
+};
+/** 存着、可是读不懂的，不能当没存过：那样再放一个零件就把它盖掉了 */
+function read(): Saved {
+  let got: unknown = null;
+  try {
+    got = JSON.parse(stored() ?? 'null');
+  } catch {
+    // 下面一起说
+  }
+  if (!usable(got)) throw new BadBench();
+  return got;
 }
 /** 台上有自己的零件，存得成文件 */
 export const savable = () => keyNow() !== null && pack() !== null;
@@ -74,7 +84,7 @@ export function benchFile(): Promise<Blob> {
   const now = pack()!;
   return bundle(now, now.parts.map((p) => p.sha256));
 }
-export const hasSaved = () => keyNow() !== null && !keptNow<BenchPart[]>('parts')?.length && read() !== null;
+export const hasSaved = () => keyNow() !== null && !keptNow<BenchPart[]>('parts')?.length && stored() !== null;
 export function forgetSaved() {
   last = '';
   try {
@@ -98,7 +108,7 @@ export class LostParts extends Error {
 /** 零件都在，可是步骤对着的地方件上没有 */
 export class BadBench extends Error {}
 /** 取回上次的台面 */
-export const openSaved = async () => keepAll(await unpack(read()!));
+export const openSaved = async () => keepAll(await unpack(read()));
 /** 记下来的台面要的几样都备齐。少一个零件都不摆：缺件的台面查出来的不是原来那一套 */
 export async function unpack(s: Saved): Promise<Kept> {
   const groups = s.parts.some((p) => p.library) ? await loadLibrary() : [];

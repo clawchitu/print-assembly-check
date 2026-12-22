@@ -379,7 +379,7 @@ function Seconds({ label, value, zero, onChange }: { label: string; value: numbe
       onChange={(e) => {
         setDraft(e.target.value);
         const v = Number(e.target.value);
-        if (e.target.value !== '' && (v > 0 || (zero && v === 0))) onChange(v);
+        if (e.target.value !== '' && (v >= 0.001 || (zero && v === 0))) onChange(v);
       }}
     />
   );
