@@ -1,0 +1,72 @@
+// 零件一开始怎么摆：最大的在中间当底座，别的在画面上往两边排开，不重叠。朝向照文件里的，不转。
+import { AZ, EL } from '../model/cut';
+import type { Vec3 } from '../model/types';
+import { type Features, isRound } from './features';
+import { type Piece, fits, openOf } from './mate';
+import { HERE, add, dot, moved, scale, sub } from './pose';
+
+const GAP = 7;
+const [a, e] = [(AZ * Math.PI) / 180, (EL * Math.PI) / 180];
+/** 画面的右、上、朝着人 */
+const RIGHT: Vec3 = [-Math.sin(a), Math.cos(a), 0];
+const NEAR: Vec3 = [Math.cos(e) * Math.cos(a), Math.cos(e) * Math.sin(a), Math.sin(e)];
+const UP: Vec3 = [NEAR[1] * RIGHT[2] - NEAR[2] * RIGHT[1], NEAR[2] * RIGHT[0] - NEAR[0] * RIGHT[2], NEAR[0] * RIGHT[1] - NEAR[1] * RIGHT[0]];
+
+const sizeOf = ({ box: { min, max } }: Features) => Math.hypot(...sub(max, min));
+const seen = ({ box: { min, max } }: Features) => {
+  const c = scale(add(min, max), 0.5);
+  const half = scale(sub(max, min), 0.5);
+  const wide = (v: Vec3) => 2 * (Math.abs(v[0]) * half[0] + Math.abs(v[1]) * half[1] + Math.abs(v[2]) * half[2]);
+  return { c, w: wide(RIGHT), h: wide(UP) };
+};
+
+/** first 摆在底座右手边第一个 */
+export function spread(parts: { id: string; features: Features }[], first?: string): Piece[] {
+  const base = parts.reduce((x, y) => (sizeOf(y.features) > sizeOf(x.features) ? y : x));
+  const mid = seen(base.features);
+  const rest = parts.filter((p) => p !== base).sort((x, y) => Number(y.id === first) - Number(x.id === first) || seen(y.features).h - seen(x.features).h);
+  // 比底座高一截：多摞几个，整台就窄，件在画面上就大
+  const room = Math.max(mid.h * 1.8, ...rest.map((p) => seen(p.features).h));
+  /** 一边一边地排，一列放不下另起一列 */
+  const sides = [1, -1].map((to) => ({ to, edge: mid.w / 2 + GAP, w: 0, used: Infinity }));
+  const spots = new Map([[base.id, { x: 0, y: 0 }]]);
+  for (const p of rest) {
+    const { w, h } = seen(p.features);
+    let s = p.id === first ? sides[0] : (sides.find((q) => q.used + h <= room) ?? sides.reduce((x, y) => (y.edge + y.w < x.edge + x.w ? y : x)));
+    if (s.used + h > room) Object.assign(s, { edge: s.edge + (s.w ? s.w + GAP : 0), w: 0, used: 0 });
+    // 一列里件宽不一样时靠里对齐
+    spots.set(p.id, { x: s.to * (s.edge + w / 2), y: room / 2 - s.used - h / 2 });
+    s.w = Math.max(s.w, w);
+    s.used += h + GAP;
+  }
+  return parts.map((p) => {
+    const { x, y } = spots.get(p.id)!;
+    const want = add(add(mid.c, RIGHT, x), UP, y);
+    return { id: p.id, features: p.features, pose: moved(HERE, sub(want, seen(p.features).c)) };
+  });
+}
+
+/**
+ * 先拖哪个试手：身上有轴、对得上底座某个孔的件里，吸上以后要人定的最少的，再挑最小的。
+ * 都没有轴就是 null，引导退回泛泛的那句话
+ */
+export function firstTry(parts: { id: string; features: Features }[]): { id: string; base: string } | null {
+  const base = parts.reduce((x, y) => (sizeOf(y.features) > sizeOf(x.features) ? y : x));
+  const holes = base.features.features.filter((f) => f.kind === 'hole' && f.certain);
+  const rank = parts
+    .filter((p) => p !== base)
+    .flatMap((p) => {
+      const shafts = p.features.features.filter((f) => isRound(f) && f.kind === 'shaft' && f.certain && holes.some((h) => fits(f, h)));
+      return shafts.length ? [{ id: p.id, open: Math.min(...shafts.map((f) => openOf(p.features, f).filter((o) => !o.settled_by).length)), size: sizeOf(p.features) }] : [];
+    })
+    .sort((x, y) => x.open - y.open || x.size - y.size);
+  return rank.length ? { id: rank[0].id, base: base.id } : null;
+}
+
+/** 画面方向上的一维投影，测重叠用 */
+export const onScreenBox = (p: Piece) => {
+  const { c, w, h } = seen(p.features);
+  const at = add(c, [p.pose[3], p.pose[7], p.pose[11]]);
+  return { x: dot(at, RIGHT), y: dot(at, UP), w, h };
+};
+export const EYE = { RIGHT, UP, NEAR };

@@ -45,11 +45,21 @@ npm run add-compare -- compare.json
 
 限制：两版步骤分法不一样时（比如一步拆成了三步），页面按新版的步骤排，旧版才有的单独列。这一块只有测试，还没有拿真零件验证过。
 
+## 拼装页（在做）
+
+地址是 `/assemble`，网站上没有指过去的链接。现在只有样例第 14 步的零件：把件拖到一起，孔对孔、面贴面会吸上，一步一步记下来。还没接引擎，记下的每一步都是未查；也不能放自己的零件、不能存。窄屏不能拼。
+
+- 位置只由 `pac features` 量的特征算（`src/assemble/mate.ts`，双精度，不经过网格）。认不准的地方（`certain: false`）不自动吸，要人点「用它对位」或者在「对位…」里选。
+- 「对位…」清单里，孔和轴按直径叫，平面按朝哪边、离外边多深叫（`src/assemble/names.ts`）；清单里选的和 3D 里点的是同一份（`src/assemble/align.ts`）。
+- 吸上以后没定的几样（插多深、转多少……）照实写着，记下时算人摆的，不当成定了。
+- 装在一起的几个件只能一起挪，还不能整摊再去对别的件。
+- 样例零件 `public/parts/walle_step14.json` 由 `tools/export_parts.py` 写出来，用法在文件头上。
+
 ## 部署
 
 纯静态，放到任何静态托管都行，不要后端、数据库和环境变量。
 
-1. `npm ci && npm run build`，得到 `dist/`。上传整个文件夹：`index.html`、`assets/`、`meshes/`、`reports/`。
+1. `npm ci && npm run build`，得到 `dist/`。上传整个文件夹：`index.html`、`assets/`、`meshes/`、`parts/`、`reports/`。
 2. 找不到的路径回退到 `index.html`，状态码 200。报告的地址是 `/r/<编号>`、`/r/<编号>#<问题号>`、`/r/<编号>..<编号>`，磁盘上没有这些文件。
 3. 缓存：`assets/`、`meshes/` 的文件名跟着内容走，可以缓存一年（`immutable`）；`index.html` 和 `reports/` 每次都要问一下有没有新的（`no-cache`）。
 4. 开压缩（gzip 或 brotli）。`.glb` 已经压过，不用再压。类型给 `model/gltf-binary`，没有的话 `application/octet-stream` 也行。
@@ -77,10 +87,12 @@ location / { add_header Cache-Control "no-cache"; try_files $uri /index.html; }
 |---|---|
 | `src/model/` | 报告 → 页面用的数据。纯函数，全部有测试 |
 | `src/model/interim.ts` | 引擎还没给的字段，先在这一处补 |
+| `src/assemble/` | 拼装页：位置怎么算（`mate.ts`）、拖到哪该吸哪（`near.ts`）、台上现在什么样（`table.ts`），都不认识画面；另有这一页自己的组件 |
 | `src/ui/` | 组件。只吃数据，不发请求、不碰路由 |
 | `src/three/` | 3D：读模型、剖面封口、描边、镜头。没人动时不画 |
 | `src/pages/` | 页面和取数据 |
 | `public/reports/`、`public/meshes/` | 公开样例 |
+| `public/parts/` | 拼装页的样例零件和量好的特征 |
 | `public/reports/compare/` | 引擎对比公开样例的结果，两个方向都有 |
 | `tests/compare/` | 引擎对比 `tests/reports/` 的结果 |
 | `tests/reports/` | 13 份真报告：第 14 步原样、8 种改法、没写完整计划的旧写法，和要求确认过之后的三种情况（没变、变过、记录坏了） |

@@ -2,6 +2,8 @@
 // 都当成可能缺，缺了按「未查」或「没写」处理，不猜。
 
 export type Vec3 = [number, number, number];
+/** 刚体变换，3 行 4 列按行写 */
+export type Pose = readonly [number, number, number, number, number, number, number, number, number, number, number, number];
 
 export interface RawItem {
   id: string;

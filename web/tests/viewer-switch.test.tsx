@@ -31,7 +31,7 @@ import { Vector3 } from 'three';
 import { cutNormal } from '../src/model/cut';
 import { buildScene } from '../src/model/scene';
 import { type PartGeometry, parsePart } from '../src/three/loader';
-import type { Viewer } from '../src/three/viewer';
+import { type Viewer, basis } from '../src/three/viewer';
 import { Viewer3D } from '../src/ui/Viewer3D';
 import { sample } from './fixtures';
 
@@ -231,4 +231,99 @@ it('没查的那条说的件落在切掉的那半里：影子也描虚线', asyn
   await wait();
   act(() => (v as any).draw());
   for (const n of (v as any).nodes.values()) expect(n.ghost.line.material.uniforms.dash.value > 0).toBe(n.part.name === 'palm');
+});
+
+it('件自己转过、挪过（拼装页）：取景、点选、剖面都按现在摆的样子；没转的和原来一样', async () => {
+  const scene = buildScene(sample('原样'), 14, 3, null);
+  const only = scene.parts.filter((p) => p.name === 'pin_al').map((p) => ({ ...p, offset: [0, 0, 0] as [number, number, number], from: null }));
+  // 竖着的销放平：绕 X 转 90 度，再挪到原点附近
+  const flat = [1, 0, 0, 6, 0, 0, -1, 19.2, 0, 1, 0, -22.2] as const;
+  const r = render(<Viewer3D {...common} scene={{ ...scene, parts: only, labels: [], frame: [] }} viewKey="up" />);
+  await wait();
+  const tall = v.project([-6, 22.2, 25.2]).y - v.project([-6, 22.2, 13.2]).y;
+  expect(tall).toBeLessThan(0);
+  expect(v.pick(...(Object.values(v.project([-6, 22.2, 19.2])).slice(0, 2) as [number, number]))!.name).toBe('pin_al');
+  r.rerender(<Viewer3D {...common} section scene={{ ...scene, axis: { point: [0, 0, 0], dir: [0, 1, 0] }, parts: only.map((p) => ({ ...p, pose: flat })), labels: [], frame: [] }} viewKey="flat" />);
+  await wait();
+  // 相机看得到的深浅按转过、挪过的样子算
+  expect((v as any).bounds.containsPoint(new Vector3(0, 5.5, 0))).toBe(true);
+  expect((v as any).bounds.containsPoint(new Vector3(-6, 22.2, 19.2))).toBe(false);
+  const mid = v.project([0, 0, 0]);
+  const hit = v.pick(mid.x, mid.y)!;
+  expect(hit.name).toBe('pin_al');
+  // 点到的地方在切面上或后面，在销的里面（半径 1）
+  expect(Math.hypot(hit.at[0], hit.at[2])).toBeLessThan(1.01);
+  const [node] = [...(v as any).nodes.values()];
+  expect(node.cap.visible).toBe(true);
+  expect(node.slice).not.toBeNull();
+  expect(mid.x).toBeGreaterThan(insets.left);
+  expect(mid.x).toBeLessThan(1440 - insets.right);
+  act(() => v.setPose('pin_al', [1, 0, 0, -1500, 0, 1, 0, 0, 0, 0, 1, 0]));
+  expect(v.pick(mid.x, mid.y)).toBeNull();
+  // 挪得很远也还在相机看得到的深浅里
+  act(() => (v as any).draw());
+  const far = v.project([-1506, 22.2, 19.2]);
+  expect(v.pick(far.x, far.y)!.name).toBe('pin_al');
+  expect(Math.abs(new Vector3(-1506, 22.2, 19.2).project((v as any).camera).z)).toBeLessThan(1);
+  // 播放从远处进来：取景的起点也跟着姿态挪
+  const enter = (x: number) => [{ ...only[0], from: [0, 0, 60] as [number, number, number], pose: [1, 0, 0, x, 0, 1, 0, 0, 0, 0, 1, 0] as const }];
+  const look = async (x: number) => {
+    r.rerender(<Viewer3D {...common} scene={{ ...scene, parts: enter(x), labels: [], frame: [] }} viewKey={`e${x}`} />);
+    await wait();
+    return v.fitView(-62, 16, { route: true } as never).mmPerPx;
+  };
+  expect(await look(300)).toBeCloseTo(await look(0), 6);
+  // 不再给姿态：回到装好的样子，不留着转过的角度
+  r.rerender(<Viewer3D {...common} scene={{ ...scene, parts: only.map((p) => ({ ...p, pose: flat })), labels: [], frame: [] }} viewKey="again" />);
+  await wait();
+  for (const g of [node.group, node.ghost.group]) expect(g.quaternion.w).toBeCloseTo(Math.SQRT1_2);
+  r.rerender(<Viewer3D {...common} scene={{ ...scene, parts: only, labels: [], frame: [] }} viewKey="again" />);
+  await wait();
+  for (const g of [node.group, node.ghost.group]) expect(g.quaternion.w).toBeCloseTo(1);
+});
+
+it('拼装页的几样：点到的是最前面的；像素换毫米的方向；剖面开着不切标了「整个留着」的件', async () => {
+  const scene = buildScene(sample('原样'), 14, 3, null);
+  const pin = { ...scene.parts.find((p) => p.name === 'pin_al')!, offset: [0, 0, 0] as [number, number, number], from: null };
+  const at = (x: number, y: number) => [1, 0, 0, x + 6, 0, 1, 0, y - 22.2, 0, 0, 1, -19.2] as const;
+  const show = (parts: any[], section = false) => <Viewer3D {...common} section={section} scene={{ ...scene, axis: { point: [0, 0, 0], dir: [0, 0, -1] }, parts, labels: [], frame: [] }} viewKey="two" />;
+  // 朝着相机的那个在前面
+  const r = render(show([{ ...pin, name: 'far', pose: at(0, 0) }, { ...pin, name: 'near', pose: at(0, 0) }]));
+  await wait();
+  const z = basis(v.view.az, v.view.el).z.multiplyScalar(6);
+  act(() => v.setPose('near', [1, 0, 0, 6 + z.x, 0, 1, 0, z.y - 22.2, 0, 0, 1, z.z - 19.2]));
+  const o = v.project([0, 0, 0]);
+  expect(v.pick(o.x, o.y)!.name).toBe('near');
+  act(() => v.setPose('near', [1, 0, 0, 6 - z.x, 0, 1, 0, -z.y - 22.2, 0, 0, 1, -z.z - 19.2]));
+  expect(v.pick(o.x, o.y)!.name).toBe('far');
+  // 往右下挪 30、20 个像素
+  const to = v.project(v.span(30, 20));
+  expect([to.x - o.x, to.y - o.y]).toEqual([expect.closeTo(30, 3), expect.closeTo(20, 3)]);
+
+  // 切掉的那半里：整个留着的件还在、点得到、不算挡住，边界也不往里缩
+  const n = cutNormal([0, 0, -1]).map((x) => x * 8);
+  const parts = (whole: boolean) => [{ ...pin, name: 'a', pose: at(0, 0) }, { ...pin, name: 'b', whole, pose: at(n[0], n[1]) }];
+  const p = [n[0], n[1], 6] as [number, number, number];
+  const dirZ = basis(v.view.az, v.view.el).z.toArray();
+  const see = async (whole: boolean) => {
+    r.rerender(show(parts(whole), true));
+    await wait();
+    const q = v.project(p);
+    const b = [...(v as any).nodes.values()].find((x: any) => x.part.name === 'b');
+    // b 后面、没切掉的那半里的一点：b 整个留着才会挡住它
+    const back = p.map((x, i) => x - dirZ[i] * 11) as [number, number, number];
+    return { blocks: v.occluded(back), hit: v.pick(q.x, q.y + 4)?.name, hidden: v.occluded(p, 'b'), cap: b.cap.visible, solid: b.group.visible, clip: b.solid.material.clippingPlanes?.length ?? 0, extent: v.extent() };
+  };
+  const [cut, whole] = [await see(false), await see(true)];
+  expect(cut).toMatchObject({ hidden: true, blocks: false });
+  expect(cut.hit).not.toBe('b');
+  expect(whole).toMatchObject({ blocks: true, hit: 'b', hidden: false, cap: false, solid: true, clip: 0 });
+  expect(whole.extent.right - whole.extent.left).toBeGreaterThan(cut.extent.right - cut.extent.left + 5);
+  // 正好穿过切面的，也不封口
+  const cap = async (w: boolean) => {
+    r.rerender(show([{ ...pin, name: 'c', whole: w, pose: at(0, 0) }], true));
+    await wait();
+    return [...(v as any).nodes.values()][0].cap.visible;
+  };
+  expect([await cap(false), await cap(true)]).toEqual([true, false]);
 });

@@ -1,4 +1,5 @@
 // 地址：/ 入口，/r/<编号>[#问题号] 一份报告，/r/<编号>..<编号>[#问题号] 对比两版。
+// /assemble 拼装页，网站上没有指过去的链接。
 // 地址里只有编号，没有路径和零件名。
 import { useSyncExternalStore } from 'react';
 
@@ -6,6 +7,7 @@ export type Route =
   | { page: 'home' }
   | { page: 'report'; id: string; issue: string | null }
   | { page: 'compare'; left: string; right: string; issue: string | null }
+  | { page: 'assemble' }
   | { page: 'unknown' };
 
 const BASE = import.meta.env.BASE_URL;
@@ -13,6 +15,7 @@ const BASE = import.meta.env.BASE_URL;
 export function parseRoute(pathname: string, hash = ''): Route {
   const path = pathname.startsWith(BASE) ? pathname.slice(BASE.length) : pathname;
   if (path === '' || path === 'index.html') return { page: 'home' };
+  if (/^assemble\/?$/.test(path)) return { page: 'assemble' };
   const m = /^r\/([^/]+)\/?$/.exec(path);
   if (!m) return { page: 'unknown' };
   const issue = decode(hash.replace(/^#/, '')) || null;
