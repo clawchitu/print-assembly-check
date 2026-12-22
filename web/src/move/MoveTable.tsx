@@ -59,6 +59,8 @@ export interface MoveTableProps {
     pages: ReactNode;
     /** 关节名字后面的「改」 */
     onJoint: (id: string) => void;
+    /** 引擎说不知道跟谁走的：去问 */
+    onAsk: (parts: string[]) => void;
     foot: ReactNode;
     undo: ReactNode;
     setting: Setting | null;
@@ -253,7 +255,7 @@ export function MoveTable({ data, motion, onChange, checked, onOwn, own: mine }:
   const card = (
     <GistCard
       mark={told.mark} word={told.word} why={told.why} how={told.how ? { text: told.how, tried: '' } : null} more="" bad={told.bad} open={[free && told.items.length ? '现在摆的样子没查' : '', told.open].filter(Boolean).join('；')} opened={opened} onOpen={setOpened} plain={!told.items.length}
-      act={told.better ? <button className="btn" onClick={() => { setUndo({ from: motion, to: told.better! }); load(told.better!); }}>改成这样</button> : undo?.to === motion ? <button className="btn" onClick={() => load(undo.from)}>改回去</button> : mine ? mine.act : !told.items.length && <p className="mv-acts"><a className="btn" href={setupPath()} target="_blank" rel="noreferrer">怎么装</a><button className="btn" onClick={() => load(base)}>改回去</button></p>}
+      act={told.better ? <button className="btn" onClick={() => { setUndo({ from: motion, to: told.better! }); load(told.better!); }}>改成这样</button> : undo?.to === motion ? <button className="btn" onClick={() => load(undo.from)}>改回去</button> : mine && told.fix ? <button className="btn" onClick={() => ('ask' in told.fix! ? mine.onAsk(told.fix.ask) : mine.onJoint(told.fix!.joint))}>{'ask' in told.fix ? '去说' : '去改'}</button> : mine ? mine.act : !told.items.length && <p className="mv-acts"><a className="btn" href={setupPath()} target="_blank" rel="noreferrer">怎么装</a><button className="btn" onClick={() => load(base)}>改回去</button></p>}
       foot={told.items.length > 0 && !opened && <CopyButton text={() => copyText(data, motion, told)} />}
     >
       <ul className="mv-items">

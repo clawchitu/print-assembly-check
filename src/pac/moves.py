@@ -601,7 +601,11 @@ def _clear_items(clear: Clear, found: _Result, runs, until: float, said: list[di
         done = next(s.start for s in runs[r] if s.row == n)
         why.append(f"时间到了没查完：只查到「{one_line(said[r]['pose'])}」单独转{one_line(said[r]['label'])}之前" if said is not None else f"时间到了没查完：只查完前 {done:.2f} 秒")
     details = {"open": [{"row": n, "seconds": [round(lo, 3), round(hi, 3)], "parts": list(names), **({"from": said[r]["pose"], "joint": said[r]["joint"]} if said is not None else {})} for (r, n, names), (lo, hi) in seen_open.items()],
-               "rough": [row(r, f) for r, f, _ in rough_hits]}
+               "rough": [row(r, f) for r, f, _ in rough_hits],
+               # the same again for a page, which has its own words for them
+               **({"lost": list(clear.lost)} if clear.lost else {}),
+               **({"torn": [list(x) for x in dict.fromkeys((part_of(a), part_of(b)) for a, b in clear.torn)]} if clear.torn else {}),
+               **({"until": round(done, 3)} if found.late is not None and said is None else {})}
     title = CLEAR
     out = []
     if hits:

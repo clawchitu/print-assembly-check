@@ -266,6 +266,7 @@ def test_a_part_nobody_said_moves(tmp_path):
     parts = {"base": far_base(), "arm": box(20, 60, -1, 1, 0, 4), "nut": box(30, 34, 1, 4, 0, 4)}
     r = run(package(tmp_path / "p", parts, [j()]), {"j": -30})
     assert r["clear"]["status"] == "unchecked" and "不知道跟谁走" in r["clear"]["summary"] and "nut" in r["clear"]["summary"]
+    assert r["clear"]["details"]["lost"] == ["nut"] and not {"torn", "until"} & r["clear"]["details"].keys()
     assert run(package(tmp_path / "q", parts, [j(moves_=["arm", "nut"])]), {"j": -30})["clear"]["status"] == "pass"
 
 
@@ -332,6 +333,7 @@ def test_when_the_time_is_up_the_rest_is_open(tmp_path):
     pkg = package(tmp_path / "p", {"base": far_base(), "arm": box(20, 60, -1, 1, 0, 4), "post": bd.Rot(0, 0, 50) * box(50, 55, -3, 3, 1, 3)}, [j()])
     r = moves.check(pkg, {"schema": "pac.motion/1", "rows": [{"to": {"j": 20}, "seconds": 1}, {"to": {"j": 90}, "seconds": 1}]}, patience=0.0)
     assert r["overall"] == "unchecked" and "时间到了没查完" in r["summary_zh"]
+    assert next(i for i in r["items"] if i["id"] == "motion.clear")["details"]["until"] == 0
     pair = moves.Clear(pkg, Linkage(pkg.joints, pkg.parts), 1.0).looks[0].pair
     with pytest.raises(turning.Late):
         turning.follow(pair, turning.Stretch(1, 0, 1, {"j": 0.0}, {"j": 90.0}), time.monotonic() - 1, 1.0)
@@ -364,6 +366,7 @@ def test_a_ring_that_does_not_close_is_said_to_be_described_wrong(tmp_path):
     parts, joints = ring(ratio=1.0)
     r = run(package(tmp_path / "p", parts, joints), {"a": 20})
     assert r["clear"]["status"] == "unchecked" and "follows" in r["clear"]["summary"] and "bar" in r["clear"]["summary"]
+    assert all("bar" in x for x in r["clear"]["details"]["torn"]) and "lost" not in r["clear"]["details"]
 
 
 # ---------------------------------------------------------------- the table, and what goes with it

@@ -1,5 +1,5 @@
 // 一段动作的结果先说哪几句：每种情况一条。没查完的、改过的，哪里都不许像通过。
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import data from '../public/moves/walle_arm.json';
 import { type Motion, legsOf } from '../src/move/motion';
 import { type Bundle, type CheckedItem, type MotionReport, checkedFor, deg, tell } from '../src/move/result';
@@ -122,4 +122,36 @@ it('有会动的件没算进去：全过了也不给绿的，写明少算了什�
 });
 it('角度：整数不带小数，用真的减号，没有负零', () => {
   expect([-118.778, 10, -0.02, 22.662].map(deg)).toEqual(['−118.8°', '10°', '0°', '22.7°']);
+});
+
+describe('没查完，说清是哪一种', () => {
+  const clear = (details: object, unknowns = ['引擎的原话（follows）']) => say(changed({ clear: { status: 'unchecked', summary: `未查：${unknowns[0]}`, details: { unknowns, ...details } } }), good.motion);
+  const [one, two, three] = Object.keys(b.parts);
+  const name = (p: string) => b.parts[p].label;
+  it('不知道跟谁走：说是哪个件，去说', () => {
+    const t = clear({ lost: [one] });
+    expect(t).toMatchObject({ mark: 'unchecked', head: '没查完', how: '说清跟着谁，或者不动', fix: { ask: [one] } });
+    expect(t.why).toContain('挨着会动的件，没说跟谁走');
+    expect(clear({ lost: [one, two, three] }, ['a', 'b']).why).toMatch(/等 3 个件挨着.*；没查清的还有 1 处$/);
+  });
+  it('销孔对不上：说是哪个关节跟着谁，去改', () => {
+    const j = b.joints.find((x) => x.follows)!;
+    const t = clear({ torn: [[one, j.moves[0]]] });
+    expect(t.fix).toEqual({ joint: j.id });
+    expect(t.why.replaceAll(' ', '')).toContain(`跟着${b.joints.find((x) => x.id === j.follows!.joint)!.label}转，转起来`.replaceAll(' ', ''));
+    expect(t.why.replaceAll(' ', '')).toContain(name(j.moves[0]).replaceAll(' ', ''));
+    expect(t.why).not.toContain('follows');
+  });
+  it('时间到了：查完前几秒；还有别的没查清就用原话，不丢', () => {
+    expect(clear({ until: 3.9 }).why).toBe('只查完前 3.9 秒，时间到了');
+    expect(clear({ until: 0 }).why).toBe('第一行还没查完，时间就到了');
+    expect(clear({ until: 3.9 }, ['甲和乙贴得太近', '时间到了']).why).toBe('甲和乙贴得太近；没查清的还有 1 处');
+  });
+  it('碰的件跟着别的关节转：补上它自己几度', () => {
+    const j = b.joints.find((x) => x.follows)!;
+    const row = { to: { [j.follows!.joint]: 40 }, seconds: 1 };
+    const m = { ...good.motion, rows: [row] };
+    const t = tell(m, legsOf(b.joints, b.poses, m), b, changed({ clear: { status: 'fail', details: { hits: [{ row: 1, seconds: 0.5, angles: { [j.follows!.joint]: 20, [j.id]: -20 }, parts: [j.moves[0], one], point: [0, 0, 0] }] } } }));
+    expect(t.why).toContain(`（${j.label}跟到 −20°）`);
+  });
 });
