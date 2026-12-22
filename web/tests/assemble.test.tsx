@@ -832,7 +832,14 @@ it('网站上放自己的零件：不收，直说要装什么，不像坏了', a
   cleanup();
   history.replaceState(null, '', '/setup');
   const { container } = render(<App />);
-  expect(container.textContent).toMatch(/git clone https:\/\/github.com\/clawchitu\/print-assembly-check.*uv run pac serve/s);
+  // 一行全包；网址里的版本和安装包的一样
+  const version = /^version = "(.+)"/m.exec(fs.readFileSync(path.join(import.meta.dirname, '../../pyproject.toml'), 'utf8'))![1];
+  const wheel = `/releases/download/v${version}/print_assembly_check-${version}-py3-none-any.whl pac serve`;
+  expect(container.querySelector('pre')!.textContent).toContain(wheel);
+  expect(container.querySelector('pre')!.textContent).toContain('command -v uvx');
+  fireEvent.click(screen.getByRole('button', { name: 'Windows' }));
+  expect(container.querySelector('pre')!.textContent).toContain(wheel);
+  expect(container.querySelector('pre')!.textContent).toContain('install.ps1');
 }, 20000);
 
 it('照着拼的那个件上已经装了别的：「帮我摆好」不扯散，说清楚先撤销哪一件；撤销以后照常', async () => {

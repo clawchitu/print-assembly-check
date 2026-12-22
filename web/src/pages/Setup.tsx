@@ -1,14 +1,19 @@
 // 拼自己的零件要在自己电脑上装检查程序：怎么装、装了能做什么。网站上不收零件。
 import { type ReactNode, useEffect, useState } from 'react';
 import { assemblePath, go, homePath } from '../route';
+import line from './line.json';
 import './setup.css';
 
 const REPO = 'https://github.com/clawchitu/print-assembly-check';
-const GET = `git clone ${REPO}
-cd print-assembly-check
-uv sync
-cd web && npm ci && npm run build && cd ..`;
-const RUN = 'uv run pac serve';
+/** 和 pyproject.toml 里的版本一样 */
+export const VERSION = '0.1.0';
+const WHEEL = `${REPO}/releases/download/v${VERSION}/print_assembly_check-${VERSION}-py3-none-any.whl`;
+/**
+ * 一行全包，CI 在两种电脑上照这个文件跑一遍。没有 uv 才装，PATH 只改这个终端的；
+ * --exclude-newer：别的包只要那天以前的，过几年贴同一行，装到的还是试过的那些
+ */
+type Os = keyof typeof line;
+const lineFor = (os: Os) => line[os].replace('{wheel}', WHEEL);
 
 function Lines({ children }: { children: string }) {
   const [said, say] = useState('');
@@ -23,6 +28,7 @@ function Lines({ children }: { children: string }) {
 const Out = ({ to, children }: { to: string; children: ReactNode }) => <a href={to} target="_blank" rel="noreferrer">{children}</a>;
 
 export function Setup() {
+  const [os, setOs] = useState<Os>(/Windows/.test(navigator.userAgent) ? 'windows' : 'mac');
   useEffect(() => {
     document.title = '拼自己的零件｜装配台';
     return () => {
@@ -31,26 +37,23 @@ export function Setup() {
   }, []);
   return (
     <main className="setup">
-      <h1>拼自己的零件，要在自己电脑上装检查程序</h1>
-      <p>网站不收零件，也不在网上算。装好以后，零件只留在你的电脑上：放自己的 STEP 文件，随便怎么摆，松手就查。</p>
+      <h1>拼自己的零件，先在自己电脑上开检查程序</h1>
+      <p>零件只留在你的电脑上，网站不收。</p>
+      <p className="setup-acts" role="group" aria-label="什么电脑">{([['mac', 'Mac'], ['windows', 'Windows']] as const).map(([id, name]) => <button key={id} className="btn" aria-pressed={os === id} onClick={() => setOs(id)}>{name}</button>)}</p>
 
-      <h2>先要有这三样</h2>
-      <ul>
-        <li><Out to="https://git-scm.com/downloads">Git</Out></li>
-        <li><Out to="https://docs.astral.sh/uv/getting-started/installation/">uv</Out>（它会自己准备 Python）</li>
-        <li><Out to="https://nodejs.org/">Node.js</Out> 24</li>
-      </ul>
+      <h2>1. 打开终端</h2>
+      <p>{os === 'mac' ? '按 ⌘ 空格，输入「终端」，回车。' : '右键「开始」，点「终端」（Windows 10 上叫「Windows PowerShell」）。'}</p>
 
-      <h2>装，只要一次</h2>
-      <p>在终端里运行：</p>
-      <Lines>{GET}</Lines>
+      <h2>2. 贴这一行，回车</h2>
+      <Lines key={os}>{lineFor(os)}</Lines>
+      <p>这一行会装两样东西：uv（管 Python 的工具）和检查程序。别的不动。</p>
+      <p>第一次要下载约 250 MB，几分钟，终端里滚的英文是下载进度。以后几秒就开。浏览器会自己打开。</p>
 
-      <h2>以后每次用</h2>
-      <p>在 print-assembly-check 文件夹里运行：</p>
-      <Lines>{RUN}</Lines>
-      <p>浏览器会自己打开。用完在终端里按 Ctrl+C。</p>
+      <h2>3. 用完</h2>
+      <p>在终端里按 Ctrl+C{os === 'mac' && '（是 Control，不是 ⌘）'}，或者直接关掉终端。下次还是贴这一行。</p>
+      <p>没打开？把终端里最后几行复制给你的 AI。</p>
 
-      <p className="muted small">在 Mac 上用过；Linux 上只跑过自动测试，Windows 没试过。程序是开源的，<Out to={REPO}>源代码在这里</Out>。</p>
+      <p className="muted small">装好占 1.3 GB。想删掉：在终端里运行 <code>uv cache clean</code>，再删掉{os === 'mac' ? '个人文件夹' : '用户文件夹'}里的 .pac；uv 自己<Out to="https://docs.astral.sh/uv/getting-started/installation/#uninstallation">这样删</Out>。Linux 用 Mac 那一行。程序是开源的，<Out to={REPO}>源代码在这里</Out>。</p>
       <p className="setup-acts"><button className="btn solid" onClick={() => go(assemblePath())}>先拼样例</button><button className="btn" onClick={() => go(homePath())}>回入口</button></p>
     </main>
   );
