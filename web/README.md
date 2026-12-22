@@ -2,7 +2,7 @@
 
 看引擎写出来的检查报告：哪一步装不上、被谁挡、怎么办。纯静态页面，没有后端，不上传任何文件。
 
-能做的：按编号打开报告；看要求有没有人确认过、确认后变过哪里；3D 转、切剖面（被切掉的那半留淡影子）、按动作播放；点一条问题，3D 标出位置；两版对比；把一条问题复制给自己的 AI。桌面和手机都能用。
+能做的：按编号打开报告；查了不止一步的，先看每一步一行的总览（结果、一句原因、各有几条）；看要求有没有人确认过、确认后变过哪里；3D 转、切剖面（被切掉的那半留淡影子）、按动作播放；点一条，3D 标出位置（没查的引擎没给位置，只描出说的是哪几个件）；两版对比；把一条问题复制给自己的 AI。桌面和手机都能用。
 
 还不能做：在网页上直接上传零件检查。报告要先用引擎查出来。
 
@@ -93,11 +93,11 @@ location / { add_header Cache-Control "no-cache"; try_files $uri /index.html; }
 | `src/pages/` | 页面和取数据 |
 | `public/reports/`、`public/meshes/` | 公开样例 |
 | `public/parts/` | 拼装页的样例零件和量好的特征 |
-| `public/reports/compare/` | 引擎对比公开样例的结果，两个方向都有 |
+| `public/reports/compare/` | 引擎对比公开样例的结果，同一套的两版两个方向都有 |
 | `tests/compare/` | 引擎对比 `tests/reports/` 的结果 |
 | `tests/reports/` | 13 份真报告：第 14 步原样、8 种改法、没写完整计划的旧写法，和要求确认过之后的三种情况（没变、变过、记录坏了） |
 
-样例和 `tests/reports/` 由 `tools/export_samples.py` 用真引擎跑出来，样例再用 `add-report` 放进来。改过的零件每次导出文件里带时间，重跑一遍编号会变。
+第 14 步的样例和 `tests/reports/` 由 `tools/export_samples.py` 用真引擎跑出来；整条右臂的两份是引擎查 `fixtures/walle_arm_new`、`fixtures/walle_arm_old` 的结果，网格用 `export_meshes.py` 补上。样例都用 `add-report` 放进来。改过的零件每次导出文件里带时间，重跑一遍编号会变。
 
 ## 许可
 

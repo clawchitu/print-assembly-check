@@ -82,6 +82,9 @@
   height: 62px;
   border-top: 1px solid var(--line);
 }
+.rail-row:first-child {
+  border-top: 0;
+}
 .btn.tall {
   height: 44px;
 }
@@ -174,4 +177,16 @@
   margin-top: 8px;
   padding: 0 16px;
   border-top: 1px solid var(--line);
+}
+
+.bench.whole {
+  height: 100dvh;
+  overflow-y: auto;
+  padding: calc(8px + env(safe-area-inset-top)) 8px calc(16px + env(safe-area-inset-bottom));
+}
+.bench.whole > * + * {
+  margin-top: 8px;
+}
+.bench.whole > header {
+  padding: 4px 12px 12px;
 }
