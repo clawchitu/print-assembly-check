@@ -193,15 +193,16 @@ def _fits_item(sess, step, iid, title, deps, layers, why, pin) -> Item:
                           sess.ctx(step), [sess.pkg.holes[L["hole"]] for L in layers if L["reached"] is False],
                           {L["hole"]: _shortest(sess, step, sess.ctx(step).matches[L["hole"]], False) for L in layers}))
     if other := [L for L in layers if L["same_size"] is False]:
-        rows = [_thread_off(sess.pkg, L, pin) for L in other]
+        rows, details["at_odds"] = [_thread_off(sess.pkg, L, pin) for L in other], [L["hole"] for L in other]
         return failed(iid, sid, title, "fit_mismatch", "螺丝和螺纹不是一个规格：" + "、".join(
-            f"{L['label']} 的螺纹公称 {mm(sess.pkg.holes[L['hole']].diameter.value)}，螺丝{'有一段' if L['thicker_mm'] else ''} {mm(pin.value + L['thicker_mm'])}" for L in other) + "。" + text, details, deps, [FIX_DESCRIPTION],
+            f"{L['label']} 的螺纹公称 {mm(sess.pkg.holes[L['hole']].diameter.value)}，螺丝{'有一段' if L['thicker_mm'] else ''} {mm(pin.value + L['thicker_mm'])}" for L in other) + ("。螺丝比螺纹粗就拧不进：换对规格的螺丝；说明里把底孔的直径当成螺纹公称写了的，改成公称" if any(L["thicker_mm"] or pin.value > sess.pkg.holes[L["hole"]].diameter.value for L in other) else "") + "。" + text, details, deps, [FIX_DESCRIPTION],
                       evidence=lambda: _clearances(sess, step, other, pin, [x for _, x in rows], [m for m, _ in rows], pressed=False))
     if open_ := [L["label"] for L in layers if L["same_size"] is None]:
         return Item(iid, sid, title, UNCHECKED, f"未查：螺丝的直径 {pin.describe()} 和 {'、'.join(open_)} 的螺纹公称差一点，是不是一个规格要量。" + text, details, deps)
     # wrong only if no size in the range gives the fit that was asked for
     wrong = [L for L in layers if not RANK[L["fit"]] <= RANK[L["declared_fit"]] <= RANK[L["fit_at_loosest"]]]
     if wrong:
+        details["at_odds"] = [L["hole"] for L in wrong]
         return failed(iid, sid, title, "fit_mismatch",
                       "说明和模型的配合对不上：" + "、".join(_too_thick(sess.pkg, step.part, L) if L["fit_at_loosest"] == "clash" else f"{L['label']} 说明写 {FIT_ZH[L['declared_fit']]}，模型是 {FIT_ZH[L['fit']]}"
                                                   for L in wrong) + "。" + text, details, deps, [FIX_DESCRIPTION],
@@ -255,6 +256,7 @@ def _press_item(sess, step, iid, title, deps, layers, why, pin) -> Item:
                "press_force": "未查：没有试片压入数据，不猜力气"}
     clash = [L for L in tight if L["fit"] == "clash" and L["fit_at_loosest"] == "clash"]
     if clash:
+        details["clash"] = [L["hole"] for L in clash]
         return failed(iid, sid, title, "clash", "；".join(_too_thick(sess.pkg, step.part, L) for L in clash), details, deps, evidence=lambda: _clearances(
                           sess, step, clash, pin, [rule_limit(
                               sess.pkg, f"{L['declared_fit'] if L['declared_fit'] in ('self_tap', 'heat_set') else 'tight'}_max_interference", ">=",

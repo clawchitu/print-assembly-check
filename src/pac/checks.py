@@ -6,7 +6,7 @@ from typing import Any
 
 import build123d as bd
 
-from . import geom, motion
+from . import geom, motion, shallow
 from .context import StepContext, _undeclared_text
 from .core import FAIL, FIX_DESCRIPTION, PASS, UNCHECKED, Item, _bad_parts, failed, guarded, unchecked
 from .evidence import Evidence, anchor, computed_limit, engine_limit, measured, of_faults
@@ -17,7 +17,7 @@ from .package import Hole, Package, Step
 from .overrun import overrun_item
 from .removal import _removal_item
 from .sizes import compare, unseen_text
-from .washers import washer_faults, washers_open
+from .washers import WONT_FIT, washer_faults, washers_open
 from .rough import MODEL_SLACK, add_evidence, doubt, holes_in, surely
 from .route import SIDE_DIRS
 
@@ -105,7 +105,7 @@ def _pin_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: str, 
         if d is None:
             return unchecked(iid, step.id, title, "说明里没写螺丝的直径，垫片套不套得进看不出来", deps)
         if faults := washer_faults(ctx, d):
-            return failed(iid, step.id, title, "pin_mismatch", "；".join(f.text for f in faults), {"problems": [f.text for f in faults]}, deps, [FIX_DESCRIPTION],
+            return failed(iid, step.id, title, "washer_misfit" if any(f.key in WONT_FIT for f in faults) else "pin_mismatch", "；".join(f.text for f in faults), {"problems": [f.text for f in faults]}, deps, [FIX_DESCRIPTION],
                           evidence=lambda: of_faults([(f, None) for f in faults], pkg.parts[under[0]].shape.bounding_box().center(), under[0]))
     sized = {n: compare(pkg, step, n) for n in (step.part, *(under or []))}
     if wrong := [(n, f) for n, s in sized.items() for f in s.faults]:
@@ -141,7 +141,7 @@ def _holes_item(pkg: Package, ctx: StepContext, hole_parts: list[str], iid: str,
         return Item(iid, sid, title, UNCHECKED, f"未查：{vague}", {"holes": rows}, deps)
     probs = [f"{h.label}（{h.id}）{'；'.join(f.text for f in m.faults)}" for h in ctx.through if (m := ctx.matches[h.id]).faults]
     if probs:
-        return failed(iid, sid, title, "hole_mismatch", "；".join(probs), {"holes": rows}, deps, [FIX_DESCRIPTION],
+        return failed(iid, sid, title, "hole_mismatch", "；".join(probs), {"holes": rows, "at_odds": [r["hole"] for r in rows if r["problems"]]}, deps, [FIX_DESCRIPTION],
                       evidence=lambda: of_faults([(f, h) for h in ctx.through for f in ctx.matches[h.id].faults], ctx.fault_point))
     if ctx.gaps:
         return Item(iid, sid, title, UNCHECKED, f"未查：{ctx.gaps}", {"holes": rows}, deps)
@@ -231,6 +231,25 @@ def _path_item(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[
     return Item(iid, ctx.step.id, title, UNCHECKED, f"未查：从入口上方 {ctx.approach:g} mm 压到底不碰，可再往外直着进不来（{whole.summary}），试了 {SIDE_DIRS} 个侧向也没找到能进来的路", asked.details, deps)
 
 
+def _too_shallow(pkg: Package, ctx: StepContext, name: str, shape: bd.Shape, fixed: list[str], S: float) -> tuple[str, dict] | None:
+    """(why, details) when what stops this part on its way is no deeper than printed faces may be off."""
+    def met(x: float, y: float, z: float, by: list[str]) -> bool:
+        return ctx.sweep(bd.Pos(x, y, S + z) * shape, by, -1.0, S) is not None
+
+    def clear(*by: float) -> bool:
+        try:
+            return not met(*by, fixed)
+        except motion.Unproved:
+            return False
+    try:
+        pairs = [(name, f) for f in fixed if met(0, 0, 0, [f])]
+    except motion.Unproved:
+        return None
+    most = shallow.limit(pkg, pairs)
+    got = shallow.depth(most, clear)
+    return (shallow.text(pkg, pairs, got, most), shallow.details(pairs, got, most)) if got else None
+
+
 def _down(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[str], tops: list[float], under: list[str], S: float) -> Item:
     """From S (pin well above the entry) down to 0 (final position)."""
     pin_bottom = ctx.pin_box.min.Z
@@ -252,10 +271,21 @@ def _down(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[str],
     details = {"resolution_mm": motion.RESOLUTION, "travel_mm": round(S, 3), "approach_mm": ctx.approach, "sample_step_mm": ctx.sweep_step,
                "final_position_clear": final is None, "passed_through": [h.id for h in ctx.passed]} | ({"rough_models": rough} if rough else {})
     passed = ("；装好以后销不在 " + "、".join(f"{h.label}（{h.id}）" for h in ctx.passed) + " 里，只是路过") if ctx.passed else ""
+    # what is only touched a little is kept for the end: something else may be in the way for certain
+    holed, near = {h.part for h in ctx.through}, []
+    if res is not None and res[1] not in holed and (note := _too_shallow(pkg, ctx, ctx.step.part, ctx.pin, [n for n in firm if n not in holed], S)):
+        near, res = [note], None
+        try:
+            res = ctx.sweep(bd.Pos(0, 0, S) * ctx.pin, [n for n in firm if n in holed], -1.0, S)
+        except motion.Unproved as exc:
+            unproved = exc
     for n in under if res is None else []:
         thick = ctx.local(n).bounding_box().size.Z
         if meets := ctx.sweep(bd.Pos(0, 0, S) * ctx.local(n), firm, -1.0, S, step=min(ctx.sweep_step, max(0.05, thick / 2))):
             t, who, vol, _ = meets
+            if note := _too_shallow(pkg, ctx, n, ctx.local(n), firm, S):
+                near.append(note)
+                continue
             return failed(iid, ctx.step.id, title, "blocked", f"{pkg.parts[n].label} 放不到位：还差 {S - t:.2f} mm 时碰到 {pkg.parts[who].label}",
                           details | {"first_contact": {"part": who, "of": n, "remaining_mm": round(S - t, 3), "volume_mm3": round(vol, 5)}}, deps,
                           evidence=lambda: Evidence([who], [], [measured("remaining", "离装到位还差", S - t)],
@@ -263,6 +293,8 @@ def _down(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[str],
                                                     [anchor(pkg.parts[n].shape.bounding_box().center(), f"{pkg.parts[n].label} 碰到 {pkg.parts[who].label}", who, "remaining")]))
     if unproved:
         raise unproved
+    if near and res is None:
+        return Item(iid, ctx.step.id, title, UNCHECKED, "未查：" + "。".join(t for t, _ in near), details | {"shallow": [d for _, d in near]}, deps)
     if res is None and any(r["verdict"] == "unsure" for r in rough):
         return Item(iid, ctx.step.id, title, UNCHECKED, "未查：" + "；".join(doubt(pkg, r) for r in rough if r["verdict"] == "unsure") + "。别的件都不碰", details, deps)
     if res is None:
@@ -275,20 +307,21 @@ def _down(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[str],
     tip_z = pin_bottom + s_left          # local height; the axis point can be anywhere on the axis
     deep = max(tops) - tip_z             # below the first hole's mouth
     where = _layer_at(ctx, tip_z, who)
+    inner = _hole_at(ctx, (box.min.Z + box.max.Z) / 2, who)
     touch = _layer_at(ctx, (box.min.Z + box.max.Z) / 2, who)
     tip_w = ctx.plane.from_local_coords(bd.Vector(0, 0, tip_z))
-    details.update(first_contact={"part": who, "remaining_mm": round(s_left, 3), "tip_depth_mm": round(deep, 3),
+    details.update(first_contact={"part": who, "hole": inner.id if inner else None, "remaining_mm": round(s_left, 3), "tip_depth_mm": round(deep, 3),
                                   "tip_world": [round(tip_w.X, 3), round(tip_w.Y, 3), round(tip_w.Z, 3)],
                                   "layer": where, "contact_layer": touch,
                                   "contact_depth_mm": [round(max(tops) - box.max.Z, 3), round(max(tops) - box.min.Z, 3)],
                                   "volume_mm3": round(vol, 5)})
     tail = "（到位的地方本身不碰，是半路被挡）" if final is None else "（到位后也重叠）"
     depth = f"入口下 {deep:.2f} mm" if deep >= 0 else f"入口上方 {-deep:.2f} mm"
-    at = "" if touch == where else f"（碰在{touch}）" if _hole_at(ctx, (box.min.Z + box.max.Z) / 2, who) else "（不是碰在孔里）"
+    at = "" if touch == where else f"（碰在{touch}）" if inner else "（不是碰在孔里）"
     out = failed(iid, ctx.step.id, title, "blocked",
                   f"直插受阻：销尖到{depth}（{where}，坐标 {tip_w.X:.2f}, {tip_w.Y:.2f}, {tip_w.Z:.2f}）时碰到 "
                   f"{pkg.parts[who].label}{at}，离装到位还差 {s_left:.2f} mm{tail}{surely(pkg, rough, [who])}", details, deps, evidence=lambda: Evidence(
-                      [who], [h.id for h in [_hole_at(ctx, (box.min.Z + box.max.Z) / 2, who)] if h and h.part == who],
+                      [who], [inner.id] if inner and inner.part == who else [],
                       [measured("remaining", "离装到位还差", s_left), measured("overlap", f"碰到 {pkg.parts[who].label} 时重叠", vol, "mm³")],
                       [computed_limit("remaining_allowed", "离装到位还差", "<=", 0, "按说明要一路装到位", of="remaining"),
                        engine_limit("geom.VOLUME_EPS", of="overlap")],

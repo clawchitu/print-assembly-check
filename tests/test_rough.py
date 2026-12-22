@@ -120,6 +120,7 @@ FRAME = box(-12, 12, -12, 12, -1, 5) - box(-10.05, 10.05, -10.05, 10.05, -2, 6)
 
 
 @pytest.mark.parametrize("model", ["envelope", "schematic"])
+@pytest.mark.usefixtures("alone")
 def test_located_only_by_such_a_part(tmp_path, model):
     """The frame leaves 0.05 mm. Drawn exactly that locates the plate; as a hull nobody knows."""
     kw = {"low": 2.5, "before": HOLD, "insert": {"aligned_by": "8b"}}

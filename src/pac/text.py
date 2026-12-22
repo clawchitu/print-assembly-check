@@ -23,6 +23,12 @@ def mm(x: float) -> str:
     return f"{round(x, 2) + 0.0:.2f}"
 
 
+def toward(way) -> str:
+    x = [round(v, 3) + 0.0 for v in way]
+    named = {(1, 0, 0): "+X", (-1, 0, 0): "-X", (0, 1, 0): "+Y", (0, -1, 0): "-Y", (0, 0, 1): "+Z", (0, 0, -1): "-Z"}
+    return named.get(tuple(x), f"({', '.join(f'{v:g}' for v in x)}) 方向")
+
+
 def one_line(text) -> str:
     """Text from a package on one line and without control characters, so that it can neither pass for a
     line of the report nor change what a terminal shows."""

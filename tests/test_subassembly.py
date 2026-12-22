@@ -109,6 +109,7 @@ def test_benches_that_contradict_each_other_are_refused(tmp_path, change, match)
 
 
 @pytest.mark.parametrize("secured, again, want", [(None, False, UNCHECKED), ("glue", False, PASS), (None, True, FAIL)])
+@pytest.mark.usefixtures("alone")
 def test_hold_from_before_the_whole_thing_was_moved(tmp_path, secured, again, want):
     """The frame keeps the plate in place, but on a bench of its own: joined without being fixed, all of it can move."""
     frame = box(-12, 12, -12, 12, -1, 5) - box(-10.05, 10.05, -10.05, 10.05, -2, 6)

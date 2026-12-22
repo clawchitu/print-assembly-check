@@ -90,14 +90,15 @@ def check(folder: Path, draft: dict, scratch: Path | None = None) -> dict:
         return load(root)
     with tempfile.TemporaryDirectory(dir=scratch or folder, prefix=".in-") as d:
         pkg = packed(Path(d) / "package", draft["data"])
-        items = run_checks(pkg, step)
+        unsaid = frozenset(h["id"] for h in draft["data"]["holes"] if not h["fit"])
+        items = run_checks(pkg, step, unsaid)
         if lacks:
             inserts = {s.id for s in pkg.steps if s.action == "insert"}         # whether a hole grips it is not known
-            items = _without_fits([i for i in items if i.check != "held" or i.step not in inserts], lacks, lambda: run_checks(packed(Path(d) / "wide", draft["data"], widest=True), step))
+            items = _without_fits([i for i in items if i.check != "held" or i.step not in inserts], lacks, lambda: run_checks(packed(Path(d) / "wide", draft["data"], widest=True), step, unsaid))
         items = _with_what_is_there(items)
         ways = []
         guessed = {a for s in draft["guessed_ways"] for a in draft["actions"][s]}
-        if any(i.check == "path" and i.failure == "blocked" and i.step in guessed for i in items):
+        if any(i.check == "path" and i.failure in SHUT and i.step in guessed for i in items):
             a = next(s for s in draft["data"]["steps"] if s["id"] in guessed and ("path" in s or "axis" in s))
             items, ways = _other_ways(items, guessed, (a.get("path") or a["axis"])["dir"],
                                       [(way, lambda k=k, data=data: packed(Path(d) / f"way{k}", data, widest=bool(lacks))) for k, (way, data) in enumerate(draft["others"])])
@@ -107,6 +108,7 @@ def check(folder: Path, draft: dict, scratch: Path | None = None) -> dict:
     return {"report": report, "assembly": assembly, "inputs": inputs, "other_ways": ways}
 
 
+SHUT = ("blocked", "direction_blocked")          # nothing gets in along the way that was written; the second: the engine knows another
 NOT_SAID = "没说要多紧，先写成过孔"
 
 
@@ -172,10 +174,12 @@ def _other_ways(items: list, guessed: set[str], first: list[float], others: list
         if found.status == PASS:
             ways.append({"dir": way, "text": found.summary})
             break
+    if not ways:        # the engine looked for one itself, along the axes and the faces of the part
+        ways = [{"dir": i.details["clear_dir"], "text": "直着放，一路和到位后都不碰"} for i in items if i.failure == "direction_blocked" and i.step in guessed]
     late = f"（还有 {left} 个没来得及试）" if left else ""
     out = []
     for i in items:
-        if i.check == "path" and i.failure == "blocked" and i.step in guessed:
+        if i.check == "path" and i.failure in SHUT and i.step in guessed:
             if ways:
                 i = unchecked(i.id, i.step, i.title, f"从猜的方向进不去（{i.summary}），{_arrow(first, ways[0]['dir'])}可以。换成那个方向再查一次", i.depends_on)
             elif not home:      # a few straight lines are not all the ways there are

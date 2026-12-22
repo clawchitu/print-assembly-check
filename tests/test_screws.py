@@ -46,12 +46,14 @@ def test_screw_in_a_thread(tmp_path):
 
 
 @pytest.mark.parametrize("drawn, ok", [(1.5, True), (2.0, True), (1.4, False), (2.1, False)])
+@pytest.mark.usefixtures("alone")
 def test_thread_is_drawn_between_its_core_and_its_size(tmp_path, drawn, ok):
     r = screwed(tmp_path, {**PARTS, "base": plate(0, 3, drawn)})
     assert r["holes"].status == (PASS if ok else FAIL)
     assert r["path"].status == (PASS if ok or drawn > 2 else r["path"].status)
 
 
+@pytest.mark.usefixtures("alone")
 def test_screw_that_does_not_belong_to_the_thread(tmp_path):
     """An M2 screw falls through an M2.5 thread, and an M2.5 one does not go into M2."""
     wide = screwed(tmp_path / "wide", {**PARTS, "base": plate(0, 3, 2.5)}, holes(d=2.5))
@@ -62,6 +64,7 @@ def test_screw_that_does_not_belong_to_the_thread(tmp_path):
     assert r["fits"].status == FAIL and r["path"].status == FAIL
 
 
+@pytest.mark.usefixtures("alone")
 def test_thread_gives_way_only_in_its_own_hole(tmp_path):
     """Something else in the bore still stops the screw."""
     base = PARTS["base"] + cyl(0.8, 0, 0.5)
@@ -170,6 +173,7 @@ def test_screw_that_stands_on_the_bottom(tmp_path):
     assert screwed(tmp_path / "c", near, holes(base=(3, TIP - 0.2)), length=long_)["overrun"].status == UNCHECKED
 
 
+@pytest.mark.usefixtures("alone")
 def test_a_screw_too_thick_for_its_hole_does_not_stand_on_the_bottom(tmp_path):
     """The screw is 2 wide. Self-tapping gives way by 0.7: into 1.2 it does not go, and the hole is open at the other end."""
     def at(size, low=-5):
@@ -212,8 +216,10 @@ def test_washer_under_the_head(tmp_path):
 def test_washer_that_does_not_sit_there(tmp_path, washer, word):
     r = with_washer(tmp_path, washer)["pin"]
     assert r.status == FAIL and word in r.summary
+    assert r.failure == ("pin_mismatch" if word == "不在螺丝头和第一层孔之间" else "washer_misfit")       # drawn elsewhere, or no good at all
 
 
+@pytest.mark.usefixtures("as_drawn")
 def test_washer_that_does_not_fit_beside_something(tmp_path):
     r = with_washer(tmp_path, ring(), more={"rib": box(2.3, 6, -3, 3, 9, 12)})["path"]
     assert r.status == FAIL and "ring 放不到位" in r.summary and r.details["first_contact"]["of"] == "ring"

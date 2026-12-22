@@ -38,3 +38,15 @@ def pytest_collection_modifyitems(config, items):
         assert 1 <= k <= n
         config.hook.pytest_deselected(items=[i for at, i in enumerate(items) if at % n != k - 1])
         items[:] = [i for at, i in enumerate(items) if at % n == k - 1]
+
+
+@pytest.fixture
+def alone(monkeypatch):
+    """Every check as it comes out by itself, also where the description and the model disagree (see `pac.odds`)."""
+    monkeypatch.setattr("pac.engine.set_aside", lambda pkg, items, unsaid: items)
+
+
+@pytest.fixture
+def as_drawn(monkeypatch):
+    """Printed faces are where they are drawn: every overlap counts (see `pac.shallow`)."""
+    monkeypatch.setattr("pac.shallow.SURFACE_TOL", 0.0)

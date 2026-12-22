@@ -60,6 +60,7 @@ def rail(radius, x, z):
 
 
 @pytest.mark.parametrize("x, z, want", [(2.4, 2.25, (PASS, FAIL)), (1.18, 2.5, (FAIL, FAIL)), (1.18, 2.25, (FAIL, FAIL)), (1.2, 2.25, (PASS, FAIL)), (2.18, 2.25, (PASS, FAIL))])
+@pytest.mark.usefixtures("as_drawn")
 def test_two_rods_that_pass_each_other(tmp_path, x, z, want):
     """Radii 0.8 and 0.4: at 1.18 they are 0.02 into each other for a moment, at 2.18 there is 0.98 between them."""
     assert (overlap(rail(0.8, x, z), rail(0.4, 0, 0), z) > 0) == (x < 1.2)
