@@ -2,7 +2,7 @@
 // 按需渲染：没有动画、没人动的时候一帧都不画。
 import * as THREE from 'three';
 import type { ScenePart } from '../model/scene';
-import type { Vec3 } from '../model/types';
+import type { Pose, Vec3 } from '../model/types';
 import { attachControls } from './controls';
 import { CAP_FS, CAP_VS, makeLineGeometry, makeLineMaterial, sliceMesh } from './lines';
 import type { PartGeometry } from './loader';
@@ -168,7 +168,7 @@ export class Viewer {
       }
       n.part = part;
       this.paint(n, i);
-      this.bounds.union(g.geom.boundingBox!);
+      this.bounds.union(g.geom.boundingBox!.clone().applyMatrix4(poseMatrix(part.pose)));
     });
     this.entry = null;
     this.place();
@@ -258,12 +258,12 @@ export class Viewer {
 
   /** 位置、透明度、封口：播放时每帧都走这里 */
   private place() {
-    const planes = this.plane ? [this.plane] : [];
     const away = this.plane ? [this.plane.clone().negate()] : [];
     const run = this.entry ? this.entry.t / this.entry.ms : 1;
     // 系统设了减少动态效果：只给起点和装好两个样子，中间不移动
     const p = reducedMotion() ? (run < 0.5 ? 0 : 1) : run;
     for (const n of this.nodes.values()) {
+      const planes = this.plane && !n.part.whole ? [this.plane] : [];
       const { offset, from, isNew, explode } = n.part;
       const pos = new THREE.Vector3(...offset).addScaledVector(new THREE.Vector3(...explode), this.explode);
       let alpha = 1;
@@ -272,7 +272,12 @@ export class Viewer {
         if (from) pos.lerp(new THREE.Vector3(...from), 1 - Math.max(0, p));
         else alpha = p;
       }
+      const m = poseMatrix(n.part.pose);
+      pos.add(new THREE.Vector3().setFromMatrixPosition(m));
+      n.group.quaternion.setFromRotationMatrix(m);
+      n.ghost.group.quaternion.copy(n.group.quaternion);
       n.group.position.copy(pos);
+      n.group.updateMatrix();
       const see = alpha < 0.999;
       const mat = n.solid.material;
       if (mat.transparent !== see) mat.needsUpdate = true;
@@ -300,23 +305,22 @@ export class Viewer {
 
   /** 切面穿过它，还是整个在留下的、切掉的那边 */
   private sideOf(n: Node): 'cut' | 'kept' | 'gone' {
-    if (!this.plane) return 'kept';
-    const box = n.g.geom.boundingBox!.clone().translate(n.group.position);
+    if (!this.plane || n.part.whole) return 'kept';
+    const box = boxOf(n);
     if (this.plane.intersectsBox(box)) return 'cut';
     return this.plane.distanceToPoint(box.getCenter(new THREE.Vector3())) > 0 ? 'kept' : 'gone';
   }
 
   private section(n: Node) {
-    const plane = this.plane!;
-    const { normal } = plane;
+    // 在件自己的坐标里切
+    const plane = this.plane!.clone().applyMatrix4(n.group.matrix.clone().invert());
+    const { normal, constant: local } = plane;
     // 封口的底板只要盖住这个件的截面，不用每个件都铺满全屏
     const ball = n.g.geom.boundingSphere!;
-    const c = ball.center.clone().add(n.group.position);
     const size = ball.radius * 2.2 + 1;
-    n.cap.position.copy(plane.projectPoint(c, new THREE.Vector3())).sub(n.group.position);
+    n.cap.position.copy(plane.projectPoint(ball.center, new THREE.Vector3()));
     n.cap.quaternion.setFromUnitVectors(UP, normal);
     n.cap.scale.set(size, size, 1);
-    const local = plane.constant + normal.dot(n.group.position);
     const key = `${normal.x},${normal.y},${normal.z},${local.toFixed(5)}`;
     if (n.sliceKey === key) return;
     this.dropSlice(n);
@@ -393,13 +397,17 @@ export class Viewer {
     const box = new THREE.Box3();
     for (const n of seen) {
       const { pos } = n.g;
-      box.union(n.g.geom.boundingBox!);
+      const m = poseMatrix(n.part.pose);
+      box.union(n.g.geom.boundingBox!.clone().applyMatrix4(m));
+      // 画面的横竖两个方向，换到件自己的坐标里量
+      const [bx, by] = [b.x, b.y].map((v) => v.clone().transformDirection(m.clone().invert()));
       const o = new THREE.Vector3(...n.part.offset).addScaledVector(new THREE.Vector3(...n.part.explode), this.explode);
-      const stops = route && n.part.from ? [o, new THREE.Vector3(...n.part.from)] : [o];
+      o.add(new THREE.Vector3().setFromMatrixPosition(m));
+      const stops = route && n.part.from ? [o, new THREE.Vector3(...n.part.from).add(new THREE.Vector3().setFromMatrixPosition(m))] : [o];
       const [xs, ys] = [stops.map((p) => p.dot(b.x)), stops.map((p) => p.dot(b.y))];
       for (let i = 0; i < pos.length; i += 3) {
-        const x = pos[i] * b.x.x + pos[i + 1] * b.x.y;
-        const y = pos[i] * b.y.x + pos[i + 1] * b.y.y + pos[i + 2] * b.y.z;
+        const x = pos[i] * bx.x + pos[i + 1] * bx.y + pos[i + 2] * bx.z;
+        const y = pos[i] * by.x + pos[i + 1] * by.y + pos[i + 2] * by.z;
         for (let k = 0; k < stops.length; k++) {
           lo[0] = Math.min(lo[0], x + xs[k]);
           hi[0] = Math.max(hi[0], x + xs[k]);
@@ -557,20 +565,54 @@ export class Viewer {
     return { x, y, visible: x >= 0 && x <= this.W && y >= 0 && y <= this.H };
   }
 
-  /** 从相机看过去，这个点前面有没有别的东西。落在被切掉、只剩淡影子的那半里也算：牌子照样在，引线画成虚线 */
-  occluded(p: Vec3): boolean {
-    if (this.plane && this.plane.distanceToPoint(new THREE.Vector3(...p)) < -0.05) return true;
+  /** 画面上这一点（画布里的 CSS 像素）最前面的是哪个件、在哪；没点到就是 null */
+  pick(x: number, y: number): { name: string; at: Vec3 } | null {
+    const { z } = basis(this.view.az, this.view.el);
+    const o = new THREE.Vector3((x / this.W) * 2 - 1, 1 - (y / this.H) * 2, -1).unproject(this.camera);
+    const ray = new THREE.Raycaster(o, z.negate(), 0, 1e5);
+    let best: { name: string; at: Vec3 } | null = null;
+    let near = Infinity;
+    for (const n of this.nodes.values()) {
+      if (!n.group.visible || !ray.ray.intersectsBox(boxOf(n))) continue;
+      const probe = new THREE.Mesh(n.g.geom, DOUBLE);
+      probe.matrixWorld.copy(n.group.matrix);
+      const hit = ray.intersectObject(probe, false).find((h) => !this.plane || n.part.whole || this.plane.distanceToPoint(h.point) > 0);
+      if (hit && hit.distance < near) [near, best] = [hit.distance, { name: n.part.name, at: hit.point.toArray() }];
+    }
+    return best;
+  }
+  /** 画面上挪这么多像素，在朝着相机的平面里是多少毫米 */
+  span(dx: number, dy: number): Vec3 {
+    const { x, y } = basis(this.view.az, this.view.el);
+    return x.multiplyScalar(dx * this.view.mmPerPx).addScaledVector(y, -dy * this.view.mmPerPx).toArray();
+  }
+  /** 只挪一个件，别的不动：拖的时候每一帧都走这里 */
+  setPose(name: string, pose: Pose) {
+    for (const n of this.nodes.values()) {
+      if (n.part.name !== name) continue;
+      n.part = { ...n.part, pose };
+      // 挪远了，相机看得到的深浅也要跟着放大
+      this.bounds.union(n.g.geom.boundingBox!.clone().applyMatrix4(poseMatrix(pose)));
+    }
+    this.place();
+    this.render();
+  }
+
+  /** 从相机看过去，这个点前面有没有别的东西。on：点在哪个件上，剖面不切的件没有「切掉的那半」。落在被切掉、只剩淡影子的那半里也算：牌子照样在，引线画成虚线 */
+  occluded(p: Vec3, on?: string): boolean {
+    const whole = !!on && [...this.nodes.values()].some((n) => n.part.name === on && n.part.whole);
+    if (this.plane && !whole && this.plane.distanceToPoint(new THREE.Vector3(...p)) < -0.05) return true;
     const { z } = basis(this.view.az, this.view.el);
     const o = new THREE.Vector3(...p).addScaledVector(z, 0.3);
     const ray = new THREE.Raycaster(o, z, 0, 1e4);
     for (const n of this.nodes.values()) {
       if (!n.group.visible) continue;
       n.group.updateMatrixWorld();
-      const box = n.g.geom.boundingBox!.clone().translate(n.group.position);
+      const box = boxOf(n);
       if (!ray.ray.intersectsBox(box) && !box.containsPoint(o)) continue;
       const probe = new THREE.Mesh(n.g.geom, DOUBLE);
       probe.matrixWorld.copy(n.group.matrixWorld);
-      if (ray.intersectObject(probe, false).some((h) => !this.plane || this.plane.distanceToPoint(h.point) > 0.01)) return true;
+      if (ray.intersectObject(probe, false).some((h) => !this.plane || n.part.whole || this.plane.distanceToPoint(h.point) > 0.01)) return true;
     }
     return false;
   }
@@ -583,8 +625,8 @@ export class Viewer {
     for (const n of this.nodes.values()) {
       const b = n.g.geom.boundingBox!;
       for (let i = 0; i < 8; i++) {
-        c.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).add(n.group.position);
-        if (this.plane) this.plane.distanceToPoint(c) < 0 && this.plane.projectPoint(c.clone(), c);
+        c.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).applyMatrix4(n.group.matrix);
+        if (this.plane && !n.part.whole) this.plane.distanceToPoint(c) < 0 && this.plane.projectPoint(c.clone(), c);
         const x = ((c.project(this.camera).x + 1) / 2) * this.W;
         left = Math.min(left, x);
         right = Math.max(right, x);
@@ -612,4 +654,6 @@ export class Viewer {
     this.canvas.remove();
   }
 }
+const poseMatrix = (p?: Pose) => (p ? new THREE.Matrix4().set(...p, 0, 0, 0, 1) : new THREE.Matrix4());
+const boxOf = (n: Node) => n.g.geom.boundingBox!.clone().applyMatrix4(n.group.matrix);
 const DOUBLE = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
