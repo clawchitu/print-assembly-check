@@ -174,20 +174,41 @@ def test_a_way_that_ends_inside_is_not_free(part, kind):
 @pytest.mark.parametrize("plate", [BLOCK, BLOCK - cyl(3, -1, 11), BLOCK - cyl(3.1, -1, 11)])
 def test_a_pin_inside_another_solid_is_not_certain(plate):
     s, = of(bd.Compound(children=[*plate.solids(), *cyl(3, -5, 15).solids()]), "shaft")
-    assert codes(s) == ["attached"]
+    assert codes(s) == ["beside_another"]
 
 
 @pytest.mark.parametrize("r,thick", [(0.05, 10), (3, 0.015)])
 def test_a_very_thin_pin_or_plate_is_looked_at_too(r, thick):
     part = bd.Compound(children=[*box(-10, 10, -10, 10, 0, 10).solids(), *cyl(r, 10 - thick, 10).solids()])
     s, = of(part, "shaft")
-    assert "attached" in codes(s)
+    assert "beside_another" in codes(s)
 
 
-@pytest.mark.parametrize("r,hole", [(1, 1.1), (1, 1.2), (1.5, 1.7), (3, 3.1), (4, 4.5 - 1e-3)])      # 2 in 2.2, 2.4; M3 in 3.4; M8 in 9
+@pytest.mark.parametrize("r,hole", [(1, 1.1), (1, 1.2), (1.5, 1.7), (3, 3.1), (4, 4.5), (5, 5.5), (6, 6.75), (2, 9)])       # M8 in 9, M10 in 11 ...
 def test_a_pin_in_a_clearance_hole_is_not_certain(r, hole):
     s, = of(bd.Compound(children=[*(BLOCK - cyl(hole, -1, 11)).solids(), *cyl(r, -5, 15).solids()]), "shaft")
-    assert codes(s) == ["attached"]
+    assert codes(s) == ["beside_another"]
+
+
+@pytest.mark.parametrize("top", [10, 15])
+def test_a_pin_in_a_plate_with_a_boss_of_its_size_is_not_certain(top):
+    part = bd.Compound(children=[*(BLOCK + cyl(3, 10, 15)).solids(), *cyl(3, -5, top).solids()])
+    s, = of(part, "shaft")
+    assert codes(s) == ["beside_another"]
+
+
+def test_a_shaft_in_a_file_of_several_solids_can_be_certain():
+    s, = of(bd.Compound(children=[*BLOCK.solids(), *cyl(3, 0, 10, 20).solids()]), "shaft")
+    assert s["certain"]
+
+
+@pytest.mark.parametrize("part", [
+    cyl(4, 0, 3) + cyl(2, 3, 6) + cyl(1.5, 6, 10) + cyl(4, 10, 12),
+    cyl(4, 0, 3) + cyl(1.5, 3, 7) + cyl(2, 7, 10) + cyl(1.5, 10, 14) + cyl(4, 14, 17),
+])
+def test_a_neck_behind_a_long_relief_is_closed(part):
+    f, = [f for f in of(part, "shaft") if f["drawn_diameter"] == pytest.approx(4)]
+    assert codes(f) == ["closed"]
 
 
 @pytest.mark.parametrize("part,kind", [

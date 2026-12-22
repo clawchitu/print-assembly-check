@@ -32,7 +32,6 @@ HALF = math.pi - 1e-3   # an arc has to go half way round to be listed; less hol
 FREE_TOL = 1e-3         # mm: a free-form face this close to a cylinder or a plane is listed as one, with a doubt
 FULL = 1e-4             # share of a wall that may be missing in the sum of the areas before it is measured
 ATTACHED_MAX = 5e-4     # share of a shaft that may be inside other material: a hair more than the kernel is off
-ROUND_IT = 0.5          # mm, estimated: a pin in a clearance hole has less than that around it (M8 in a 9 mm hole)
 NEXT_TO = 1.1           # a shaft is looked at up to this many times its radius for what is around it
 ALONG = 64              # places on an edge that are looked at where its shape has no formula
 
@@ -40,7 +39,8 @@ DOUBTS = {
     "part_round": "只有 {0:.0f}°，不是一整圈：可能是长圆孔的一头、开口的槽，或外形上的圆角",
     "wall_missing": "壁不完整，缺 {0:.0%}：开了槽、被切掉一边，或一头是斜的",
     "wall_slice": "壁不完整，最差的 1 mm 缺 {0:.0%}",
-    "attached": "外面有别的料，占 {0:.1%}：直着套不上去",
+    "attached": "外面连着别的料，占 {0:.1%}：直着套不上去",
+    "beside_another": "文件里还有别的实体挨着或套着它",
     "closed": "两头都被挡住，直着放不进去",
     "filled": "孔里有料：被封住、有薄膜，或里面画了别的实体",
     "not_measured": "壁完不完整量不出来：{0}",
@@ -287,14 +287,8 @@ class _Part:
                 out.append(_doubt("wall_slice", worst))
             if not w.inward and gone - share > ATTACHED_MAX:       # the skin is not cut away there, it is inside something
                 out.append(_doubt("attached", gone - share))
-        if self.several and not w.inward:       # another solid round it takes nothing away from its faces
-            r0, r1, inset = self._round(w)[0], w.r + max(ROUND_IT, (NEXT_TO - 1) * w.r), min(0.005, 0.05 * length)
-            try:
-                share = self._material(self._others(w), w.at(w.lo), w.dir, r0, r1, inset, length - inset) / (math.pi * (r1 ** 2 - r0 ** 2) * (length - 2 * inset))
-                if share > ATTACHED_MAX and not any(d["code"] == "attached" for d in out):
-                    out.append(_doubt("attached", share))
-            except ValueError as exc:
-                out.append(_doubt("not_measured", str(exc)))
+        if self.several and not w.inward and self._beside_another(w):
+            out.append(_doubt("beside_another"))
         if w.inward and self._something_in(w):
             try:
                 if geom.bore_fill(local or frame.to_local_coords(self.shape), w.r, 0.0, length)[0]:
@@ -309,11 +303,8 @@ class _Part:
         return self._near(w.at(w.lo), w.at(w.hi), w.r - 0.005, set(w.faces))
 
     def _near(self, a: P, b: P, r: float, but: set[int] = frozenset()) -> bool:
-        """Whether the box of any face reaches into the box of the cylinder from a to b, less 0.005 mm at the ends."""
-        d = _go((0.0, 0.0, 0.0), _sub(b, a), 1 / (math.dist(a, b) or 1.0))
-        half = [r * math.sqrt(max(0.0, 1 - c * c)) for c in d]
-        lo = [min(p, q) + 0.005 * abs(c) - h for p, q, c, h in zip(a, b, d, half)]
-        hi = [max(p, q) - 0.005 * abs(c) + h for p, q, c, h in zip(a, b, d, half)]
+        """Whether the box of any face reaches into the box of the cylinder from a to b."""
+        lo, hi = _tube_box(a, b, r)
         return any(all(x < q and y > p for x, y, p, q in zip(box.min, box.max, lo, hi)) for i, box in enumerate(self.boxes) if i not in but)
 
     def _way(self, w: _Wall, side: int) -> int | None:
@@ -333,16 +324,22 @@ class _Part:
         try:
             if not clear(min(far, w.hi - w.lo)):
                 return None if end["kind"] == "unclear" else 1
-            if w.ends[-side]["kind"] in shut:           # more than that is all there is to know
+            if w.inward and w.ends[-side]["kind"] in shut:      # more than that is all there is to know
                 return 2
             return 3 if clear(far) else 2
         except ValueError:
             return None
 
-    def _others(self, w: _Wall) -> geom.Body:
-        """The solids that a wall does not belong to."""
-        mine = {self.solid_of[self.faces[i]] for i in w.faces}
-        return geom.Body([s for k, s in enumerate(self.body.solids) if k not in mine], self.body.box)
+    def _beside_another(self, w: _Wall) -> bool:
+        """Whether the box of a shaft reaches into the box of a solid it does not belong to. What is round a shaft always
+        does that, however wide the gap; what only stands beside it may do it too, and then nobody says it is certain.
+        Face by face: a shaft can go on in another solid, and each can be inside the other one."""
+        for i in w.faces:
+            ts = [w.height(p) for e in self.faces[i].edges() for p in self._along(e)]
+            lo, hi = _tube_box(w.at(min(ts)), w.at(max(ts)), w.r)
+            if any(k != self.solid_of[self.faces[i]] and all(x < q and y > p for x, y, p, q in zip(*box, lo, hi)) for k, (_, box) in enumerate(self.body.solids)):
+                return True
+        return False
 
     def _round(self, w: _Wall) -> tuple[float, float]:
         """The tube that is looked at ahead of a wall: a rod that just fits the hole, or a ring just round the shaft."""
@@ -379,7 +376,10 @@ class _Part:
                 n = len(lines)
                 lines.append((w, []))
             doubts = self._doubts(w)
-            if None not in way.values() and max(way.values()) <= 1 or self.faces[w.faces[0]] in self.hollow:
+            # what goes over a shaft has to come from outside along it. A hole that opens into a room is another matter: it can
+            # be the inside of a fork, and the pin comes in through the other arm or is put in before
+            need = 2 if w.inward else 3
+            if None not in way.values() and max(way.values()) < need or self.faces[w.faces[0]] in self.hollow:
                 doubts.append(_doubt("closed"))
             f = {"id": "", "kind": "hole" if w.inward else "shaft", "certain": not doubts, "doubts": doubts, "line": f"a{n + 1}",
                  "axis": {"point": _xyz(w.ends[start]["at"]), "dir": _xyz(d)}, "either_way": either,
@@ -449,6 +449,16 @@ def _joined(walls: list[_Wall]) -> list[_Wall]:
                 run = _Wall(o.point, o.dir, o.r, o.inward, lo, hi, w.area, list(w.arcs), list(w.faces), list(w.doubts))
                 out.append(run)
     return sorted(out, key=lambda w: min(w.faces))
+
+
+def _tube_box(a: P, b: P, r: float) -> tuple[list[float], list[float]]:
+    """The box of the cylinder from a to b, less 0.005 mm at the ends (or a tenth of it): what only touches it there is not in it."""
+    length = math.dist(a, b) or 1.0
+    d = _go((0.0, 0.0, 0.0), _sub(b, a), 1 / length)
+    inset = min(0.005, 0.1 * length)
+    half = [r * math.sqrt(max(0.0, 1 - c * c)) for c in d]
+    return ([min(p, q) + inset * abs(c) - h for p, q, c, h in zip(a, b, d, half)],
+            [max(p, q) - inset * abs(c) + h for p, q, c, h in zip(a, b, d, half)])
 
 
 def _covered(w: _Wall) -> float:
