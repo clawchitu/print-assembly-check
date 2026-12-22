@@ -11,6 +11,7 @@ from synth import box, build, cyl, hole, plate
 from pac import cavity
 from pac.core import FAIL, PASS, UNCHECKED
 from pac.engine import run_checks
+from pac.held import Holding
 from pac.package import load
 
 
@@ -437,3 +438,10 @@ def test_a_way_out_about_as_big_as_the_ball_is_not_given_as_a_size(tmp_path):
     ball = bd.Pos(3.2, 3.2, 3.0) * bd.Sphere(3)
     it = put(tmp_path / "p", {"base": bent(5.9), "ball": ball})["ball"]
     assert it.status == UNCHECKED and "算不准" in it.summary and "way_out_mm" not in it.details
+
+
+def test_what_is_in_the_way_is_named_the_same_every_time(monkeypatch):
+    """Two parts held to each other, each with something else in its way: a set comes in another order in every run."""
+    hold = object.__new__(Holding)
+    monkeypatch.setattr(Holding, "_hits", lambda self, m, n, way: (m, n) in {("a", "x"), ("b", "y")})
+    assert hold._meets(["a", "b"], ["y", "x"], ALONG_Z) == hold._meets(["b", "a"], ["y", "x"], ALONG_Z) == "x"

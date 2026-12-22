@@ -428,7 +428,7 @@ class Holding:
                 if way := (s.raw.get("path") or s.raw.get("axis") or {}).get("dir"):
                     add(-bd.Vector(*way))
         more = 0
-        faces = [f for n in lot if self.pkg.parts[n].usable for f in self.pkg.parts[n].shape.faces()]
+        faces = [f for n in sorted(lot) if self.pkg.parts[n].usable for f in self.pkg.parts[n].shape.faces()]
         for f in sorted(faces, key=lambda f: -f.area):
             if more >= FACES:
                 break
@@ -477,7 +477,7 @@ class Holding:
 
     def _meets(self, lot, among: list[str], way) -> str | None:
         """What it is seen to run into. Only looked at here and there: that it meets nothing shows nothing."""
-        return next((n for m in lot for n in among if self._hits(m, n, way)), None)
+        return next((n for m in sorted(lot) for n in among if self._hits(m, n, way)), None)
 
     def _hits(self, m: str, n: str, way) -> bool:
         if (m, n, way) not in self._hit:
@@ -489,7 +489,7 @@ class Holding:
     def _way_out(self, lot, others: list[str], way) -> tuple[str | None, float]:
         """(None, how far) when it was shown to go all this way and past everything; else what is in the way, or what could not be told."""
         far = 0.0
-        for m in lot:
+        for m in sorted(lot):       # the same words every time
             for n in others:
                 no, d = self._passes(m, n, way)
                 if no:
