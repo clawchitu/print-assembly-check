@@ -27,6 +27,7 @@ from .turning import TOL, Late, Stretch, apply
 
 SHARE = 1 / 3           # of its stall torque a servo gives for long; estimated: what xiaobu was designed with, and what the data sheet of the 12 V STS3215 has as rated (10 of 30)
 STEP = 2.0              # degrees all joints together turn between two looks
+TORQUE_TIME = 10.0      # seconds that are always there for the torques, however long the rest took
 MOST_LOOKS = 20_000    # in one motion; a longer one is looked at less often, and more is added for what lies in between
 AT_ONCE = 500           # looks
 PLUG = 10.0             # mm, estimated: so far from its two ends a wire is in the plug and may be inside the part it is plugged into
@@ -60,7 +61,8 @@ class Looks:
     slack: float                                # what lies d away over the joints is off the straight line between two looks by no more than this times d
 
 
-def looks(arm: Linkage, stretches: list[Stretch]) -> Iterator[Looks]:
+def looks(arm: Linkage, stretches: list[Stretch], until: float = math.inf) -> Iterator[Looks]:
+    """Raises Late."""
     total = [sum(abs(s.to[j] - v) for j, v in s.angles.items()) for s in stretches]
     step = max(STEP, sum(total) / MOST_LOOKS)
     turns = {}
@@ -71,6 +73,8 @@ def looks(arm: Linkage, stretches: list[Stretch]) -> Iterator[Looks]:
     for s, whole in zip(stretches, total):
         n = max(1, math.ceil(whole / step))
         for first in range(0, n + 1, AT_ONCE):
+            if time.monotonic() > until:
+                raise Late
             k = np.arange(first, min(first + AT_ONCE, n + 1)) / n
             angles = {j: v + (s.to[j] - v) * k for j, v in s.angles.items()}
             place = {None: np.broadcast_to(np.eye(4), (len(k), 4, 4))}
@@ -104,7 +108,7 @@ class Weight:
     label: str
     link: str | None
     mass: Dim | None                # None: only that it is no more than solid
-    solid: tuple[float, float] | None           # g if it were solid: as said, and at most
+    solid: tuple[float, float] | None           # only then: g if it were solid, as said, and at most
     middle: np.ndarray
     hull: np.ndarray
     pad: float                      # mm that the hull may be too small
@@ -131,20 +135,17 @@ def weigh(pkg: Package, arm: Linkage, name: str) -> Weight | str:
         volume, middle = _solid(p)
     except Exception:       # noqa: BLE001  the kernel or qhull gave up on it
         return "模型算不出体积和外形"
-    dense = None if p.density is None or p.model == "schematic" else (p.density.value * volume / 1000, max(p.density.value, p.density.hi) * volume / 1000)
+    dense = None if mass is not None else (p.density.value * volume / 1000, max(p.density.value, p.density.hi) * volume / 1000)
     return Weight(name, one_line(p.label), arm.link_of[name], mass, dense, middle, hull, turning.ROUGH_NEAR if p.model == "schematic" else 0.1)
 
 
 def _most(mass: Dim | None, solid: float | None, near: np.ndarray, mid: np.ndarray, far: np.ndarray) -> np.ndarray:
     """The most that the weight of a part can turn: `near`, `mid`, `far` are the levers of its nearest end, its middle and its far end."""
-    out = np.full(len(mid), np.inf)
     if mass is not None:
-        out = np.where(far > 0, max(mass.value, mass.hi), min(mass.value, mass.lo)) * far
-    if solid is not None:           # nowhere denser than solid. Across the axis: max(lever, 0) lies under the line between its two ends
-        with np.errstate(divide="ignore", invalid="ignore"):
-            across = far * np.clip((mid - near) / (far - near), 0, 1)
-        out = np.minimum(out, solid * np.where(near >= 0, mid, np.where(far <= 0, 0.0, across)))
-    return out
+        return np.where(far > 0, max(mass.value, mass.hi), min(mass.value, mass.lo)) * far
+    with np.errstate(divide="ignore", invalid="ignore"):        # nowhere denser than solid. Across the axis: max(lever, 0) lies under the line between its two ends
+        across = far * np.clip((mid - near) / (far - near), 0, 1)
+    return solid * np.where(near >= 0, mid, np.where(far <= 0, 0.0, across))
 
 
 @dataclass
@@ -159,10 +160,10 @@ class Need:
     open: dict[str, float] | None = None        # {part: how much of the room between the two is about it}, where `most` is
 
 
-def torque(arm: Linkage, lead: str, weights: list[Weight], wires: list[tuple[Wire, list[tuple[str, np.ndarray, float]]]], up: np.ndarray, seen: Iterator[Looks]) -> Need:
+def torque(arm: Linkage, lead: str, weights: list[Weight], wires: list[tuple[Wire, list[tuple[str, np.ndarray, float, float]]]], up: np.ndarray, seen: Iterator[Looks]) -> Need:
     """By the work that is done: what follows `lead` and turns r times as far passes on r times what it holds."""
     drives = {lead: 1.0} | {j.id: j.follows[1] for j in arm.joints.values() if j.follows and j.follows[0] == lead}
-    chain = {w.link: arm.chain(w.link) for w in weights} | {link: arm.chain(link) for _, nodes in wires for link, _, _ in nodes}
+    chain = {w.link: arm.chain(w.link) for w in weights} | {link: arm.chain(link) for _, nodes in wires for link, *_ in nodes}
     chain = {link: c for link, c in chain.items() if set(c) & drives.keys()}
     axes = {}
     for link, c in chain.items():
@@ -171,7 +172,7 @@ def torque(arm: Linkage, lead: str, weights: list[Weight], wires: list[tuple[Wir
     reach = lambda link, x: sum(abs(drives[j]) * w for j, w in zip(chain[link], _ways(axes[link], x)) if j in drives)          # noqa: E731
     out = Need(open={})
     held = [(w, float(reach(w.link, w.hull).max()) + w.pad * sum(map(abs, drives.values()))) for w in weights if w.link in chain]
-    hung = [(w, [(link, x, part, float(reach(link, x[None]).max())) for link, x, part in nodes if link in chain]) for w, nodes in wires]
+    hung = [(w, [(link, x, part, round_, float(reach(link, x[None]).max()) + round_) for link, x, part, round_ in nodes if link in chain]) for w, nodes in wires]
     for look in seen:
         normal, off = {}, {}
         for link, c in chain.items():
@@ -190,15 +191,16 @@ def torque(arm: Linkage, lead: str, weights: list[Weight], wires: list[tuple[Wir
             pad = w.pad * np.linalg.norm(n, axis=1)
             near, far = levers.min(0) + o - pad, levers.max(0) + o + pad
             solid = w.solid[1] if w.solid else None
-            heavy = min(x for x in (max(w.mass.value, w.mass.hi) if w.mass else None, solid) if x is not None)
+            heavy = max(w.mass.value, w.mass.hi) if w.mass else solid
             middle += (w.mass.value if w.mass else w.solid[0]) * mid
             rows.append((w.name, _most(w.mass, solid, near, mid, far), -_most(w.mass, solid, -far, -mid, -near), heavy * far_off * look.slack))
         for w, nodes in hung:
             if nodes and w.mass:
-                levers = np.array([normal[link] @ x + off[link] for link, x, _, _ in nodes])
-                middle += w.mass.value * sum(part * lever for (_, _, part, _), lever in zip(nodes, levers))
+                levers = np.array([normal[link] @ x + off[link] for link, x, *_ in nodes])
+                pad = np.array([round_ * np.linalg.norm(normal[link], axis=1) for link, _, _, round_, _ in nodes])
+                middle += w.mass.value * sum(part * lever for (_, _, part, *_), lever in zip(nodes, levers))
                 heavy = max(w.mass.value, w.mass.hi)
-                rows.append((f"wire:{w.id}", heavy * np.maximum(levers.max(0), 0), heavy * np.minimum(levers.min(0), 0), heavy * max(d for *_, d in nodes) * look.slack))
+                rows.append((f"wire:{w.id}", heavy * np.maximum((levers + pad).max(0), 0), heavy * np.minimum((levers - pad).min(0), 0), heavy * max(d for *_, d in nodes) * look.slack))
         if not rows:
             continue
         high, low = sum(r[1] for r in rows), sum(r[2] for r in rows)
@@ -213,19 +215,26 @@ def torque(arm: Linkage, lead: str, weights: list[Weight], wires: list[tuple[Wir
     return out
 
 
-def _nodes(arm: Linkage, w: Wire) -> list[tuple[str | None, np.ndarray, float]]:
-    """Where a wire hangs, and how much of it: half of what lies between two places goes to each."""
+def _nodes(arm: Linkage, w: Wire) -> list[tuple[str | None, np.ndarray, float, float]]:
+    """Where a wire hangs, how much of it (half of what lies between two places goes to each), and how far it is out from there where it goes around a joint."""
     at = np.array([p for _, p, _ in w.points])
     long = np.linalg.norm(at[1:] - at[:-1], axis=1) + 1e-9
-    return [(arm.link_of[on], x, float(part)) for (on, _, _), x, part in zip(w.points, at, (np.append(long, 0) + np.append(0, long)) / 2 / long.sum())]
+    out = np.zeros(len(at))
+    for k, (_, _, how) in enumerate(w.points):
+        if how:                     # to the other side of the round, and along to the other point
+            j = arm.joints[how.joint]
+            out[k - 1:k + 1] = np.maximum(out[k - 1:k + 1], max(2 * np.linalg.norm(np.cross(x - np.array(j.point), np.array(j.dir))) for x in at[k - 1:k + 1]) + abs((at[k] - at[k - 1]) @ np.array(j.dir)))
+    return [(arm.link_of[on], x, float(part), float(far)) for (on, _, _), x, part, far in zip(w.points, at, (np.append(long, 0) + np.append(0, long)) / 2 / long.sum(), out)]
 
 
 def _said(d: Dim) -> str:
     return f"{d.value:g}（{SOURCE_ZH[d.source]}" + (f"，{d.lo:g}–{d.hi:g}" if d.range else "，没写范围" if d.source == "estimated" else "") + "）"
 
 
-def torque_items(pkg: Package, arm: Linkage, load: Load | None, stretches: list[Stretch], over: float | None, doubts: list[str]) -> list[tuple]:
-    out, known, part_of_stall = [], {}, share(pkg)
+def torque_items(pkg: Package, arm: Linkage, load: Load | None, stretches: list[Stretch], over: float | None, doubts: list[str], until: float) -> tuple[list[tuple], bool]:
+    out, known, part_of_stall, late = [], {}, share(pkg), False
+    until = max(until, time.monotonic() + TORQUE_TIME)
+    whose = "经验数，估的" if "servo_share" not in (pkg.data.get("rules") or {}) else "装配包写的，经验数"
     for j in arm.joints.values():
         if j.servo is None:
             continue
@@ -238,7 +247,7 @@ def torque_items(pkg: Package, arm: Linkage, load: Load | None, stretches: list[
         weights = [known[n] for n in carried if isinstance(known[n], Weight)]
         missing = [{"part": n, "label": one_line(pkg.parts[n].label), "what": known[n]} for n in carried if isinstance(known[n], str)]
         wires = [(w, _nodes(arm, w)) for w in pkg.wires if w.points and any(set(arm.chain(arm.link_of[on])) & drives for on, _, _ in w.points)]
-        missing += [{"wire": w.id, "label": one_line(w.label), "what": "重量"} for w, _ in wires if w.mass is None]
+        missing += [{"wire": w.id, "label": one_line(w.label), "what": "重量"} for w, _ in wires if w.mass is None] + [{"wire": w.id, "label": one_line(w.label), "what": "走线点（不知道重量挂在哪）"} for w in pkg.wires if not w.points]
         stall, volts = None, pkg.standard[j.servo].get("stall_kgcm", {})
         why = [{"up": "没写哪边朝上（up）", "volts": "没写舵机用几伏（volts）"}[k] for k in ("up", "volts") if getattr(pkg, k) is None]
         if pkg.volts in volts:
@@ -254,13 +263,18 @@ def torque_items(pkg: Package, arm: Linkage, load: Load | None, stretches: list[
             why.append(f"手上拿 {load.grams.value:g} 克，没写拿在哪个件上（on）、重心在哪（at）")
         elif load.grams.value and set(arm.chain(arm.link_of[load.on])) & drives:
             at = np.array(load.at)
-            weights.append(Weight("load", "手上拿的", arm.link_of[load.on], load.grams, None, at, at[None], 0.0))
+            weights.append(Weight("\0load", "手上拿的", arm.link_of[load.on], load.grams, None, at, at[None], 0.0))
         details = {"joint": j.id, "servo": j.servo, "volts": pkg.volts, "stall_kgcm": None if stall is None else {"value": stall.value, "source": stall.source, "range": list(stall.range) if stall.range else None, "note": stall.note},
                    "servo_share": part_of_stall, "load_g": None if load is None else load.grams.value, "missing": missing, "why": why}
         if pkg.up is None or missing or not stretches:
             out.append((name, title, UNCHECKED, "；".join(why or ["开始的姿势就超了限位，没查"]), details))
             continue
-        need = torque(arm, j.id, weights, wires, np.array(pkg.up), looks(arm, stretches))
+        try:
+            need = torque(arm, j.id, weights, wires, np.array(pkg.up), looks(arm, stretches, until))
+        except Late:
+            late = True
+            out.append((name, title, UNCHECKED, "；".join([*why, "时间到了没算完"]), details))
+            continue
         middle, most, least = max(need.middle, 0.0) / KGCM, need.most / KGCM, need.least / KGCM
         used = [(f"{w.label}的重量", w.mass or pkg.parts[w.name].density) for w in weights] + [(f"{one_line(w.label)}的重量", w.mass) for w, _ in wires] + ([(f"{pkg.volts} V 的堵转力矩", stall)] if stall else [])
         guessed = [n for n, d in used if d.source == "estimated"]
@@ -274,7 +288,7 @@ def torque_items(pkg: Package, arm: Linkage, load: Load | None, stretches: list[
         if stall is not None:
             may = part_of_stall * min(stall.value, stall.lo), part_of_stall * max(stall.value, stall.hi)
             details |= {"allowed_kgcm": round(part_of_stall * stall.value, 3), "part_of_allowed": round(middle / (part_of_stall * stall.value), 3)}
-            text += f"。{pkg.volts} V 的堵转力矩是 {_said(stall)}，长时间只按它的 {part_of_stall:.0%} 算（经验数，估的）是 {part_of_stall * stall.value:.2f}，占 {middle / (part_of_stall * stall.value):.0%}"
+            text += f"。{pkg.volts} V 的堵转力矩是 {_said(stall)}，长时间只按它的 {part_of_stall:.0%} 算（{whose}）是 {part_of_stall * stall.value:.2f}，占 {middle / (part_of_stall * stall.value):.0%}"
             text += f"。堵转力矩：{one_line(stall.note)}" if stall.note else ""
             why += [f"估的数没写范围：{'、'.join(loose[:SHOWN])}" + ("……" if len(loose) > SHOWN else "")] if loose else []
             why += doubts
@@ -295,10 +309,12 @@ def torque_items(pkg: Package, arm: Linkage, load: Load | None, stretches: list[
                 status = PASS
         if guessed and not loose:
             text += f"。估的数：{'、'.join(guessed[:SHOWN])}" + (f"等 {len(guessed)} 个" if len(guessed) > SHOWN else "")
+        if solid:
+            text += f"。没称过、按实心算的：{'、'.join(solid[:SHOWN])}" + (f"等 {len(solid)} 样" if len(solid) > SHOWN else "")
         out.append((name, title, status, "；".join(why) + ("。" if why else "") + text, details, low))
     if out:
         out.append(("torque.dynamic", "起步急停的冲力、摩擦、夹东西的力", UNCHECKED, "还不会算；线拉着、别着关节的力，没写进装配包的件和线，也没算。上面只是停着不动时托住重量的力", {}))
-    return out
+    return out, late
 
 
 # ---------------------------------------------------------------- wires
@@ -306,7 +322,7 @@ def torque_items(pkg: Package, arm: Linkage, load: Load | None, stretches: list[
 @dataclass
 class Reach:
     """How long a wire has to be, mm."""
-    least: float = 0.0              # at some moment at least this ...
+    least: float = -1.0             # at some moment at least this ...
     row: int = 0
     time: float = 0.0
     angles: dict[str, float] | None = None
@@ -383,35 +399,38 @@ def _holds(shapes: dict, x: np.ndarray) -> str | None:
 
 def blocked(clear, arm: Linkage, w: Wire, stretches: list[Stretch], until: float) -> tuple[str, int, float] | None:
     """The first piece of the wire that is not shown to stay out of every part all the time: (part, row, seconds). The pieces are as
-    thin as a line. Raises Late."""
+    thin as a line; one that goes around a joint is taken as all of that ring, and against what neither side of the joint carries as a ball. Raises Late."""
     at = [(on, arm.link_of[on], np.array(p), how) for on, p, how in w.points]
     first = stretches[0]
     begin = Stretch(first.row, first.start, first.start, first.angles, first.angles)
     for n, ((on, a, p, _), (to, b, q, how)) in enumerate(zip(at, at[1:])):
+        ball = 0.0
+        if how:
+            j = arm.joints[how.joint]
+            way, axis = np.array(j.dir), np.array(j.point)
+            (lo, hi), radii = sorted((p @ way, q @ way)), [np.linalg.norm(np.cross(x - axis, way)) for x in (p, q)]
+            ball, ring = math.hypot(max(radii), (hi - lo) / 2), (p, axis + way * ((lo + hi) / 2 - axis @ way))
         for (link, model), (shapes, skin) in clear.sides.items():
-            count, room = len(skin.tri), TOL + (turning.ROUGH_NEAR if model == "schematic" else 0.0)
+            count, room = len(skin.tri), TOL + ball + (turning.ROUGH_NEAR if model == "schematic" else 0.0)
             names = [s.partition("\0")[0] for s in skin.parts]
-            if how:
-                j = arm.joints[how.joint]
-                if link not in (j.id, arm.parent[j.id]):
-                    continue
-                way, axis = np.array(j.dir), np.array(j.point)
+            if how and link in (j.id, arm.parent[j.id]):
+                room -= ball
                 shape = turning._profile(skin, way, axis)               # no turn changes it
-                (lo, hi), radii = sorted((p @ way, q @ way)), [np.linalg.norm(np.cross(x - axis, way)) for x in (p, q)]
                 hit = (shape[:, 0] < hi + room) & (shape[:, 1] > lo - room) & (shape[:, 2] < max(radii) + room) & (shape[:, 3] > min(radii) - room)
                 if hit.any():
                     return names[skin.owner[skin.face[int(hit.argmax())]]], begin.row, begin.start
-                if part := _holds(shapes, p):
+                if part := _holds(shapes, ring[0]):
                     return part, begin.row, begin.start
                 continue
+            if how:
+                a, b, p, q = j.id, j.id, ring[1], ring[1]
             owner = np.array(names)[skin.owner[skin.face]]
-            long = np.linalg.norm(q - p)
             # near a plug the part it is in does not count; (triangles, how much of the piece is left out at either end)
-            cut = {on: (PLUG, 0.0)} if n == 0 else {}
-            if n == len(at) - 2:
+            cut = {on: (PLUG, 0.0)} if n == 0 and not how else {}
+            if n == len(at) - 2 and not how:
                 cut[to] = (cut.get(to, (0.0, 0.0))[0], PLUG)
             sets = [(np.nonzero(~np.isin(owner, list(cut)))[0], (0.0, 0.0)), *((np.nonzero(owner == part)[0], c) for part, c in cut.items())]
-            sets = [(which, c) for which, c in sets if len(which) and (sum(c) == 0 or sum(c) < long)]
+            sets = [(which, c) for which, c in sets if len(which)]
             ways = []
             for end, x in ((a, p), (b, q)):
                 mine, its = _apart_chain(arm, link, end)
@@ -422,7 +441,8 @@ def blocked(clear, arm: Linkage, w: Wire, stretches: list[Stretch], until: float
             for which, (skip, stop) in sets:
                 # what the piece never comes near to is outside of it all the time when it is so at first
                 mine = set(owner[which])
-                if part := _holds({k: v for k, v in shapes.items() if k.partition("\0")[0] in mine}, x + (y - x) * min(1.0, skip / max(np.linalg.norm(y - x), 1e-9))):
+                near = {k: v for k, v in shapes.items() if k.partition("\0")[0] in mine}
+                if not skip + stop and (part := _holds(near, x)):
                     return part, begin.row, begin.start
                 tri, mid, rad = skin.tri[which], skin.mid[:count][which], skin.rad[:count][which]
 
@@ -437,13 +457,17 @@ def blocked(clear, arm: Linkage, w: Wire, stretches: list[Stretch], until: float
                     x, y = apply(back @ place[a], p[None])[0], apply(back @ place[b], q[None])[0]                   # noqa: B023
                     run = np.linalg.norm(y - x)
                     if skip + stop:                                                                                 # noqa: B023
-                        if run <= skip + stop + 1e-6:                                                               # noqa: B023
-                            return None
+                        if run + 2 * shift <= skip + stop or run <= skip + stop and shift <= turning.FINE:          # noqa: B023
+                            return None                     # all of it is in the plug
+                        if run <= skip + stop:                                                                      # noqa: B023
+                            return open_(s, lo, t) or open_(s, t, hi)                                               # noqa: B023
+                        shift *= 3                          # what is left out is as long when the piece is not: its new end slides along it as well
                         x, y = x + (y - x) * skip / run, y - (y - x) * stop / run                                   # noqa: B023
                     d, i = _nearest(tri, mid, rad, x, y, room + shift)                                              # noqa: B023
                     if d > room + shift:                                                                            # noqa: B023
-                        return None
-                    if d <= room or shift <= turning.FINE:                                                          # noqa: B023
+                        inside = skip + stop and _holds(near, x)        # it may only just have come out of the plug        # noqa: B023
+                        return (inside, s.row, t) if inside else None
+                    if d <= room or shift <= 3 * turning.FINE:                                                          # noqa: B023
                         return str(owner[which[i]]), s.row, t                                                       # noqa: B023
                     return open_(s, lo, t) or open_(s, t, hi)                                                       # noqa: B023
                 for s in (begin, *stretches):
@@ -500,5 +524,8 @@ def strain(pkg: Package, arm: Linkage, load: Load | None, stretches: list[Stretc
         doubts.append("不知道跟谁走的件没算：" + "、".join(one_line(pkg.parts[n].label) for n in clear.lost[:SHOWN]))
     if clear is not None and clear.torn:
         doubts.append("跟着转的关节（follows）多半写错了，件的位置不可靠")
+    # what cannot be read cannot be seen to touch anything that moves, either
+    stray = [n for n in clear.bad if arm.link_of[n] is None and n not in pkg.fixed and n not in {j.base for j in arm.joints.values()}] if clear else []
+    held, slow = torque_items(pkg, arm, load, stretches, over, doubts + ([f"读不了、又没写跟谁走的件没算：{'、'.join(one_line(pkg.parts[n].label) for n in stray[:SHOWN])}"] if stray else []), until)
     wires, late = wire_items(pkg, arm, stretches, over, clear, until, doubts + ([f"读不了、画不准的件没算进去：{'、'.join(one_line(pkg.parts[n].label) for n in clear.bad[:SHOWN])}"] if clear and clear.bad else []))
-    return [*torque_items(pkg, arm, load, stretches, over, doubts), *wires], late
+    return [*held, *wires], late or slow

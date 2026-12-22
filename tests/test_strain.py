@@ -155,6 +155,53 @@ def test_a_long_motion_is_looked_at_less_often_and_the_bound_makes_up_for_it(mon
     assert need.least < 600 and need.most >= 1000
 
 
+def edit(root, change):
+    said = json.loads((root / "assembly.json").read_text(encoding="utf-8"))
+    change(said)
+    (root / "assembly.json").write_text(json.dumps(said), encoding="utf-8")
+    return load(root)
+
+
+def test_a_part_that_is_weighed_is_not_reckoned_from_its_density(tmp_path):
+    """There may be steel in a print."""
+    arm(tmp_path / "p", num(2.9))
+    pkg = edit(tmp_path / "p", lambda d: d["parts"]["arm"].update(density_gcm3=num(1.24, source="estimated")))
+    d = go(pkg, -80)["torque.j"]
+    assert d["status"] == "unchecked" and d["details"]["between_kgcm"][1] > 1.09
+
+
+def test_a_part_that_cannot_be_read_may_ride_along(tmp_path):
+    arm(tmp_path / "p", num(3.4), more={"rider": box(-2, 2, 90, 110, 14.1, 30)})
+    pkg = edit(tmp_path / "p", lambda d: d["parts"]["rider"].update(sha256="0" * 64, mass_g=num(500)))
+    t = go(pkg, -80)["torque.j"]
+    assert t["status"] == "unchecked" and "rider" in t["summary"]
+    assert go(edit(tmp_path / "p", lambda d: d.update(fixed=["rider"])), -80)["torque.j"]["status"] == "pass"
+
+
+def test_when_the_time_is_up(tmp_path, monkeypatch):
+    monkeypatch.setattr(strain, "TORQUE_TIME", -1.0)
+    r = go(arm(tmp_path / "p", num(30.0)), -80, patience=1e-6)
+    assert r["torque.j"]["status"] == "unchecked" and "时间到了" in r["torque.j"]["summary"] and r["all"]["complete"] is False
+
+
+def test_the_weight_of_a_wire(tmp_path):
+    """Nobody can say what it hangs on without its points; around a joint it goes out further than its points."""
+    ends = ("base", (20, 0, 0)), ("arm", (20, 100, 0))
+    assert "线" in go(arm(tmp_path / "a", num(30.0), wires=wire(num(200), *ends)), 10)["torque.j"]["summary"].split("最吃力")[0]
+    r = go(arm(tmp_path / "b", num(30.0), wires=wire(num(200), *ends, mass_g=num(100))), 10)["torque.j"]
+    assert r["status"] == "pass" and r["details"]["needs_kgcm"] == pytest.approx(1.5, abs=0.02)
+    for n, more in enumerate(({}, {"mass_g": num(500)})):
+        r = go(arm(tmp_path / str(n), num(30.0), wires=[{"id": "w", "length": num(200), **more}]), 10)["torque.j"]
+        assert r["status"] == "unchecked" and "没写走线点" in r["summary"]
+    parts = {"base": far_base(), "a": box(-2, 2, -60, -50, 40, 44), "b": box(-2, 2, 90, 110, 10, 14)}
+    js = [j("s0", "base", ["a"], X, servo="s"), j("s1", "a", ["b"], X)]
+    package(tmp_path / "ring", parts, js, up=[0, 0, 1], volts=6, standard_parts={"s": {"stall_kgcm": {"6": num(3)}}},
+            wires=wire(num(70), ("a", (30, 0, 20)), ("b", (30, 0, -20), {"round": {"joint": "s1", "wrap": 180}}), mass_g=num(20)))
+    pkg = edit(tmp_path / "ring", lambda d: [d["parts"][n].update(mass_g=num(1e-6)) for n in ("a", "b")])
+    r = moves.check(pkg, {"schema": "pac.motion/1", "rows": [{"to": {"s0": 0}, "seconds": 1}], "load": HAND})
+    assert next(i for i in r["items"] if i["id"] == "motion.torque.s0")["details"]["between_kgcm"][1] >= 20 * 2 * 20 / math.pi / 1e4
+
+
 # ---------------------------------------------------------------- wires
 
 def wire(length, *points, **more):
@@ -203,6 +250,44 @@ def test_a_wire_around_a_joint(tmp_path):
     assert "hub" in go(hub, 90)["wire.w"]["summary"]                                   # the line is well inside it, far from its skin
     inside = arm(tmp_path / "inside", more={"hub": box(0, 60, -30, 60, -30, 5)}, fixed=["hub"], wires=wire(num(60), ("base", (20, 0, -10)), ("base", (30, 20, -10))))
     assert "hub" in go(inside, 5)["wire.w"]["summary"]
+
+
+@pytest.mark.parametrize("wrap", [180, 171, 189])
+def test_the_two_points_say_how_far_round_it_goes(tmp_path, wrap):
+    pkg = arm(tmp_path / "p", wires=wire(num(30), ("base", (30, 10, 0)), ("arm", (30, -10, 0), {"round": {"joint": "j", "wrap": wrap}})))
+    r = go(pkg, -1)["wire.w"]
+    assert r["status"] == "fail" and r["details"]["needs"] == pytest.approx(10 * math.pi, abs=0.01)
+
+
+@pytest.mark.parametrize("on, status", [("a", "unchecked"), ("base", "unchecked"), ("k", "unchecked"), ("far", "pass")])
+def test_whatever_is_in_the_ring_leaves_it_open(tmp_path, on, status):
+    """A rod through the way of a wire around a joint: on the link before it, on the base, on another joint of the base, or out of the way."""
+    rod = box(28, 32, -1, 1, 9, 100) if on != "far" else box(28, 32, -1, 1, 40, 100)
+    parts = {"base": box(-3, 3, -3, 3, -200, -190), "a": box(-2, 2, -60, -50, 40, 44), "b": box(-2, 2, 90, 110, 10, 14), "rod": rod}
+    js = [j("s0", "base", ["a"] + ["rod"] * (on == "a"), {"point": [0, 0, -100], "dir": [1, 0, 0]}), j("s1", "a", ["b"], X), *([j("k", "base", ["rod"], {"point": [0, 0, -190], "dir": [0, 0, 1]})] if on == "k" else [])]
+    pkg = package(tmp_path / "p", parts, js, fixed=["rod"] if on in ("base", "far") else [], wires=wire(num(60), ("a", (30, 10, 0)), ("b", (30, -10, 0), {"round": {"joint": "s1", "wrap": 180}})))
+    r = moves.check(pkg, {"schema": "pac.motion/1", "rows": [{"to": {"s1": 5}, "seconds": 1}], "load": HAND})
+    w = next(i for i in r["items"] if i["id"] == "motion.wire.w")
+    assert w["status"] == status and ("rod" in w["summary"]) == (status == "unchecked")
+
+
+def test_only_the_plug_is_let_off_however_short_the_piece_is_at_some_moment(tmp_path):
+    def look(root, base, at, *to, length=400):
+        pkg = package(root, {"base": base, "arm": box(-2, 2, 90, 110, 40, 44)}, [j(axis=X, limits=[-400, 400])], fixed=["base"], wires=wire(num(length), ("base", (20, 100, 0)), ("arm", at)))
+        return go(pkg, *to)["wire.w"]
+    wall = box(16, 24, -30, 30, -60, 60) + box(16, 24, -30, 104, -60, -50) + box(16, 24, 96, 104, -60, 4)
+    assert look(tmp_path / "a", wall, (20, 105, 0), 180)["details"]["blocked"]["part"] == "base"           # 5 mm as drawn, then through the wall
+    two = bd.Compound([box(16, 24, 84, 90, 34, 40), box(16, 24, 96, 104, -4, 4)])
+    assert [look(tmp_path / n, two, (20, 0, 105), *to)["status"] for n, to in (("b", (-180,)), ("c", (-50, -180)))] == ["unchecked"] * 2      # short in the middle of the row
+    slab = package(tmp_path / "d", {"base": far_base(), "slab": box(16, 24, -30, 30, -4, 4), "arm": box(-2, 2, 90, 110, 10, 14)}, [j(axis=X)], fixed=["slab"],
+                   wires=wire(num(30), ("slab", (20, 6, 0)), ("arm", (20, 12, 0))))
+    r = go(slab, 180)["wire.w"]                                                         # it never comes near the skin of the slab
+    assert r["status"] == "unchecked" and r["details"]["needs"] == pytest.approx(18, abs=0.01) and r["details"]["blocked"]["part"] == "slab"
+
+
+def test_two_points_at_one_place(tmp_path):
+    pkg = arm(tmp_path / "p", wires=wire(num(300), ("base", (20, 100, 0)), ("arm", (20, 100, 0))))
+    assert go(pkg, 0)["wire.w"]["details"]["needs"] == 0
 
 
 @pytest.mark.parametrize("change, word", [

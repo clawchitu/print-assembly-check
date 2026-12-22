@@ -432,22 +432,23 @@ def _wires(raw: Any, parts: dict[str, Part], known: list[joints.Joint]) -> list[
                 j = named[r["joint"]]
                 if not got or {link.link_of[p["on"]], link.link_of[got[-1][0]]} != {j.id, link.parent[j.id]}:
                     raise PackageError(f"{at}.round: 绕着 {j.id} 走的一段，一头要在跟着它转的件上，另一头要在它装着的那一节上")
-                way = Round(j.id, float(r["wrap"]))
-                if wrong := _wrong_round(j, got[-1][1], spot, way.wrap):
-                    raise PackageError(f"{at}.round: {wrong}")
+                way = Round(j.id, _wrap(j, got[-1][1], spot, float(r["wrap"]), f"{at}.round"))
             got.append((p["on"], spot, way))
         out.append(Wire(str(w["id"]), str(w.get("label", w["id"])), parse_dim(w["length"], f"{where}.length") if "length" in w else None,
                         parse_dim(w["mass_g"], f"{where}.mass_g") if "mass_g" in w else None, got))
     return out
 
 
-def _wrong_round(j: joints.Joint, a: tuple, b: tuple, wrap: float) -> str | None:
+def _wrap(j: joints.Joint, a: tuple, b: tuple, wrap: float, where: str) -> float:
+    """How far a wire goes around from a to b: exactly what these two points make it, `wrap` says which way and how many rounds."""
     way = bd.Vector(*j.dir)
     u, v = (d - way * d.dot(way) for d in (bd.Vector(*p) - bd.Vector(*j.point) for p in (a, b)))
     if min(u.length, v.length) < WIRE_ROUND_TOL or abs(u.length - v.length) > WIRE_ROUND_TOL:
-        return f"两个点离转轴 {u.length:.1f} 和 {v.length:.1f}，要一样远（差不到 {WIRE_ROUND_TOL:g}），也不能在轴上：线就沿这个半径绕"
-    off = abs((math.degrees(math.atan2(u.cross(v).dot(way), u.dot(v))) - wrap + 180) % 360 - 180)
-    return f"wrap 写的是 {wrap:g} 度，按这两个点算差 {off:.0f} 度" if off > WRAP_TOL else None
+        raise PackageError(f"{where}: 两个点离转轴 {u.length:.1f} 和 {v.length:.1f}，要一样远（差不到 {WIRE_ROUND_TOL:g}），也不能在轴上：线就沿这个半径绕")
+    off = (math.degrees(math.atan2(u.cross(v).dot(way), u.dot(v))) - wrap + 180) % 360 - 180
+    if abs(off) > WRAP_TOL:
+        raise PackageError(f"{where}: wrap 写的是 {wrap:g} 度，按这两个点算差 {abs(off):.0f} 度")
+    return wrap + off
 
 
 def _up(raw: Any) -> tuple[float, float, float]:
