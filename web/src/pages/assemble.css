@@ -332,6 +332,7 @@
   margin: 0;
 }
 .as-air i {
+  font-style: normal;
   color: var(--muted);
 }
 .as-air {

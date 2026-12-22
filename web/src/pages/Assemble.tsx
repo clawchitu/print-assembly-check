@@ -136,8 +136,8 @@ function Bench({ list, up, over }: { list: BenchPart[]; up: Parts | null; over: 
     const from = history.now;
     // 手里正拿着一个：等他放下
     if (live || from.held) return false;
-    // 人自己定过、又装了别的退不开了：不替他改
-    const next = from.steps[f.step - 1].air?.by === 'person' ? null : withAir(from, f.step, { mm: f.mm, by: 'guess', for: n });
+    // 人自己定过、又装了别的退不开了、后面还有能重做的（一改就没了）：不替他改，卡上会写
+    const next = from.steps[f.step - 1].air?.by === 'person' || history.next.length ? null : withAir(from, f.step, { mm: f.mm, by: 'guess', for: n });
     if (!next) return true;
     setHistory((h) => (h.now === from ? commit(h, next) : h));
     setSay(`第 ${n} 步贴死会撞，${nameOf(from.steps[f.step - 1].id)} 先留 ${mm2(f.mm)} mm 的空，是试出来的最小值，能撤销`);

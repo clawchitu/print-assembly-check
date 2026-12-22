@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { type Asked, type Fit, type Guessed, type Known, type OutStep, Sent, askFor, fitsKey, withHeld } from './ask';
-import { type Found, type Trying, airGuesses, airSteps, clashOf, findAir } from './air';
+import { type Found, type Trying, airGuesses, airSteps, blocked, clashOf, findAir } from './air';
 import { Checker, type Link, type State, sigOf } from './checker';
 import { type Checked, type Look, check, keyNow, look, readSamples, wait } from './service';
 import type { Table } from './table';
@@ -15,7 +15,7 @@ export interface Checks {
   of: (n: number) => State | null;
   /** 第 n 步按什么交的 */
   stepOf: (n: number) => OutStep | null;
-  /** 第 n 步贴死了会撞：留多少空就不撞；none 是都试过了还撞，stopped 是人叫停的 */
+  /** 第 n 步贴死了会撞：留多少空就不撞；none 是都试过了还撞，stopped 是没试完：人叫停的，或者试到一半没查成 */
   airOf: (n: number) => Found | 'none' | 'stopped' | null;
   /** 不试了；再试 */
   stopAir: (n: number) => void;
@@ -82,7 +82,7 @@ export function useChecks(table: Table, parts: (Known & { sample?: boolean })[],
   const raw = asked.map((a) => c.stateOf(a));
   // 到位就撞的：先试试留一点空还撞不撞，试完才下结论。同一个样子只试一次，人撤销回来就不再替他改。
   // 只看这一步和它以前的样子：试的时候接着往后拼、放新件进来，都不打断
-  const [tried] = useState(() => new Map<string, Found | 'none' | 'stopped' | null>());
+  const [tried] = useState(() => new Map<string, Found | 'none' | 'stopped'>());
   const [told] = useState(() => new Set<string>());
   const [trying, setTrying] = useState<Trying | null>(null);
   const recorded = asked.slice(0, table.steps.length);
@@ -97,13 +97,13 @@ export function useChecks(table: Table, parts: (Known & { sample?: boolean })[],
     if (!job) return;
     const stop = new AbortController();
     const lane = `air-${Math.random().toString(36).slice(2, 10)}`;
+    const fine = raw.slice(0, table.steps.length).flatMap((s, i) => (s.at === 'done' && !blocked(s.got) ? [i + 1] : []));
     const ask = (t: Table, n: number) => askFor(t, n, parts, sent, guessed);
     findAir(table, job.n, job.clash, ask, async (a) => {
       stop.signal.throwIfAborted();
       return check(a, lane, stop.signal);
-    }, (x) => !stop.signal.aborted && setTrying(x)).then((f) => f ?? 'none', () => null).then((f) => {
+    }, (x) => !stop.signal.aborted && setTrying(x), fine).then((f) => f ?? 'none' as const, () => 'stopped' as const).then((f) => {
       if (stop.signal.aborted) return;
-      // null：没试成，什么也不说
       tried.set(job.sig, f);
       redraw();
     });

@@ -6,7 +6,7 @@ import { airOf, airSteps, withAir } from '../src/assemble/air';
 import { HERE } from '../src/assemble/pose';
 import { takeKey } from '../src/assemble/service';
 import { StepCard } from '../src/assemble/StepCard';
-import { type Table, pieceOf, tableOf } from '../src/assemble/table';
+import { type Table, pieceOf, record, snap, snapMore, tableOf } from '../src/assemble/table';
 import { useChecks } from '../src/assemble/useChecks';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -21,7 +21,7 @@ const z = (t: Table, id: string) => pieceOf(t, id).pose[11];
 
 it('退开顺着面的朝向走；再改是从贴死算起，不越退越远；最多 5 mm，不往里压', () => {
   // 手掌的 p9 朝 +Z
-  expect(airOf(one, one.steps[0])).toMatchObject({ from: PALM, out: [0, 0, 1] });
+  expect(airOf(one, one.steps[0])).toMatchObject({ at: { instance: PALM, feature: 'p9' }, out: [0, 0, 1] });
   const a = withAir(one, 1, { mm: 0.3, by: 'guess', for: 1 })!;
   expect(z(a, LINK)).toBeCloseTo(0.3, 9);
   expect(z(withAir(a, 1, { mm: 0.1, by: 'person' })!, LINK)).toBeCloseTo(0.1, 9);
@@ -36,6 +36,25 @@ it('退开会把别处弄歪的不退；人定过的不替他改', () => {
   expect(airSteps(withAir(two, 1, { mm: 0, by: 'person' })!, 2, [LINK]).map((s) => s.n)).toEqual([2]);
 });
 
+it('留过空以后又有件贴上来：还是原来那个面的空，不换到另一个面上', () => {
+  const [SERVO, L, TOP] = ['夹爪舵机 SC09', '左内连杆', '右内连杆 v2'].map((n) => parts.find((p) => p.name === n)!.id);
+  const on = (mine: string, instance: string, feature: string) => ({ kind: 'flush' as const, mine, to: { instance, feature }, flip: false });
+  let t = record(snap(t0, SERVO, on('p4', PALM, 'p9'), false, false));
+  // 连杆底面贴手掌，侧面再贴舵机
+  const down = snap(t, L, on('p1', PALM, 'p9'), false, false);
+  const sides = pieceOf(t, L).features.features.filter((f: any) => f.kind === 'plane' && Math.abs(f.normal[2]) < 1e-6);
+  t = record(sides.reduce<Table | null>((got, f) => got ?? snapMore(down, f.id, { instance: SERVO, feature: 'p3' }), null)!);
+  t = withAir(t, 2, { mm: 0.2, by: 'guess', for: 2 })!;
+  t = record(snap(t, TOP, on('p1', L, 'p2'), false, false));
+  expect(airOf(t, t.steps[1])).toBeNull();
+  expect(withAir(t, 2, { mm: 0, by: 'person' })).toBeNull();
+  const { container } = render(<StepCard table={t} step={t.steps[1]} nameOf={(x) => x} link="on" state={null} out={null} margin={null} issue={null} onAgain={() => {}} onSay={() => {}} onOpenStep={() => {}} onIssue={() => {}} onAsk={() => {}} />);
+  expect(container.textContent).toContain(`和 ${PALM} 之间留空 0.20 mm。上面又贴了别的件，现在改不了`);
+  expect(container.textContent).not.toContain('在下面直接填');
+  expect(container.querySelector('.as-air')).toBeNull();
+});
+
+const until = (ok: () => void) => vi.waitFor(async () => { await act(() => new Promise<void>((x) => setTimeout(x, 20))); ok(); }, { timeout: 5000 });
 /** clear：这张台面到位后撞不撞 */
 function engine(clear: (at: (id: string) => number, step: string) => boolean, broken = () => false, slow = 0) {
   const jobs = new Map<string, any>();
@@ -87,6 +106,14 @@ it('前面那步贴死了才撞的：退前面那步，取头一个不撞的；�
   await act(() => new Promise<void>((x) => setTimeout(x, 300)));
   expect(all).toHaveLength(1);
 }, 15000);
+it('退开前面那步，会让中间本来放得进去的一步放不进：这种不要', async () => {
+  // 第 2 步要第 1 步贴死，第 3 步要它退开
+  engine((at, n) => (n === '3' ? at(LINK) > 0.15 : n === '2' ? at(LINK) < 0.05 : true));
+  const three: Table = { ...two, steps: [...two.steps, step(3, 'i9', [flush('i9', PALM, 'p9')])] };
+  const { all, r } = bench(three);
+  await until(() => expect(r.result.current.airOf(3)).toBe('none'));
+  expect(all).toEqual([]);
+}, 15000);
 it('怎么留都撞的，照旧说装不上，写明试过；没试成的不说试过', async () => {
   const jobs = engine((_, n) => n === '1');
   const a = bench(two);
@@ -99,10 +126,10 @@ it('怎么留都撞的，照旧说装不上，写明试过；没试成的不说�
   engine((_, n) => { if (n === '2') bad = true; return n === '1'; }, () => bad);
   const b = bench(two);
   await b.settle(2);
-  expect(b.r.result.current.airOf(2)).toBeNull();
+  // 没试成的写没试完，能再试
+  expect(b.r.result.current.airOf(2)).toBe('stopped');
 }, 15000);
 
-const until = (ok: () => void) => vi.waitFor(async () => { await act(() => new Promise<void>((x) => setTimeout(x, 20))); ok(); }, { timeout: 5000 });
 it('试的时候说得出试到哪了；接着往后拼不打断它；手里拿着东西就等放下再换', async () => {
   const jobs = engine((at, n) => n !== '2' || at(LINK) > 0.35, () => false, 80);
   const { all, free, r } = bench(two);
@@ -143,7 +170,7 @@ it('卡上写明是试出来的最小值、不是设计值；拨一下、直接�
   const { container, getByRole } = render(<StepCard table={t} step={t.steps[0]} nameOf={(x) => x} link="on" state={null} out={null} margin={null} issue={null} onAgain={() => {}} onSay={() => {}} onOpenStep={() => {}} onIssue={() => {}} onAsk={() => {}} onTable={(x) => { put = x; }} />);
   expect(container.textContent).toContain('试出来的最小值，不是设计值');
   getByRole('button', { name: '多留 0.1 毫米' }).click();
-  expect(put!.steps[0].air).toEqual({ mm: 0.3, by: 'person' });
+  expect(put!.steps[0].air).toMatchObject({ mm: 0.3, by: 'person' });
   const box = getByRole('spinbutton') as HTMLInputElement;
   expect(box.value).toBe('0.20');
   put = null;
@@ -153,7 +180,12 @@ it('卡上写明是试出来的最小值、不是设计值；拨一下、直接�
   fireEvent.change(box, { target: { value: '0.25' } });
   box.focus();
   fireEvent.keyDown(box, { key: 'Enter' });
-  expect(put!.steps[0].air).toEqual({ mm: 0.25, by: 'person' });
+  expect(put!.steps[0].air).toMatchObject({ mm: 0.25, by: 'person' });
+  // 设计值正好和试出来的一样：填了就算人定的
+  put = null;
+  fireEvent.change(box, { target: { value: '0.2' } });
+  fireEvent.blur(box);
+  expect(put!.steps[0].air).toMatchObject({ mm: 0.2, by: 'person' });
 });
 it('正在试：写第几种、留多少，能叫停', () => {
   const stop = vi.fn();
