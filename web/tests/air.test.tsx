@@ -209,6 +209,27 @@ it('卡上写明是试出来的最小值、不是设计值；拨一下、直接�
   fireEvent.blur(box);
   expect(put!.steps[0].air).toMatchObject({ mm: 0.2, by: 'person' });
 });
+it('两步都要试：后面那步排着队也能叫停，停了照实说撞', async () => {
+  engine((_, n) => n === '1', () => false, 200);
+  const { r, settle } = bench({ ...two, steps: [...two.steps, step(3, 'i9', [flush('i9', LINK, 'p1')])] });
+  await until(() => { expect((r.result.current.of(2) as any).trying).toMatchObject({ of: 5 }); expect((r.result.current.of(3) as any).trying).toBe('queued'); });
+  act(() => r.result.current.stopAir(3));
+  await settle(3);
+  expect(r.result.current.airOf(3)).toBe('stopped');
+  expect((r.result.current.of(3) as any).got.report.items[0].status).toBe('fail');
+  // 前面那步接着试
+  expect((r.result.current.of(2) as any).trying).toMatchObject({ of: 5 });
+}, 15000);
+
+it('排着队等试的：写明在等，按钮叫停的是试留空', () => {
+  const stop = vi.fn();
+  const { container, getByRole, queryByRole } = render(<StepCard table={two} step={two.steps[1]} nameOf={(x) => x} link="on" state={{ at: 'busy', since: Date.now(), trying: 'queued' }} out={null} margin={null} issue={null} onAgain={() => {}} onStop={() => {}} onStopAir={stop} onSay={() => {}} onOpenStep={() => {}} onIssue={() => {}} onAsk={() => {}} />);
+  expect(container.textContent).toContain('贴死会撞，等着试留一点空');
+  expect(queryByRole('button', { name: '不查了' })).toBeNull();
+  getByRole('button', { name: '不试了' }).click();
+  expect(stop).toHaveBeenCalled();
+});
+
 it('正在试：写第几种、留多少，能叫停', () => {
   const stop = vi.fn();
   const { container, getByRole } = render(<StepCard table={two} step={two.steps[1]} nameOf={(x) => x} link="on" state={{ at: 'busy', since: Date.now(), trying: { no: 3, of: 10, mm: 0.2, step: 1 } }} out={null} margin={null} issue={null} onAgain={() => {}} onStopAir={stop} onSay={() => {}} onOpenStep={() => {}} onIssue={() => {}} onAsk={() => {}} />);

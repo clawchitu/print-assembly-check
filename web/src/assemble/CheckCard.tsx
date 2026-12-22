@@ -50,6 +50,15 @@ export function Waiting({ s, table, nameOf, name, guess, onStop, onStopAir }: { 
   }, []);
   const secs = s.at === 'busy' ? Math.floor((Date.now() - s.since) / 1000) : 0;
   const air = s.at === 'busy' && s.trying;
+  // 前面还有一步在试，这一步到位就撞已经查出来了
+  if (air === 'queued') {
+    return (
+      <>
+        <p className="as-verdict"><Busy size={20} /><b>贴死会撞，等着试留一点空</b></p>
+        <p className="small muted">一次试一步。可以接着拼，不用等。{onStopAir && <button className="link" onClick={onStopAir}>不试了</button>}</p>
+      </>
+    );
+  }
   if (air) {
     return (
       <>

@@ -7,7 +7,7 @@ export type State =
   /** 排着队 */
   | { at: 'waiting' }
   /** look：结果没出来，但已经知道缺什么；trying：查出来贴死会撞，正在试留多少空 */
-  | { at: 'busy'; since: number; look?: Look; trying?: Trying }
+  | { at: 'busy'; since: number; look?: Look; trying?: Trying | 'queued' }
   | { at: 'done'; got: Checked }
   /** 没查成，why 是给人看的，可能是空的 */
   | { at: 'failed'; why: string }

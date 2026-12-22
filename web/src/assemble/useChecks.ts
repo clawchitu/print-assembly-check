@@ -123,7 +123,7 @@ export function useChecks(table: Table, parts: (Known & { sample?: boolean })[],
     }
   });
   for (const x of stuck) if (!since.has(x.sig)) since.set(x.sig, Date.now());
-  const states = raw.map((s, i): State => (stuck.some((x) => x.n === i + 1) ? { at: 'busy', since: since.get(sigOf(asked[i]))!, ...(trying && job.n === i + 1 && { trying }) } : s.at === 'done' ? { at: 'done', got: guessedAir(s.got, airGuesses(table, i + 1)) } : s));
+  const states = raw.map((s, i): State => (stuck.some((x) => x.n === i + 1) ? { at: 'busy', since: since.get(sigOf(asked[i]))!, trying: (job.n === i + 1 && trying) || 'queued' } : s.at === 'done' ? { at: 'done', got: guessedAir(s.got, airGuesses(table, i + 1)) } : s));
   return {
     link: c.link,
     of: (n) => (c.link === 'off' ? null : states[n - 1] ?? null),
