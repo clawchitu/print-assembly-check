@@ -42,13 +42,13 @@ interface Pack {
   fixed?: string[];
 }
 
-export interface Found { pack: Pack; motion: Motion | null; /** 一起选的里面读不懂的、多出来没用上的：各说一句 */ odd: { name: string; why: string; /** 好好的，只是没用上 */ left?: true }[] }
+export interface Found { pack: Pack; /** 原文：整套查的时候原样交 */ text: { assembly: string; agreed?: string }; motion: Motion | null; /** 一起选的里面读不懂的、多出来没用上的：各说一句 */ odd: { name: string; why: string; /** 好好的，只是没用上 */ left?: true }[] }
 export class PackError extends Error {}
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 
-const parse = async (f: File): Promise<unknown> => {
+const parse = (text: string): unknown => {
   try {
-    return JSON.parse(await f.text());
+    return JSON.parse(text);
   } catch {
     return null;
   }
@@ -56,7 +56,8 @@ const parse = async (f: File): Promise<unknown> => {
 /** 拖进来的里面有没有装配包。没有是 null */
 export async function findPackage(files: File[]): Promise<Found | null> {
   const said = files.filter((f) => /\.json$/i.test(f.name));
-  const read = await Promise.all(said.map(parse));
+  const texts = await Promise.all(said.map((f) => f.text()));
+  const read = texts.map(parse);
   const packs = read.filter((x): x is Pack & Record<string, unknown> => isObject(x) && /^pac\.assembly\/[12]$/.test(String(x.schema)));
   if (!packs.length) {
     if (said.some((f) => f.name === 'assembly.json')) throw new PackError('assembly.json 读不懂');
@@ -81,10 +82,12 @@ export async function findPackage(files: File[]): Promise<Found | null> {
       odd.push({ name, why: `动作读不懂，没用上${e instanceof ScriptError ? `：${e.line ? `第 ${e.line} 行，` : ''}${e.message}` : ''}` });
     }
   }
-  return { pack: packs[0], motion, odd };
+  // 要求的确认记录。有两份就不知道是哪一份，不带：报告里会写没有确认过
+  const agreed = said.flatMap((f, i) => (f.name === 'baseline.json' ? [texts[i]] : []));
+  return { pack: packs[0], text: { assembly: texts[read.indexOf(packs[0])], ...(agreed.length === 1 && { agreed: agreed[0] }) }, motion, odd };
 }
 
-const shaOf = async (f: File) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', await f.arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('');
+export const shaOf = async (f: File) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', await f.arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
 /** 装完以后在上面的件。成组的螺丝写的是组名。步骤里没写，关节、齿轮、线用到的也算：漏了它就是另一台机器 */
 function installed({ parts, steps = [], joints = [], fixed = [], gears = [], wires = [] }: Pack & Partial<Book>): string[] {

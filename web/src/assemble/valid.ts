@@ -67,7 +67,7 @@ export function usable(x: unknown): x is Saved {
   return ids.size === s.parts.length && on.size === s.pieces.length
     && list(has({ id: (id) => ids.has(id as string), pose: list(num, 12, 12) }))(s.pieces)
     && list(step((id) => on.has(id as string)))(s.steps)
-    && maybe(book)(s.book as Book | undefined) && (s.own === null || own(s.own));
+    && maybe(book)(s.book as Book | undefined) && (s.own === null || own(s.own)) && maybe(has({ key: text, name: text, why: maybe(text) }))(s.whole);
 }
 /** 零件读好以后再看一眼：每一步对着的那两处，件上真的有 */
 export const matesThere = (steps: Step[], features: (id: string) => { features: { id: string }[] }): boolean => {

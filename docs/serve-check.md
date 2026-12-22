@@ -16,6 +16,7 @@
 | `POST /api/motions`，内容 `{"table": …, "motion": …, "lane": "move"}` | 202 和一个任务：查一段动作，见「查一段动作」 |
 | `GET /api/motions/<key>` | 这段动作的结果 |
 | `POST /api/packages`，内容 `{"table": …}` | 202 和一个任务；做完后 `GET /api/packages/<key>.zip` 是整个装配包 |
+| `POST /api/assemblies`、`POST /api/assemblies/<key>/check`、`GET /api/reports/<报告号>` | 整个装配包照它写的步骤查，见「整个装配包」 |
 | `POST /api/samples/walle_step14` | `{"jobs": […], "table": …}`：九个件直接开始读，不用上传；`table` 是和手写装配包同样内容的台面。只有从仓库里跑才有，不然 404 |
 | `POST /api/library/<编号>` | 标准件库里的一个件（[library.md](library.md)）开始读，不用上传：202 和一个任务，和 `/api/parts` 的一样。没有这个编号 404 |
 
@@ -86,6 +87,21 @@
 - 任务 `done` 只表示有结果，不表示通过。
 - 有 `hold` 的步骤在报告里是两个动作：`3a` 扶、`3b` 压，问题号跟着是 `3b.removal`。`report.actions` 里都有。
 - 前面有没填全的步，照样查这一步：没填全的那件只当放在那里、没固定。
+
+## 整个装配包
+
+页面打开一个装配包时，除了把件摆上台，还能把包里写的步骤整套查一遍：和 `pac check <包>` 同一段代码、同一种报告，**台上摆的、改的不算在里面**。它自己一个进程，不和单步的检查排队，一次查一个包。
+
+| 请求 | 回什么 |
+|---|---|
+| `POST /api/assemblies`，内容 `{"assembly": "assembly.json 的原文", "agreed": "baseline.json 的原文"}`，`agreed` 可以不写 | 200：`key`、`steps`（计划几步，没写计划是 `null`）、`actions`（写了做法的几个动作）、`job`（正在查的任务号或 `null`）、`result`（查过的：`report_id`、`checked_at`、`counts`，没有是 `null`）。只记下来，不查 |
+| `POST /api/assemblies/<key>/check` | 202 和一个任务，`kind` 是 `"assembly"`；查的时候多 `at`、`of`：查到第几步，共几步。已经在查的还是那个任务，查过的直接是 `done` |
+| `GET /api/assemblies/<key>` | 和第一行一样 |
+| `GET /api/reports/<报告号>` | `report`（和命令行的 `report.json` 一样）、`assembly`、`checked_at`、`boxes`（每个件占的方框，画图用） |
+
+- 零件先用 `/api/parts` 传上来。每个件都要写 `file` 和 `sha256`，`file` 只能是包里面的 STEP；差哪几个文件回 409，`parts` 里是指纹。
+- 停了、超过一小时、内核崩了，都没有报告，不会留半份。
+- 检查程序换了版本，以前的结果不算，要再查。报告也照平常存进 `~/.pac`。30 天没查过的包删掉，零件文件不删。
 
 ## 改了前面的步
 

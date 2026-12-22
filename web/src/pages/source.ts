@@ -1,5 +1,7 @@
 // 从哪里取报告。组件不直接用它，由页面传数据进去；以后换成接口只改这里。
 import type { RawCompare } from '../model/compare';
+import { ownReport } from '../assemble/whole';
+import { OWN } from '../assemble/service';
 import type { Features } from '../assemble/features';
 import type { Bundle, MeshMap, RawAssembly, RawReport } from '../model/types';
 
@@ -50,6 +52,12 @@ export function loadSamples(): Promise<Sample[]> {
 
 export async function loadBundle(id: string): Promise<Bundle> {
   if (!isReportId(id)) throw new LoadError('bad_id');
+  const own = await ownReport(id);
+  if (own) {
+    const { report, assembly, boxes, checked_at } = own;
+    const meshes = Object.fromEntries(Object.entries(assembly.parts).flatMap(([part, p]) => (p.sha256 && boxes[part] ? [[part, { file: OWN + p.sha256, step: p.sha256, box: boxes[part] }]] : [])));
+    return { id, report, assembly, meshes: matching(report, meshes), here: checked_at };
+  }
   const dir = `reports/${id}`;
   const [report, assembly, meshes, list] = await Promise.all([
     getJson<RawReport>(`${dir}/report.json`),

@@ -486,6 +486,85 @@ describe('打开装配包', () => {
     press('知道了');
     expect(document.querySelector('.as-coming')).toBeNull();
   });
+  describe('包里写的步骤整套查一遍', () => {
+    const read = (f: string) => JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../public/reports/r-05aa0865e0699a28', f), 'utf8'));
+    const whole = () => document.querySelector('.as-whole')?.textContent ?? '';
+    const openPack = async (...more: File[]) => {
+      render(<App />);
+      await until(() => expect(document.querySelector('input[type=file]')).toBeTruthy());
+      drop(pack('小臂', ['foot', 'arm']), ...more, ...steps(['foot', 'arm']));
+      await until(() => expect(whole()).toContain('小臂'));
+    };
+    it('说清查的是包里写的；查到哪了；查完不自动跳走；报告页写明在哪查的，能回台面；刷新还在', async () => {
+      fake.o.whole = { report: { report: read('report.json'), assembly: read('assembly.json') } };
+      fake.o.slow = 900;
+      await openPack(new File(['{"schema": "确认"}'], 'baseline.json'));
+      await until(() => expect(whole()).toContain('查装配包里的 28 步'));
+      expect(whole()).toContain('查的是包里写的，不是台上摆的');
+      expect(fake.wholes).toHaveLength(1);
+      expect(JSON.parse(fake.wholes[0].assembly).name).toBe('小臂');
+      expect(fake.wholes[0].agreed).toBe('{"schema": "确认"}');
+      press('查装配包里的 28 步');
+      await until(() => expect(whole()).toContain('查到第 9 步，共 28 步'));
+      await until(() => expect(whole()).toContain('查完了'));
+      expect(location.pathname).toBe('/move');
+      expect(whole()).toMatch(/有问题 \d+，.*没查完 \d+/);
+      await beat(400);
+      cleanup();
+      forget();
+      render(<App />);
+      await until(() => expect(whole()).toContain('上次查的：12 月 22 日 14:05'));
+      press('看报告');
+      await until(() => expect(document.body.textContent).toContain('在这台电脑上查的，12 月 22 日 14:05。查的是装配包里写的步骤。'));
+      expect(document.body.textContent).not.toContain('样例报告');
+      fireEvent.click(screen.getByLabelText('回台面'));
+      await until(() => expect(whole()).toContain('上次查的'));
+      expect(location.pathname).toBe('/move');
+    }, 20000);
+    it('停了、没查成，都没有报告可看', async () => {
+      fake.o.whole = { error: '几何内核查到一半崩了，没有报告' };
+      await openPack();
+      await until(() => expect(whole()).toContain('查装配包里的 28 步'));
+      press('查装配包里的 28 步');
+      await until(() => expect(whole()).toContain('几何内核查到一半崩了，没有报告'));
+      expect(whole()).not.toMatch(/查完了|看报告/);
+      fake.o.whole = {};
+      fake.o.slow = 1e6;
+      press('查装配包里的 28 步');
+      await until(() => expect(whole()).toContain('查到第 9 步'));
+      press('停');
+      await until(() => expect(whole()).toContain('停了，没有报告'));
+      expect(whole()).not.toMatch(/查完了|看报告/);
+      expect(screen.getByRole('button', { name: '查装配包里的 28 步' })).toBeTruthy();
+    }, 20000);
+    it.each([
+      ['检查程序不收', { refuse: '零件 foot 要写 file 和 sha256' }, '包里写的步骤查不了：零件 foot 要写 file 和 sha256'],
+      ['包里没写步骤', { actions: 0 }, '包里没写怎么装，没有步骤可查'],
+    ])('%s：照实说，件照样上台', async (_, o, text) => {
+      fake.o.whole = o;
+      await openPack();
+      await until(() => expect(whole()).toContain(text));
+      expect(screen.queryByRole('button', { name: /查装配包里/ })).toBeNull();
+      expect(screen.getByLabelText('肩')).toBeTruthy();
+    });
+    it('检查程序那边没有了，说要重新放进来；清空台面就不提了', async () => {
+      await openPack();
+      await beat(400);
+      cleanup();
+      forget();
+      fake.wholes = [];
+      render(<App />);
+      await until(() => expect(whole()).toContain('把装配包重新放进来'));
+      press('清空台面');
+      press('清空');
+      await until(() => expect(document.querySelector('.as-drop')).toBeTruthy());
+      expect(document.querySelector('.as-whole')).toBeNull();
+    });
+    it('两份确认记录不知道用哪份，就不带', async () => {
+      await openPack(new File(['{"a": 1}'], 'baseline.json'), new File(['{"a": 2}'], 'baseline.json'));
+      expect(fake.wholes[0]).not.toHaveProperty('agreed');
+    });
+  });
   it('照文件里的位置摆，能放回自己摆的', async () => {
     await open(['foot', 'arm']);
     const t = keptNow<any>('table')!;

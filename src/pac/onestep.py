@@ -108,6 +108,21 @@ def check(folder: Path, draft: dict, scratch: Path | None = None) -> dict:
     return {"report": report, "assembly": assembly, "inputs": inputs, "other_ways": ways}
 
 
+def whole(root: Path, out: Path, at: Path) -> dict:
+    """The report of a package, as `pac check <root>` writes it, kept under its id like that one. `at` says meanwhile which step it is at."""
+    from .engine import check_assembly
+    from .report import plan_rows
+    from .store import write
+    rows: list[str] = []
+
+    def tell(pkg, s) -> None:
+        rows[:] = rows or [r["id"] for r in plan_rows(pkg, [])]
+        if (step := pkg.plan_step(s.id)) in rows:
+            write(at, json.dumps({"at": rows.index(step) + 1, "of": len(rows)}).encode())
+    check_assembly(root, out_dir=out, images=False, via="serve", tell=tell)
+    return json.loads((out / "report.json").read_bytes())
+
+
 SHUT = ("blocked", "direction_blocked")          # nothing gets in along the way that was written; the second: the engine knows another
 
 

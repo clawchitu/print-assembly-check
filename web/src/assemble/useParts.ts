@@ -4,12 +4,13 @@ import { type PartGeometry, loadPart } from '../three/loader';
 import { loadParts, meshUrl } from '../pages/source';
 import type { Extra } from './ask';
 import type { Features } from './features';
-import { type Found, PackError, benchOf, filesFor, findPackage, leftOut } from './package';
+import { type Found, PackError, benchOf, filesFor, findPackage, leftOut, shaOf } from './package';
 import type { Vec3 } from '../model/types';
 import { type Item, LIBRARY } from './library';
 import { BadBench, LostParts, type Saved, unpack } from './saved';
 import { usable } from './valid';
-import { ServiceError, keyNow, partMesh, readLibrary, sendPart } from './service';
+import { OWN, ServiceError, addWhole, keyNow, partMesh, readLibrary, sendPart } from './service';
+import type { Pack as Whole } from './whole';
 import { unzip } from './unzip';
 
 export interface BenchPart {
@@ -27,7 +28,7 @@ export interface BenchPart {
   /** 人拖过来放在哪：件的正中间。没有就自己找空处 */
   at?: Vec3;
 }
-export const OWN = 'own:';
+export { OWN };
 export const loadMesh = (mesh: string): Promise<PartGeometry> => (mesh.startsWith(OWN) ? loadPart(mesh, () => partMesh(mesh.slice(OWN.length))) : loadPart(mesh.startsWith(LIBRARY) ? import.meta.env.BASE_URL + mesh : meshUrl(mesh)));
 
 /** 正在传、正在读的，和用不了的。读好的不在这里，在台上 */
@@ -129,7 +130,7 @@ export function useParts(): Parts {
         const rest = odd.map((o) => ({ key: ++count.current, at: 'bad' as const, ...o }));
         // 编号接着两边大的往后数，不会重
         const { current } = all.count as { current: number };
-        keepAll({ table: undefined, own: undefined, ...all, count: { current: Math.max(current, count.current) }, coming: [...(keptNow<Coming[]>('coming') ?? []).filter((c) => c.key !== key && c.at !== 'bad'), ...rest], [VIEW_KEY]: undefined, round: key });
+        keepAll({ table: undefined, own: undefined, whole: undefined, ...all, count: { current: Math.max(current, count.current) }, coming: [...(keptNow<Coming[]>('coming') ?? []).filter((c) => c.key !== key && c.at !== 'bad'), ...rest], [VIEW_KEY]: undefined, round: key });
       };
       // 读的时候人又放了别的：先问，不悄悄换掉
       const now = keptNow<BenchPart[]>('parts');
@@ -141,12 +142,21 @@ export function useParts(): Parts {
       say({ name, at: 'bad', why: e instanceof PackError ? e.message : why(e) });
     }
   };
-  const openPack = ({ pack, motion, odd }: Found, files: File[]) => swapFor(pack.name || '装配包', async (say, cut, rest) => {
+  const openPack = ({ pack, motion, odd, text }: Found, files: File[]) => swapFor(pack.name || '装配包', async (say, cut, rest) => {
     const all = await filesFor(pack, files);
     const uniq = [...new Set(all.map((x) => x.file))];
     rest.push(...await leftOut(files, uniq, Object.values(pack.parts).map((p) => p.sha256)));
     const got = await readAll(uniq, cut, (n) => say({ name: `${pack.name || '装配包'}（${n} / ${uniq.length}）` }));
-    return benchOf(pack, motion, all.map(({ id, file }) => ({ id, ...got.get(file)! })), count.current);
+    // 步骤里没用到的零件不上台，可是整套查的时候引擎也要
+    const used = await Promise.all(uniq.map(shaOf));
+    const shas = Object.values(pack.parts).map((p) => p.sha256);
+    await Promise.all(files.filter((f) => KINDS.test(f.name) && !uniq.includes(f)).map(async (f) => {
+      const sha = await shaOf(f);
+      if (shas.includes(sha) && !used.includes(sha)) await sendPart(f, cut, () => {}).catch(() => {});
+    }));
+    const name = pack.name || '装配包';
+    const whole = await addWhole(text.assembly, text.agreed).then((a): Whole => ({ key: a.key, name }), (e): Whole => ({ key: '', name, why: why(e) }));
+    return { ...benchOf(pack, motion, all.map(({ id, file }) => ({ id, ...got.get(file)! })), count.current), whole };
   }, odd);
   /** beside：和它一起放进来的别的文件 */
   const openBench = (bench: Saved, name: string, files: File[], beside: File[]) => swapFor(name, async (say, cut, rest) => {

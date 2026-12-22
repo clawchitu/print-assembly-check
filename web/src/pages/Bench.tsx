@@ -6,7 +6,7 @@ import { agreedShort } from '../model/requirements';
 import { hasOverview } from '../model/overview';
 import { cutText } from '../model/scene';
 import { tally } from '../model/verdict';
-import { comparePath, go, homePath, isBack, push, reportPath } from '../route';
+import { assemblePath, comparePath, go, homePath, isBack, push, reportPath } from '../route';
 import { ActionCaveat, ActionNote, looseCount } from '../ui/ActionNote';
 import { ActionTabs } from '../ui/ActionTabs';
 import { GistCard } from '../ui/GistCard';
@@ -18,6 +18,9 @@ import { StepRail } from '../ui/StepRail';
 import { Switch } from '../ui/Switch';
 import { Agreed, Tallies, Verdict, WholeVerdict } from '../ui/Verdict';
 import { Icon } from '../ui/icons';
+import { BACK_KEY } from '../assemble/WholeCheck';
+import { whenText } from '../assemble/whole';
+import { keptNow } from '../ui/useKept';
 import { Stage3D } from './Stage3D';
 import { type Sample, imageUrl } from './source';
 import { useNarrow, useOnce, useRect } from './useLayout';
@@ -107,14 +110,17 @@ export function Bench({ model, issueId, samples, issueFooter }: BenchProps) {
 
   const info = model.steps.find((s) => s.n === p.step);
   const checked = issuesOf(model, p.step).length > 0;
-  const versions = samples.some((s) => s.id === model.id) ? samples : [];
+  /** 自己在这台电脑上查的：回台面，不回入口 */
+  const { here } = model.bundle;
+  const home = here ? (keptNow<string>(BACK_KEY) ?? assemblePath()) : homePath();
+  const versions = !here && samples.some((s) => s.id === model.id) ? samples : [];
   const other = versions.find((s) => s.id !== model.id && s.id === versions.at(-1)?.id) ?? versions.find((s) => s.id !== model.id);
   const ready = r.width > 0 && h.height > 0;
 
   const title = (
     <>
       <div className="bench-name">
-        <a className="icon-btn home" href={homePath()} aria-label="回入口" onClick={(e) => { e.preventDefault(); go(homePath()); }}>
+        <a className="icon-btn home" href={home} aria-label={here ? '回台面' : '回入口'} onClick={(e) => { e.preventDefault(); go(home); }}>
           <Icon name="back" size={20} />
         </a>
         <h1>{model.name}</h1>
@@ -136,6 +142,7 @@ export function Bench({ model, issueId, samples, issueFooter }: BenchProps) {
         )}
       </div>
       {narrow && versions.length > 0 && <p className="small muted">样例报告，结果是事先查好的</p>}
+      {here && <p className="small muted">在这台电脑上查的，{whenText(here)}。查的是装配包里写的步骤。</p>}
       {p.all ? <WholeVerdict model={model} size={narrow ? 18 : 20} /> : <Verdict model={model} step={p.step} size={narrow ? 18 : 20} />}
     </>
   );

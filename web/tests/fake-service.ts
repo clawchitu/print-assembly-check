@@ -7,6 +7,7 @@ const dir = path.join(import.meta.dirname, '../public/reports/r-ec8d327c4d9567fc
 const real = JSON.parse(fs.readFileSync(path.join(dir, 'report.json'), 'utf8'));
 const read = JSON.parse(fs.readFileSync(path.join(dir, 'assembly.json'), 'utf8'));
 
+const WHEN = '2026-12-22T14:05:00';
 export interface FakeOptions {
   /** 查一步要几毫秒 */
   slow?: number;
@@ -25,6 +26,8 @@ export interface FakeOptions {
   /** 传上来的文件叫什么 → 读出来是什么；字符串是用不了的原因 */
   /** 这几个文件还没读完 */
   reading?: string[];
+  /** 装配包整套查：几步、查出来的是哪份样例报告；没有就是没查成的原因 */
+  whole?: { steps?: number | null; actions?: number; report?: { report: any; assembly: any }; error?: string; refuse?: string };
   files?: Record<string, { sha256: string; features: unknown; mesh: Uint8Array } | string>;
 }
 export class FakeService {
@@ -46,6 +49,8 @@ export class FakeService {
     this.o = o;
   }
 
+  /** 交来的装配包原文，第几个就是它的编号 */
+  wholes: { assembly: string; agreed?: string }[] = [];
   handle(method: string, url: string, key: string | null, text: string): { status: number; body: unknown } {
     if (key !== 'k') return { status: 401, body: { error: '口令不对' } };
     if (url === '/api/state') return { status: 200, body: { max_bytes: 1000, moved: this.o.moved ?? false } };
@@ -81,6 +86,21 @@ export class FakeService {
       this.#jobs.set(id, { body, at: Date.now(), stop: false });
       return { status: 202, body: { id, status: 'queued', key: id } };
     }
+    if (method === 'POST' && url === '/api/assemblies') {
+      if (this.o.whole?.refuse) return { status: 400, body: { error: this.o.whole.refuse } };
+      this.wholes.push(JSON.parse(text));
+      return { status: 200, body: this.#about(String(this.wholes.length)) };
+    }
+    const whole = /^\/api\/assemblies\/(\w+)(\/check)?$/.exec(url);
+    if (whole && !this.wholes[Number(whole[1]) - 1]) return { status: 404, body: { error: '没有这个' } };
+    if (whole?.[2]) {
+      const id = `w${whole[1]}`;
+      if (!this.#jobs.has(id) || this.#jobs.get(id)!.stop) this.#jobs.set(id, { body: {}, at: Date.now(), stop: false });
+      return { status: 202, body: { id, status: 'queued', kind: 'assembly' } };
+    }
+    if (whole) return { status: 200, body: this.#about(whole[1]) };
+    if (/^\/api\/jobs\/w\d+$/.test(url) && this.o.whole?.error) return { status: 200, body: { id: url.slice(10), status: 'failed', error: this.o.whole.error } };
+    if (url.startsWith('/api/reports/')) return url.slice(13) === this.o.whole?.report?.report.report_id ? { status: 200, body: { ...this.o.whole!.report!, checked_at: WHEN, boxes: {} } } : { status: 404, body: { error: '没有这个' } };
     if (method === 'POST' && url === '/api/motions') {
       const body = JSON.parse(text);
       for (const j of this.#jobs.values()) if (j.body.lane === body.lane) j.stop = true;
@@ -99,11 +119,18 @@ export class FakeService {
         this.cancelled.push(job[1]);
         j.stop = true;
       }
-      return { status: 200, body: { id: job[1], key: job[1], status: j.stop ? 'cancelled' : Date.now() - j.at < (this.o.slow ?? 0) ? 'running' : 'done' } };
+      return { status: 200, body: { id: job[1], key: job[1], status: j.stop ? 'cancelled' : Date.now() - j.at < (this.o.slow ?? 0) ? 'running' : 'done', ...(job[1].startsWith('w') && { at: 9, of: 28 }) } };
     }
     const got = /^\/api\/checks\/(\w+)$/.exec(url);
     const j = got && this.#jobs.get(got[1]);
     return j ? { status: 200, body: this.#result(got![1], j.body) } : { status: 404, body: { error: '没有这个结果' } };
+  }
+
+  #about(n: string) {
+    const { steps = 28, actions = 5, report, error } = this.o.whole ?? {};
+    const j = this.#jobs.get(`w${n}`);
+    const over = j && !j.stop && Date.now() - j.at >= (this.o.slow ?? 0);
+    return { key: n, steps, actions, job: j && !j.stop && !over ? `w${n}` : null, result: over && !error && report ? { report_id: report.report.report_id, checked_at: WHEN } : null };
   }
 
   /** 引擎找到的孔和还缺的松紧。填上了的不再猜 */
