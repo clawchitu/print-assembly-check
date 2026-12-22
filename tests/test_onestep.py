@@ -657,7 +657,7 @@ def test_the_pages_are_served_without_the_key_and_nothing_else_is(tmp_path):
     s = Server(work, site=site)
     threading.Thread(target=s.serve_forever, daemon=True).start()
     try:
-        assert "/upload#key=" in s.address
+        assert "/assemble#key=" in s.address
         for path in ("/", "/assemble", "/r/r-0123456789abcdef..r-0123456789abcdef"):
             assert ask(s, "GET", path, X_Pac_Key=None) == (200, b"<p>page")
         assert ask(s, "GET", "/assets/a.js", X_Pac_Key=None) == (200, b"1") and ask(s, "GET", "/upload", X_Pac_Key=None)[1] == serve.PAGE.read_bytes()

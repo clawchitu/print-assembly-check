@@ -9,6 +9,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
+    "keep": "node tools/keep.mjs",
     "test": "vitest run",
     "add-report": "node tools/add-report.mjs",
     "add-compare": "node tools/add-compare.mjs"

@@ -1,0 +1,45 @@
+.setup {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 40px 20px 60px;
+}
+.setup h1 {
+  margin-bottom: 12px;
+}
+.setup h2 {
+  margin: 28px 0 8px;
+}
+.setup ul {
+  padding-left: 20px;
+}
+.setup li {
+  margin: 4px 0;
+}
+.setup a {
+  color: var(--accent);
+}
+.setup-lines {
+  margin: 8px 0 12px;
+}
+.setup-lines pre {
+  margin: 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface);
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: var(--fs-small);
+  line-height: 1.6;
+}
+.setup-lines p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.setup-acts {
+  display: flex;
+  gap: 8px;
+  margin-top: 24px;
+}

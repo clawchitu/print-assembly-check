@@ -3,7 +3,7 @@ import { type Model, buildModel, firstIssue } from '../model/model';
 import { hasOverview } from '../model/overview';
 import { buildScene, wholeScene } from '../model/scene';
 import { headline, tally } from '../model/verdict';
-import { comparePath, go, parseRoute, reportPath } from '../route';
+import { assemblePath, comparePath, go, parseRoute, reportPath } from '../route';
 import { Coverage, Fixing, OtherSteps, Tallies, Whole } from '../ui/Verdict';
 import { Icon } from '../ui/icons';
 import { type Recent, dropRecent, readRecent } from './recent';
@@ -67,6 +67,15 @@ export function Home({ samples, offline }: { samples: Sample[]; offline: boolean
       <div className="home-main">
         <h1>装配台</h1>
         <p className="muted">看一套零件装不装得上，哪里会卡住。</p>
+
+        <section className="card to-assemble">
+          <div>
+            <h2>拼一遍样例</h2>
+            <p className="muted">把一个夹爪的零件一步一步拼起来，看每一步装不装得上。</p>
+            {!wide && <p className="small">拼装要在电脑上打开这个网页。</p>}
+          </div>
+          {wide && <a className="btn accent" href={assemblePath()} onClick={(e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); go(assemblePath()); }}>开始拼</a>}
+        </section>
 
         <form className="card open-by-id" onSubmit={open}>
           <label htmlFor="report-id"><b>按编号打开检查报告</b></label>

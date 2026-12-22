@@ -33,7 +33,7 @@ export function useChecks(table: Table, parts: (Known & { sample?: boolean })[],
   const checker = useRef<Checker | null>(null);
   // 自己传的件传的时候就读好了，样例的要叫它先读
   const sampled = useRef(false);
-  sampled.current = parts.some((p) => p.sample);
+  sampled.current = keyNow() !== null && parts.some((p) => p.sample);
   /** 引擎看过台面以后又猜出了新的就记下，返回 true：要换上再交 */
   const learn = useRef((_: Asked, __: Look): boolean => false);
   learn.current = (a, { holes }) => {
@@ -55,7 +55,7 @@ export function useChecks(table: Table, parts: (Known & { sample?: boolean })[],
   if (!checker.current) {
     const lane = `drag-${Math.random().toString(36).slice(2, 10)}`;
     let ready: Promise<void> | null = null;
-    checker.current = new Checker(keyNow() !== null, async (asked, signal, seen) => {
+    checker.current = new Checker(keyNow() !== null || parts.every((p) => p.sample), async (asked, signal, seen) => {
       // 样例的件只要读一次；没读成下次再读。读的时候换了样子也接着读，下一次就不用等
       if (sampled.current) ready ??= readSamples(new AbortController().signal).catch((e) => {
         ready = null;

@@ -314,12 +314,12 @@ describe('口令', () => {
     expect(takeKey()).toBe(false);
     expect(keyNow()).toBeNull();
   });
-  it('没有口令，直接叫也不发', async () => {
+  it('没有口令，不找检查程序，只看网站上存好的', async () => {
     vi.stubGlobal('location', { hostname: 'assembly.example.com', hash: '', pathname: '/', search: '' });
-    const net = vi.fn();
+    const net = vi.fn(async () => new Response('', { status: 404 }));
     vi.stubGlobal('fetch', net);
-    await expect(look(ask('a'), new AbortController().signal)).rejects.toMatchObject({ kind: 'key' });
-    expect(net).not.toHaveBeenCalled();
+    await expect(look(ask('a'), new AbortController().signal)).rejects.toMatchObject({ kind: 'gone' });
+    expect(net.mock.calls).toEqual([['/parts/walle_step14.checks.json']]);
   });
 });
 

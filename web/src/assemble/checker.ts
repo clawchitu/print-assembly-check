@@ -12,7 +12,9 @@ export type State =
   /** 没查成，why 是给人看的，可能是空的 */
   | { at: 'failed'; why: string }
   /** 人叫停的 */
-  | { at: 'stopped' };
+  | { at: 'stopped' }
+  /** 网站上没存这个摆法的结果 */
+  | { at: 'unkept' };
 /** off：没有口令；gone：连着的断了；key：口令过期了 */
 export type Link = 'off' | 'on' | 'gone' | 'key';
 
@@ -92,8 +94,10 @@ export class Checker {
         this.changed();
       }) };
     } catch (e) {
-      if (e instanceof ServiceError && e.kind !== 'refused') link = e.kind;
-      else end = { at: 'failed', why: e instanceof ServiceError ? e.message : '' };
+      if (!(e instanceof ServiceError)) end = { at: 'failed', why: '' };
+      else if (e.kind === 'refused') end = { at: 'failed', why: e.message };
+      else if (e.kind === 'unkept') end = { at: 'unkept' };
+      else link = e.kind;
     }
     // 已经换成查别的了，这个回来晚了
     if (this.#now !== mine) return;

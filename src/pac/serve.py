@@ -195,7 +195,7 @@ class Server(ThreadingHTTPServer):
         self.work, self.key = work, secrets.token_urlsafe(32)
         # looked up by name, never put together from what a request says; read again each time, somebody may build anew
         self.site = {"/" + p.relative_to(site).as_posix(): p for p in site.rglob("*") if p.is_file() and not p.is_symlink() and p.suffix in KINDS} if site else {}
-        self.start = "/upload" if "/index.html" in self.site else "/"
+        self.upload, self.start = ("/upload", "/assemble") if "/index.html" in self.site else ("/", "/")
         super().__init__((HOST, port), Handler)
 
     @property
@@ -255,7 +255,7 @@ class Handler(BaseHTTPRequestHandler):
     def _page(self, path: str) -> Path | None:
         """The file for an address that anybody may see: nothing of the user is in there."""
         site = self.server.site
-        if path == self.server.start:
+        if path == self.server.upload:
             return PAGE
         if not site or path.startswith("/api/") or path == "/api":
             return None

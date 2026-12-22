@@ -2,6 +2,7 @@
 import type { RawAssembly, RawReport, Vec3 } from '../model/types';
 import type { Asked } from './ask';
 import type { Features } from './features';
+import { keptCheck, keptLook } from './kept';
 
 const KEY = 'pac.key';
 /** 只有它自己端出来的页面才认口令：别的网站上的，拿了也不能往外发 */
@@ -32,9 +33,9 @@ export function keyNow(): string | null {
   }
 }
 
-/** gone：连不上了；key：口令不对；refused：它说不行，text 是它的原话 */
+/** gone：连不上了；key：口令不对；refused：它说不行，text 是它的原话；unkept：网站上没存这个摆法的结果 */
 export class ServiceError extends Error {
-  constructor(readonly kind: 'gone' | 'key' | 'refused', message = '') {
+  constructor(readonly kind: 'gone' | 'key' | 'refused' | 'unkept', message = '') {
     super(message);
   }
 }
@@ -176,6 +177,7 @@ export const partMesh = async (sha256: string) => (await ask(`/api/parts/${sha25
 export async function look(asked: Asked, signal: AbortSignal): Promise<Look> {
   const early = lacking(asked);
   if (early) return early;
+  if (keyNow() === null) return keptLook(asked);
   const { steps } = await post<{ steps: Record<string, Look> }>('/api/tables', { table: asked.table }, signal);
   const got = steps?.[asked.step];
   if (!Array.isArray(got?.missing) || !Array.isArray(got.holes)) throw new ServiceError('refused');
@@ -193,6 +195,7 @@ function lacking({ step, lacks = [], table }: Asked): Checked | null {
 export async function check(asked: Asked, lane: string, signal: AbortSignal): Promise<Checked> {
   const early = lacking(asked);
   if (early) return early;
+  if (keyNow() === null) return keptCheck(asked);
   const { table, step, lacks = [] } = asked;
   let job = await post<Job>('/api/checks', { table, step, lane });
   try {
