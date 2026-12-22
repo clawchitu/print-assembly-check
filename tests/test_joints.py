@@ -61,6 +61,14 @@ def test_angles_are_right_handed_and_count_from_where_it_is_drawn():
     assert np.allclose(moved(arm.place(arm.angles({"a": 120}))["a"], [[1, 0, 0]]), [[0, 1, 0]])
 
 
+def test_what_follows_counts_from_where_both_are_drawn():
+    js = read([one(id="a", drawn=10), one(id="b", moves=["z"], drawn=5, limits=[-20, 20], follows={"joint": "a", "ratio": -2})], "xyz", [])
+    arm = Linkage(js, "xyz")
+    angles = arm.angles({"a": 30})
+    assert angles == {"a": 30, "b": -35} and [(j.id, v) for j, v in arm.beyond(angles)] == [("b", -35)]
+    assert np.allclose(arm.place(angles)["b"], joints.turn((0, 0, 0), (0, 0, 1), -40))
+
+
 def test_an_axis_is_written_where_it_is_drawn_whatever_turned_before():
     js = read([{"id": "b", "axis": {"point": [1, 0, 0], "dir": [0, 0, 2]}, "base": "y", "moves": ["z"]},
                {"id": "a", "axis": {"point": [0, 0, 0], "dir": [0, 0, 1]}, "base": "x", "moves": ["y"]}], "xyz", [])
@@ -129,9 +137,12 @@ def two_boxes(root, schema="pac.assembly/2", **more):
 def test_joints_are_read_with_the_package_and_belong_to_what_is_agreed_on(tmp_path):
     pkg = load(two_boxes(tmp_path / "a", joints=[one(limits=[0, 90])], poses={"开": {"j": 90}}))
     assert pkg.joints[0].limits == (0, 90) and pkg.poses == {"开": {"j": 90}}
-    assert requirements.requirements(pkg)["joints"][0]["limits"] == [0, 90]
+    assert requirements.requirements(pkg)["joints.j"]["limits"] == [0, 90]
+    same = one(limits=[0, 90], label="门", drawn=0, axis={"point": [0, 0, 0], "dir": [0, 0, 3]}, **{"from": {"axis": "guess"}})
+    assert requirements.requirements(load(two_boxes(tmp_path / "e", joints=[same])))["joints.j"] == requirements.requirements(pkg)["joints.j"]
+    assert requirements.requirements(load(two_boxes(tmp_path / "f", joints=[one(limits=[0, 91])])))["joints.j"] != requirements.requirements(pkg)["joints.j"]
     plain = load(two_boxes(tmp_path / "b"))
-    assert plain.joints == [] and plain.poses == {} and "joints" not in requirements.requirements(plain)
+    assert plain.joints == [] and plain.poses == {} and requirements.requirements(plain) == requirements.requirements(load(two_boxes(tmp_path / "g", joints=[])))
     with pytest.raises(PackageError, match="两边是同一个件"):
         load(two_boxes(tmp_path / "c", joints=[one(moves=["x"])]))
     with pytest.raises(PackageError, match="joints"):
@@ -148,9 +159,14 @@ def test_pose_on_the_command_line(tmp_path, capsys):
     assert bd.import_step(str(out)).bounding_box().max.X == pytest.approx(5 * 2 ** 0.5, abs=1e-6)
     capsys.readouterr()
     assert main(["pose", str(root), "j=100"]) == 0 and "限位是 0 到 90" in capsys.readouterr().err
-    for wrong in ("关", "j=", "j=1,j=2", "k=1"):
+    for wrong in ("关", "j=", "j=1,j=2", "k=1", "j=1_0", "j=nan", "j=１"):
         assert main(["pose", str(root), wrong]) == 3
+    capsys.readouterr()
+    assert main(["pose", str(root), "开", "--out", str(tmp_path / "nowhere" / "o.step")]) == 3
+    assert "写不了" in (err := capsys.readouterr().err) and "Traceback" not in err
     (root / "y.step").write_text("nothing", encoding="utf-8")
+    capsys.readouterr()
+    assert main(["pose", str(root), "开"]) == 0 and list(json.loads(capsys.readouterr().out)["unusable"]) == ["y"]
     assert main(["pose", str(root), "开", "--out", str(out)]) == 0 and "没有摆上：y" in capsys.readouterr().err
     assert main(["pose", str(two_boxes(tmp_path / "b")), "开"]) == 3 and "没有写关节" in capsys.readouterr().err
 

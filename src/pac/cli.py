@@ -7,7 +7,7 @@
     pac compare <report> <report>                   the older one first: what is solved, still there, new
     pac reports [--prune 30d]                       the reports kept on this computer
     pac features <part.step>                        the holes, shafts and flat faces of a part, as JSON
-    pac pose <package_dir> <pose> --out FILE.step   the parts as they stand in a pose: its name, or "elbow=60,wrist=-10"
+    pac pose <package_dir> <pose> [--out FILE.step] the parts as they stand in a pose: its name, or "elbow=60,wrist=-10"
     pac serve                                       a page on this computer to drop STEP files on
 
 <report> is a report id, the first 8 or more digits of one, a report.json or the folder it is in.
@@ -132,10 +132,9 @@ def _pose(a) -> int:
             name, _, value = (x.strip() for x in one.partition("="))
             if name in pose:
                 raise ValueError(f"{name} 写了两遍")
-            try:
-                pose[name] = float(value)
-            except ValueError:
-                raise ValueError(f"{one.strip()!r} 看不懂，要写成 关节=度数") from None
+            if not re.fullmatch(r"[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)", value):
+                raise ValueError(f"{one.strip()!r} 看不懂，要写成 关节=度数")
+            pose[name] = float(value)
     arm = Linkage(pkg.joints, pkg.parts)
     try:
         angles = arm.angles(pose)
@@ -148,10 +147,12 @@ def _pose(a) -> int:
             print(f"没有摆上：{one_line(p.label)}，{p.problem}", file=sys.stderr)
     place = arm.place(angles)
     if a.out is None:
-        print(json.dumps({"angles": angles, "parts": {n: place[link][:3].tolist() for n, link in arm.link_of.items()}}, ensure_ascii=False))
+        print(json.dumps({"angles": angles, "parts": {n: place[link][:3].tolist() for n, link in arm.link_of.items()},
+                          "unusable": {n: p.problem for n, p in pkg.parts.items() if not p.usable}}, ensure_ascii=False))
         return 0
     import build123d as bd
     from .geom import moved
+    from .onestep import STAMP
     shapes = []
     for n, link in arm.link_of.items():
         if pkg.parts[n].usable:
@@ -160,9 +161,11 @@ def _pose(a) -> int:
             shapes.append(shape)
     if not shapes:
         raise ValueError("没有一个零件能用")
-    with _kernel_to_stderr():
-        if not bd.export_step(bd.Compound(label="pose", children=shapes), a.out):
-            raise ValueError(f"写不了 {a.out}")
+    try:
+        with _kernel_to_stderr():
+            bd.export_step(bd.Compound(label="pose", children=shapes), a.out, timestamp=STAMP)
+    except RuntimeError as exc:
+        raise ValueError(f"写不了 {a.out}") from exc
     print(f"{len(shapes)} 个件，写进 {a.out}")
     return 0
 
