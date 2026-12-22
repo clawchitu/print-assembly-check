@@ -327,8 +327,13 @@ export function buildModel(given: Bundle): Model {
   }
 
   const headOf = (item: { id: string; title: string }) => (TITLE[checkOf(item.id)] ?? item.title).split('：')[0].replace(/（.*）$/, '');
-  /** 「见 5b.fits」：换成那一条在页面上叫什么；报告里没有那一条就不说 */
-  const seeing = (text: string) => text.replace(/（见 ([^（）\s]+)）/g, (_, id: string) => { const at = report.items.find((i) => i.id === id); return at ? `（见「${headOf(at)}」）` : ''; });
+  /** 「见 5b.fits」：换成那一条在页面上叫什么，这一步有几条同名的写明是哪个动作；报告里没有那一条就不说 */
+  const seeing = (text: string) => text.replace(/（见 ([^（）\s]+)）/g, (_, id: string) => { 
+    const at = report.items.find((i) => i.id === id);
+    if (!at) return '';
+    const twins = report.items.filter((i) => i.plan_step === at.plan_step && headOf(i) === headOf(at)).length > 1;
+    return `（见${twins && places.has(at.step) ? `动作 ${places.get(at.step)!.n} 的` : ''}「${headOf(at)}」）`;
+  });
   const issues = report.items.map((item): Issue => {
     const kind = fastenerOf(assembly, actionSteps.find((s) => s.id === item.step));
     const say = (text: string) => callIt(assembly, kind, forHumans(bundle, seeing(text), names));

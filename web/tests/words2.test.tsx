@@ -97,7 +97,7 @@ it('「资料对不上」排在装不上后面、固定不住前面；标签写�
   Object.assign(two, { reason: '没查清（见 没有的.fits）' });
   const m = buildModel(b);
   const at = (id: string) => m.issues.find((i) => i.id === id)!;
-  expect([at(bad.id).category, failText(at(bad.id)), at(one.id).reason, at(two.id).reason]).toEqual(['mismatch', '资料对不上', '说明和模型对不上（见「每层配合」），对齐以后再查', '没查清']);
+  expect([at(bad.id).category, failText(at(bad.id)), at(one.id).reason, at(two.id).reason]).toEqual(['mismatch', '资料对不上', '说明和模型对不上（见动作 2 的「每层配合」），对齐以后再查', '没查清']);
   const order = (['cannot_assemble', 'mismatch', 'loose'] as Mark[]).map(severity);
   expect(order).toEqual([...order].sort((x, y) => x - y));
   const { container } = render(<><StatusMark mark="mismatch" /><IssueBody model={m} issue={at(bad.id)} /></>);

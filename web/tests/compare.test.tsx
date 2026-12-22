@@ -69,7 +69,7 @@ describe('引擎的每种说法都写成人话', () => {
     expect(pair(c, '14c.pin')).toMatchObject({ group: 'unchecked' });
     expect(pair(c, '14c.pin').note).toMatch(/^原来没查，这次没问题，没法比。/);
   });
-  it('牵涉到的地方多了', () => expect(pair(pub('原样', '试改 B'), '14c.removal').note).toMatch(/牵涉到的零件或孔比原来多了。/));
+  it('牵涉到的地方多了', () => expect(pair(pub('原样', '试改 B'), '14c.removal').note).toMatch(/^牵涉到的零件或孔比原来多了。/));
   it('更重了、少了一条、少查了步骤、基准换了、引擎不同', () => {
     const drop = (m: Model, id: string) => ({ ...m, issues: m.issues.filter((i) => i.id !== id) });
     const now = drop(A, '14c.pin');

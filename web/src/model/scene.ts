@@ -196,7 +196,7 @@ export function wholeScene(m: Model): SceneSpec {
 }
 
 /** 画面的说明：和引擎剖面图的标题一个说法 */
-export const cutText = ({ axis, out }: SceneSpec) => (out ? '，剖开到标出来的地方' : `，沿${axis?.of ? `${axis.of}的` : ''}轴线剖开`);
+export const cutText = ({ axis, out }: SceneSpec) => (!axis ? '' : out ? '，剖开到标出来的地方' : `，沿${axis.of ? `${axis.of}的` : ''}轴线剖开`);
 
 const centerOf = (m: Model, part?: string): Vec3 | null => {
   const box = part === undefined ? undefined : m.bundle.meshes[part]?.box;
