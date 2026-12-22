@@ -13,6 +13,8 @@ export const SIZE_KEY: Record<string, string> = { diameter: '直径', length: '�
 export const STEP_KEY: Record<string, string> = {
   action: '做法', part: '零件', through: '要穿过的孔', for_holes: '要对准的孔', axis: '插入的方向和位置', approach_mm: '从多高开始插',
   aligned_by: '靠哪一步对位', removal_tool: '拆卸工具', secured_by: '靠什么固定',
+  path: '从哪边放进去', located_by: '靠哪些件定位', tool: '拧它的工具', with: '跟着装上的件', in: '在哪一摊上做', sub: '并进来的是哪一摊',
+  plug: '插头', to: '插到哪个件', port: '插口在哪',
 };
 
 /** 说明里能写、引擎这一版还不会查的（`src/pac/later.py`）。引擎报未查时列的是字段名 */
@@ -25,3 +27,19 @@ const LATER: Record<string, string> = {
 };
 export const laterText = (s: string) =>
   s.replace(/(?<=用到了本版还不会查的写法：)[\w、]+/, (list) => [...new Set(list.split('、').map((k) => (Object.hasOwn(LATER, k) ? LATER[k] : '一种新写法')))].join('、'));
+
+/** 引擎的整句里还剩几处说明里的字段名和内部说法，换成人话。part：零件名怎么叫，不是零件就没有 */
+export const plainWords = (s: string, part: (name: string) => string | undefined): string =>
+  s
+    .replace(/写进 located_by(?:（([\w.#、-]+)）)?/g, (_, who?: string) => `写进「${STEP_KEY.located_by}」${who ? `（${who.split('、').map((p) => part(p) ?? p).join('、')}）` : ''}`)
+    .replace(/写了 located_by，没写 path/g, `写了${STEP_KEY.located_by}，没写${STEP_KEY.path}`)
+    .replace(/在 through 里补上/g, `在「${STEP_KEY.through}」里补上`)
+    .replace(/（(?:handle_diameter|straight)）/g, '')
+    .replace(/gear_min_depth_coef/g, '啮合深度系数')
+    .replace(/视线本轮不做（第二轮做）/g, '这一版还不查视线');
+
+const SIZE_FIELD: Record<string, string> = {
+  ...SIZE_KEY, head_diameter: '头的直径', head_height: '头的高度', outer_diameter: '外径', inner_diameter: '内径', thickness: '厚度',
+  width: '宽', height: '高', body_length: '插头长度', bend_room: '线弯过来要多长', handle_diameter: '手柄多粗',
+};
+export const sizeField = (k: string): string => SIZE_FIELD[k] ?? '一处尺寸';

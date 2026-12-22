@@ -6,7 +6,7 @@ import type { Vec3 } from '../model/types';
 import { attachControls } from './controls';
 import { CAP_FS, CAP_VS, makeLineGeometry, makeLineMaterial, sliceMesh } from './lines';
 import type { PartGeometry } from './loader';
-import { EDGE, FINISH, GHOST, ROLE, SECTION } from './palette';
+import { ABOUT, EDGE, FINISH, GHOST, ROLE, SECTION } from './palette';
 
 export interface Insets {
   top: number;
@@ -45,6 +45,7 @@ interface Node {
   edgeOpacity: number;
 }
 
+const CLOSEST = 40;
 const UP = new THREE.Vector3(0, 0, 1);
 const rad = (d: number) => (d * Math.PI) / 180;
 const ease = (t: number) => 1 - (1 - t) ** 3;
@@ -239,6 +240,11 @@ export class Viewer {
     n.line.material.uniforms.color.value.set(r.edge ?? EDGE.color);
     n.edgeOpacity = r.edgeOpacity ?? EDGE.opacity;
     n.edgeWidth = r.edgeWidth ?? EDGE.width;
+    if (n.part.about) {
+      n.line.material.uniforms.color.value.set(ABOUT.edge);
+      n.edgeOpacity = ABOUT.edgeOpacity;
+      n.edgeWidth = ABOUT.edgeWidth;
+    }
     const cap = color.clone().lerp(new THREE.Color('#000000'), SECTION.darken);
     n.cap.material.uniforms.color.value.copy(cap);
     n.cap.material.uniforms.hatchColor.value.copy(cap.clone().lerp(new THREE.Color('#000000'), SECTION.hatchStrength));
@@ -277,21 +283,34 @@ export class Viewer {
         if ((m.clippingPlanes?.length ?? 0) !== planes.length) m.needsUpdate = true;
         m.clippingPlanes = planes;
       }
+      // 切面没穿过的件只画一半：全在留下的那边不画影子，全被切掉的只剩影子，封口两种都不用算
+      const side = this.sideOf(n);
+      n.solid.visible = n.line.visible = side !== 'gone';
       n.ghost.group.position.copy(pos);
-      n.ghost.group.visible = !!this.plane && !see;
+      n.ghost.group.visible = !!this.plane && !see && side !== 'kept';
       n.ghost.fill.material.clippingPlanes = n.ghost.line.material.clippingPlanes = away;
-      const capped = !!this.plane && !see && n.part.closed;
+      const capped = side === 'cut' && !see && n.part.closed;
       n.stencil.visible = n.cap.visible = capped;
       if (!capped) this.dropSlice(n);
       else this.section(n);
     }
   }
 
+  /** 切面穿过它，还是整个在留下的、切掉的那边 */
+  private sideOf(n: Node): 'cut' | 'kept' | 'gone' {
+    if (!this.plane) return 'kept';
+    const box = n.g.geom.boundingBox!.clone().translate(n.group.position);
+    if (this.plane.intersectsBox(box)) return 'cut';
+    return this.plane.distanceToPoint(box.getCenter(new THREE.Vector3())) > 0 ? 'kept' : 'gone';
+  }
+
   private section(n: Node) {
     const plane = this.plane!;
     const { normal } = plane;
-    const c = this.bounds.getCenter(new THREE.Vector3());
-    const size = this.bounds.getSize(new THREE.Vector3()).length() * 3 + 80;
+    // 封口的底板只要盖住这个件的截面，不用每个件都铺满全屏
+    const ball = n.g.geom.boundingSphere!;
+    const c = ball.center.clone().add(n.group.position);
+    const size = ball.radius * 2.2 + 1;
     n.cap.position.copy(plane.projectPoint(c, new THREE.Vector3())).sub(n.group.position);
     n.cap.quaternion.setFromUnitVectors(UP, normal);
     n.cap.scale.set(size, size, 1);
@@ -361,14 +380,18 @@ export class Viewer {
     return { w: Math.max(60, this.W - left - right), h: Math.max(60, this.H - top - bottom) };
   }
 
-  /** 让全部零件刚好装进没被面板盖住的那块。focus：镜头对准这个点，再放大几倍。route：把装入的起点也算进去 */
-  fitView(az: number, el: number, { padding = 0.05, focus, route = false }: { padding?: number; focus?: { at: Vec3; zoom: number }; route?: boolean } = {}): View {
+  /** 让全部零件刚好装进没被面板盖住的那块。focus：镜头对准这个点，再放大几倍。route：把装入的起点也算进去。only：只装这几个件，空的就是全部 */
+  fitView(az: number, el: number, { padding = 0.05, focus, route = false, only = [] }: { padding?: number; focus?: { at: Vec3; zoom: number }; route?: boolean; only?: string[] } = {}): View {
     const b = basis(az, el);
     const lo = [Infinity, Infinity];
     const hi = [-Infinity, -Infinity];
-    let depth = 0;
-    for (const n of this.nodes.values()) {
+    const all = [...this.nodes.values()];
+    const some = all.filter((n) => only.includes(n.part.name));
+    const seen = some.length ? some : all;
+    const box = new THREE.Box3();
+    for (const n of seen) {
       const { pos } = n.g;
+      box.union(n.g.geom.boundingBox!);
       const o = new THREE.Vector3(...n.part.offset).addScaledVector(new THREE.Vector3(...n.part.explode), this.explode);
       const stops = route && n.part.from ? [o, new THREE.Vector3(...n.part.from)] : [o];
       const [xs, ys] = [stops.map((p) => p.dot(b.x)), stops.map((p) => p.dot(b.y))];
@@ -382,11 +405,13 @@ export class Viewer {
           hi[1] = Math.max(hi[1], y + ys[k]);
         }
       }
-      depth = this.bounds.getCenter(new THREE.Vector3()).dot(b.z);
     }
+    const depth = box.isEmpty() ? 0 : box.getCenter(new THREE.Vector3()).dot(b.z);
     if (!Number.isFinite(lo[0])) return { ...this.view, az, el, target: this.view.target.clone() };
     const { w, h } = this.free();
-    const mmPerPx = Math.max((hi[0] - lo[0]) / w, (hi[1] - lo[1]) / h) * (1 + 2 * padding);
+    // 只有一颗小螺丝时也不贴到脸上：至少看得见周围 CLOSEST 毫米
+    const span = (k: 0 | 1) => (some.length ? Math.max(CLOSEST, hi[k] - lo[k]) : hi[k] - lo[k]);
+    const mmPerPx = Math.max(span(0) / w, span(1) / h) * (1 + 2 * padding);
     const target = new THREE.Vector3().addScaledVector(b.x, (lo[0] + hi[0]) / 2).addScaledVector(b.y, (lo[1] + hi[1]) / 2).addScaledVector(b.z, depth);
     if (focus) return { az, el, target: new THREE.Vector3(...focus.at), mmPerPx: mmPerPx / focus.zoom };
     return { az, el, target, mmPerPx };
@@ -490,7 +515,8 @@ export class Viewer {
     for (const n of this.nodes.values()) {
       // 拉远以后小件的线会挤成一团，按它在屏幕上的大小淡掉
       const px = (n.g.geom.boundingSphere!.radius * 2) / s;
-      const fade = Math.max(0.12, Math.min(1, (px - 8) / 40));
+      const fade = n.part.about ? 1 : Math.max(0.12, Math.min(1, (px - 8) / 40));
+      n.line.material.uniforms.dash.value = n.part.about ? ABOUT.dash * dpr : 0;
       set(n.line.material, n.edgeWidth, n.edgeOpacity * fade * (n.line.userData.alpha ?? 1));
       if (this.plane) set(n.ghost.line.material, GHOST.edgeWidth, GHOST.edgeOpacity * fade);
       if (n.slice) set(n.slice.material, SECTION.edgeWidth, SECTION.edgeOpacity * fade);
@@ -522,15 +548,15 @@ export class Viewer {
 
   project(p: Vec3): Projected {
     const v = new THREE.Vector3(...p);
-    const cut = !!this.plane && this.plane.distanceToPoint(v) < -0.05;
     v.project(this.camera);
     const x = ((v.x + 1) / 2) * this.W;
     const y = ((1 - v.y) / 2) * this.H;
-    return { x, y, visible: !cut && x >= 0 && x <= this.W && y >= 0 && y <= this.H };
+    return { x, y, visible: x >= 0 && x <= this.W && y >= 0 && y <= this.H };
   }
 
-  /** 从相机看过去，这个点前面有没有别的东西 */
+  /** 从相机看过去，这个点前面有没有别的东西。落在被切掉、只剩淡影子的那半里也算：牌子照样在，引线画成虚线 */
   occluded(p: Vec3): boolean {
+    if (this.plane && this.plane.distanceToPoint(new THREE.Vector3(...p)) < -0.05) return true;
     const { z } = basis(this.view.az, this.view.el);
     const o = new THREE.Vector3(...p).addScaledVector(z, 0.3);
     const ray = new THREE.Raycaster(o, z, 0, 1e4);

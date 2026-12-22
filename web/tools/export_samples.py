@@ -8,15 +8,10 @@ The GLB files are plain (no compression); `add-report.mjs` compresses them.
 """
 from __future__ import annotations
 
-import hashlib
 import json
-import struct
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
-
-import build123d as bd
-import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "src")]
@@ -24,8 +19,7 @@ from pac.engine import check_assembly  # noqa: E402
 from pac.package import load  # noqa: E402
 from pac.requirements import NAME, accept  # noqa: E402
 from tests import variants as V  # noqa: E402
-
-TOL_MM, TOL_RAD = 0.03, 0.2
+from web.tools.export_meshes import export_meshes  # noqa: E402
 
 
 def combo(dst: Path, *steps):
@@ -63,51 +57,11 @@ BUILDS["agreed_then_fix_slip_boss"] = lambda d: combo(d, lambda c: agreed(V._cop
 BUILDS["agreed_record_broken"] = broken_record
 
 
-def write_glb(step_file: Path, out: Path) -> None:
-    points, faces = bd.import_step(str(step_file)).tessellate(TOL_MM, TOL_RAD)
-    raw = np.array([(p.X, p.Y, p.Z) for p in points], dtype=np.float32)
-    # weld corners that several B-rep faces share, so the mesh is closed and normals are smooth
-    pos, remap = np.unique(np.round(raw, 5), axis=0, return_inverse=True)
-    idx = remap.reshape(-1)[np.array(faces, dtype=np.int64)].astype(np.uint32)
-    idx = idx[(idx[:, 0] != idx[:, 1]) & (idx[:, 1] != idx[:, 2]) & (idx[:, 2] != idx[:, 0])]
-    pos = pos.astype("<f4")
-    blob = pos.tobytes() + idx.astype("<u4").tobytes()
-    doc = {
-        "asset": {"version": "2.0", "generator": "print-assembly-check"},
-        "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0}],
-        "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "indices": 1}]}],
-        "accessors": [
-            {"bufferView": 0, "componentType": 5126, "count": len(pos), "type": "VEC3",
-             "min": pos.min(axis=0).tolist(), "max": pos.max(axis=0).tolist()},
-            {"bufferView": 1, "componentType": 5125, "count": int(idx.size), "type": "SCALAR"},
-        ],
-        "bufferViews": [
-            {"buffer": 0, "byteOffset": 0, "byteLength": pos.nbytes, "target": 34962},
-            {"buffer": 0, "byteOffset": pos.nbytes, "byteLength": idx.nbytes, "target": 34963},
-        ],
-        "buffers": [{"byteLength": len(blob)}],
-    }
-    text = json.dumps(doc).encode()
-    text += b" " * (-len(text) % 4)
-    out.write_bytes(
-        struct.pack("<4sII", b"glTF", 2, 28 + len(text) + len(blob))
-        + struct.pack("<I4s", len(text), b"JSON") + text
-        + struct.pack("<I4s", len(blob), b"BIN\0") + blob
-    )
-
-
 def export(name: str, out: Path) -> str:
     dst = out / name
-    (dst / "meshes").mkdir(parents=True, exist_ok=True)
     root = BUILDS[name](out / ".packages" / name)
     report = check_assembly(root, step="14", out_dir=dst, images=True)
-    text = (root / "assembly.json").read_text()
-    (dst / "assembly.json").write_text(text)
-    for part in json.loads(text)["parts"].values():
-        step = root / part["file"]
-        glb = dst / "meshes" / f"{hashlib.sha256(step.read_bytes()).hexdigest()[:12]}.glb"
-        if not glb.exists():
-            write_glb(step, glb)
+    export_meshes(root, dst)
     return f"{name} {report['counts']}"
 
 
