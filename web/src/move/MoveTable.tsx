@@ -257,13 +257,18 @@ export function MoveTable({ data, motion, onChange, checked, onOwn, own: mine }:
   const choose = mine ? <h2>{motion.name}</h2> : <Menu label={motion.name} value={motion.name} items={[...new Set(data.motions.map((m) => m.motion.name))].map((n) => ({ id: n, name: n }))} onPick={(n) => load(data.motions.find((m) => m.motion.name === n)!.motion)} />;
   const card = (
     <GistCard
-      mark={told.mark} word={told.word} why={told.why} how={told.how ? { text: told.how, tried: '' } : null} more="" bad={told.bad} open={[free && told.items.length ? '现在摆的样子没查' : '', told.open].filter(Boolean).join('；')} opened={opened} onOpen={setOpened} plain={!told.items.length}
+      mark={told.mark} word={told.word} why={told.why} how={told.how ? { text: told.how, tried: '' } : null} more="" bad={told.bad} open={[free && told.items.length ? '现在摆的样子没查' : '', told.open].filter(Boolean).join('；')} opened={opened} onOpen={(on) => {
+        setOpened(on);
+        if (on && narrow) setStop('full');
+        // 细节在下面，点开就滚过去
+        if (on) setTimeout(() => root.current?.querySelector('.gist-toggle')?.scrollIntoView?.({ block: 'start' }), narrow ? 350 : 0);
+      }} plain={!told.items.length}
       act={told.better ? <button className="btn" onClick={() => { setUndo({ from: motion, to: told.better! }); load(told.better!); }}>改成这样</button> : undo?.to === motion ? <button className="btn" onClick={() => load(undo.from)}>改回去</button> : mine && told.fix ? <button className="btn" onClick={() => ('ask' in told.fix! ? mine.onAsk(told.fix.ask) : mine.onJoint(told.fix!.joint))}>{'ask' in told.fix ? '去说' : '去改'}</button> : mine ? mine.act : !told.items.length && <p className="mv-acts"><a className="btn" href={setupPath()} target="_blank" rel="noreferrer">怎么装</a><button className="btn" onClick={() => load(base)}>改回去</button></p>}
-      foot={told.items.length > 0 && !opened && <CopyButton text={() => copyText(data, motion, told)} />}
+      foot={<>{told.never && <p className="small muted mv-never">{told.never}</p>}{told.items.length > 0 && !opened && <CopyButton text={() => copyText(data, motion, told)} />}</>}
     >
+      {told.by && <p className="small muted mv-by">{told.by}</p>}
       <ul className="mv-items">
-        {[...told.items].sort((a, b) => severity(itemMark(a)) - severity(itemMark(b))).map((i) => <li key={i.id}><StatusMark mark={itemMark(i)} /><p><b>{i.title}</b><span className="small muted">{i.summary.replace(/^未查：/, '')}</span></p></li>)}
-        <li className="small muted">线、受力、起步急停，引擎还不会查</li>
+        {[...told.items].sort((a, b) => severity(itemMark(a)) - severity(itemMark(b))).map((i) => <li key={i.id}><StatusMark mark={itemMark(i)} /><p><b>{i.title}</b><span className="small muted">{shorter(i.summary)}</span></p></li>)}
       </ul>
     </GistCard>
   );
@@ -348,7 +353,7 @@ export function MoveTable({ data, motion, onChange, checked, onOwn, own: mine }:
                     <button
                       className="mv-grip" draggable={motion.rows.length > 1} aria-label={`第 ${i + 1} 行，按上下键挪`} onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; setDragged(i); }} onDragEnd={() => { setDragged(null); setOver(null); }}
                       onKeyDown={(e) => { const by = { ArrowUp: -1, ArrowDown: 1 }[e.key]; if (by) { e.preventDefault(); reorder(i, i + by); (e.currentTarget.closest('tbody')!.querySelectorAll<HTMLElement>('.mv-grip')[i + by])?.focus(); } }}
-                    >{told.items.length > 0 && told.rows[i] !== 'pass' ? <StatusMark mark={told.rows[i]} /> : i + 1}</button>
+                    >{i + 1}{told.items.length > 0 && told.rows[i] !== 'pass' && <StatusMark mark={told.rows[i]} size={16} />}</button>
                   </td>
                   <td>{fresh === i ? <input className="mv-row" autoFocus placeholder={rowName(i)} aria-label={`第 ${i + 1} 行的名字`} aria-invalid={!!taken} onChange={() => setTaken('')} onBlur={(e) => e.target.value.trim() && naming(i, e.target.value)} onKeyDown={(e) => e.key === 'Enter' && naming(i, e.currentTarget.value)} /> : <button aria-pressed={chosen === i} onClick={() => seek(legs[i].t1, i)}>{rowName(i)}</button>}</td>
                   {(['seconds', 'hold'] as const).map((k) => <td key={k}><Seconds label={`第 ${i + 1} 行${k === 'hold' ? '停' : '用'}几秒`} value={k === 'hold' ? r.hold ?? 0 : r.seconds ?? Math.round((legs[i].t1 - legs[i].t0) * 10) / 10} zero={k === 'hold'} onChange={(v) => retime(i, k === 'hold' ? { hold: v } : { seconds: v, speed: undefined })} /></td>)}
@@ -390,6 +395,9 @@ function Seconds({ label, value, zero, onChange }: { label: string; value: numbe
   );
 }
 
+/** 「肩的舵机没写行程；肘的舵机没写行程」合成一句 */
+const shorter = (t: string) => t.replace(/^未查：/, '').replace(/[^；]+的舵机(没写[^；]+)(；[^；]+的舵机\1)+/, (all, what: string) => `${all.split('；').map((x) => x.split('的舵机')[0]).join('、')}的舵机${what}`);
+
 const copyText = (d: Bundle, m: Motion, told: ReturnType<typeof tell>) => [
-  `零件：${d.name}`, `动作（pac.motion/1）：${JSON.stringify(m)}`, `用到的姿势：${JSON.stringify(Object.fromEntries([m.start, ...m.rows.map((r) => r.to)].flatMap((x) => (typeof x === 'string' ? [[x, d.poses[x]]] : []))))}`, `结果：${told.head}。${told.why}`, told.how && `办法：${told.how}`, ...told.bad.map((b) => b.text), told.open, ...told.items.map((i) => `- ${i.title}：${i.status_zh}。${i.summary}`), '线、受力、起步急停，引擎还不会查。',
+  `零件：${d.name}`, `动作（pac.motion/1）：${JSON.stringify(m)}`, `用到的姿势：${JSON.stringify(Object.fromEntries([m.start, ...m.rows.map((r) => r.to)].flatMap((x) => (typeof x === 'string' ? [[x, d.poses[x]]] : []))))}`, `结果：${told.head}。${told.why}`, told.how && `办法：${told.how}`, ...told.bad.map((b) => b.text), told.open, ...told.items.map((i) => `- ${i.title}：${i.status_zh}。${i.summary}`), told.by, told.never,
 ].filter(Boolean).join('\n');

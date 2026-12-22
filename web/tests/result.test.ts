@@ -14,7 +14,7 @@ const changed = (by: Record<string, Partial<CheckedItem>>, rest: Partial<Checked
 
 it('碰了：谁碰谁、在哪、改成多少不碰（查过的才说），后面的写没查', () => {
   const t = say(bad.checked);
-  expect(t).toMatchObject({ mark: 'fail', head: '会碰：手掌底板碰肩模块', why: '肘转到 −118.8°，手掌底板碰到肩模块（第 2 行，第 6.30 秒）', how: '肘只转到 −115°（查过：整段不碰）', open: '还有 10 项没查，6.30 秒以后的也没查', rows: ['pass', 'fail', 'unchecked'] });
+  expect(t).toMatchObject({ mark: 'fail', head: '会碰：手掌底板碰肩模块', why: '肘转到 −118.8°，手掌底板碰到肩模块（第 2 行，第 6.30 秒）', how: '肘只转到 −115°（查过：整段不碰）', open: '还有 5 项没查，6.30 秒以后的也没查', rows: ['pass', 'fail', 'unchecked'] });
   expect(t.better).toBe(good.motion);
   expect(t.segs.map((s) => [s.from, s.to, s.kind])).toEqual([[0, 6.299, 'clear'], [6.299, 9.5, 'open']]);
 });
@@ -47,11 +47,11 @@ it('绿的只画到引擎证明过的那一刻，每一处都算', () => {
 });
 it('整段不碰但有没查的：先说不碰，顶上写没查完，不给绿勾', () => {
   const t = say(good.checked, good.motion);
-  expect(t).toMatchObject({ mark: 'unchecked', head: '没查完', why: '整段不碰；还有 9 项没查', how: '补上舵机的行程和转速再查；齿面还不会查' });
+  expect(t).toMatchObject({ mark: 'unchecked', head: '没查完', why: '整段不碰；还有 4 项没查', how: '补上朝上、电压、重量等 5 样，写进装配包再查' });
   expect(t.segs).toEqual([{ from: 0, to: 9.5, kind: 'clear' }]);
 });
 it('都查了都过了才是绿勾；时间到了没查完的不是', () => {
-  expect(say(changed({}), good.motion)).toMatchObject({ mark: 'pass', head: '全程不碰', why: '整段 9.5 秒都查了', open: '' });
+  expect(say(changed({}), good.motion)).toMatchObject({ mark: 'pass', head: '全程不碰', why: '整段 9.5 秒不碰；舵机托得住（估）', open: '' });
   expect(say(changed({}, undefined, false), good.motion).mark).toBe('unchecked');
   const late = say(changed({ clear: { status: 'unchecked', summary: '未查：时间到了没查完：只查完前 3.20 秒', details: { unknowns: ['时间到了没查完：只查完前 3.20 秒'] } } }, undefined, false), good.motion);
   expect(late).toMatchObject({ mark: 'unchecked', why: '时间到了没查完：只查完前 3.20 秒', how: '再查一次，或者把动作分成两段' });
@@ -153,5 +153,61 @@ describe('没查完，说清是哪一种', () => {
     const m = { ...good.motion, rows: [row] };
     const t = tell(m, legsOf(b.joints, b.poses, m), b, changed({ clear: { status: 'fail', details: { hits: [{ row: 1, seconds: 0.5, angles: { [j.follows!.joint]: 20, [j.id]: -20 }, parts: [j.moves[0], one], point: [0, 0, 0] }] } } }));
     expect(t.why).toContain(`（${j.label}跟到 −20°）`);
+  });
+});
+
+describe('舵机托不托得住、线够不够长', () => {
+  const stall = { value: 16.5, source: 'estimated', range: [14.5, 18.5] };
+  const pull = (joint: string, status: string, part: number | undefined, more: object = {}, low = false): any => ({ id: `motion.torque.${joint}`, title: `${joint}的舵机`, status, status_zh: '', category_zh: low ? '余量小' : null, summary: '', details: { joint, volts: '6', load_g: 0, stall_kgcm: stall, missing: [], why: [], needs_kgcm: 6.1, part_of_allowed: part, row: 2, seconds: 2.973, ...more } });
+  const cable = (status: string, more: object = {}): any => ({ id: 'motion.wire.shoulder', title: '肩线：照写的走法拉直够不够长', status, status_zh: '', category_zh: null, summary: '', details: { length: { value: 300, source: 'measured', range: null }, needs: 311.4, row: 2, seconds: 1.3, why: [], ...more } });
+  const never: any[] = ['torque.dynamic', 'wire.pinch'].map((id) => ({ id: `motion.${id}`, title: id, status: 'unchecked', status_zh: '未查', category_zh: null, summary: '未查：还不会', details: {} }));
+  const base = good.checked.items.filter((i) => !/torque|wire/.test(i.id)).map((i) => ({ ...i, status: 'pass' as const }));
+  const at = (...items: any[]) => say({ ...good.checked, complete: true, items: [...base, ...items, ...never] }, good.motion);
+  const pinch = '起步急停的冲力、夹东西的力、线会不会被夹，引擎还不会查';
+
+  it('只剩引擎永远不会查的两样：能给绿，那句一直看得见；最吃力的说一句', () => {
+    expect(at(pull('shoulder', 'pass', 0.2), pull('elbow', 'pass', 0.352), cable('pass'))).toMatchObject({
+      mark: 'pass', head: '全程不碰', why: '整段 9.5 秒不碰；舵机托得住（估），线够长', open: '', never: pinch, by: '按 6 V、空手算', bad: [{ mark: 'pass', text: '肘最吃力：第 2.97 秒用到 35%（估）' }],
+    });
+  });
+  it('舵机没写行程转速、齿面还不会查：各说一次，不算进「还有几项」，也不给绿', () => {
+    const swap = (id: string, more: object) => say({ ...good.checked, complete: true, items: [...base.map((i) => i.id === id ? { ...i, ...more } : i), pull('elbow', 'pass', 0.3), ...never] } as MotionReport, good.motion);
+    expect(swap('motion.travel', { status: 'unchecked', summary: '未查：肩的舵机没写行程' })).toMatchObject({ mark: 'unchecked', why: '整段不碰', how: '', bad: [{ mark: 'pass' }, { mark: 'unchecked', text: '舵机资料里没写行程，这一项查不了' }] });
+    const gear = say({ ...good.checked, complete: true, items: [...base, { ...never[0], id: 'motion.gear.x', summary: '未查：齿面还不会查' }, ...never] } as MotionReport, good.motion);
+    expect(gear).toMatchObject({ mark: 'unchecked', head: '没查完', why: '整段不碰', never: '起步急停的冲力、夹东西的力、转起来齿和齿碰不碰，引擎还不会查' });
+  });
+  it('手上拿着东西：它碰不碰没查，不给绿', () => {
+    const t = at(pull('elbow', 'pass', 0.3, { load_g: 100 }), cable('pass'));
+    expect(t).toMatchObject({ mark: 'unchecked', head: '没查完', why: '整段不碰；手上拿的东西碰不碰没查', by: '按 6 V、手上拿 100 克算' });
+  });
+  it('说不准的排在过了的前面，说过的不再数一遍；夹爪不当主角', () => {
+    const t = at(pull('elbow', 'pass', 0.95), pull('wrist', 'unchecked', 0.94), pull('shoulder', 'unchecked', 0.79), pull('grip', 'unchecked', 0.99, { why: ['只算了托住重量的力，夹东西的力、连杆的摩擦没算'] }), cable('pass'));
+    expect(t.bad).toEqual([{ mark: 'unchecked', text: '手腕托不托得住说不准：第 2.97 秒用到 94%（估）' }]);
+    expect(t.why).toBe('整段不碰；还有 2 项没查');
+    expect(at(pull('grip', 'unchecked', 0.04, { why: ['夹东西的力没算'] })).bad[0].text).toContain('夹爪托不托得住说不准');
+  });
+  it('带不动、吃力、线短：说哪个、什么时候、怎么办；那一行不能还是没事', () => {
+    const t = at(pull('shoulder', 'fail', 1.4), pull('elbow', 'fail', 1.1, {}, true), cable('fail'));
+    expect(t).toMatchObject({ mark: 'fail', head: '带不动：肩', why: '第 2 行 2.97 秒：肩要 6.1 kg·cm，堵转才 16.5（估）', how: '少拿一点，或者换劲大的舵机' });
+    expect(t.bad.map((x) => x.text)).toEqual(['肩线短 12 mm（第 2 行，第 1.30 秒）', '吃力：肘']);
+    expect(t.rows).toEqual(['pass', 'fail', 'pass']);
+    expect(at(pull('elbow', 'fail', 1.1, {}, true), cable('pass'))).toMatchObject({ mark: 'low_margin', head: '吃力：肘', rows: ['pass', 'low_margin', 'pass'] });
+    expect(at(pull('elbow', 'pass', 0.3), cable('fail', { length: { value: 290, source: 'estimated', range: [290, 300] } }))).toMatchObject({ mark: 'fail', head: '线不够长：肩线', why: '肩线至少短 12 mm（第 2 行，第 1.30 秒）' });
+  });
+  it('又碰又带不动：碰的在前，带不动另起一行', () => {
+    const r = { ...bad.checked, items: [...bad.checked.items.filter((i) => !/torque|wire/.test(i.id)), pull('shoulder', 'fail', 1.4)] };
+    const t = say(r as MotionReport);
+    expect(t.head).toMatch(/^会碰/);
+    expect(t.bad).toContainEqual({ mark: 'fail', text: '带不动：肩' });
+  });
+  it('自己放的零件没地方填重量：合成一句没查，不一条条数，也不给绿', () => {
+    const blank = { volts: null, load_g: null, stall_kgcm: null, why: ['没写哪边朝上（up）'], part_of_allowed: undefined };
+    const t = say({ ...good.checked, complete: true, items: [...base, pull('elbow', 'unchecked', undefined, blank), ...never] }, good.motion, { ...b, loose: true });
+    expect(t).toMatchObject({ mark: 'unchecked', head: '没查完', why: '整段不碰', bad: [{ mark: 'unchecked', text: '舵机托不托得住、线够不够长：网页上还填不了重量和电压，没查' }] });
+  });
+  it('按别的重量查的，不能拿来配这一段', () => {
+    const m = { ...good.motion, load: { grams: 100, on: 'x' } };
+    expect(checkedFor(m, b.poses, b)).toBeNull();
+    expect(checkedFor(good.motion, b.poses, b)).toBe(good.checked);
   });
 });

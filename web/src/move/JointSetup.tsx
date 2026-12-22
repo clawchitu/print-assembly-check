@@ -33,7 +33,7 @@ export interface JointSetupProps {
   onPicking: (on: boolean) => void;
   onAlone: () => void;
   /** 猜的就是对的 */
-  onAgree: () => void;
+  onAgree: (what: 'moves' | 'axis') => void;
   /** null：不动 */
   onAssign: (part: string, to: string | null) => void;
   /** 正指着说不准的哪一个 */
@@ -55,9 +55,10 @@ export function JointSetup({ joint: j, turnGuessed, now, picking, lost, servos, 
   return (
     <section className="card mv-setup" aria-label="这个关节">
       <input className="mv-name" value={name ?? j.label} maxLength={40} aria-label="关节的名字" onChange={(e) => setName(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && save()} />
+      {j.from.axis === 'guess' && <Line name="转轴"><p>在哪是猜的</p><button className="btn" onClick={() => onAgree('axis')}>对，就在这</button></Line>}
       <Line name="跟着转">
         <p>{j.moves.length} 个件{j.from.moves === 'guess' && <span className="small muted">　猜</span>}</p>
-        {j.from.moves === 'guess' && <button className="btn" onClick={onAgree}>对，就这些</button>}
+        {j.from.moves === 'guess' && <button className="btn" onClick={() => onAgree('moves')}>对，就这些</button>}
         <button className="link" aria-pressed={picking} onClick={() => onPicking(!picking)}>{picking ? '点好了' : '不对，我来点'}</button>
         {picking && j.moves.length > 1 && <button className="link" onClick={onAlone}>只留我点的那个</button>}
       </Line>

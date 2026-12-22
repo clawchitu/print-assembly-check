@@ -152,6 +152,7 @@ describe('人来改', () => {
     expect(of(more, id).moves).toContain('bead');
     expect(of(more, id).from.moves).toBe('guess');
     expect(of(agree(more, id), id).from.moves).toBe('person');
+    expect(of(agree(more, id, 'axis'), id).from).toMatchObject({ axis: 'person', moves: 'guess' });
     expect(more.lost).toEqual([]);
     const less = follow(more, id, 'bead', false);
     expect(of(less, id).moves).not.toContain('bead');
@@ -464,4 +465,17 @@ describe('跟着别的关节转的', () => {
     expect(of(ratioTo(t(), own, 'j2', -2.5), 'j2')).toMatchObject({ follows: { ratio: -2.5 }, from: { follows: 'person' } });
     for (const bad of [0, NaN, Infinity, 101]) expect(ratioTo(t(), own, 'j2', bad)).toBe(own);
   });
+});
+it('手上拿的、朝上、电压、线照着交；拿着的件拿走了、挪开了就不交重量，线只留长短', () => {
+  const load = { grams: 100, on: 'arm', at: [1, 2, 3] as [number, number, number] };
+  const book = { name: 'x', up: [0, 0, 1] as [number, number, number], volts: 6, wires: [{ id: 'w', length: 300, points: [{ on: 'arm', at: [0, 0, 0] as [number, number, number] }] }] };
+  const own: Own = { ...add(EMPTY, 'arm', 'h1').own, lost: [], motion: { ...EMPTY.motion, load, rows: [{ to: { j1: 20 } }] } };
+  const at = { ...t(), book };
+  const asked = askMove(at, own, parts, {})!;
+  expect(asked.table).toMatchObject({ up: [0, 0, 1], volts: 6, wires: book.wires });
+  expect(asked.motion.load).toEqual(load);
+  const off = { ...at, pieces: at.pieces.map((p) => (p.id === 'arm' ? { ...p, pose: moved(p.pose, [0, 0, 3]) } : p)) };
+  const less = askMove(off, own, parts, {})!;
+  expect(less.motion.load).toBeUndefined();
+  expect(less.table.wires).toEqual([{ id: 'w', length: 300 }]);
 });

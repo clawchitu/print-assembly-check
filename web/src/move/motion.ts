@@ -28,7 +28,7 @@ export interface Motion {
   name: string;
   start?: string | Angles;
   rows: Row[];
-  /** 手上拿多重、拿在哪个件上：照文件里写的交 */
+  /** 手上拿的：几克（可以带来源和范围）、拿在哪个件上、重心在哪（按画的样子） */
   load?: { grams: unknown; on?: string; at?: Vec3; [k: string]: unknown };
 }
 

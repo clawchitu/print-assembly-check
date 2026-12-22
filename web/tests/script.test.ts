@@ -77,7 +77,7 @@ describe('来回转', () => {
 
 describe('「时间, 角度」和文件', () => {
   it('存成文件：姿势名换成角度，别处也读得了', () => {
-    const m: Motion = { schema: 'pac.motion/1', name: '挥手', start: '歇手', rows: [{ to: '等一等', seconds: 2 }, { to: { j2: 3 }, speed: 10, hold: 1 }] };
+    const m: Motion = { schema: 'pac.motion/1', name: '挥手', load: { grams: 100, on: 'palm', at: [1, 2, 3] }, start: '歇手', rows: [{ to: '等一等', seconds: 2 }, { to: { j2: 3 }, speed: 10, hold: 1 }] };
     expect(fromFile(toFile(m, known), { joints, poses: {} })).toEqual({ ...m, start: poses['歇手'], rows: [{ to: poses['等一等'], seconds: 2 }, m.rows[1]] });
   });
   it('从第一行的样子开始，每行用掉两个时刻的差', () => {

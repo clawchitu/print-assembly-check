@@ -187,7 +187,7 @@ export function follow(own: Own, id: string, part: string, on: boolean): Own {
   return { ...own, joints, lost: own.lost.filter((p) => p !== part), told: [...new Set([...own.told, part])], fixed: to ? own.fixed.filter((p) => p !== part) : [...new Set([...own.fixed, part])] };
 }
 /** 猜的跟着转的件，人看过说对。只改了一两个的不算，别的还没人看过 */
-export const agree = (own: Own, id: string): Own => ({ ...own, joints: own.joints.map((j) => (j.id === id ? { ...j, from: { ...j.from, moves: 'person' as const } } : j)) });
+export const agree = (own: Own, id: string, what: 'moves' | 'axis' = 'moves'): Own => ({ ...own, joints: own.joints.map((j) => (j.id === id ? { ...j, from: { ...j.from, [what]: 'person' as const } } : j)) });
 /** 说不准的那个件，人说了跟谁走。null：哪个关节都不带它，不动。它是哪个关节的转轴件，就只能跟着那个关节 */
 export function assign(own: Own, part: string, to: string | null): Own {
   const joints = own.joints.map((x) => ({ ...x, moves: x.id === to ? [...x.moves.filter((p) => p !== part), part] : x.moves.filter((p) => p !== part) }));
@@ -318,7 +318,7 @@ export function askMove(t: Table, own: Own, parts: Known[], servos: Record<strin
   const to = (r: Row['to']) => (typeof r === 'string' ? r : clean(r));
   // 拿在哪按画的样子写：那个件拿走了、挪开了就不算数，引擎会说没写拿多重
   const { load, ...motion } = own.motion;
-  const held = load && (!load.on || (ids.includes(load.on) && t.pieces.find((p) => p.id === load.on)!.pose.every((v, i) => v === HERE[i])));
+  const held = load && (!load.on || (ids.includes(load.on) && drawn(t, load.on)));
   // 线绕着一根转轴走：轴还是那根，两头还一头跟着转、一头不跟
   const link = (part: string) => ownerOf(joints, part)?.id;
   const around = (id: string, a: string, b: string, axis?: Axis) => {
@@ -344,5 +344,6 @@ export function askMove(t: Table, own: Own, parts: Known[], servos: Record<strin
   };
 }
 
+const drawn = (t: Table, id: string) => t.pieces.find((p) => p.id === id)!.pose.every((v, i) => v === HERE[i]);
 /** 一步都没拼、又不在文件里画的位置：照文件摆回去，多半就是拼好的样子 */
 export const scattered = (t: Table) => !t.steps.length && !t.held && t.pieces.some((p) => p.pose.some((v, i) => v !== HERE[i]));
