@@ -10,7 +10,7 @@ from .evidence import Evidence, anchor, computed_limit, dimension, engine_limit,
 from .holes import POSITION_TOL
 from .locating import Session, _allowed_offset, _hole_range, _pin_diameter, _untrusted, check_hold, hold_advice, offset_limit
 from .package import Dim, Step
-from .rough import MODEL_SLACK, holes_in
+from .rough import MODEL_SLACK
 from .text import mm
 
 NEAR_PATH = 2.0         # mm, estimated: a part that can move and is this close to the pin's path may slide into it
@@ -28,7 +28,7 @@ def _layers(sess: Session, step: Step) -> tuple[list[dict], str | None, Dim | No
         return [], "；".join(bad), pin
     if pin is None:
         return [], "缺销的直径（standard_parts）", pin
-    why = holes_in(pkg, ctx.through) or _untrusted(pin, ctx.through)
+    why = ctx.unjudged or _untrusted(pin, ctx.through)
     if why:
         return [], why, pin
     # how deep the pin sits in each hole needs the pin's own model

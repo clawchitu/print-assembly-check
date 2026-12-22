@@ -13,12 +13,15 @@ from pathlib import Path
 
 import build123d as bd
 import pytest
+from OCP.BRepBuilderAPI import BRepBuilderAPI_NurbsConvert
 
 from laid_out import compare, laid_out, shape_of
 from pac import checking, geom, onestep, reading, serve
 from pac.checking import Checks
+from pac.cli import main
 from pac.engine import run_checks
 from pac.features import features
+from pac.holes import match
 from pac.package import load
 from pac.report import build_report, report_id, summary_zh
 from pac.serve import Server, Work
@@ -233,11 +236,11 @@ def test_a_hole_the_checks_would_ask_for_is_asked_for_first(ready, table, parts,
     items = {i["check"]: i for i in r["report"]["items"] if i["step"] == "3b"}
     assert r["missing"] == [] and r["guessed"] == [f"steps.3.fits.horn/{hole['feature']}"] and items["holes"]["status"] == "pass" and items["fits"]["status"] == "pass"
     del table["steps"][2]["fits"][f"horn/{hole['feature']}"]
-    # not a round hole, or wider than the head by far: the checks do not want it either
-    for n in ("slot", "wide"):
+    # wider than the head by far: the checks do not want it either. An open slot round the shank: nobody is asked, and nobody says it is fine
+    for n, status in (("slot", "unchecked"), ("wide", "pass")):
         table["instances"][3]["file"] = geom.digest(tmp_path / f"{n}.step")
         r = result(ready, table, "3")
-        assert r["missing"] == [] and next(i for i in r["report"]["items"] if i["id"] == "3b.holes")["status"] == "pass", n
+        assert r["missing"] == [] and next(i for i in r["report"]["items"] if i["id"] == "3b.holes")["status"] == status, n
 
 
 def test_a_hole_with_a_slot_across_it_does_not_say_it_cannot_be_assembled(ready, table, tmp_path):
@@ -272,6 +275,51 @@ def test_one_hole_nobody_can_be_sure_of_does_not_shut_the_whole_table(ready, tab
     held["steps"][2] |= {"hold": ["plate"], "fits": {k: v for k, v in held["steps"][2]["fits"].items() if k.startswith("link/")}}
     r = result(ready, held, "3")
     assert [(m["need"], m["instance"]) for m in r["missing"]] == [("hole", "plate")] and r["report"] is None
+
+
+def cut_open():
+    """The plate, with a slot all the way down one side of its hole: 328 degrees are left."""
+    return box(-10, 10, -10, 10, 0, 5) - cyl(1, -1, 6) - box(0, 11, -0.276, 0.276, -1, 6)
+
+
+def drawn_free():
+    """The plate with its hole as a free-form face."""
+    solid = (box(-10, 10, -10, 10, 0, 5) - cyl(1, -1, 6)).solid()
+    return bd.Solid(BRepBuilderAPI_NurbsConvert(solid.wrapped, True).Shape())
+
+
+@pytest.mark.parametrize("shape, named, words", [
+    (cut_open, False, "说明里没写的孔：底板 Ø2.00（只有 328°，认不准）"), (cut_open, True, "这个孔有缺口，没法按整圆判（只有 328°）"),
+    (drawn_free, False, "说明里没写的孔：底板 Ø2.00（文件里不是圆柱面，是自由曲面，认不准）"), (drawn_free, True, "这个孔没法按整圆判（文件里不是圆柱面，是自由曲面）")])
+def test_a_hole_nobody_can_be_sure_of_is_never_passed_on_any_way_out(ready, table, tmp_path, capsys, shape, named, words):
+    """What the page gets, the package it hands out and the command line say the same: not checked, and why. Not passed, and not impossible either."""
+    bd.export_step(shape(), str(tmp_path / "odd.step"), timestamp=onestep.STAMP)
+    assert wait(ready, put(ready, "odd.step", (tmp_path / "odd.step").read_bytes()))["status"] == "done"
+    table["instances"][0]["file"] = geom.digest(tmp_path / "odd.step")
+    hole = next(f["id"] for f in features(tmp_path / "odd.step")["features"] if f["kind"] == "hole")
+    fits = {k: v for k, v in table["steps"][2]["fits"].items() if k.startswith("link/")}
+    table["steps"][2]["fits"] = fits | ({f"plate/{hole}": "tight"} if named else {})
+    page = result(ready, table, "3")
+    assert [(h["instance"], h["named"]) for h in page["holes"] if h["instance"] == "plate"] == [("plate", named)]
+    job = wait(ready, said(ready, {"table": table}, "/api/packages"))
+    zipfile.ZipFile(io.BytesIO(ask(ready, "GET", f"/api/packages/{job['key']}.zip")[1])).extractall(tmp_path)
+    package = tmp_path / "package"
+    main(["check", str(package), "--out", str(tmp_path / "out"), "--no-images"])
+    capsys.readouterr()
+    pkg = load(package)
+    for report in (page["report"], build_report(pkg, run_checks(pkg), None), json.loads((tmp_path / "out" / "report.json").read_text(encoding="utf-8"))):
+        items = {i["check"]: i for i in report["items"] if i["step"] == "3b"}
+        assert items["holes"]["status"] == "unchecked" and words in items["holes"]["summary"]
+        assert not [i["id"] for i in items.values() if i["status"] == "fail"]
+        assert {items[k]["status"] for k in ("press", "entry", *(["fits"] if named else []))} == {"unchecked"}          # without the name it is about the link
+
+
+def test_a_named_hole_that_is_not_there_still_fails():
+    """Less than half a circle is no hole, and one somewhere else is not this one."""
+    plate = box(-10, 10, -10, 10, 0, 5)
+    for shape in (plate, plate - cyl(1, -1, 6) - box(-0.2, 11, -11, 11, -1, 6), bd.Pos(0.5, 0, 0) * cut_open()):
+        m = match("h", shape, (0, 0), (5, 0), 2.0)
+        assert not m.found and m.gap is None and [f.key for f in m.faults] == ["holes_found"]
 
 
 def test_a_hole_only_the_point_of_the_pin_gets_to_is_not_missed_by_the_pin(ready, table, tmp_path):

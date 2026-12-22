@@ -63,7 +63,24 @@ def test_wall_split_into_two_half_cylinders_is_one_bore():
 
 def test_half_a_wall_is_not_a_hole():
     half = (bd.Box(10, 10, 3) - bd.Cylinder(1.0, 3)) & (bd.Pos(5, 0, 0) * bd.Box(10, 20, 10))
-    assert not match("a", half, (0, 0), (1.5, -1.5), 2.0).found
+    m = match("a", half, (0, 0), (1.5, -1.5), 2.0)
+    assert not m.ok and not m.found and m.gap
+
+
+def test_a_hole_with_a_slot_down_its_side_is_there_but_not_round():
+    slot, keyways = bd.Pos(5, 0, 0) * bd.Box(10, 0.5, 5), [bd.Rot(0, 0, a) * (bd.Pos(1, 0, 0) * bd.Box(1, 0.5, 5)) for a in (0, 120, 240)]
+    for cut, d in ((slot, 2.0), (keyways, 2.0), (slot, 3.0)):
+        m = match("a", bd.Box(10, 10, 3) - bd.Cylinder(1.0, 3) - cut, (0, 0), (1.5, -1.5), d)
+        assert not m.ok and not m.faults and "这个孔有缺口，没法按整圆判" in m.gap and m.diameter == pytest.approx(2)
+        assert ("说明写 Ø3，模型里画的是 2.00" in m.gap) == (d == 3)
+
+
+def test_a_hole_that_is_only_round_part_of_the_way_is_there_but_not_round():
+    left, right = (bd.Pos(x, 0, 0) * bd.Box(10, 20, 10) for x in (-5, 5))
+    whole = bd.Box(10, 10, 3) - bd.Cylinder(1.0, 3)
+    s = bd.Compound([*(whole & left).solids(), *((whole & right) - bd.Pos(5, 0, 0.5) * bd.Box(10, 0.5, 2)).solids()])
+    m = match("a", s, (0, 0), (1.5, -1.5), 2.0)
+    assert not m.faults and "没法按整圆判" in m.gap
 
 
 def test_overlapping_half_walls_do_not_add_up_to_a_hole():

@@ -13,7 +13,7 @@ from .core import PASS, UNCHECKED, Item, Unproved, _bad_parts, advice, failed, u
 from .evidence import Evidence, anchor, computed_limit, dim_limit, dimension, engine_limit, measured, middle, span
 from .locating import _hole_range, _untrusted
 from .package import Dim, Package, Step
-from .rough import MODEL_SLACK, add_evidence, doubt, holes_in, surely
+from .rough import MODEL_SLACK, add_evidence, doubt, surely
 
 PUSH_DEPTH = 1.0        # mm, estimated: how deep the end of the pin has to be solid for a tool to push on it
 HAND_ROOM = 10.0        # mm, estimated, around the tool: material this close decides how far the tool must reach in
@@ -47,7 +47,7 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
         return unchecked(iid, sid, title, "工具尺寸是估的又没写误差范围，要复测", deps)
     if pkg.tools[tool_key].get("straight") is False:
         return unchecked(iid, sid, title, f"{pkg.tools[tool_key].get('label', tool_key)} 不是直的，伸进孔里顶销转不转得开没查", deps)
-    why = holes_in(pkg, ctx.through) or _untrusted(tool_d, ctx.through)
+    why = ctx.unjudged or _untrusted(tool_d, ctx.through)
     if why:
         return unchecked(iid, sid, title, why, deps)
     tool_label = pkg.tools[tool_key].get("label", tool_key)

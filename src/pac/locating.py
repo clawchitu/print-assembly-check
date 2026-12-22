@@ -307,6 +307,8 @@ def _locating_item(sess: Session, step: Step, ins: Step, iid: str, title: str, d
     rows: list[dict] = []
     for h in holes:
         m = ctx.matches.get(h.id)
+        if m and m.gap:
+            return unchecked(iid, step.id, title, f"{h.label}（{h.id}）{m.gap}", deps)
         if m is None or not m.found:
             return unchecked(iid, step.id, title, f"{h.id} 在模型里没找到，算不出容许量", deps)
         if m.problems:

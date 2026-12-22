@@ -10,9 +10,9 @@ import build123d as bd
 
 from . import geom, motion
 from .evidence import Fault, middle
-from .holes import DIAMETER_TOL, POSITION_TOL, SEARCH_RADIUS, WALL_MISSING_MAX, WALL_SLICE_MAX, HoleMatch, as_described, match
+from .holes import DIAMETER_TOL, POSITION_TOL, SEARCH_RADIUS, WALL_MISSING_MAX, WALL_SLICE, WALL_SLICE_MAX, HoleMatch, as_described, match
 from .package import APPROACH, Dim, Hole, Package, Step
-from .rough import MODEL_SLACK, look, rough_parts
+from .rough import MODEL_SLACK, holes_in, look, rough_parts
 
 SWEEP_STEP = 0.5        # mm for extra collision witnesses only; never used to establish clearance
 FINE_STEP = 0.1         # mm, extra witnesses on a moving part that is not a stack of cylinders
@@ -256,24 +256,35 @@ class StepContext:
             return list(self.through)
         return [h for h, (_, hi) in spans if hi - tip < ENGAGE_MIN]
 
+    @property
+    def unjudged(self) -> str | None:
+        """Why nothing can be said about how the pin sits in the holes of this step."""
+        gaps = [f"{h.label}（{h.id}）{m.gap}" for h in self.through if (m := self.matches.get(h.id)) and m.gap]
+        return holes_in(self.pkg, self.through) or "；".join(gaps) or None
+
     @cached_property
     def undeclared(self) -> list[dict]:
-        """Bores the pin goes through (or past) that the step does not list."""
+        """Bores the pin goes through (or past) that the step does not list, those with a gap in the wall too."""
         r_pin = max((b.diameter for b in self.pin_shafts if b.offset <= POSITION_TOL), default=0.0) / 2
         out = []
         for n in self.installed:
             if not self.pkg.parts[n].usable:
                 continue
-            known = [m for h, m in self.matches.items() if self.pkg.holes[h].part == n and m.found]
+            known = [m for h, m in self.matches.items() if self.pkg.holes[h].part == n and m.there]
             near = r_pin + 0.5 + (MODEL_SLACK if self.pkg.parts[n].model == "schematic" else 0.0)
-            for b in geom.bores(self.local(n)):
+            whole = geom.bores(self.local(n))
+            for b in whole + geom.open_bores(self.local(n), SEARCH_RADIUS):
                 if (not b.parallel or b.offset > SEARCH_RADIUS or b.diameter / 2 > near or
                         b.z1 - max(b.z0, self.pin_box.min.Z) <= 0.1):
                     continue
                 if any(min(b.z1, m.z1) - max(b.z0, m.z0) > 0 for m in known):
                     continue
+                why = b.why if isinstance(b, geom.OpenBore) else None
+                if why and b.z1 - b.z0 <= WALL_SLICE and any(math.hypot(b.x - q.x, b.y - q.y) < 1e-3 and abs(b.diameter - q.diameter) < 1e-3 and
+                                                             max(q.z0 - b.z1, b.z0 - q.z1) < 0.01 for q in [*whole, *known]):
+                    continue            # the end of a round hole where something cuts into it
                 out.append({"part": n, "diameter": round(b.diameter, 3), "z": [round(b.z0, 3), round(b.z1, 3)],
-                            "offset_mm": round(b.offset, 3)} | ({"maybe": True} if b.diameter / 2 > r_pin + 0.5 else {}))
+                            "offset_mm": round(b.offset, 3)} | ({"open": why} if why else {}) | ({"maybe": True} if b.diameter / 2 > r_pin + 0.5 else {}))
         return out
 
     @cached_property
@@ -315,7 +326,7 @@ class StepContext:
         """(z0, z1, diameter) of the round bores of a part around the pin axis, declared or not."""
         if name not in self._known:
             spans = [(b.z0, b.z1, b.diameter) for b in geom.bores(self.local(name)) if b.parallel and b.offset <= SEARCH_RADIUS]
-            spans += [(m.z0, m.z1, m.diameter) for h, m in self.matches.items() if m.found and self.pkg.holes[h].part == name]
+            spans += [(m.z0, m.z1, m.diameter) for h, m in self.matches.items() if m.there and self.pkg.holes[h].part == name]
             self._known[name] = spans
         return self._known[name]
 
@@ -369,7 +380,7 @@ class StepContext:
             shape = self.local(name)
             for h in self.through:
                 m = self.matches.get(h.id)
-                if h.part != name or m is None or not m.found:
+                if h.part != name or m is None or not m.there:
                     continue
                 give = _max_interference(h.fit, self.pkg.fit_rules) / 2
                 if h.fit == "thread":               # the screw is drawn at its full size, the thread as a hole
@@ -493,4 +504,4 @@ class StepContext:
 
 
 def _undeclared_text(pkg: Package, ctx: StepContext) -> str:
-    return "、".join(f"{pkg.parts[u['part']].label} Ø{u['diameter']:.2f}" for u in ctx.undeclared)
+    return "、".join(f"{pkg.parts[u['part']].label} Ø{u['diameter']:.2f}" + (f"（{u['open']}，认不准）" if "open" in u else "") for u in ctx.undeclared)

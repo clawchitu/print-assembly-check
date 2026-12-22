@@ -123,13 +123,14 @@ def _holes_item(pkg: Package, ctx: StepContext, hole_parts: list[str], iid: str,
         rows.append({"hole": h.id, "label": h.label, "found": m.found, "diameter": None if m.diameter is None else round(m.diameter, 3),
                      "z": [None if z is None else round(z, 3) for z in (m.z0, m.z1)], "offset_mm": None if m.offset is None else round(m.offset, 3),
                      "open": m.is_open, "entry_chamfer_mm": round(m.entry_chamfer, 3), "problems": m.problems})
-    vague = holes_in(pkg, ctx.through)
-    if vague:
+    if vague := holes_in(pkg, ctx.through):
         return Item(iid, sid, title, UNCHECKED, f"未查：{vague}", {"holes": rows}, deps)
-    probs = [f"{r['label']}（{r['hole']}）{'；'.join(r['problems'])}" for r in rows if r["problems"]]
+    probs = [f"{h.label}（{h.id}）{'；'.join(f.text for f in m.faults)}" for h in ctx.through if (m := ctx.matches[h.id]).faults]
     if probs:
         return failed(iid, sid, title, "hole_mismatch", "；".join(probs), {"holes": rows}, deps, [FIX_DESCRIPTION],
                       evidence=lambda: of_faults([(f, h) for h in ctx.through for f in ctx.matches[h.id].faults], ctx.fault_point))
+    if ctx.unjudged:
+        return Item(iid, sid, title, UNCHECKED, f"未查：{ctx.unjudged}", {"holes": rows}, deps)
     said = [h for h in ctx.through if not ctx.matches[h.id].drawn]
     if said:
         return Item(iid, sid, title, UNCHECKED, f"未查：{'、'.join(h.label for h in said)} 模型里没画，位置和深度按说明，没有东西可对", {"holes": rows}, deps)
