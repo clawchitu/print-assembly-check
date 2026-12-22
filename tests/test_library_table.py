@@ -156,7 +156,7 @@ def test_a_part_that_is_only_put_down_and_a_name_of_ones_own(server, laid):  # n
     t["steps"].append({"id": "4", "action": "place", "part": "nut", "way": {"dir": [0, 0, -1]}})
     got = result(server, t, "4")
     assert got["assembly"]["parts"]["nut"]["label"] == "备用螺母" and "spec" not in got["assembly"]["parts"]["nut"]
-    assert {i["id"]: i["status"] for i in got["report"]["items"]} == dict.fromkeys(("4.final_clear", "4.path", "4.passage"), "pass")
+    assert {i["id"]: i["status"] for i in got["report"]["items"]} == dict.fromkeys(("4.final_clear", "4.path", "4.passage"), "pass") | {"4.held": "unchecked"}  # only the whole can tell what stays in
 
 
 def test_the_whole_package_can_be_loaded_again(server, laid, tmp_path):  # noqa: F811
