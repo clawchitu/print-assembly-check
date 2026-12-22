@@ -200,10 +200,10 @@ describe('舵机托不托得住、线够不够长', () => {
     expect(t.head).toMatch(/^会碰/);
     expect(t.bad).toContainEqual({ mark: 'fail', text: '带不动：肩' });
   });
-  it('自己放的零件没地方填重量：合成一句没查，不一条条数，也不给绿', () => {
+  it('自己的零件缺重量和电压：说补什么，给去补的按钮；线在页面上填不了，单说', () => {
     const blank = { volts: null, load_g: null, stall_kgcm: null, why: ['没写哪边朝上（up）'], part_of_allowed: undefined };
-    const t = say({ ...good.checked, complete: true, items: [...base, pull('elbow', 'unchecked', undefined, blank), ...never] }, good.motion, { ...b, loose: true });
-    expect(t).toMatchObject({ mark: 'unchecked', head: '没查完', why: '整段不碰', bad: [{ mark: 'unchecked', text: '舵机托不托得住、线够不够长：网页上还填不了重量和电压，没查' }] });
+    const t = say({ ...good.checked, complete: true, items: [...base, pull('elbow', 'unchecked', undefined, blank), { ...cable('unchecked'), id: 'motion.wire' }, ...never] }, good.motion, { ...b, fill: true });
+    expect(t).toMatchObject({ mark: 'unchecked', head: '没查完', why: '整段不碰；还有 1 项没查', how: '补上朝上、电压、手上拿多重，再查', fix: { load: true }, bad: [{ mark: 'unchecked', text: '线够不够长没查：线要写在装配包里，网页上还填不了' }] });
   });
   it('按别的重量查的，不能拿来配这一段', () => {
     const m = { ...good.motion, load: { grams: 100, on: 'x' } };

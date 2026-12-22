@@ -6,6 +6,7 @@ import { type Gear, bookFor, strainFor } from '../assemble/package';
 import { HERE, dot, placed, sub, turned, unit } from '../assemble/pose';
 import { type Table, groupOf } from '../assemble/table';
 import type { Servo } from '../assemble/library';
+import { type Burden, type Made, massOf, upNow } from './load';
 import { type Axis, type Layout, guessMoves, sameLine } from './guess';
 import type { Vec3 } from '../model/types';
 import { type Angles, type Joint, type Motion, type Row, legsOf } from './motion';
@@ -38,6 +39,8 @@ export interface Own {
   seen: string[];
   poses: Record<string, Angles>;
   motion: Motion;
+  /** 哪面着地、几伏、件多重，人说过的 */
+  burden?: Burden;
 }
 export const EMPTY: Own = { joints: [], fixed: [], lost: [], told: [], seen: [], poses: {}, motion: { schema: 'pac.motion/1', name: '动作 1', rows: [] } };
 
@@ -321,9 +324,10 @@ export function askMove(t: Table, own: Own, parts: Known[], servos: Record<strin
   const { standard_parts: said, ...rest } = bookFor(t, ids, here as string[], true);
   const used = [...new Set(joints.flatMap((j) => (j.servo && servos[j.servo] && !here.includes(j.servo) && !said?.[j.servo] ? [j.servo] : [])))];
   const to = (r: Row['to']) => (typeof r === 'string' ? r : clean(r));
-  // 拿在哪按画的样子写：那个件拿走了、挪开了就不算数，引擎会说没写拿多重
+  // 拿在哪记的是那个件上的一点，件挪到哪就跟到哪；件拿走了就不算数，引擎会说没写拿多重
   const { load, ...motion } = own.motion;
-  const held = load && (!load.on || (ids.includes(load.on) && drawn(t, load.on)));
+  const on = load?.on && ids.includes(load.on) ? t.pieces.find((p) => p.id === load.on)! : null;
+  const held = load && (!load.on || on) ? { ...load, ...(on && load.at && { at: placed(on.pose, load.at) }) } : undefined;
   // 线绕着一根转轴走：轴还是那根，两头还一头跟着转、一头不跟
   const link = (part: string) => ownerOf(joints, part)?.id;
   const around = (id: string, a: string, b: string, axis?: Axis) => {
@@ -332,23 +336,39 @@ export function askMove(t: Table, own: Own, parts: Known[], servos: Record<strin
     const [mine, home] = [j.id, link(j.base)];
     return (link(a) === mine && link(b) === home) || (link(b) === mine && link(a) === home);
   };
+  // 人在页面上说过的，盖过装配包写的；说过以后件转了方向，就当没说
+  const { up: _, ...strain } = strainFor(t, ids, around);
+  const up = upOf(t, own);
+  const volts = own.burden?.volts ?? strain.volts;
   return {
     table: {
       schema: 'pac.table/1', name: '动起来',
       instances: ids.map((id) => {
         const p = t.pieces.find((x) => x.id === id)!;
         const { name, kind, library, extra } = parts.find((x) => x.id === id)!;
-        return { id, file: p.features.sha256, pose: p.pose, label: name, ...(library ? { library } : { kind, ...extra }) };
+        return { id, file: p.features.sha256, pose: p.pose, label: name, ...(library ? { library } : { kind, ...extra }), ...(extra?.mass_g === undefined && extra?.density_gcm3 === undefined && massOf(own.burden?.made?.[p.features.sha256])) };
       }),
       steps: [{ id: '1', action: 'state', installed: ids }],
       joints, poses: Object.fromEntries(Object.entries(own.poses).map(([k, a]) => [k, clean(a)])),
       fixed: own.fixed.filter((id) => ids.includes(id) && !joints.some((j) => j.moves.includes(id))),
-      ...rest, ...strainFor(t, ids, around), ...((used.length || said) && { standard_parts: { ...said, ...Object.fromEntries(used.map((s) => [s, servos[s]])) } }),
+      ...rest, ...strain, ...(up && { up }), ...(volts !== undefined && { volts }), ...((used.length || said) && { standard_parts: { ...said, ...Object.fromEntries(used.map((s) => [s, servos[s]])) } }),
     },
-    motion: { ...motion, ...(held && { load }), rows: own.motion.rows.map((r) => ({ ...r, to: to(r.to) })), ...(own.motion.start !== undefined && { start: to(own.motion.start) }) },
+    motion: { ...motion, ...(held && { load: held }), rows: own.motion.rows.map((r) => ({ ...r, to: to(r.to) })), ...(own.motion.start !== undefined && { start: to(own.motion.start) }) },
   };
 }
 
-const drawn = (t: Table, id: string) => t.pieces.find((p) => p.id === id)!.pose.every((v, i) => v === HERE[i]);
+/** 哪边朝上：人说过的，没说过就照装配包写的。null：没说，或者说过以后件转了方向 */
+export const upOf = (t: Table, own: Own): Vec3 | null => (own.burden?.up ? upNow(t, own.burden) : strainFor(t, standing(t), () => false).up ?? null);
+/** 手上拿几克；null：没说。0 是空手 */
+export function handTo(own: Own, grams: number | null): Own {
+  const { load, ...motion } = own.motion;
+  const { grams: _, ...where } = load ?? { grams: 0 };
+  return { ...own, motion: grams === null ? motion : { ...motion, load: grams ? { ...where, grams: { value: grams, source: 'measured' } } : { grams: 0 } } };
+}
+/** 件多重，或者什么料；null：不算说过 */
+export function madeOf(own: Own, shas: string[], m: Made | null): Own {
+  const rest = Object.fromEntries(Object.entries(own.burden?.made ?? {}).filter(([k]) => !shas.includes(k)));
+  return { ...own, burden: { ...own.burden, made: { ...rest, ...(m && Object.fromEntries(shas.map((s) => [s, m]))) } } };
+}
 /** 一步都没拼、又不在文件里画的位置：照文件摆回去，多半就是拼好的样子 */
 export const scattered = (t: Table) => !t.steps.length && !t.held && t.pieces.some((p) => p.pose.some((v, i) => v !== HERE[i]));

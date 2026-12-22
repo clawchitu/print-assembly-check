@@ -10,6 +10,7 @@ import { NoStage } from '../ui/NoStage';
 import { VIEW_KEY, keep, keptNow } from '../ui/useKept';
 import '../ui/viewer.css';
 import { add, cross, flat, placed, turned, unit } from '../assemble/pose';
+import { SIDES } from './load';
 import { type Joint, nameOf } from './motion';
 import { type Bundle, deg } from './result';
 
@@ -30,9 +31,11 @@ export interface MoveStageProps {
   /** 正在拧的关节，它装在的那一节在哪、现在几度 */
   joint: { j: Joint; base: Pose; now: number; limits: [number | null, number | null] } | null;
   onTurn: (angle: number) => void;
-  onPick: (part: string | null) => void;
+  onPick: (part: string | null, at?: Vec3) => void;
   /** 正在挑转轴：指着哪个件，就把它的孔和轴标出来 */
   pivots?: { list: Pivot[]; onHover: (part: string) => void; onChoose: (p: Pivot) => void; /** 清单里正指着的那一处 */ lit: string | null };
+  /** 正在挑哪面着地：六个面各一个圈，指着哪个就画出那块地。box 是全部件占的方框 */
+  ground?: { box: [Vec3, Vec3]; now: number | null; onChoose: (side: number) => void };
   /** 去拼装页再回来，镜头不变 */
   keep?: boolean;
   /** 要看清的几个件和那一点；空的就是看全部 */
@@ -126,16 +129,42 @@ export function MoveStage(p: MoveStageProps) {
           if (on) p.pivots.onHover(on);
         }}
         onPointerDown={(e) => { tap.current = { x: e.clientX, y: e.clientY }; }}
-        onPointerUp={(e) => { if (viewer && tap.current && Math.hypot(e.clientX - tap.current.x, e.clientY - tap.current.y) < 4) p.onPick(viewer.pick(...local(e))?.name ?? null); }}
+        onPointerUp={(e) => { if (viewer && tap.current && Math.hypot(e.clientX - tap.current.x, e.clientY - tap.current.y) < 4) { const on = viewer.pick(...local(e)); p.onPick(on?.name ?? null, on?.at); } }}
       />
       {viewer && geometry && !bad && p.joint && <Arc viewer={viewer} {...p.joint} onTurn={p.onTurn} local={local} />}
       {viewer && geometry && !bad && p.pivots && p.pivots.list.map((q) => {
         const { x, y } = viewer.project(q.at);
         return <button key={`${q.instance}/${q.feature}`} className={p.pivots!.lit === q.feature ? 'mv-pivot lit' : 'mv-pivot'} title={q.name} aria-label={`在这里转：${q.name}`} style={{ transform: `translate(${x - 11}px, ${y - 11}px)` }} onClick={() => p.pivots!.onChoose(q)} />;
       })}
+      {viewer && geometry && !bad && p.ground && <Ground viewer={viewer} {...p.ground} />}
       {viewer && geometry && !bad && p.labels.length > 0 && <LabelLayer viewer={viewer} labels={p.labels} />}
       {bad && <NoStage insets={insets} label="会动的零件" />}
       {!geometry && !bad && <div className="viewer-note" style={insets}><p className="muted" role="status">正在取模型…</p></div>}
+    </div>
+  );
+}
+
+/** 六个面各一个圈；指着的、选好的那面画一块地 */
+function Ground({ viewer, box: [lo, hi], now, onChoose }: NonNullable<MoveStageProps['ground']> & { viewer: Viewer }) {
+  const [on, setOn] = useState<number | null>(null);
+  const mid = lo.map((v, k) => (v + hi[k]) / 2) as Vec3;
+  const half = lo.map((v, k) => (hi[k] - v) / 2) as Vec3;
+  const room = Math.max(...half) * 0.15;
+  const side = (n: number) => {
+    const k = SIDES[n].findIndex(Boolean);
+    const [a, b] = [0, 1, 2].filter((i) => i !== k);
+    const at = mid.map((v, i) => (i === k ? v + SIDES[n][k] * half[k] : v)) as Vec3;
+    const corner = (x: number, y: number) => viewer.project(at.map((v, i) => (i === a ? v + x * (half[a] + room) : i === b ? v + y * (half[b] + room) : v)) as Vec3);
+    return { mid: viewer.project(add(at, SIDES[n], room)), quad: [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)].map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' ') };
+  };
+  const shown = on ?? now;
+  return (
+    <div className="mv-arc mv-ground">
+      {shown !== null && <svg aria-hidden="true"><polygon points={side(shown).quad} /></svg>}
+      {SIDES.map((_, n) => {
+        const { x, y } = side(n).mid;
+        return <button key={n} className={now === n ? 'mv-pivot lit' : 'mv-pivot'} title="这面着地" aria-pressed={now === n} aria-label={`第 ${n + 1} 面着地`} style={{ transform: `translate(${x - 11}px, ${y - 11}px)` }} onPointerEnter={() => setOn(n)} onPointerLeave={() => setOn(null)} onFocus={() => setOn(n)} onBlur={() => setOn(null)} onClick={() => onChoose(n)} />;
+      })}
     </div>
   );
 }

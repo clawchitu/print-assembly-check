@@ -20,6 +20,8 @@ export interface Strain {
   spare: Set<CheckedItem>;
   /** 缺什么 */
   lacks: string[];
+  /** 线没写，在这一页上也填不了 */
+  noWire: boolean;
   /** 都过了怎么说 */
   good: string[];
   /** 手上拿着东西 */
@@ -40,8 +42,8 @@ export function holds(load: Motion['load']): boolean {
 /** 引擎永远不会查的那两条：编号要一模一样、没查、没带明细。人起的编号可能也叫 dynamic、pinch 开头 */
 const NEVER = ['motion.torque.dynamic', 'motion.wire.pinch'];
 
-/** nowhere：这张台面上没地方填重量和电压，缺的不一条条说。holding：手上拿着东西，看动作里写的，不看结果 */
-export function strainOf(items: CheckedItem[], joints: Joint[], nowhere = false, holding = false): Strain {
+/** fill：缺的重量、电压在这一页上能填；线还填不了，单说一行。holding：手上拿着东西，看动作里写的，不看结果 */
+export function strainOf(items: CheckedItem[], joints: Joint[], fill = false, holding = false): Strain {
   const of = (kind: string) => items.filter((i) => i.id.startsWith(`motion.${kind}`));
   const spare = new Set(items.filter((i) => NEVER.includes(i.id) && i.status === 'unchecked' && !Object.keys(i.details ?? {}).length));
   const torques = of('torque.').filter((i) => !spare.has(i)).map((i) => ({ i, d: i.details as unknown as Torque }));
@@ -49,12 +51,8 @@ export function strainOf(items: CheckedItem[], joints: Joint[], nowhere = false,
   const none = items.find((i) => i.id === 'motion.wire');
   const quiet = new Set([...spare, ...(none ? [none] : [])]);
   const never = spare.size ? `起步急停的冲力、摩擦、夹东西的力${wires.length ? '、线会不会被夹、磨到' : ''}` : '';
-  const empty: Strain = { fails: [], most: null, quiet, never, spare, lacks: [], good: [], holding, by: '' };
+  const empty: Strain = { fails: [], most: null, noWire: false, quiet, never, spare, lacks: [], good: [], holding, by: '' };
   if (!torques.length && !wires.length) return { ...empty, most: { mark: 'unchecked', text: '舵机托不托得住、线够不够长没查' } };
-  if (nowhere) {
-    const all = [...torques, ...wires].map(({ i }) => i);
-    return { ...empty, quiet: new Set([...quiet, ...all]), most: { mark: 'unchecked', text: '舵机托不托得住、线够不够长：网页上还填不了重量和电压，没查' } };
-  }
   const name = (id: string) => { const j = joints.find((x) => x.id === id); return j ? nameOf(j) : id; };
   torques.sort((x, y) => rank(x.i) - rank(y.i) || (y.d.part_of_allowed ?? -1) - (x.d.part_of_allowed ?? -1));
   const fails = [
@@ -86,14 +84,15 @@ export function strainOf(items: CheckedItem[], joints: Joint[], nowhere = false,
   if (most?.mark === 'unchecked') quiet.add(lead!.i);
 
   const any = (f: (d: Torque) => boolean | undefined) => torques.some(({ i, d }) => i.status === 'unchecked' && f(d));
+  const noWire = !!none || wires.some(({ d }) => d.why?.some((w) => w.startsWith('没写')));
   const lacks = [
-    any((d) => d.why?.some((w) => w.includes('（up）'))) && '朝上', any((d) => d.volts === null) && '电压', any((d) => d.missing?.some((m) => m.what.startsWith('重量'))) && '重量',
-    any((d) => d.load_g === null) && '手上拿多重', (none || wires.some(({ d }) => d.why?.some((w) => w.startsWith('没写')))) && '线',
+    any((d) => d.why?.some((w) => w.includes('（up）'))) && '朝上', any((d) => d.volts === null) && '电压', any((d) => d.missing?.some((m) => m.what.startsWith('重量') && !(fill && m.wire))) && '重量',
+    any((d) => d.load_g === null) && '手上拿多重', noWire && !fill && '线',
   ].filter((x) => typeof x === 'string');
   const first = torques[0]?.d;
   const passed = (all: { i: CheckedItem }[]) => all.length > 0 && all.every(({ i }) => i.status === 'pass');
   return {
-    fails, most, quiet, never, spare, lacks, good: [...(passed(torques) ? [joints.some((j) => !j.follows && !j.servo) ? '选了舵机的几个托得住（估）' : '舵机托得住（估）'] : []), ...(passed(wires) ? ['线够长'] : [])],
+    fails, most, noWire: noWire && fill, quiet, never, spare, lacks, good: [...(passed(torques) ? [joints.some((j) => !j.follows && !j.servo) ? '选了舵机的几个托得住（估）' : '舵机托得住（估）'] : []), ...(passed(wires) ? ['线够长'] : [])],
     holding,
     by: first?.volts && typeof first.load_g === 'number' ? `按 ${first.volts} V、${first.load_g ? `手上拿 ${first.load_g} 克` : '空手'}算` : '',
   };

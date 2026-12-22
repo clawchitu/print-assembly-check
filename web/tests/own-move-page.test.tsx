@@ -278,6 +278,48 @@ describe('松手就查', () => {
   });
 });
 
+describe('重量和电压', () => {
+  it('没填说补什么，点去补就到；人说过的才交，改了旧结果就不算', async () => {
+    const pull = { volts: null, load_g: null, why: ['没写哪边朝上（up）'], missing: [{ what: '重量' }], joint: 'j1' };
+    fake.o.move = () => report([item('clear', 'pass'), item('gap', 'pass'), { ...item('torque.j1', 'unchecked', pull) }, item('wire', 'unchecked')]);
+    await open();
+    await shoulder();
+    press('对，就这些');
+    press('没有舵机');
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /SC09/ }));
+    press('设好了');
+    row(30);
+    await until(() => expect(card()).toContain('补上朝上、电压、重量等 4 样，再查'));
+    expect(card()).toContain('线够不够长没查：线要写在装配包里');
+    expect(fake.moved.at(-1).table).not.toHaveProperty('up');
+    press('去补');
+    // 都没说：没有一个是选着的
+    expect(document.querySelectorAll('.mv-setup [aria-pressed=true], .mv-ground [aria-pressed=true]')).toHaveLength(0);
+    press('第 1 面着地');
+    press('6 V');
+    press('空手');
+    press(/都是打印的/);
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'PETG' }));
+    type('screw一个几克', '0.4');
+    const sent = fake.moved.length;
+    press('好了');
+    expect(head()).toBe('正在查…');
+    await until(() => expect(fake.moved.length).toBe(sent + 1));
+    const { table, motion } = fake.moved.at(-1);
+    expect([table.up, table.volts, motion.load]).toEqual([[0, 0, 1], 6, { grams: 0 }]);
+    const mine = Object.fromEntries(table.instances.map((x: any) => [x.label, x]));
+    expect([mine.arm.density_gcm3.value, mine.screw.mass_g.value, mine.foot.density_gcm3]).toEqual([1.25, 0.4, undefined]);
+    // 撤销一样，还留在这一页
+    press('重量和电压 ›');
+    press('撤销');
+    expect((screen.getByLabelText('screw一个几克') as HTMLInputElement).value).toBe('');
+    // 拿着东西：没点拿在哪以前，圈收起来，等人点
+    type('手上拿几克', '100');
+    expect(head()).toBe('点一下手上的东西在哪');
+    expect(document.querySelector('.mv-ground')).toBeNull();
+  });
+});
+
 describe('刷新不丢', () => {
   /** 关了这一页再打开：内存里的都没了 */
   const reload = async () => {

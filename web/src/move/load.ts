@@ -1,0 +1,91 @@
+// 舵机托不托得住要的几样：哪面着地、舵机用几伏、件多重、手上拿多重。人说过的才交给引擎，没说的它报未查。
+import type { Known } from '../assemble/ask';
+import type { Item, Servo } from '../assemble/library';
+import { turned } from '../assemble/pose';
+import type { Table } from '../assemble/table';
+import type { Pose, Vec3 } from '../model/types';
+import type { Joint } from './motion';
+
+export type Stuff = 'pla' | 'petg' | 'abs' | 'tpu' | 'steel';
+interface Dim { value: number; source: string; range?: [number, number]; note?: string }
+/** g/cm³。同一种料各家不一样，上下限是查到的最小和最大；引擎按「0 到实心」算，看的是上限 */
+const POLYMAKER = 'wiki.polymaker.com 的 Technical Data at a Glance，各款里最小和最大的';
+export const STUFF: Record<Stuff, { name: string; density: Dim }> = {
+  pla: { name: 'PLA', density: { value: 1.24, source: 'estimated', range: [1.17, 1.37], note: POLYMAKER } },
+  petg: { name: 'PETG', density: { value: 1.25, source: 'estimated', range: [1.24, 1.3], note: POLYMAKER } },
+  abs: { name: 'ABS、ASA', density: { value: 1.04, source: 'estimated', range: [1.04, 1.13], note: POLYMAKER } },
+  tpu: { name: 'TPU', density: { value: 1.21, source: 'estimated', range: [1.16, 1.22], note: POLYMAKER } },
+  steel: { name: '钢', density: { value: 7.81, source: 'estimated', range: [7.67, 8], note: '轴承钢 100Cr6：Lucefin 的材料卡写 7.81，totalmateria.com 写 7.67～8' } },
+};
+export type Made = { grams: number } | { of: Stuff };
+/** 人说过的。没说过的不在里面 */
+export interface Burden {
+  /** 哪边朝上，台面坐标；stood：说的时候各个件怎么摆的 */
+  up?: { dir: Vec3; stood: Record<string, Pose> };
+  /** 电池快用完时几伏 */
+  volts?: number;
+  /** 零件文件的指纹 → 多重，或者什么料：同一个文件的一样重 */
+  made?: Record<string, Made>;
+}
+
+/** 六个面，朝外：点哪个，哪个着地 */
+export const SIDES: Vec3[] = [[0, 0, -1], [0, 0, 1], [0, -1, 0], [0, 1, 0], [-1, 0, 0], [1, 0, 0]];
+const AXES: Vec3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+/** 说过以后，那时在台上的件一个都没转过方向，才还算数 */
+export function upNow(t: Table, b: Burden | undefined): Vec3 | null {
+  if (!b?.up) return null;
+  const { dir, stood } = b.up;
+  const still = t.pieces.filter((p) => Object.hasOwn(stood, p.id));
+  return still.length && still.every((p) => AXES.every((v) => { const [x, y] = [turned(p.pose, v), turned(stood[p.id], v)]; return x.every((n, i) => Math.abs(n - y[i]) < 1e-6); })) ? dir : null;
+}
+export const standOn = (t: Table, ids: string[], side: Vec3): NonNullable<Burden['up']> => ({ dir: side.map((v) => -v || 0) as Vec3, stood: Object.fromEntries(t.pieces.filter((p) => ids.includes(p.id)).map((p) => [p.id, p.pose])) });
+
+/** 哪些件的重量用得着：有舵机的关节带着转的，一路带到头 */
+export function carried(joints: Joint[], ids: string[]): string[] {
+  const holder = (part: string) => joints.find((j) => j.moves.includes(part));
+  const driven = (j: Joint) => j.servo ?? joints.find((x) => x.id === j.follows?.joint)?.servo;
+  return ids.filter((id) => {
+    for (let j = holder(id), n = 0; j && n <= joints.length; j = holder(j.base), n++) if (driven(j)) return true;
+    return false;
+  });
+}
+const weighed = (i: Item) => i.sizes.some((s) => s.name === '重');
+export interface Row {
+  sha: string;
+  name: string;
+  /** 台上有几个一样的 */
+  count: number;
+  said: Made | null;
+  /** 体积准，说得出是什么料就够；不准的只能称 */
+  exact: boolean;
+  /** 买来的：螺丝、销、轴承。别的多半是打印的，可是要人说 */
+  bought: boolean;
+}
+/** 还要人说多重的，一个文件一行。装配包里写了的、库里有的不列 */
+export function rowsOf(t: Table, joints: Joint[], ids: string[], parts: Known[], items: Item[], b: Burden | undefined): Row[] {
+  const out = new Map<string, Row>();
+  for (const id of carried(joints, ids)) {
+    const { name, kind, library, extra } = parts.find((p) => p.id === id)!;
+    const item = library ? items.find((i) => i.id === library) : undefined;
+    // 库还没取到，不知道它有没有重量、准不准：先不问
+    if (library && !item) continue;
+    if (item ? weighed(item) : extra?.mass_g !== undefined || extra?.density_gcm3 !== undefined) continue;
+    const { sha256: sha } = t.pieces.find((p) => p.id === id)!.features;
+    const was = out.get(sha);
+    if (was) was.count++;
+    else out.set(sha, { sha, name, count: 1, said: b?.made?.[sha] ?? null, exact: (item?.model ?? extra?.model ?? 'exact') !== 'schematic', bought: !!library || kind !== 'printed' });
+  }
+  return [...out.values()];
+}
+/** 写进台面的那一件 */
+export function massOf(m: Made | undefined): { mass_g?: Dim; density_gcm3?: Dim } {
+  if (!m) return {};
+  return 'of' in m ? { density_gcm3: STUFF[m.of].density } : { mass_g: { value: m.grams, source: 'measured', note: '在网页上填的' } };
+}
+
+/** 用到的舵机各有几伏的堵转力矩；给不出的写是谁没有 */
+export function voltsOf(joints: Joint[], servos: Record<string, Servo>, names: Record<string, string>): { volts: number; lacks: string[] }[] {
+  const used = [...new Set(joints.flatMap((j) => j.servo ?? []))];
+  const has = (id: string) => Object.keys(servos[id]?.stall_kgcm ?? {});
+  return [...new Set(used.flatMap(has))].sort((x, y) => Number(x) - Number(y)).map((v) => ({ volts: Number(v), lacks: used.filter((id) => !has(id).includes(v)).map((id) => names[id] ?? id) }));
+}

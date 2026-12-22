@@ -1,0 +1,114 @@
+// 重量和电压：人说过的才交，说过以后变了的不算；哪些件要问。
+import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { Known } from '../src/assemble/ask';
+import type { Item } from '../src/assemble/library';
+import { HERE, moved } from '../src/assemble/pose';
+import { type Table, start } from '../src/assemble/table';
+import { usable } from '../src/assemble/valid';
+import type { Pose } from '../src/model/types';
+import { SIDES, STUFF, carried, rowsOf, standOn, upNow, voltsOf } from '../src/move/load';
+import { EMPTY, type Own, askMove, handTo, jointsOf, madeOf, standing, upOf } from '../src/move/own';
+import { arm } from './arm-parts';
+
+const table = (): Table => start({ pieces: arm(), held: null, steps: [] }).now;
+const all = arm().map((p) => p.id);
+const parts: Known[] = all.map((id) => ({ id, name: id, kind: id === 'screw' ? 'standard' : 'printed' }));
+const joint = (id: string, at: string, feature: string, base: string, moves: string[], servo?: string) => ({ id, label: id, on: { instance: at, feature }, base, moves, limits: [null, null] as [null, null], ...(servo && { servo }), from: { axis: 'person' as const, moves: 'person' as const } });
+const own: Own = { ...EMPTY, seen: all, fixed: ['bead'], joints: [joint('j1', 'arm', 'h1', 'foot', ['arm', 'cover', 'screw', 'pad'], 'sc09'), joint('j2', 'fore', 's1', 'arm', ['fore'])], motion: { ...EMPTY.motion, rows: [{ to: { j1: 20 }, seconds: 2 }] } };
+const servos = { sc09: { stall_kgcm: { '4.8': { value: 1.9, source: 'estimated' }, '6': { value: 2.3, source: 'estimated' } } }, sts: { stall_kgcm: { '6': { value: 16, source: 'drawing' }, '7.4': { value: 19.5, source: 'estimated' } } } };
+const ask = (o: Own, t = table()) => askMove(t, o, parts, servos)!;
+/** 躺倒 */
+const LAID: Pose = [1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0];
+const turn = (t: Table, id: string, pose: Pose) => ({ ...t, pieces: t.pieces.map((p) => (p.id === id ? { ...p, pose } : p)) });
+
+describe('哪面着地', () => {
+  const up = standOn(table(), all, SIDES[2]);
+  const said = { ...own, burden: { up } };
+  it('没点过不交，点了交反方向', () => {
+    expect(ask(own).table).not.toHaveProperty('up');
+    expect(ask(said).table.up).toEqual([0, 1, 0]);
+  });
+  it('说过以后有一个件转了方向，就不算了；只是平着挪、拿走一个、新来一个的还算', () => {
+    const t = table();
+    for (const id of ['foot', 'fore', 'bead']) expect(upNow(turn(t, id, LAID), { up })).toBeNull();
+    expect(ask(said, turn(t, 'bead', LAID)).table).not.toHaveProperty('up');
+    expect(upNow(turn(t, 'foot', moved(HERE, [5, 0, 0])), { up })).toEqual([0, 1, 0]);
+    expect(upNow({ ...t, pieces: t.pieces.slice(1) }, { up })).toEqual([0, 1, 0]);
+    expect(upNow({ ...t, pieces: [...t.pieces, { ...t.pieces[0], id: 'new', pose: LAID }] }, { up })).toEqual([0, 1, 0]);
+    expect(upNow({ ...t, pieces: t.pieces.map((p) => ({ ...p, id: `${p.id}2` })) }, { up })).toBeNull();
+  });
+  it('装配包写了的先用包里的；人说过的盖过它，说过又不算了的不退回包里的', () => {
+    const t: Table = { ...table(), book: { name: '包', up: [0, 0, 1], volts: 6 } };
+    expect([upOf(t, own), ask(own, t).table.volts]).toEqual([[0, 0, 1], 6]);
+    expect([upOf(t, said), ask({ ...said, burden: { up, volts: 7.4 } }, t).table.volts]).toEqual([[0, 1, 0], 7.4]);
+    expect(upOf(turn(t, 'pad', LAID), said)).toBeNull();
+    expect(ask(said, turn(t, 'pad', LAID)).table).not.toHaveProperty('up');
+  });
+});
+
+describe('件多重', () => {
+  const js = () => jointsOf(table(), own);
+  const rows = (o: Own, ps = parts, items: Item[] = []) => rowsOf(table(), js(), standing(table()), ps, items, o.burden);
+  it('只问有舵机的关节带着的，外面那节没有舵机也算；没有舵机的不问', () => {
+    expect(carried(js(), all)).toEqual(['arm', 'cover', 'screw', 'pad', 'fore']);
+    expect(carried(js().map(({ servo: _, ...j }) => j), all)).toEqual([]);
+    // 跟着有舵机的转，也是那个舵机带着
+    expect(carried([{ ...js()[0], moves: ['arm'] }, { ...js()[1], servo: undefined, base: 'foot', follows: { joint: 'j1', ratio: 1 } }], ['fore', 'foot'])).toEqual(['fore']);
+  });
+  it('没说的不交，不当成打印的；说了是什么料交密度和范围，称过的交克数', () => {
+    const blank = ask(own).table.instances as any[];
+    expect(blank.every((i) => !('mass_g' in i) && !('density_gcm3' in i))).toBe(true);
+    expect(rows(own).map((r) => [r.name, r.said, r.bought])).toEqual([['arm', null, false], ['cover', null, false], ['screw', null, true], ['pad', null, false], ['fore', null, false]]);
+    const o = madeOf(madeOf(own, ['sha-arm', 'sha-pad'], { of: 'pla' }), ['sha-pad'], { grams: 3.5 });
+    const got = Object.fromEntries((ask(o).table.instances as any[]).map((i) => [i.id, i]));
+    expect(got.arm.density_gcm3).toEqual(STUFF.pla.density);
+    expect(got.pad).toMatchObject({ mass_g: { value: 3.5, source: 'measured' } });
+    expect(got.pad.density_gcm3).toBeUndefined();
+    expect(got.cover.mass_g ?? got.cover.density_gcm3).toBeUndefined();
+    expect(rows(madeOf(o, ['sha-pad'], null))[3].said).toBeNull();
+  });
+  it('装配包写了的不问、不盖；库里有的不问；示意的不能按料算；库没取到先不问', () => {
+    const item = (id: string, model: string, sizes: string[]) => ({ id, model, sizes: sizes.map((name) => ({ name })) }) as unknown as Item;
+    const mixed = parts.map((p): Known => ({ ...p, ...({ arm: { extra: { mass_g: 9 } }, cover: { library: 'servo' }, screw: { library: 'pa2' }, pad: { library: 'gone' }, fore: { extra: { model: 'schematic' } } } as Record<string, Partial<Known>>)[p.id] }));
+    expect(rows(own, mixed, [item('servo', 'schematic', ['重']), item('pa2', 'schematic', ['长'])]).map((r) => [r.name, r.exact])).toEqual([['screw', false], ['fore', false]]);
+    const o = madeOf(own, ['sha-arm'], { grams: 1 });
+    expect((askMove(table(), o, mixed, servos)!.table.instances as any[]).find((i) => i.id === 'arm').mass_g).toBe(9);
+  });
+  it('一样的件一行，写几个', () => {
+    const t = table();
+    const two = { ...t, pieces: t.pieces.map((p) => (p.id === 'pad' ? { ...p, features: { ...p.features, sha256: 'sha-cover' } } : p)) };
+    expect(rowsOf(two, js(), all, parts, [], undefined).map((r) => [r.name, r.count])).toEqual([['arm', 1], ['cover', 2], ['screw', 1], ['fore', 1]]);
+  });
+});
+
+it('电压只给用到的舵机都有数的；少谁说谁', () => {
+  const js = [{ servo: 'sc09' }, { servo: 'sts' }, {}] as any[];
+  expect(voltsOf(js, servos, { sc09: 'SC09', sts: 'STS' })).toEqual([{ volts: 4.8, lacks: ['STS'] }, { volts: 6, lacks: [] }, { volts: 7.4, lacks: ['SC09'] }]);
+  expect(voltsOf([], servos, {})).toEqual([]);
+});
+
+it('手上拿的：空手是 0 克；拿在哪跟着那个件走；件拿走了就不交', () => {
+  expect(ask(handTo(own, 0)).motion.load).toEqual({ grams: 0 });
+  const held = handTo(own, 100);
+  const at: Own = { ...held, motion: { ...held.motion, load: { ...held.motion.load!, on: 'fore', at: [90, 0, 7] } } };
+  expect(ask(at).motion.load).toEqual({ grams: { value: 100, source: 'measured' }, on: 'fore', at: [90, 0, 7] });
+  expect(ask(at, turn(table(), 'fore', moved(HERE, [0, 0, 4]))).motion.load!.at).toEqual([90, 0, 11]);
+  // 换个克数，拿的地方不变
+  expect(ask(handTo(at, 50)).motion.load).toMatchObject({ on: 'fore', at: [90, 0, 7], grams: { value: 50 } });
+  expect(ask(handTo(at, null)).motion.load).toBeUndefined();
+  expect(ask(at, { ...table(), pieces: table().pieces.filter((p) => p.id !== 'fore') }).motion.load).toBeUndefined();
+});
+
+it('存下来的台面：写得不对的不收', () => {
+  const bench = (burden: unknown) => ({ schema: 'pac.bench/1', count: 0, parts: [{ id: 'a', name: 'a', kind: 'printed', sha256: 'x' }], pieces: [], steps: [], own: { ...EMPTY, burden } });
+  expect(usable(bench({ up: standOn(table(), all, SIDES[0]), volts: 6, made: { x: { of: 'pla' }, y: { grams: 2 } } }))).toBe(true);
+  for (const bad of [{ up: { dir: [0, 1] } }, { up: { dir: [0, 0, 1], stood: { a: [1] } } }, { volts: '6' }, { volts: 0 }, { made: { x: { of: 'toString' } } }, { made: { x: { grams: -1 } } }, { made: { x: {} } }]) expect(usable(bench(bad))).toBe(false);
+});
+
+it('页面上认的「重」就是库里那一栏：有舵机的重量，螺丝没有', () => {
+  const { groups } = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../public/library/library.json'), 'utf8'));
+  const has = (family: string) => groups.filter((g: any) => g.family === family).flatMap((g: any) => g.items).map((i: any) => i.sizes.some((s: any) => s.name === '重'));
+  expect([has('servo').every(Boolean), has('screw').some(Boolean)]).toEqual([true, false]);
+});

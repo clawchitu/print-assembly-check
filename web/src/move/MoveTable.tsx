@@ -2,8 +2,8 @@
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { HERE } from '../assemble/pose';
 import { severity } from '../model/model';
-import type { Role } from '../model/scene';
-import type { Pose } from '../model/types';
+import type { Label, Role } from '../model/scene';
+import type { Pose, Vec3 } from '../model/types';
 import { useNarrow, useRect } from '../pages/useLayout';
 import { back, setupPath } from '../route';
 import type { Insets } from '../three/viewer';
@@ -15,7 +15,7 @@ import { type Stop, Sheet } from '../ui/Sheet';
 import { StatusMark } from '../ui/StatusMark';
 import { MotionFiles } from './MotionFiles';
 import { MotionText } from './MotionText';
-import { MoveStage, type Pivot } from './MoveStage';
+import { MoveStage, type MoveStageProps, type Pivot } from './MoveStage';
 import { Timeline } from './Timeline';
 import { type Angles, type Joint, type Motion, angleAt, anglesOf, driven, legsOf, linksOf, nameOf, posesOf, secondsOf, times } from './motion';
 import { type Bundle, type MotionReport, type Now, deg, itemMark, sec, tell, turnsText } from './result';
@@ -34,7 +34,9 @@ export interface Setting {
   /** 没有就是还在挑孔 */
   joint: { j: Joint; now: number; limits: [number | null, number | null]; onTurn: (v: number) => void } | null;
   role: (part: string) => Role;
-  onPick: (part: string | null) => void;
+  onPick: (part: string | null, at?: Vec3) => void;
+  ground?: MoveStageProps['ground'];
+  labels?: Label[];
   pivots?: { list: Pivot[]; onHover: (part: string) => void; onChoose: (p: Pivot) => void; lit: string | null };
   left: ReactNode;
   side: ReactNode;
@@ -62,6 +64,8 @@ export interface MoveTableProps {
     onJoint: (id: string) => void;
     /** 引擎说不知道跟谁走的：去问 */
     onAsk: (parts: string[]) => void;
+    /** 去填重量和电压 */
+    onLoad: () => void;
     foot: ReactNode;
     undo: ReactNode;
     setting: Setting | null;
@@ -232,11 +236,11 @@ export function MoveTable({ data, motion, onChange, checked, onOwn, own: mine }:
   const bad = onHit ? hit!.joints : [];
   const stage = (
     <MoveStage
-      data={data} at={at} role={role} asking={setting?.asking} labels={labels} look={look} insets={insets}
+      data={data} at={at} role={role} asking={setting?.asking} labels={setting?.labels ?? labels} look={look} insets={insets}
       joint={active && !narrow ? { j: active, base: links.get(holding(active.base)?.id ?? '') ?? HERE, now: shown[active.id], limits: turning?.limits ?? active.limits ?? [null, null] } : null}
-      onTurn={(v) => (turning ? turning.onTurn(v) : turn(active!.id, v))} pivots={setting?.pivots} keep={!!mine}
-      onPick={(part) => {
-        if (setting) return setting.onPick(part);
+      onTurn={(v) => (turning ? turning.onTurn(v) : turn(active!.id, v))} pivots={setting?.pivots} ground={setting?.ground} keep={!!mine}
+      onPick={(part, at) => {
+        if (setting) return setting.onPick(part, at);
         const j = part ? holding(part) : undefined;
         pick(j ? j.follows?.joint ?? j.id : null);
       }}
@@ -263,7 +267,7 @@ export function MoveTable({ data, motion, onChange, checked, onOwn, own: mine }:
         // 细节在下面，点开就滚过去
         if (on) setTimeout(() => root.current?.querySelector('.gist-toggle')?.scrollIntoView?.({ block: 'start' }), narrow ? 350 : 0);
       }} plain={!told.items.length}
-      act={told.better ? <button className="btn" onClick={() => { setUndo({ from: motion, to: told.better! }); load(told.better!); }}>改成这样</button> : undo?.to === motion ? <button className="btn" onClick={() => load(undo.from)}>改回去</button> : mine && told.fix ? <button className="btn" onClick={() => ('ask' in told.fix! ? mine.onAsk(told.fix.ask) : mine.onJoint(told.fix!.joint))}>{'ask' in told.fix ? '去说' : '去改'}</button> : mine ? mine.act : !told.items.length && <p className="mv-acts"><a className="btn" href={setupPath()} target="_blank" rel="noreferrer">怎么装</a><button className="btn" onClick={() => load(base)}>改回去</button></p>}
+      act={told.better ? <button className="btn" onClick={() => { setUndo({ from: motion, to: told.better! }); load(told.better!); }}>改成这样</button> : undo?.to === motion ? <button className="btn" onClick={() => load(undo.from)}>改回去</button> : mine && told.fix ? <button className="btn" onClick={() => ('ask' in told.fix! ? mine.onAsk(told.fix.ask) : 'load' in told.fix! ? mine.onLoad() : mine.onJoint(told.fix!.joint))}>{'ask' in told.fix ? '去说' : 'load' in told.fix ? '去补' : '去改'}</button> : mine ? mine.act : !told.items.length && <p className="mv-acts"><a className="btn" href={setupPath()} target="_blank" rel="noreferrer">怎么装</a><button className="btn" onClick={() => load(base)}>改回去</button></p>}
       foot={<>{told.never && <p className="small muted mv-never">{told.never}</p>}{told.items.length > 0 && !opened && <CopyButton text={() => copyText(data, motion, told)} />}</>}
     >
       {told.by && <p className="small muted mv-by">{told.by}</p>}

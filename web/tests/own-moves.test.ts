@@ -474,7 +474,7 @@ describe('跟着别的关节转的', () => {
     for (const bad of [0, NaN, Infinity, 101]) expect(ratioTo(t(), own, 'j2', bad)).toBe(own);
   });
 });
-it('手上拿的、朝上、电压、线照着交；拿着的件拿走了、挪开了就不交重量，线只留长短', () => {
+it('手上拿的、朝上、电压、线照着交；拿着的件挪开了，拿的地方跟着走；线只留长短', () => {
   const load = { grams: 100, on: 'arm', at: [1, 2, 3] as [number, number, number] };
   const book = { name: 'x', up: [0, 0, 1] as [number, number, number], volts: 6, wires: [{ id: 'w', length: 300, points: [{ on: 'arm', at: [0, 0, 0] as [number, number, number] }] }] };
   const own: Own = { ...add(EMPTY, 'arm', 'h1').own, lost: [], motion: { ...EMPTY.motion, load, rows: [{ to: { j1: 20 } }] } };
@@ -484,6 +484,6 @@ it('手上拿的、朝上、电压、线照着交；拿着的件拿走了、挪�
   expect(asked.motion.load).toEqual(load);
   const off = { ...at, pieces: at.pieces.map((p) => (p.id === 'arm' ? { ...p, pose: moved(p.pose, [0, 0, 3]) } : p)) };
   const less = askMove(off, own, parts, {})!;
-  expect(less.motion.load).toBeUndefined();
+  expect(less.motion.load!.at).toEqual([1, 2, 6]);
   expect(less.table.wires).toEqual([{ id: 'w', length: 300 }]);
 });

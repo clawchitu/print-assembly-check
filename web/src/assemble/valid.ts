@@ -1,4 +1,5 @@
 // 存下来的台面收不收。文件可能是别人改过的、旧版的、写了一半的：摆不出来的不收，免得打开就坏、刷新还坏，还盖掉原来的。
+import { STUFF } from '../move/load';
 import type { Own } from '../move/own';
 import type { Book } from './package';
 import type { Saved } from './saved';
@@ -27,6 +28,12 @@ const step = (known: Test) => has({
   said: maybe(has({ action: maybe(text), dir: maybe(vec), hold: maybe(list(text)), snug: maybe(list(text)), fits: maybe(map(text)), holes: maybe(map(text)) })),
   air: maybe(has({ mm: num, by: who, at: place, for: maybe(num) })),
 });
+/** 哪面着地、几伏、件多重，人在页面上说过的 */
+const above = (x: unknown) => num(x) && (x as number) > 0;
+const burden = has({
+  up: maybe(has({ dir: vec, stood: map(list(num, 12, 12)) })), volts: maybe(above),
+  made: maybe(map((x) => (isObject(x) && 'of' in x ? Object.hasOwn(STUFF, String(x.of)) : has({ grams: above })(x)))),
+});
 const names = maybe(map(isObject));
 const wheel = has({ part: text, axis: maybe(axis), axis_hole: maybe(text) });
 const book = has({
@@ -44,7 +51,7 @@ const joint = has({
   from: (x) => has({ axis: who, moves: who })(x) && map(who)(x),
 });
 const own: Test = (x) => {
-  if (!has({ joints: list(joint), fixed: list(text), lost: list(text), told: list(text), seen: list(text), poses: map(angles) })(x)) return false;
+  if (!has({ joints: list(joint), fixed: list(text), lost: list(text), told: list(text), seen: list(text), poses: map(angles), burden: maybe(burden) })(x)) return false;
   const { poses, joints, motion } = x as Own;
   const to: Test = (p) => (typeof p === 'string' ? Object.hasOwn(poses, p) : angles(p));
   const time = (least: number): Test => maybe((v) => num(v) && (v as number) >= least);

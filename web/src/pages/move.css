@@ -126,6 +126,14 @@
 .mv-check[aria-checked='true'] i { border-color: var(--accent); background: var(--accent); color: var(--on-solid); }
 .mv-spots { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
 .mv-spots .btn { height: 28px; padding: 0 8px; }
+/* 装在 .mv-arc 里：svg 不挡，圈点得到 */
+.mv-ground polygon { fill: color-mix(in srgb, var(--accent) 16%, transparent); stroke: var(--accent); stroke-width: 1.6; stroke-dasharray: 6 4; }
+.mv-ground .mv-pivot { pointer-events: auto; }
+.mv-volts { display: flex; flex-wrap: wrap; gap: 6px; }
+.mv-weigh li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; padding: 6px 0; }
+.mv-weigh li > :first-child { overflow-wrap: anywhere; }
+.mv-weigh .mv-num input { width: 56px; }
+.mv-weigh li > div { display: flex; align-items: center; gap: 6px; }
 .mv-pivot { position: absolute; left: 0; top: 0; width: 22px; height: 22px; border: 2px solid var(--accent); border-radius: 50%; background: color-mix(in srgb, var(--surface) 70%, transparent); cursor: pointer; }
 .mv-pivot::after { content: ''; position: absolute; inset: 6px; border-radius: 50%; background: var(--accent); }
 .mv-pivot:hover, .mv-pivot.lit, .mv-pivot:focus-visible { background: var(--accent); }
