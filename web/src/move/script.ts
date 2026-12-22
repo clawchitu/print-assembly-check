@@ -143,6 +143,8 @@ export function toText(m: Pick<Motion, 'start' | 'rows'>, { joints }: Pick<Known
   return out.join('\n');
 }
 
+/** 表头里的名字：逗号这些是分格的，换成空格；读回来照一样的规矩对 */
+const cell = (s: string) => s.replace(/[,，;\t\n"]/g, ' ');
 /** 「时间, 肩, 肘」一张表：点和点之间按直线连 */
 export function fromTimes(text: string, { joints }: Pick<Known, 'joints'>): Pick<Motion, 'start' | 'rows'> {
   const own = driven(joints);
@@ -150,7 +152,7 @@ export function fromTimes(text: string, { joints }: Pick<Known, 'joints'>): Pick
   const [top, ...body] = lines;
   if (!top || body.length < 2) throw new ScriptError(0, '至少要一行名字、两行数：第一行写「时间, 肩, 肘」，下面每行一个时刻');
   const ids = top.cells.slice(1).map((c) => {
-    const found = own.filter((j) => nameOf(j) === c || j.id === c);
+    const found = own.filter((j) => cell(nameOf(j)).trim() === c || j.id === c);
     if (found.length !== 1) throw new ScriptError(top.n, `没有叫「${c}」的关节。有：${own.map(nameOf).join('、')}`);
     return found[0].id;
   });
@@ -176,7 +178,6 @@ export function fromTimes(text: string, { joints }: Pick<Known, 'joints'>): Pick
 export function toTimes(m: Motion, { joints, poses }: Known): string {
   const own = driven(joints);
   const legs = legsOf(joints, poses, m);
-  const cell = (s: string) => s.replace(/[,，;\t\n"]/g, ' ');
   const line = (t: number, a: Angles) => [Math.round(t * 1e6) / 1e6, ...own.map((j) => Math.round(a[j.id] * 1e6) / 1e6)].join(', ');
   return [['时间', ...own.map((j) => cell(nameOf(j)))].join(', '), ...(legs.length ? [line(0, angleAt(legs, 0))] : []), ...legs.filter((l) => l.t2 > l.t0).flatMap((l) => [...(l.t1 > l.t0 ? [line(l.t1, l.to)] : []), ...(l.t2 > l.t1 ? [line(l.t2, l.to)] : [])])].join('\n');
 }
