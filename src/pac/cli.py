@@ -111,6 +111,7 @@ def _days(text: str) -> int:
 
 
 def _serve(a) -> int:
+    print("正在启动，第一次要等一会儿…", flush=True)      # the kernel is large: seconds with nothing to see
     from .serve import run
     if a.port is not None and not 0 <= a.port <= 65535:
         raise ValueError("端口要在 0 到 65535 之间")

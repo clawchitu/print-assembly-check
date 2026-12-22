@@ -1,0 +1,4 @@
+{
+ "mac": "export PATH=\"$HOME/.local/bin:$PATH\"; command -v uvx >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh; uvx --exclude-newer 2026-12-22 --python 3.12 --from {wheel} pac serve",
+ "windows": "$env:Path = \"$HOME\\.local\\bin;$env:Path\"; if (!(Get-Command uvx -ErrorAction SilentlyContinue)) { $env:UV_NO_MODIFY_PATH = 1; powershell -ExecutionPolicy ByPass -c \"irm https://astral.sh/uv/install.ps1 | iex\" }; uvx --exclude-newer 2026-12-22 --python 3.12 --from {wheel} pac serve"
+}

@@ -17,7 +17,7 @@
 | `GET /api/motions/<key>` | 这段动作的结果 |
 | `POST /api/packages`，内容 `{"table": …}` | 202 和一个任务；做完后 `GET /api/packages/<key>.zip` 是整个装配包 |
 | `POST /api/assemblies`、`POST /api/assemblies/<key>/check`、`GET /api/reports/<报告号>` | 整个装配包照它写的步骤查，见「整个装配包」 |
-| `POST /api/samples/walle_step14` | `{"jobs": […], "table": …}`：九个件直接开始读，不用上传；`table` 是和手写装配包同样内容的台面。只有从仓库里跑才有，不然 404 |
+| `POST /api/samples/walle_step14` | `{"jobs": […], "table": …}`：九个件直接开始读，不用上传；`table` 是和手写装配包同样内容的台面。从仓库里跑、从安装包里跑都有；别的装法没有，404 |
 | `POST /api/library/<编号>` | 标准件库里的一个件（[library.md](library.md)）开始读，不用上传：202 和一个任务，和 `/api/parts` 的一样。没有这个编号 404 |
 
 查的任务多这几个字段：`kind`（`"check"`）、`step`、`lane`、`key`（这一步的指纹，取结果用）、`keys`（台面上每一步现在的指纹，`{"1": "…", "2": "…"}`）。查过的指纹再交，直接是 `done`。

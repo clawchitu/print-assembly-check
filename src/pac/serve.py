@@ -47,13 +47,20 @@ IDLE = 30.0                         # seconds without a byte before a connection
 LEFT_OVER = 24 * 3600               # seconds after which half a file is nobody's any more
 PAGE = Path(__file__).with_name("serve_page.html")
 ROOT = Path(__file__).parents[2]    # of the repository, when it runs from there
-SITE = ROOT / "web" / "dist"        # the pages of web/, when somebody built them (npm run build)
+
+
+def beside(there: Path, packed: str) -> Path:
+    """What the repository has at `there` is in the package itself, when that was installed from a wheel (hatch_build.py)."""
+    return there if there.is_dir() else Path(__file__).parent / packed
+
+
+SITE = beside(ROOT / "web" / "dist", "site")        # the pages of web/, when somebody built them (npm run build)
 KINDS = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8",
          ".glb": "model/gltf-binary", ".png": "image/png", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".md": "text/plain; charset=utf-8"}
 OURS = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'"
 THEIRS = ("default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; "
           "connect-src 'self' blob: data:; worker-src 'self' blob:")
-SAMPLES = {"walle_step14": ROOT / "fixtures" / "walle_step14"}
+SAMPLES = {"walle_step14": beside(ROOT / "fixtures" / "walle_step14", "samples/walle_step14")}
 
 
 class Refused(Exception):
@@ -433,7 +440,8 @@ def run(folder: str | None = None, port: int | None = None, open_page: bool = Tr
     except OSError as exc:
         work.close()
         raise ValueError(f"{port} 这个端口用不了：{exc.strerror}") from exc
-    print(f"打开这个地址（只有这台电脑能打开，口令在地址里，别发给别人）：\n  {server.address}\n零件存在 {where}。按 Ctrl-C 停。", flush=True)
+    how = "浏览器会自己打开，没打开就点这个地址" if open_page else "打开这个地址"
+    print(f"检查程序开着。{how}：\n  {server.address}\n地址里有口令，别发给别人。\n零件存在 {where}\n停：按 Ctrl+C", flush=True)
     signal.signal(signal.SIGTERM, signal.default_int_handler)      # ends like Ctrl-C, with its processes
     try:
         if open_page:               # beside it: some browsers do not come back before they are closed

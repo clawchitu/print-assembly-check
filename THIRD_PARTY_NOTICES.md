@@ -23,3 +23,8 @@
   else: xiaobu-robot itself has its own licenses (models and documents CC BY 4.0, code MIT).
 - Servos, horns, screws and pins are simplified shapes, drawn by the same project from datasheet dimensions and measurements. None is a manufacturer's
   model; product names only say which part is meant.
+
+## Web pages: React, three.js and what they need (MIT)
+
+Not in this repository. The pages that `npm run build` makes contain them, and so does a wheel built after it: the names, versions and
+full license texts are in `licenses.md` beside the pages (`pac/site/licenses.md` in the wheel), written by the build itself.
