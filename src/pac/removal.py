@@ -13,7 +13,7 @@ from .core import PASS, UNCHECKED, Item, Unproved, _bad_parts, advice, failed, u
 from .evidence import Evidence, anchor, computed_limit, dim_limit, dimension, engine_limit, measured, middle, span
 from .locating import _hole_range, _untrusted
 from .package import Dim, Package, Step
-from .rough import MODEL_SLACK, add_evidence, doubt, surely
+from .rough import MODEL_SLACK, add_evidence, doubt, holes_in, surely
 
 PUSH_DEPTH = 1.0        # mm, estimated: how deep the end of the pin has to be solid for a tool to push on it
 HAND_ROOM = 10.0        # mm, estimated, around the tool: material this close decides how far the tool must reach in
@@ -47,7 +47,7 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
         return unchecked(iid, sid, title, "工具尺寸是估的又没写误差范围，要复测", deps)
     if pkg.tools[tool_key].get("straight") is False:
         return unchecked(iid, sid, title, f"{pkg.tools[tool_key].get('label', tool_key)} 不是直的，伸进孔里顶销转不转得开没查", deps)
-    why = ctx.unjudged or _untrusted(tool_d, ctx.through)
+    why = holes_in(pkg, ctx.through) or _untrusted(tool_d, ctx.through)
     if why:
         return unchecked(iid, sid, title, why, deps)
     tool_label = pkg.tools[tool_key].get("label", tool_key)
@@ -56,13 +56,15 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
     r_tool = tool_d.hi / 2
     hole_parts = {h.part for h in ctx.through} | {u["part"] for u in ctx.undeclared if not u.get("maybe")}
     # the tool follows the pin through every bore, so it has to be thinner than the narrowest
-    room = [(h.label, _hole_range(h, ctx.matches[h.id])) for h in ctx.through if ctx.matches[h.id].found]
+    room = [(h.label, _hole_range(h, ctx.matches[h.id])) for h in ctx.through if ctx.matches[h.id].found and not ctx.matches[h.id].gap]
     if any(hi - tool_d.lo <= 0 for _, (_, hi) in room):
         thick = "、".join(n for n, (_, hi) in room if hi - tool_d.lo <= 0)
         return failed(iid, sid, title, "tool_too_thick", f"顶不出来：{tool_label} 比 {thick} 的孔粗，伸不进去", {"tool": tool_label}, deps,
                       # a wider hole would no longer hold the pin
                       [advice("thinner_tool", f"换细一点的工具，要细过 {min(lo for _, (lo, _) in room):.2f} mm", reprint=False)],
-                      evidence=lambda: _narrow(ctx, tool_d, tool_key, tool_label))
+                      unknowns=[ctx.gaps] if ctx.gaps else [], evidence=lambda: _narrow(ctx, tool_d, tool_key, tool_label))
+    if ctx.gaps:
+        return unchecked(iid, sid, title, ctx.gaps, deps)
     if any(lo - tool_d.hi <= 0 for _, (lo, _) in room):
         close = "、".join(n for n, (lo, _) in room if lo - tool_d.hi <= 0)
         return unchecked(iid, sid, title, f"{tool_label} 和 {close} 的孔差不多粗，按误差范围不一定伸得进去，要量", deps)
@@ -236,7 +238,7 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
 
 
 def _narrow(ctx: StepContext, tool_d: Dim, tool_key: str, tool: str) -> Evidence:
-    rows = [(h, _hole_range(h, ctx.matches[h.id])) for h in ctx.through if ctx.matches[h.id].found]
+    rows = [(h, _hole_range(h, ctx.matches[h.id])) for h in ctx.through if ctx.matches[h.id].found and not ctx.matches[h.id].gap]
     rows = [(h, lo, hi) for h, (lo, hi) in rows if hi - tool_d.lo <= 0]
     return Evidence([], [h.id for h, *_ in rows],
                     [span(f"hole_diameter.{h.id}", f"{h.label} 孔径", lo, hi, h.diameter.source if h.diameter.range else "geometry", f"holes.{h.id}")

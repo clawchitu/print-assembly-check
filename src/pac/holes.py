@@ -123,7 +123,8 @@ def match(hole_id: str, part_local: bd.Shape, decl_xy: tuple[float, float], decl
     short = bottom > z_lo + POSITION_TOL or top < z_hi - POSITION_TOL
     if short and (rest := [b for b in open_bores(part_local, m.offset + POSITION_TOL) if abs(b.diameter - d) <= 1e-4 and b.offset_from((x, y)) <= 1e-4
                            and _overlap(b.z0, b.z1, z_lo, z_hi) > 0]):       # it goes on, only not all the way round
-        lo, hi = min(bottom, *(b.z0 for b in rest)), max(top, *(b.z1 for b in rest))
+        lo = min(bottom, _chamfer(part_local, x, y, d / 2, min(b.z0 for b in rest), -1)[1])
+        hi = max(top, _chamfer(part_local, x, y, d / 2, max(b.z1 for b in rest), +1)[1])
         short = lo > z_lo + POSITION_TOL or hi < z_hi - POSITION_TOL
         m.gap = m.gap or f"这个孔有缺口，没法按整圆判（有一段{min(rest, key=lambda b: b.degrees).why}）"
         unlike = unlike or any(b.free for b in rest)

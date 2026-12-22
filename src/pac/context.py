@@ -12,7 +12,7 @@ from . import geom, motion
 from .evidence import Fault, middle
 from .holes import DIAMETER_TOL, POSITION_TOL, SEARCH_RADIUS, WALL_MISSING_MAX, WALL_SLICE, WALL_SLICE_MAX, HoleMatch, as_described, match
 from .package import APPROACH, Dim, Hole, Package, Step
-from .rough import MODEL_SLACK, holes_in, look, rough_parts
+from .rough import MODEL_SLACK, look, rough_parts
 
 SWEEP_STEP = 0.5        # mm for extra collision witnesses only; never used to establish clearance
 FINE_STEP = 0.1         # mm, extra witnesses on a moving part that is not a stack of cylinders
@@ -257,10 +257,9 @@ class StepContext:
         return [h for h, (_, hi) in spans if hi - tip < ENGAGE_MIN]
 
     @property
-    def unjudged(self) -> str | None:
-        """Why nothing can be said about how the pin sits in the holes of this step."""
-        gaps = [f"{h.label}（{h.id}）{m.gap}" for h in self.through if (m := self.matches.get(h.id)) and m.gap]
-        return holes_in(self.pkg, self.through) or "；".join(gaps) or None
+    def gaps(self) -> str | None:
+        """The holes of this step that are not round all the way: how the pin sits in those nobody can say, in the others it can be said."""
+        return "；".join(f"{h.label}（{h.id}）{m.gap}" for h in self.through if (m := self.matches.get(h.id)) and m.gap) or None
 
     @cached_property
     def undeclared(self) -> list[dict]:
@@ -280,8 +279,9 @@ class StepContext:
                 if any(min(b.z1, m.z1) - max(b.z0, m.z0) > 0 for m in known):
                     continue
                 why = b.why if isinstance(b, geom.OpenBore) else None
+                asked = [q for q in whole if q.z1 - max(q.z0, self.pin_box.min.Z) > 0.1]
                 if why and b.z1 - b.z0 <= WALL_SLICE and any(math.hypot(b.x - q.x, b.y - q.y) < 1e-3 and abs(b.diameter - q.diameter) < 1e-3 and
-                                                             max(q.z0 - b.z1, b.z0 - q.z1) < 0.01 for q in [*whole, *known]):
+                                                             max(q.z0 - b.z1, b.z0 - q.z1) < 0.01 for q in [*asked, *known]):
                     continue            # the end of a round hole where something cuts into it
                 out.append({"part": n, "diameter": round(b.diameter, 3), "z": [round(b.z0, 3), round(b.z1, 3)],
                             "offset_mm": round(b.offset, 3)} | ({"open": why} if why else {}) | ({"maybe": True} if b.diameter / 2 > r_pin + 0.5 else {}))
@@ -504,4 +504,4 @@ class StepContext:
 
 
 def _undeclared_text(pkg: Package, ctx: StepContext) -> str:
-    return "、".join(f"{pkg.parts[u['part']].label} Ø{u['diameter']:.2f}" + (f"（{u['open']}，认不准）" if "open" in u else "") for u in ctx.undeclared)
+    return "、".join(dict.fromkeys(f"{pkg.parts[u['part']].label} Ø{u['diameter']:.2f}" + (f"（{u['open']}，认不准）" if "open" in u else "") for u in ctx.undeclared))

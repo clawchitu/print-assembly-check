@@ -10,7 +10,7 @@ from .evidence import Evidence, anchor, computed_limit, dimension, engine_limit,
 from .holes import POSITION_TOL
 from .locating import Session, _allowed_offset, _hole_range, _pin_diameter, _untrusted, check_hold, hold_advice, offset_limit
 from .package import Dim, Step
-from .rough import MODEL_SLACK
+from .rough import MODEL_SLACK, holes_in
 from .text import mm
 
 NEAR_PATH = 2.0         # mm, estimated: a part that can move and is this close to the pin's path may slide into it
@@ -20,7 +20,8 @@ RANK = {"clash": 0, "self_tap": 1, "thread": 1, "heat_set": 1, "tight": 2, "slip
 
 
 def _layers(sess: Session, step: Step) -> tuple[list[dict], str | None, Dim | None]:
-    """Fit of every hole the pin goes through: (layers, why it cannot be worked out, pin diameter)."""
+    """Fit of every hole the pin goes through: (layers, why it cannot be worked out, pin diameter).
+    Holes with a gap in the wall are left out: see `StepContext.gaps`."""
     pkg, ctx = sess.pkg, sess.ctx(step)
     pin = _pin_diameter(pkg, step)
     bad = _bad_parts(pkg, list(dict.fromkeys(h.part for h in ctx.through)))
@@ -28,7 +29,7 @@ def _layers(sess: Session, step: Step) -> tuple[list[dict], str | None, Dim | No
         return [], "；".join(bad), pin
     if pin is None:
         return [], "缺销的直径（standard_parts）", pin
-    why = ctx.unjudged or _untrusted(pin, ctx.through)
+    why = holes_in(pkg, ctx.through) or _untrusted(pin, ctx.through)
     if why:
         return [], why, pin
     # how deep the pin sits in each hole needs the pin's own model
@@ -36,6 +37,8 @@ def _layers(sess: Session, step: Step) -> tuple[list[dict], str | None, Dim | No
     out, screw = [], any(h.fit in ("thread", "self_tap") for h in ctx.through)
     for h in ctx.through:
         m = ctx.matches[h.id]
+        if m.gap:
+            continue
         if not m.found:
             out.append({"hole": h.id, "label": h.label, "part": h.part, "fit": None})
             continue

@@ -37,7 +37,17 @@ def check_insert(sess: Session, step: Step) -> list[Item]:
         def run(iid, title, deps):
             if not layers:
                 layers["v"] = _layers(sess, step)
-            return fn(sess, step, iid, title, deps, *layers["v"])
+            rows, why, pin = layers["v"]
+            gaps = None if why else ctx.gaps
+            if gaps and not rows:
+                return unchecked(iid, sid, title, gaps, deps)
+            item = fn(sess, step, iid, title, deps, rows, why, pin)
+            if gaps and item.status == FAIL:            # what is wrong with the other holes stays wrong
+                item.unknowns.append(gaps)
+            elif gaps:
+                rest = item.summary.removeprefix("未查：")
+                return Item(iid, sid, title, UNCHECKED, f"未查：{gaps}" + (f"。别的孔：{rest}" if rest else ""), item.details, deps)
+            return item
         return run
 
     def path(iid, title, deps):
@@ -129,8 +139,8 @@ def _holes_item(pkg: Package, ctx: StepContext, hole_parts: list[str], iid: str,
     if probs:
         return failed(iid, sid, title, "hole_mismatch", "；".join(probs), {"holes": rows}, deps, [FIX_DESCRIPTION],
                       evidence=lambda: of_faults([(f, h) for h in ctx.through for f in ctx.matches[h.id].faults], ctx.fault_point))
-    if ctx.unjudged:
-        return Item(iid, sid, title, UNCHECKED, f"未查：{ctx.unjudged}", {"holes": rows}, deps)
+    if ctx.gaps:
+        return Item(iid, sid, title, UNCHECKED, f"未查：{ctx.gaps}", {"holes": rows}, deps)
     said = [h for h in ctx.through if not ctx.matches[h.id].drawn]
     if said:
         return Item(iid, sid, title, UNCHECKED, f"未查：{'、'.join(h.label for h in said)} 模型里没画，位置和深度按说明，没有东西可对", {"holes": rows}, deps)

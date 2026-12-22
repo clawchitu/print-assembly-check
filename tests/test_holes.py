@@ -3,7 +3,11 @@ import build123d as bd
 import pytest
 
 from OCP.BRepBuilderAPI import BRepBuilderAPI_NurbsConvert
+from pac import geom
+from pac.core import FAIL, UNCHECKED
+from pac.features import find
 from pac.holes import match
+from synth import box, build, check, cyl, hole, plate
 
 
 def plate_pair(offset_lower=0.0, membrane=False):
@@ -84,9 +88,51 @@ def test_what_is_plainly_wrong_with_a_slotted_hole_is_still_said():
     assert m.gap and m.faults[0].key == "diameter_off"
 
 
+def test_partly_slotted_with_a_chamfer_is_not_called_too_short():
+    low = bd.Pos(0, 0, 1) * bd.Box(10, 10, 2) - bd.Cylinder(1, 20)
+    high = bd.Pos(0, 0, 3.5) * bd.Box(10, 10, 3) - bd.Cylinder(1, 20) - bd.Pos(0, 0, 4.75) * bd.Cone(1, 1.5, 0.5) - bd.Pos(5, 0, 3.5) * bd.Box(10, 0.4, 3)
+    m = match("a", bd.Compound([low.solid(), high.solid()]), (0, 0), (5, 0), 2.0)
+    assert m.gap and not m.faults
+
+
+def free(shape):
+    return bd.Solid(BRepBuilderAPI_NurbsConvert(shape.solid().wrapped, True).Shape())
+
+
+@pytest.mark.parametrize("tilt", [0, 45, 60])
+def test_a_free_form_hole_in_a_slanted_plate_goes_all_the_way_round(tilt):
+    s = bd.Rot(0, tilt, 0) * bd.Box(30, 30, 3) - bd.Cylinder(1, 40)
+    slot = bd.Pos(5, 0, 0) * bd.Box(10, 0.5, 60)
+    assert [round(b.degrees) for b in geom.open_bores(free(s), 1.5)] == [360]
+    assert [round(b.degrees) for b in geom.open_bores(free(s - slot), 1.5)] == [331]
+    assert [f["round_deg"] for f in find(free(s))["features"] if f["kind"] == "hole"] == [pytest.approx(360)]
+
+
+def test_a_gap_in_one_hole_does_not_hide_what_is_wrong_with_another(tmp_path):
+    cut = plate(0, 3) - box(0, 11, -0.6, 0.6, 1, 2)
+    loose = check(build(tmp_path / "loose", {"a": plate(5, 8, 2.6), "b": cut}, [hole("a", "a", 8, 5, 2.6, "tight"), hole("b", "b", 3, 0)]))
+    assert loose["fits"].status == FAIL and "没法按整圆判" in loose["fits"].unknowns[-1]
+    two = check(build(tmp_path / "two", {"a": plate(5, 8, 2.0), "c": plate(3.5, 4.5, 2.0), "b": cut},
+                      [hole("a", "a", 8, 5, 2.0, "tight"), hole("c", "c", 4.5, 3.5, 2.0, "tight"), hole("b", "b", 3, 0)]))
+    assert two["press"].status == FAIL
+    fine = check(build(tmp_path / "fine", {"a": plate(5, 8, 2.0), "b": cut}, [hole("a", "a", 8, 5, 2.0, "tight"), hole("b", "b", 3, 0)]))
+    assert [fine[k].status for k in ("holes", "fits", "press", "entry", "removal")] == [UNCHECKED] * 5
+    thin = check(build(tmp_path / "thin", {"a": plate(5, 8, 1.2), "b": cut}, [hole("a", "a", 8, 5, 1.2, "tight"), hole("b", "b", 3, 0)]))
+    assert thin["removal"].status == FAIL and thin["removal"].failure == "tool_too_thick"
+
+
+@pytest.mark.parametrize("tip", [-0.3, -0.8])
+def test_a_short_slotted_end_is_asked_about_when_the_pin_stops_in_it(tmp_path, tip):
+    """The round part below it is not asked about: the pin does not get there."""
+    low = box(-10, 10, -10, 10, -4, -0.5) - cyl(1.1, -5, 1)
+    high = box(-10, 10, -10, 10, -0.5, 0.5) - cyl(1.1, -5, 1) - box(0, 11, -0.3, 0.3, -0.5, 1)
+    r = check(build(tmp_path / "p", {"a": plate(5, 8, 2.2), "b": bd.Compound([low.solid(), high.solid()])}, [hole("a", "a", 8, 5)], pin=cyl(1, tip, 11)))
+    assert r["holes"].status == UNCHECKED
+
+
 def test_a_free_form_hole_with_a_chamfer_is_not_called_too_short():
     s = (bd.Box(10, 10, 3) - bd.Cylinder(1.0, 3) - bd.Pos(0, 0, 1.25) * bd.Cone(1.0, 1.5, 0.5)).solid()
-    m = match("a", bd.Solid(BRepBuilderAPI_NurbsConvert(s.wrapped, True).Shape()), (0, 0), (1.5, -1.5), 2.0)
+    m = match("a", free(s), (0, 0), (1.5, -1.5), 2.0)
     assert "自由曲面" in m.gap and not m.faults
 
 
