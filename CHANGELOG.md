@@ -34,6 +34,7 @@ Nothing has been released yet. The first release waits until the checks pass the
 - `pac serve` 能只查一步：把摆好的件和步骤交过来，引擎写成装配包，回这一步的结论，和 `pac check` 的一致；连着问只算最后一次（见 docs/serve-check.md）。
 - 装配包能写哪里会转（`joints`）和起了名字的姿势（`poses`），`pac pose` 算出任意姿势下每个件在哪、摆成那样写成 STEP（见 docs/motion-format.md）。
 - `pac motion check`：一段动作（`pac.motion/1`）超没超限位、整段碰不碰、最近多少。证明全程不碰才算通过，不是隔几度看一眼；关节处本来贴着转的面按形状认。`--sweep` 让每个关节单独转到头。
+- `pac motion check` 多查两样：舵机停着托不托得住（每个关节整段最吃力的一刻要多少力，对这个电压堵转力矩的三分之一），线照写的走法拉直够不够长。要写 `up`、`volts`、每个件的重量、手上拿多重（`load`）、线（`wires`），缺的列出来、报未查。起步急停的冲力、夹东西的力、线会不会被夹还不会查。
 - 命令行 `pac check` 和本机 MCP 服务 `pac-mcp`，写出 `report.json`、`summary.md` 和剖面图。
 - 考题：小布同学右手第 14 步，连同改过一处的对照版本。
 - 报告 `pac.report/2`：报告号就是结果内容的指纹，改过的报告读不进来；记下规则版本和每个文件的实际指纹。
