@@ -1,6 +1,7 @@
 """Where the description and the model disagree: what rests on it is set aside, what a printed part does anyhow is not."""
 import json
 
+import build123d as bd
 import pytest
 from synth import box, build, check, cyl, hole, plate
 
@@ -191,6 +192,22 @@ def test_a_head_that_is_off_is_seen_beside_a_washer_that_is(tmp_path, drawn, asi
     assert ("头的直径" in r["pin"].summary) == (drawn == 4.0) and ("离螺丝的轴线" in r["pin"].summary) == (aside > 0)
     if inner < 1:           # too narrow for the screw whatever its head is like
         assert r["pin"].category == CANNOT and "比螺丝细" in r["pin"].summary
+
+
+@pytest.mark.parametrize("d, fit", [(2.2, "slip"), (1.9, "loose")])
+def test_what_is_left_inside_a_disputed_hole_stands(tmp_path, d, fit):
+    """Said to go all the way through, and drawn with a floor: deeper than any wall that may give way."""
+    top = plate(7, 10, d) + box(-3, 3, -3, 3, 7, 8)
+    assert check(build(tmp_path, {"top": top, "low": plate(0, 3)}, [hole("a", "top", 10, 7, d, fit), HOLES[1]]))["path"].category == CANNOT
+
+
+@pytest.mark.parametrize("fit", ["self_tap", "slip", "loose"])
+@pytest.mark.parametrize("end", [7, 8])
+def test_what_widens_a_disputed_hole_belongs_to_it(tmp_path, fit, end):
+    """A lead-out at the far end, and the description only names the straight wall."""
+    top = plate(7, 10, 1.9) - bd.Pos(0, 0, 7.5) * bd.Cone(1.2, 0.95, 1)
+    r = check(build(tmp_path, {"top": top, "low": plate(0, 3)}, [hole("a", "top", 10, end, 1.9, fit), HOLES[1]]))
+    assert r["path"].status == (PASS if fit == "self_tap" else UNCHECKED)
 
 
 def test_a_screw_that_is_not_of_the_size_of_the_thread(tmp_path):

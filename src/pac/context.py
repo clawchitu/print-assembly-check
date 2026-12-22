@@ -399,11 +399,16 @@ class StepContext:
         return self._relieved[name]
 
     def make_room(self, h: Hole) -> None:
-        """From here on the wall of this hole is in nobody's way, as deep as it is said or drawn to be, nor when the pin gives
-        way as far as `shallow` tries. The rest of its part is."""
+        """From here on the wall of this hole is in nobody's way, as far as it is said or drawn to go with what widens it at its
+        ends, nor when the pin gives way as far as `shallow` tries. The rest of its part is, and so is what was left inside the bore."""
         m = self.matches.get(h.id)
-        ends = [*self.hole_local(h)[1], *(z for z in ((m.z0, m.z1, m.mouth) if m and m.found else ()) if z is not None)]
-        self._relieved[h.part] = geom.cut_solids(self.obstacle(h.part), geom.cylinder_z(self.pin_radius + 2 * SURFACE_TOL, min(ends) - LENGTH_TOL, max(ends) + LENGTH_TOL))
+        seen = bool(m and m.found and m.drawn)
+        ends = [*self.hole_local(h)[1], *(z for z in ((m.z0, m.z1, m.mouth, m.foot) if seen else ()) if z is not None)]
+        low, high = min(ends) - LENGTH_TOL, max(ends) + LENGTH_TOL
+        room = geom.cylinder_z(self.pin_radius + 2 * SURFACE_TOL, low, high)
+        if seen:
+            room -= geom.cylinder_z(max(m.diameter / 2 - 0.005, 1e-3), low - 1, high + 1, m.x, m.y)
+        self._relieved[h.part] = geom.cut_solids(self.obstacle(h.part), room)
 
     # --- parts that are not drawn as they are ----------------------------------------------------
     @cached_property
