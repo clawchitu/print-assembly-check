@@ -40,7 +40,7 @@ const angles = map(num);
 const joint = has({
   id: text, label: text, base: text, moves: list(text, 1), limits: list((x) => x === null || num(x), 2, 2), drawn: maybe(num), servo: maybe(text), only: maybe(flag),
   on: (x) => has({ instance: text, feature: maybe(text), axis: maybe(axis) })(x) && ((x as { feature?: unknown }).feature !== undefined || (x as { axis?: unknown }).axis !== undefined),
-  follows: maybe(has({ joint: text, ratio: (x) => x === null || num(x), way: maybe(num) })),
+  follows: maybe(has({ joint: text, ratio: (x) => x === null || num(x), ways: maybe(list(vec, 2, 2)) })),
   from: (x) => has({ axis: who, moves: who })(x) && map(who)(x),
 });
 const own: Test = (x) => {

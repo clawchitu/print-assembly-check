@@ -1,6 +1,6 @@
 // 打开一个装配包（docs/assembly-format.md）：件的名字、准不准，哪里会转、限位、姿势都照它写的来。
 // 怎么装的步骤不带进来：这里的步骤要知道孔对孔，包里没有写。
-import { type Own, EMPTY, type OwnJoint, wayOf } from '../move/own';
+import { type Own, EMPTY, type OwnJoint, waysOf } from '../move/own';
 import type { Angles, Joint, Motion } from '../move/motion';
 import { ScriptError, fromFile } from '../move/script';
 import type { Vec3 } from '../model/types';
@@ -127,7 +127,7 @@ export function benchOf(pack: Pack, motion: Motion | null, read: { id: string; f
     const { axis, moves: said, limits } = j.from ?? {};
     const lead = pack.joints!.find((x) => x.id === j.follows?.joint);
     return [{
-      id: j.id, label: j.label || j.id, on: { instance: moves[0], axis: j.axis }, base: j.base, moves, limits: j.limits ?? [null, null], ...(j.servo && { servo: j.servo }), ...(j.drawn && { drawn: j.drawn }), ...(j.follows && { follows: { ...j.follows, ...(lead && { way: wayOf(j.axis, lead.axis) }) } }),
+      id: j.id, label: j.label || j.id, on: { instance: moves[0], axis: j.axis }, base: j.base, moves, limits: j.limits ?? [null, null], ...(j.servo && { servo: j.servo }), ...(j.drawn && { drawn: j.drawn }), ...(j.follows && { follows: { ...j.follows, ...(lead && { ways: waysOf(j.axis, lead.axis) }) } }),
       from: { axis: axis ?? 'person', moves: said ?? 'person', ...(limits && { limits }), ...(j.follows && { follows: 'person' }) },
     }];
   });

@@ -7,6 +7,7 @@ import { HERE, dot, placed, sub, turned, unit } from '../assemble/pose';
 import { type Table, groupOf } from '../assemble/table';
 import type { Servo } from '../assemble/library';
 import { type Axis, type Layout, guessMoves, sameLine } from './guess';
+import type { Vec3 } from '../model/types';
 import type { Angles, Joint, Motion, Row } from './motion';
 
 /** 人设的一个关节。轴记的是件上的哪个孔、哪根轴：件挪了，轴跟着走 */
@@ -20,7 +21,7 @@ export interface OwnJoint {
   /** 画的样子算几度，不写是 0 */
   drawn?: number;
   /** 自己不带动力，跟着别的关节转 */
-  follows?: { joint: string; /** 领头的转 1 度它转几度；null：还没说 */ ratio: number | null; /** 人看过比例的时候，两根轴朝得一不一样（同向 1，反向 −1） */ way?: number };
+  follows?: { joint: string; /** 领头的转 1 度它转几度；null：还没说 */ ratio: number | null; /** 人看过比例的时候，它和领头的两根轴各朝哪 */ ways?: [Vec3, Vec3] };
   /** 标准件库里的编号 */
   servo?: string;
   from: { axis: 'person' | 'guess'; moves: 'person' | 'guess'; limits?: 'person' | 'guess'; follows?: 'person' | 'guess' };
@@ -253,24 +254,25 @@ export function followJoint(t: Table, own: Own, id: string, to: string | null, i
   return { ...setJointTo(own, now), ...unwritten(own, id) };
 }
 const setJointTo = (own: Own, j: OwnJoint): Own => ({ ...own, joints: own.joints.map((x) => (x.id === j.id ? j : x)) });
-/** 两根轴朝得一不一样。比例的正负是照轴的朝向说的 */
-export const wayOf = (a: Axis, b: Axis) => dot(unit(a.dir), unit(b.dir));
-function wayNow(t: Table, own: Own, j: OwnJoint): number | undefined {
+/** 两个方向都写得对才记：全是 0 的算不出朝哪 */
+export const waysOf = (a: Axis, b: Axis): [Vec3, Vec3] | undefined => { const w: [Vec3, Vec3] = [unit(a.dir), unit(b.dir)]; return w.flat().every(Number.isFinite) ? w : undefined; };
+/** 两根轴现在各朝哪。比例的正负、对不对，都是照这两个朝向说的 */
+function waysNow(t: Table, own: Own, j: OwnJoint): [Vec3, Vec3] | undefined {
   const lead = own.joints.find((x) => x.id === j.follows?.joint);
   const [a, b] = [axisOf(t, j.on), lead ? axisOf(t, lead.on) : null];
-  return a && b ? wayOf(a, b) : undefined;
+  return a && b ? waysOf(a, b) : undefined;
 }
-/** 转多少还没人看过：猜的，或者看过以后件翻了面，正负不一定还对 */
+/** 转多少还没人看过：猜的，或者看过以后有一根轴换了朝向（件翻了面、转过去了），不一定还对 */
 export function turnGuessed(t: Table, own: Own, j: OwnJoint): boolean {
   if (!j.follows) return false;
-  const [then, now] = [j.follows.way, wayNow(t, own, j)];
-  return j.from.follows !== 'person' || then === undefined || now === undefined || Math.abs(then - now) > 1e-3;
+  const [then, now] = [j.follows.ways, waysNow(t, own, j)];
+  return j.from.follows !== 'person' || !then || !now || !then.every((d, i) => Math.hypot(...sub(d, now[i])) < 1e-3);
 }
 /** 领头的转 1 度它转几度，人说的。0 和写得没谱的不收 */
 export function ratioTo(t: Table, own: Own, id: string, ratio: number): Own {
   const j = own.joints.find((x) => x.id === id)!;
   if (!j.follows || !Number.isFinite(ratio) || !ratio || Math.abs(ratio) > 100) return own;
-  return setJointTo(own, { ...j, follows: { joint: j.follows.joint, ratio, way: wayNow(t, own, j) }, from: { ...j.from, follows: 'person' } });
+  return setJointTo(own, { ...j, follows: { joint: j.follows.joint, ratio, ways: waysNow(t, own, j) }, from: { ...j.from, follows: 'person' } });
 }
 /** 不要这个关节：跟着它的回到原来那一节，姿势和动作里也没有它了 */
 export function dropJoint(own: Own, id: string): Own {

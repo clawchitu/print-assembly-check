@@ -428,6 +428,11 @@ describe('跟着别的关节转的', () => {
     expect(turnGuessed(flip(mine), own, j)).toBe(true);
     expect(turnGuessed(flip(lead), own, j)).toBe(true);
     expect(turnGuessed(t(), own, { ...j, follows: { joint: 'j1', ratio: 1 } })).toBe(true);
+    // 两根轴垂直的（伞齿轮），翻面前后夹角都是 90°，也要认得出来
+    const across = { ...own, joints: own.joints.map((x) => (x.id === 'j2' ? { ...x, on: { instance: mine, axis: { point: [0, 0, 0] as [number, number, number], dir: [0, 1, 0] as [number, number, number] } } } : x)) };
+    const seen = ratioTo(t(), across, 'j2', 1);
+    expect(turnGuessed(t(), seen, of(seen, 'j2'))).toBe(false);
+    expect(turnGuessed(flip(mine), seen, of(seen, 'j2'))).toBe(true);
   });
   it('没说转多少：不交给引擎；它那几个件跟谁走是知道的，不算说不准', () => {
     const own = followJoint(t(), two(), 'j2', 'j1');
