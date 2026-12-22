@@ -330,6 +330,8 @@ FLANGED = cyl(4, 0, 10, AT, 0) + cyl(7, 10, 12, AT, 0)            # a boss under
     ("the same on another part", {"f": ring(4.2, 12, 0, 6), "p": box(AT + 7.3, AT + 10, -2, 2, 6, 14)}, FLANGED, 0.3),
     ("past a hole on the way that it does not end up in", {"f": ring(4.2, 12, 14, 18)}, cyl(4, 0, 10, AT, 0), 0.2),
     ("past one hole into another of the same part", {"f": ring(4.2, 12, 0, 6) + ring(4.15, 12, 14, 18) + box(AT + 10, AT + 12, -1, 1, 5, 15)}, cyl(4, 0, 10, AT, 0), 0.15),
+    ("as loose as a sliding fit may be, 0.40 wider", {"f": ring(4.2, 12, 0, 6)}, cyl(4, 0, 10, AT, 0), None),
+    ("a hair looser, 0.41 wider", {"f": ring(4.205, 12, 0, 6)}, cyl(4, 0, 10, AT, 0), 0.205),
     ("looser than a fit", {"f": ring(4.3, 12, 0, 6)}, FLANGED, 0.3),
     ("off its axis", {"f": ring(4.2, 12, 0, 6, 0.1)}, FLANGED, 0.1),
     ("hardly in it", {"f": ring(4.2, 12, -6, 0.3)}, cyl(4, 0, 10, AT, 0), 0.2),
@@ -343,6 +345,12 @@ def test_a_fit_on_one_axis_is_not_beside_the_way(tmp_path, name, there, part, ga
         assert i.status == PASS and "配合" in i.summary and i.details["fits_in"], i.summary
     else:
         assert i.status == FAIL and i.margin["value"] == pytest.approx(gap, abs=0.011), i.summary
+
+
+def test_how_loose_a_fit_may_be_is_what_the_package_says(tmp_path):
+    for slip, status in ((0.4, FAIL), (0.45, PASS)):
+        r = put(tmp_path / str(slip), {"f": ring(4.21, 12, 0, 6)}, FLANGED, lambda d: d.update(fit_rules={"slip_max_clearance": slip}))
+        assert r["passage"].status == status
 
 
 def test_two_fits_at_once(tmp_path):

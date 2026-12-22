@@ -251,7 +251,8 @@ class Route:
 
     def apart_from_fits(self, m: str, f: str, name: str) -> tuple[list[tuple[str, str]], list[float]]:
         """A round place of one part that ends up in a round hole of the other, on one axis along the way, and no looser than what
-        `fit_rules` calls a sliding fit: how much room is there is a matter of fits. Which pairs of what is left of the two are to be
+        `fit_rules.slip_max_clearance` says of a sliding fit (0.4 mm on the diameter unless the package says otherwise, estimated; the same
+        limit by which the fits of pins are judged): how much room is there is a matter of fits. Which pairs of what is left of the two are to be
         looked at instead of (m, name), and the room of the fits. For every fit either the wall of its hole is left out or what
         is on its axis, each way once: so all is seen of both but that wall against what is in the hole."""
         fits: dict = {}
