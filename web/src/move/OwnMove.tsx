@@ -222,6 +222,7 @@ function Mine({ up, list, over }: { up: Parts; list: BenchPart[]; over: boolean 
               </li>
             ))}
           </ul>
+          {!scattered(table) && history.past.length > 0 && scattered(history.past.at(-1)!) && <div className="as-more"><button className="btn" onClick={() => setHistory(undo)}><Icon name="undo" />放回我摆的</button></div>}
           {scattered(table) && <div className="as-more"><button className="btn solid" onClick={() => setHistory((h) => commit(h, { ...h.now, pieces: h.now.pieces.map((p) => ({ ...p, pose: HERE })) }))}>照文件里的位置摆</button></div>}
           {joints.length ? <div className="as-more"><button className="btn" onClick={() => setMode(null)}>不加了</button></div> : <AddMore up={up} />}
         </aside>

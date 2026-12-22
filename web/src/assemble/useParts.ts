@@ -4,7 +4,7 @@ import { type PartGeometry, loadPart } from '../three/loader';
 import { loadParts, meshUrl } from '../pages/source';
 import type { Extra } from './ask';
 import type { Features } from './features';
-import { type Found, PackError, benchOf, filesFor, findPackage } from './package';
+import { type Found, PackError, benchOf, filesFor, findPackage, leftOut } from './package';
 import type { Vec3 } from '../model/types';
 import { type Item, LIBRARY } from './library';
 import { BadBench, LostParts, type Saved, unpack } from './saved';
@@ -36,6 +36,8 @@ export interface Coming {
   name: string;
   at: 'sending' | 'queued' | 'running' | 'ready' | 'bad';
   why: string;
+  /** 好好的，只是没用上：不说成用不了 */
+  left?: true;
 }
 export interface Parts {
   list: BenchPart[];
@@ -112,14 +114,15 @@ export function useParts(): Parts {
     return got;
   };
   /** 打开装配包、存过的台面：都读好了才换，读坏一个台上还是原来的。odd：没用上的文件，各说一句 */
-  const swapFor = async (name: string, make: (say: (now: Partial<Coming>) => void, cut: AbortSignal) => Promise<Kept>, odd: Found['odd'] = []) => {
+  const swapFor = async (name: string, make: (say: (now: Partial<Coming>) => void, cut: AbortSignal, odd: Found['odd']) => Promise<Kept>, given: Found['odd'] = []) => {
+    const odd = [...given];
     const key = ++count.current;
     const cut = era.signal;
     const was = keptNow<BenchPart[]>('parts');
     const say = (now: Partial<Coming>) => setComing((c) => c.map((x) => (x.key === key ? { ...x, ...now } : x)));
     setComing((c) => [...c, { key, name, at: 'running', why: '' }]);
     try {
-      const all = await make(say, cut);
+      const all = await make(say, cut, odd);
       if (cut.aborted) return;
       const go = () => {
         setSwap(null);
@@ -138,18 +141,22 @@ export function useParts(): Parts {
       say({ name, at: 'bad', why: e instanceof PackError ? e.message : why(e) });
     }
   };
-  const openPack = ({ pack, motion, odd }: Found, files: File[]) => swapFor(pack.name || '装配包', async (say, cut) => {
+  const openPack = ({ pack, motion, odd }: Found, files: File[]) => swapFor(pack.name || '装配包', async (say, cut, rest) => {
     const all = await filesFor(pack, files);
     const uniq = [...new Set(all.map((x) => x.file))];
+    rest.push(...await leftOut(files, uniq, Object.values(pack.parts).map((p) => p.sha256)));
     const got = await readAll(uniq, cut, (n) => say({ name: `${pack.name || '装配包'}（${n} / ${uniq.length}）` }));
     return benchOf(pack, motion, all.map(({ id, file }) => ({ id, ...got.get(file)! })), count.current);
   }, odd);
-  const openBench = (bench: Saved, name: string, files: File[]) => swapFor(name, async (say, cut) => {
+  /** beside：和它一起放进来的别的文件 */
+  const openBench = (bench: Saved, name: string, files: File[], beside: File[]) => swapFor(name, async (say, cut, rest) => {
     const got = await readAll(files, cut, (n) => say({ name: `${name}（${n} / ${files.length}）` }));
     // 文件里带来的才算。这台电脑上正好有的也不拿来补：到别处就打不开了。标准件网站上有
     const came = new Set([...got.values()].map((g) => g.mesh));
     const short = bench.parts.filter((p) => !p.library && !came.has(OWN + p.sha256)).map((p) => p.name);
     if (short.length) throw new PackError(`里面这几个零件没有，或者改过了：${short.slice(0, 3).join('、')}`);
+    const used = files.filter((f) => bench.parts.some((p) => OWN + p.sha256 === got.get(f)?.mesh));
+    rest.push(...await leftOut([...files, ...beside], used, []));
     return unpack(bench).catch((e) => { throw e instanceof ServiceError && e.kind !== 'refused' ? e : new PackError(e instanceof BadBench ? '里面的台面读不懂' : e instanceof LostParts ? `里面这几个零件没有，或者用不了：${e.names.slice(0, 3).join('、')}` : '里面的台面读不懂'); });
   });
   /** 台上有东西就先问 */
@@ -169,7 +176,7 @@ export function useParts(): Parts {
         if (bench) {
           const got: unknown = await bench.text().then(JSON.parse).catch(() => null);
           if (!usable(got)) throw new PackError('里面的台面读不懂');
-          return swapTo(z.name.replace(ZIP, ''), () => openBench(got, z.name.replace(ZIP, ''), inside.filter((f) => KINDS.test(f.name))));
+          return swapTo(z.name.replace(ZIP, ''), () => openBench(got, z.name.replace(ZIP, ''), inside.filter((f) => KINDS.test(f.name)), given.filter((f) => f !== z)));
         }
         files = [...files.filter((f) => f !== z), ...inside.filter((f) => KINDS.test(f.name) || /\.json$/i.test(f.name))];
       }

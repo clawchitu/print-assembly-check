@@ -5,7 +5,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { Sent, askFor } from '../src/assemble/ask';
 import { snapTo } from '../src/assemble/near';
-import { filesFor, findPackage, benchOf, notAsked } from '../src/assemble/package';
+import { filesFor, findPackage, benchOf, leftOut, notAsked } from '../src/assemble/package';
 import { moved } from '../src/assemble/pose';
 import { type History, record } from '../src/assemble/table';
 import type { BenchPart } from '../src/assemble/useParts';
@@ -158,6 +158,16 @@ describe('对文件', () => {
     expect(own.joints.map((j) => [j.base, j.moves])).toEqual([['a', ['spare']]]);
     await expect(filesFor({ ...turn, joints: null } as any, [])).rejects.toThrow('assembly.json 里的步骤、关节、齿轮或线写得不对');
     await expect(filesFor({ ...turn, fixed: ['没有'] } as any, [step('a.step', 'A')])).rejects.toThrow('零件表里没有：没有');
+  });
+  it('没读的零件文件说出来：步骤里没用到的、包里没写的；内容一样的读过一份就行', async () => {
+    const files = [step('a.step', 'A'), step('b1.step', 'B'), step('b2.step', 'B'), step('s.step', 'S'), ...['x', 'y', 'z', 'w'].map((n) => step(`${n}.step`, n)), json({}, 'geometry.json')];
+    const used = [...new Set((await filesFor(pack as any, files)).map((x) => x.file))];
+    const shas = Object.values(pack.parts).map((p) => p.sha256);
+    expect(await leftOut(files, used, shas)).toEqual([
+      { name: 's.step', why: '装配包的步骤里没用到，没放上台，没查', left: true },
+      { name: 'x.step、y.step、z.step 等 4 个文件', why: '里面没写到它，没放上台，没查', left: true },
+    ]);
+    expect(await leftOut(files.slice(0, 3), used, shas)).toEqual([]);
   });
   it('缺文件、换了版本：说是哪几个', async () => {
     await expect(filesFor(pack as any, [step('a.step', '改过'), step('b1.step', 'B')])).rejects.toThrow('有 1 个零件文件没找到，或者和 assembly.json 写的不是同一版：a.step');

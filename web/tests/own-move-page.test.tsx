@@ -477,6 +477,26 @@ describe('打开装配包', () => {
     await until(() => expect(screen.getByRole('button', { name: '肩 30°' })).toBeTruthy());
     expect(document.querySelector('.mv-head')!.textContent).toContain('小臂');
   });
+  it('没用上的零件文件列出来，不说成用不了；点「知道了」收掉', async () => {
+    render(<App />);
+    await until(() => expect(document.querySelector('input[type=file]')).toBeTruthy());
+    drop(pack('小臂', ['foot', 'arm']), ...steps(['foot', 'arm', 'pad']));
+    await until(() => expect(document.querySelector('.as-coming')?.textContent).toContain('pad.step　里面没写到它，没放上台，没查'));
+    expect(document.body.textContent).not.toContain('用不了');
+    press('知道了');
+    expect(document.querySelector('.as-coming')).toBeNull();
+  });
+  it('照文件里的位置摆，能放回自己摆的', async () => {
+    await open(['foot', 'arm']);
+    const t = keptNow<any>('table')!;
+    const mine = t.now.pieces.map((p: any, i: number) => ({ ...p, pose: [1, 0, 0, 9 * i, 0, 1, 0, 0, 0, 0, 1, 0] }));
+    act(() => keepAll({ table: { ...t, now: { ...t.now, pieces: mine } } }));
+    press('照文件里的位置摆');
+    expect(keptNow<any>('table')!.now.pieces[1].pose[3]).toBe(0);
+    press('放回我摆的');
+    expect(keptNow<any>('table')!.now.pieces.map((p: any) => p.pose[3])).toEqual([0, 9]);
+    expect(screen.getByText('照文件里的位置摆')).toBeTruthy();
+  });
   it('已经设了关节也一样：先问换不换', async () => {
     await open(['foot', 'arm']);
     await shoulder();

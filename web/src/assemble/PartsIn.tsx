@@ -28,8 +28,8 @@ function ComingList({ up }: { up: Parts }) {
     {up.coming.length > 0 && <ul className="as-coming small">
       {up.coming.map((c) => (
         <li key={c.key}>
-          {c.at === 'bad' ? <StatusMark mark="fail" size={14} /> : <Busy size={14} />}
-          <span><b>{c.name}</b>　{c.at === 'bad' ? `用不了：${c.why}` : SAY[c.at]}</span>
+          {c.at === 'bad' ? <StatusMark mark={c.left ? 'unchecked' : 'fail'} size={14} /> : <Busy size={14} />}
+          <span><b>{c.name}</b>　{c.at === 'bad' ? (c.left ? c.why : `用不了：${c.why}`) : SAY[c.at]}</span>
           {c.at === 'bad' && <button className="link" onClick={() => up.dismiss(c.key)}>知道了</button>}
         </li>
       ))}

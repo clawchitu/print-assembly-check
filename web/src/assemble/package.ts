@@ -42,7 +42,7 @@ interface Pack {
   fixed?: string[];
 }
 
-export interface Found { pack: Pack; motion: Motion | null; /** 一起选的里面读不懂的、多出来没用上的：各说一句 */ odd: { name: string; why: string }[] }
+export interface Found { pack: Pack; motion: Motion | null; /** 一起选的里面读不懂的、多出来没用上的：各说一句 */ odd: { name: string; why: string; /** 好好的，只是没用上 */ left?: true }[] }
 export class PackError extends Error {}
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 
@@ -111,6 +111,19 @@ export async function filesFor(pack: Pack, files: File[]): Promise<{ id: string;
     throw new PackError(`有 ${lack.length} 个零件文件没找到，或者和 assembly.json 写的不是同一版：${names.slice(0, 3).join('、')}${lack.length > 3 ? ' 等' : ''}`);
   }
   return ids.map((id) => ({ id, file: bySha.get(pack.parts[id].sha256)! }));
+}
+
+const list3 = (names: string[]) => names.slice(0, 3).join('、') + (names.length > 3 ? ` 等 ${names.length} 个文件` : '');
+/** 一起放进来、可是没读的零件文件：不说出来，人会以为都查了。内容一样的读过一份就行。used：读了的；said：写着要的指纹 */
+export async function leftOut(files: File[], used: File[], said: string[]): Promise<Found['odd']> {
+  const read = new Set(await Promise.all(used.map(shaOf)));
+  const rest = await Promise.all(files.filter((f) => /\.(step|stp)$/i.test(f.name) && !used.includes(f)).map(async (f) => ({ name: f.name, sha: await shaOf(f) })));
+  const [known, other] = [rest.filter((r) => !read.has(r.sha) && said.includes(r.sha)), rest.filter((r) => !read.has(r.sha) && !said.includes(r.sha))];
+  const names = (rows: typeof rest) => list3(rows.map((r) => r.name));
+  return [
+    ...(known.length ? [{ name: names(known), why: '装配包的步骤里没用到，没放上台，没查', left: true as const }] : []),
+    ...(other.length ? [{ name: names(other), why: '里面没写到它，没放上台，没查', left: true as const }] : []),
+  ];
 }
 
 /** 零件都读好了，换成这一页要记的那几样 */
