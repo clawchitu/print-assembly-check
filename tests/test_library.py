@@ -1,11 +1,13 @@
 """The parts that are bought by a name: what is said of them, what is drawn, and what the checks make of them."""
 import hashlib
 import json
+import math
 
 import build123d as bd
 import pytest
 from synth import box, build, check, hole, plate
 
+from pac import geom
 from pac.cli import main
 from pac.core import PASS, UNCHECKED
 from pac.library import STEPS, items, table
@@ -94,6 +96,12 @@ def test_a_digit_that_was_mistyped_does_not_go_unseen():
             assert off(high["range"], high["value"]) == (0.14, 0) and high["value"] == g["draw"]["diameter"] == g["draw"]["height"], g["id"]
         else:
             assert off(g["size"]["diameter"]["range"], g["draw"]["diameter"]) == (-0.002, 0.008), g["id"]
+    for g in table()["groups"]:
+        if g["family"] == "nut":
+            assert (off(g["about"]["对边"]["range"], g["about"]["对边"]["value"]), off(g["about"]["厚"]["range"], g["about"]["厚"]["value"])) == ((0.18, 0), (0.25, 0)), g["id"]
+        if g["family"] == "bearing":
+            assert [off(g["about"][k]["range"], g["about"][k]["value"]) for k in ("内径", "外径", "宽")] == [
+                (0.008, 0), (0.009 if g["about"]["外径"]["value"] > 18 else 0.008, 0), (0.04 if g["about"]["内径"]["value"] <= 2.5 else 0.12, 0)], g["id"]
     for family in ("screw", "pin"):         # a longer one is not made more exactly
         row = [v for _, v in sorted((float(n), v) for (f, n), v in lengths.items() if f == family)]
         assert row == sorted(row)
@@ -115,12 +123,68 @@ def test_drawing_again_gives_the_same_shapes_and_they_are_what_the_table_says(tm
         assert abs(size.X - wide) < 1e-6, i.id
 
 
-@pytest.mark.parametrize("name, size", [("iso4032-m3", (5.5 / 3 ** 0.5 * 2, 5.5, 2.4)), ("624zz", (13, 13, 5)), ("mr105zz", (10, 10, 4)), ("insert-m3-4.2x5", (4.2, 4.2, 5)),
-                                        ("sts3215", (45.2, 24.85, 36.8)), ("sc09", (32.5, 12.1, 28.45)), ("sts3215-horn", (19.95, 19.95, 4.5)), ("sc09-horn-short", (21.5, 7, 4.03)),
-                                        ("pa2x8", (3.8, 3.8, 9.4))])
-def test_the_others_are_as_large_as_the_table_says(name, size):
-    box_ = drawn(items()[name]).bounding_box().size
-    assert (box_.X, box_.Y, box_.Z) == pytest.approx(size, abs=0.02)
+# what is said to people: the way it is measured on the drawing, x, y or z, and how far that may be from it
+AS_DRAWN = {"对边": "y", "厚": "z", "外径": "xy", "宽": "z"}
+SAID = {"nut": {"对边", "厚"}, "bearing": {"外径", "宽"}}
+
+
+def test_what_people_are_told_is_what_is_drawn():
+    for i in items().values():
+        box_ = drawn(i).bounding_box().size
+        for k in SAID.get(i.family, ()):
+            for axis in AS_DRAWN[k]:
+                assert getattr(box_, axis.upper()) == pytest.approx(i.about[k]["value"], abs=1e-3), (i.id, k)
+        if i.family in ("tapping", "insert"):
+            wide = i.size.get("head_diameter") or i.size["diameter"]
+            assert (box_.X, box_.Z) == pytest.approx((wide["value"], i.size["length"]["value"]), abs=1e-3), i.id
+
+
+@pytest.mark.parametrize("name, dims", [
+    ("sts3215", {"长": lambda s: s.bounding_box().size.X, "宽": lambda s: s.bounding_box().size.Y, "厚（不算轴和凸台）": lambda s: (s & box(-30, -10, 8, 12, -50, 50)).bounding_box().size.Z,
+                 "轴离近的一头": lambda s: s.bounding_box().max.X, "轴的外径": lambda s: (s & box(-9, 9, -9, 9, 3, 9)).bounding_box().size.X, "轴露出": lambda s: s.bounding_box().max.Z,
+                 "背面凸台": lambda s: (s & box(-9, 9, -9, 9, -40, -32)).bounding_box().size.X, "背面凸台露出": lambda s: -29 - s.bounding_box().min.Z}),
+    ("sc09", {"长": lambda s: (s & box(-40, 40, -9, 9, -25, -20)).bounding_box().size.X, "宽": lambda s: s.bounding_box().size.Y, "高（不算轴）": lambda s: -s.bounding_box().min.Z,
+              "轴的外径": lambda s: (s & box(-9, 9, -9, 9, 1, 9)).bounding_box().size.X, "两个耳孔的距离": lambda s: ends(s)[0], "耳孔": lambda s: ends(s)[1]}),
+    ("sts3215-horn", {"外径": lambda s: s.bounding_box().size.X, "法兰厚": lambda s: (s & box(8, 9, -1, 1, -9, 9)).bounding_box().size.Z, "四个 M3 孔所在的圆": lambda s: ends(s)[0]}),
+    ("sc09-horn-short", {"臂厚": lambda s: (s & box(16, 17, -1, 1, -9, 9)).bounding_box().size.Z, "总厚": lambda s: -s.bounding_box().min.Z,
+                         "第 2 个孔离轴": lambda s: along(s)[1], "第 4 个孔离轴": lambda s: along(s)[3]})])
+def test_a_servo_is_drawn_as_it_is_said_to_be(name, dims):
+    """Within what it may be, or 0.1 more where the larger of two sources is drawn."""
+    i = items()[name]
+    shape = drawn(i)
+    assert set(i.about) - dims.keys() <= {"插头插上、线弯过去，高出背面"}
+    for k, f in dims.items():
+        d = parse_dim(i.about[k], k)
+        assert min(d.lo, d.value) - 1e-3 <= f(shape) <= max(d.hi, d.value) + 0.1, (k, f(shape))
+
+
+def small(shape):
+    """The holes along z that are not about the axis of the shaft."""
+    return [b for b in geom.bores(shape) if b.parallel and math.hypot(b.x, b.y) > 1]
+
+
+def ends(shape):
+    """How far the two outermost holes are apart, and how wide they are."""
+    xs = [b.x for b in small(shape)]
+    return max(xs) - min(xs), small(shape)[0].diameter
+
+
+def along(shape):
+    return sorted({round(b.x, 3) for b in small(shape)})
+
+
+def test_nothing_goes_unseen_above_the_arm_of_a_horn_nobody_measured(tmp_path):
+    """The sleeve may be 2.54 above it: a lid 1.1 from the arm cannot be said to be clear."""
+    horn = items()["sc09-horn-short"]
+    data = {"schema": "pac.assembly/2", "name": "horn", "units": "mm", "parts": {}, "holes": [], "steps": [
+        {"id": "1", "action": "state", "installed": ["horn"]}, {"id": "9", "action": "place", "part": "lid", "path": {"dir": [0, 0, -1], "approach_mm": 20}}]}
+    for n, s in {"horn": drawn(horn), "lid": box(-8, 8, -8, 8, 1.1, 4.1)}.items():
+        bd.export_step(s, str(tmp_path / f"{n}.step"))
+        data["parts"][n] = {"file": f"{n}.step", "sha256": hashlib.sha256((tmp_path / f"{n}.step").read_bytes()).hexdigest()}
+    data["parts"]["horn"] |= {k: v for k, v in horn.part().items() if k not in ("file", "sha256")}
+    (tmp_path / "assembly.json").write_text(json.dumps(data), encoding="utf-8")
+    r = check(tmp_path)
+    assert r["final_clear"].status != PASS and r["path"].status != PASS
 
 
 def test_a_nut_is_put_down_and_the_screw_goes_into_it(tmp_path):

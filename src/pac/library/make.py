@@ -65,10 +65,10 @@ def _block(x0: float, x1: float, y0: float, y1: float, z0: float, z1: float) -> 
 
 def sts3215() -> bd.Part:
     """The axis of the shaft is z, 0 is the face it comes out of; the long end is at -x. The hull at its largest."""
-    near, far, half = 9.9, 9.9 - 45.2, 24.85 / 2
+    near, far, half = 9.9, 9.9 - 45.23, 24.85 / 2
     hull = _block(near - 15.6, near, -half, half, -29.0, 0) + _block(far, near - 15.6, -half, half, 1.5 - 33.0, 1.5)
     hull += _block(far + 1, near - 15.6 - 3, -7, 7, 1.5, 1.5 + 0.6)
-    return hull + _rod(5.8, 0, 3.7) + _rod(6.0, -29.0 - 4.1, -29.0)
+    return hull + _rod(5.9, 0, 3.7) + _rod(6.0, -29.0 - 4.1, -29.0)
 
 
 def sts3215_horn() -> bd.Part:
@@ -90,10 +90,11 @@ def sc09() -> bd.Part:
 
 
 def sc09_horn() -> bd.Part:
-    """The short arm with one end, towards +x; the top of the arm at z = 0, the sleeve down. As large as it can be."""
+    """The short arm with one end, towards +x; the top of the arm at z = 0. As large as it can be: nobody measured how
+    much of the sleeve is above the arm and how much below, so all of it is on both sides."""
     arm = bd.Circle(3.5) + bd.Polygon((0, -3), (15.5, -3), (18, -1.5), (18, 1.5), (15.5, 3), (0, 3), align=None)
-    horn = bd.Pos(0, 0, -1.49) * bd.extrude(arm, 1.49) + _rod(5.8, -4.03, -1.48)
-    horn -= _rod(4.05, -5, -0.6) + _rod(2.2, -5, 1)
+    horn = bd.Pos(0, 0, -1.49) * bd.extrude(arm, 1.49) + _rod(5.8, -4.03, 2.54)
+    horn -= _rod(4.05, -5, -0.6) + _rod(2.2, -5, 3)
     for x in (7.4, 9.75, 12.1, 14.4):
         horn -= bd.Pos(x, 0, 0) * bd.Cylinder(0.5, 10)
     return horn
