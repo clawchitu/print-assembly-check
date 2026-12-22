@@ -1,12 +1,13 @@
 // 哪一步的样子变了就查哪一步。结果跟着样子走：撤销回去，原来的结果就在；样子一变，旧的就不算数。
+import type { Trying } from './air';
 import type { Asked } from './ask';
 import { type Checked, type Look, ServiceError } from './service';
 
 export type State =
   /** 排着队 */
   | { at: 'waiting' }
-  /** look：结果没出来，但已经知道缺什么 */
-  | { at: 'busy'; since: number; look?: Look }
+  /** look：结果没出来，但已经知道缺什么；trying：查出来贴死会撞，正在试留多少空 */
+  | { at: 'busy'; since: number; look?: Look; trying?: Trying }
   | { at: 'done'; got: Checked }
   /** 没查成，why 是给人看的，可能是空的 */
   | { at: 'failed'; why: string };

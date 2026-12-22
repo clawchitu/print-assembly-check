@@ -3,6 +3,7 @@ import { type Mate, type Open, type OpenKind, type Piece, align, alignMore, find
 import type { Vec3 } from '../model/types';
 import { type Pose, cross, dot, len, unit } from './pose';
 import type { Feature } from './features';
+import type { Air } from './air';
 import type { Said } from './ask';
 
 /** 吸上了、还没记成一步的那个件 */
@@ -23,6 +24,8 @@ export interface Step extends Omit<Held, 'before'> {
   n: number;
   /** 引擎还要知道、人说过的 */
   said?: Said;
+  /** 贴着的那个面退开了多少 */
+  air?: Air;
 }
 export interface Table {
   pieces: Piece[];
