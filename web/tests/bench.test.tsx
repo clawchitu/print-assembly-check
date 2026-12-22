@@ -219,3 +219,24 @@ it('切面拉到最外再换到让得少的一条：切面不留在滑块外面'
   fireEvent.click(screen.getByRole('button', { name: /空隙小.*b/ }));
   expect([seen.props.scene.out, seen.props.cutAt, bar().min]).toEqual([0, -12, '-12']);
 });
+
+it('手机上打开指着别条的链接：抽屉拉满，看得到那一条', () => {
+  const was = window.matchMedia;
+  window.matchMedia = ((media: string) => ({ media, matches: media.includes('max'), addEventListener() {}, removeEventListener() {} })) as any;
+  Object.assign(window, { innerWidth: 390 });
+  try {
+    expect(show(designBundle('original'), '14c.press').querySelector('[aria-expanded="true"] ~ .gist-details')).toBeTruthy();
+    cleanup();
+    expect(show(designBundle('original')).querySelector('[aria-expanded="true"] ~ .gist-details')).toBeNull();
+  } finally {
+    window.matchMedia = was;
+    Object.assign(window, { innerWidth: 1024 });
+  }
+});
+
+it('说「能装」的时候，外面就写着打了什么折扣', () => {
+  const b: any = arm([item('1a.path', '1a', '1', 'pass'), item('1b.path', '1b', '1', 'pass')]);
+  b.report.actions['1a'] = {};
+  const word = show(b).querySelector('.gist-word')!.textContent!;
+  expect(word).toMatch(/^能装 · 装配要求没人确认过，3 处尺寸没定准$/);
+});

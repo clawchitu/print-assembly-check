@@ -101,12 +101,12 @@ export function ByEye({ got, table, nameOf }: { got: Checked } & Pick<CheckCardP
   return <p className="small">检查程序没法按整圆判 {all.map(name).join('、')}。松紧、压装、找孔这几项要你自己看实物或模型，在这里怎么改都还是没查。</p>;
 }
 /** 每一条结果，和这一步靠什么查的 */
-export function Findings({ got, mid, group, setGroup, ...p }: CheckCardProps & { got: Checked; mid?: ReactNode; group: Issue[] | null; setGroup: (g: Issue[] | null) => void }) {
+export function Findings({ got, mid, lead, group, setGroup, ...p }: CheckCardProps & { got: Checked; mid?: ReactNode; /** 外面已经给了按钮的那条 */ lead?: Issue[]; group: Issue[] | null; setGroup: (g: Issue[] | null) => void }) {
   const { model } = outcomeOf(got);
   if (!model) return mid;
   return (
     <IssueList model={model} step={p.step.n} openId={p.issue} group={group} mid={mid} onOpen={(i) => { setGroup(null); p.onIssue(i); }} onGroup={(g) => { setGroup(g); p.onIssue(null); }}
-      footer={(i) => i.id === p.issue && p.margin && <Gap m={p.margin} {...p} />} />
+      footer={(i) => i.id === p.issue && p.margin && <Gap m={p.margin} own={!lead?.includes(i)} {...p} />} />
   );
 }
 
@@ -120,22 +120,25 @@ export function Waived({ got, table, step, nameOf, onSay }: { got: Checked | nul
 }
 
 /** 「余量小」说的是哪两处之间 */
-function Gap({ m, nameOf, table, step }: { m: NonNullable<CheckCardProps['margin']> } & Pick<CheckCardProps, 'table' | 'nameOf' | 'step'>) {
+function Gap({ m, own, nameOf, table, step, onSay }: { m: NonNullable<CheckCardProps['margin']>; /** 外面没有它的按钮：它不是最重的那条 */ own: boolean } & Pick<CheckCardProps, 'table' | 'nameOf' | 'step' | 'onSay'>) {
   const to = nameOf(m.sides[0].instance);
   return (
     <div className="as-gap">
       <p><b>{m.names[0]}</b> 和 <b>{m.names[1]}</b> 之间</p>
       <p>现在空 <b>{mmBelow(m.now, m.need)} mm</b>，要 {mm2(m.need)} mm 以上</p>
       {actionOf(table, step) === 'place' && <p className="small">{m.mated && '这两个面是你贴在一起的。'}要是你本来就想让它贴着 {to}、靠它定位，可以点「和它之间的空不判」。点了以后这两个件之间空得再小也不提醒；碰上了、放不进去照样会说。</p>}
+      {own && <Snug m={m} table={table} step={step} nameOf={nameOf} onSay={onSay} />}
     </div>
   );
 }
+function Snug({ m, table, step, nameOf, onSay }: { m: NonNullable<CheckCardProps['margin']> } & Pick<CheckCardProps, 'table' | 'step' | 'nameOf' | 'onSay'>) {
+  if (actionOf(table, step) !== 'place') return null;
+  const to = m.sides[0].instance;
+  return <button className="btn as-act" title="点了以后这两个件之间空得再小也不提醒；碰上了、放不进去照样会说" onClick={() => onSay({ snug: [...(step.said?.snug ?? []), to] })}>靠 {nameOf(to)} 定位，和它之间的空不判</button>;
+}
 /** 照办法点的按钮：空不判、换一边进。留在外面，不收进细节 */
 export function Act({ got, lead, table, step, nameOf, onSay }: { got: Checked; /** 最重的那条说的是哪两处之间 */ lead: CheckCardProps['margin'] } & Pick<CheckCardProps, 'table' | 'step' | 'nameOf' | 'onSay'>) {
-  if (lead && actionOf(table, step) === 'place') {
-    const to = lead.sides[0].instance;
-    return <button className="btn as-act" title="点了以后这两个件之间空得再小也不提醒；碰上了、放不进去照样会说" onClick={() => onSay({ snug: [...(step.said?.snug ?? []), to] })}>靠 {nameOf(to)} 定位，和它之间的空不判</button>;
-  }
+  if (lead && actionOf(table, step) === 'place') return <Snug m={lead} table={table} step={step} nameOf={nameOf} onSay={onSay} />;
   return <OtherWays got={got} table={table} step={step} onSay={onSay} />;
 }
 

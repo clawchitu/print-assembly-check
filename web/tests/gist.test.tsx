@@ -4,9 +4,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { countNow, outcomeOf, stateText } from '../src/assemble/outcome';
+import { countNow, lacks, outcomeOf, stateText } from '../src/assemble/outcome';
 import { first, gistOf, othersText } from '../src/model/gist';
 import { buildModel, issuesOf } from '../src/model/model';
+import { topLine } from '../src/model/verdict';
 import { GistCard } from '../src/ui/GistCard';
 import { Verdict } from '../src/ui/Verdict';
 import { arm, item } from './arm';
@@ -17,7 +18,9 @@ const kept = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../publi
 
 describe('一句话', () => {
   it('去掉括号，到第一个句号、分号为止；超了在逗号上断，写明没说完', () => {
-    expect(first('手掌（第 1 个（左边））挡住；别的')).toBe('手掌挡住');
+    expect(first('手掌（左边（靠外））挡住；别的')).toBe('手掌挡住…');
+    expect(first('手掌挡住。')).toBe('手掌挡住');
+    expect(first('手掌的孔 Ø2.00（先后第 1 个）和 手掌的孔 Ø2.00（先后第 2 个）')).toContain('第 2 个');
     expect(first('没有括号，也不长')).toBe('没有括号，也不长');
     expect(first(`${'一'.repeat(25)}，${'二'.repeat(25)}`)).toBe(`${'一'.repeat(25)}…`);
     expect(first('三'.repeat(50))).toBe(`${'三'.repeat(40)}…`);
@@ -41,13 +44,13 @@ describe('有没查的，不说能装', () => {
       const n = Number(got.step);
       const all = issuesOf(o.model!, n);
       const un = all.filter((i) => i.status === 'unchecked').length;
-      const g = gistOf(o.model!, n, [o.mark]);
+      const g = gistOf(o.model!, n, lacks(got));
       expect(un > 0 || o.mark === 'unchecked').toBe(o.open);
       if (un) expect(g.open).toContain(`${un} 项`);
       if (o.open) expect(`${g.word}${stateText([{ ...o, mark: o.mark }])}`).not.toContain('能装');
       expect(g.lead[0]?.status ?? 'fail').toBe('fail');
       expect([...g.why].length).toBeLessThanOrEqual(41);
-      expect([...(g.how?.text ?? '')].length).toBeLessThanOrEqual(67);
+      expect([...(g.how?.text ?? '')].length).toBeLessThanOrEqual(61);
       // 不合的一条都不漏：最重的那条之外，数得出还有几处
       const bad = all.filter((i) => i.status === 'fail').length;
       expect(Number(/另外还有 (\d+) 处/.exec(g.more)?.[1] ?? 0) + g.lead.length).toBe(bad);
@@ -61,6 +64,21 @@ describe('有没查的，不说能装', () => {
     const full = gistOf(done, 1);
     expect(full.word).toBe(full.open ? '空隙小' : '能装，空隙小');
     expect(gistOf(all([item('1b.held', '1b', '1', 'unchecked', { reason: '要等整套装完才能判' })]), 1)).toMatchObject({ word: '空隙小', open: expect.stringContaining('固不固定得住') });
+    // 查过的都好，可还有要人答的
+    const asked = gistOf(done, 1, true);
+    expect(asked.word).toBe('空隙小');
+    expect(asked.open).not.toBe('');
+  });
+  it('一共几步没写的，这一步全好也要说别的没查', () => {
+    const b: any = arm([item('5a.path', '5a', '5', 'pass')]);
+    b.report.plan = { known: false, steps: [{ id: '5', name: '盖盖子', actions: ['5a'], conclusion: '这一步检查全部通过' }] };
+    b.assembly.steps = b.assembly.steps.filter((s: any) => ['0', '5a'].includes(s.id));
+    expect(render(<Verdict model={buildModel(b)} step={5} />).container.textContent).toContain('一共几步没写');
+  });
+  it('顶上抄引擎的，也用页面的叫法', () => {
+    const b: any = arm([item('1b.held', '1b', '1', 'fail', { category: 'loose' })]);
+    b.report.plan.steps.find((s: any) => s.id === '1').conclusion = '装上后留不住，余量小；这几项还没查';
+    expect(topLine(buildModel(b), 1)).toBe('装上后固定不住，空隙小');
   });
 });
 

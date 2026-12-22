@@ -1,11 +1,12 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { whichText } from '../model/alike';
 import { gistOf } from '../model/gist';
-import { type Issue, type Model, issuesOf } from '../model/model';
+import { type Issue, MARK_LABEL, type Model, issuesOf } from '../model/model';
+import { agreedShort } from '../model/requirements';
 import { hasOverview } from '../model/overview';
 import { tally } from '../model/verdict';
 import { comparePath, go, homePath, isBack, push, reportPath } from '../route';
-import { ActionCaveat, ActionNote } from '../ui/ActionNote';
+import { ActionCaveat, ActionNote, looseCount } from '../ui/ActionNote';
 import { ActionTabs } from '../ui/ActionTabs';
 import { GistCard } from '../ui/GistCard';
 import { AllSteps, StepTable, stepsTitle } from '../ui/AllSteps';
@@ -93,7 +94,8 @@ export function Bench({ model, issueId, samples, issueFooter }: BenchProps) {
     // 3D 不能小于屏高的 40%
     return { low, half: Math.max(low, Math.min(Math.round(r.height * 0.4), Math.round(r.height * 0.6) - Math.round(h.height))), full: Math.round(r.height - 56) };
   }, [r.height, h.height]);
-  const [stop, setStop] = useState<Stop>('half');
+  // 链接指着的不是最重的那一条：抽屉直接拉满，不然看不到它
+  const [stop, setStop] = useState<Stop>(() => (p.issue && p.issue.id === linked && !gistOf(model, p.step).lead.includes(p.issue) ? 'full' : 'half'));
 
   const insets = narrow
     ? { top: h.height + 16, right: 8, bottom: stop === 'low' ? stops.low : stops.half, left: 8 }
@@ -178,14 +180,18 @@ export function Bench({ model, issueId, samples, issueFooter }: BenchProps) {
   const elsewhere = !!p.issue && !g.lead.includes(p.issue) && (p.issue.status === 'fail' || p.issue.id === linked);
   const opened = detail.step === p.step ? detail.open : elsewhere;
   const setOpened = (open: boolean) => { setDetail({ step: p.step, open }); if (open && narrow) setStop('full'); };
+  const shown = opened && (!narrow || stop === 'full');
   const lead = g.lead[0];
+  const loose = looseCount(model, p.step);
+  // 说「能装」的时候，打了什么折扣要在外面说
+  const doubts = g.word.startsWith(MARK_LABEL.pass) ? [model.agreed.state === 'none' && agreedShort(model), loose && `${loose} 处尺寸没定准`].filter(Boolean).join('，') : '';
   const card = (
     <div className="pad">
       <GistCard
-        {...g} opened={opened && (!narrow || stop === 'full')} onOpen={setOpened}
+        {...g} doubts={doubts} opened={shown} onOpen={setOpened}
         which={lead && acts.length > 1 ? whichText(model, g.lead) : ''}
         onMore={() => { const next = issuesOf(model, p.step).find((i) => i.status === 'fail' && !g.lead.includes(i)); if (next) p.open(next); }}
-        foot={!opened && (p.issue ?? lead) && issueFooter?.(p.issue ?? lead)}
+        foot={!shown && (p.issue ?? lead) && issueFooter?.(p.issue ?? lead)}
       >
         <ActionCaveat model={model} step={p.step} action={p.action} />
         <IssueList model={model} step={p.step} openId={p.issue?.id ?? null} group={p.group} onOpen={p.open} onGroup={p.openGroup} footer={issueFooter} />

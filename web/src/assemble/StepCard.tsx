@@ -6,10 +6,10 @@ import { GistCard, GistMore } from '../ui/GistCard';
 import { Agreed } from '../ui/Verdict';
 import { Act, Basis, ByEye, type CheckCardProps, Findings, Question, Waived, Waiting, asks, whyNot } from './CheckCard';
 import { type Found, MOST, airOf, withAir } from './air';
-import type { OutStep } from './ask';
+import { type OutStep, actionOf } from './ask';
 import type { Link, State } from './checker';
 import { type Feature, isRound } from './features';
-import { doubtsOf, outcomeOf } from './outcome';
+import { doubtsOf, lacks, outcomeOf } from './outcome';
 import { find, onTable, sameLine, thicker } from './mate';
 import { depthNow, setDepth, waysOf } from './near';
 import { type Held, type Table, byPerson, openCount, pieceOf, snap } from './table';
@@ -144,7 +144,7 @@ export function StepCard({ link, state, out, onAgain, onUndo, air = null, onTabl
   const ask = seen && need && <Question need={seen.missing} holes={holes} {...p} />;
   const details = (
     <>
-      {got && <Findings got={got} group={group} setGroup={setGroup} mid={out && <Basis got={got} out={out} holes={holes} {...p} />} {...p} />}
+      {got && <Findings got={got} lead={leadMargin && outcomeOf(got).model ? gistOf(outcomeOf(got).model!, step.n).lead : []} group={group} setGroup={setGroup} mid={out && <Basis got={got} out={out} holes={holes} {...p} />} {...p} />}
       {!got && out && <Basis got={got} out={out} holes={holes} {...p} />}
       <div className="gist-side">
         <h3>其他</h3>
@@ -171,7 +171,7 @@ export function StepCard({ link, state, out, onAgain, onUndo, air = null, onTabl
       );
     }
     const o = outcomeOf(got);
-    const g = o.model ? gistOf(o.model, step.n, [o.mark]) : { mark: o.mark, word: MARK_LABEL.unchecked, lead: [], why: '', how: null, more: '', open: '' };
+    const g = o.model ? gistOf(o.model, step.n, lacks(got)) : { mark: o.mark, word: MARK_LABEL.unchecked, lead: [], why: '', how: null, more: '', open: '' };
     // 猜的方向进不去、换一边能进：没有结论，可是有事要人做
     const stuck = !g.lead.length && got.other_ways?.length ? o.model?.issues.find((i) => i.step === step.n && i.check === 'path' && i.status === 'unchecked') : undefined;
     return (
@@ -179,7 +179,7 @@ export function StepCard({ link, state, out, onAgain, onUndo, air = null, onTabl
         {...g} {...shared} doubts={doubtsOf(o)} ask={ask}
         {...(need === 'ask' && g.mark === 'unchecked' && { word: '等你答一个问题', why: '', open: g.open && `${g.open}，有的等你答` })}
         {...(stuck && { word: '没查完', why: first(stuck.reason), how: { text: '换成走得通的方向，再查一次', tried: '' } })}
-        {...(leadMargin && g.how && { how: { text: `要是本来就想让它靠着 ${nameOf(leadMargin.sides[0].instance)} 定位，点下面这个。不是的话要改模型，点开看`, tried: '' } })}
+        {...(leadMargin && g.how && actionOf(table, step) === 'place' && { how: { text: `要是本来就想让它靠着 ${nameOf(leadMargin.sides[0].instance)} 定位，点下面这个。不是的话要改模型，点开看`, tried: '' } })}
         act={<Act got={got} lead={leadMargin} {...p} />}
         onMore={() => p.onIssue(o.model!.issues.find((i) => i.step === step.n && i.status === 'fail' && !g.lead.includes(i)) ?? null)}
       />

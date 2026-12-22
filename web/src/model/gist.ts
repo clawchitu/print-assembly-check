@@ -21,13 +21,15 @@ export interface Gist {
   open: string;
 }
 
-/** 一句话：去掉括号里的，到第一个句号、分号为止。不改写，超了就断开、带「…」 */
+/** 一句话：去掉括号里的（「第 2 个」留着，不然分不清说的是哪个），到第一个句号、分号为止。不改写；没说完的都带「…」 */
 export function first(text: string, most = 40): string {
   let s = text;
-  for (let was = ''; was !== s;) [was, s] = [s, s.replace(/（[^（）]*）/g, '')];
-  s = s.trim().split(/[。；\n]/)[0].replace(/\s+/g, ' ').replace(/(\d ?mm)(?=[\u4e00-\u9fff])/g, '$1 ').replace(/[：，、]$/, '');
+  for (let was = ''; was !== s;) [was, s] = [s, s.replace(/（(?!(?:先后)?第 \d+ 个）)[^（）]*）/g, '')];
+  const [said, ...more] = s.trim().split(/[。；\n]+/);
+  const left = more.some((x) => x.trim());
+  s = said.replace(/\s+/g, ' ').replace(/(\d ?mm)(?=[\u4e00-\u9fff])/g, '$1 ').replace(/[：，、]$/, '');
   const chars = [...s];
-  if (chars.length <= most) return s;
+  if (chars.length <= most) return left ? `${s}…` : s;
   // 在逗号、冒号上断，比断在半个词里好读；断得太靠前就不找了
   const cut = chars.slice(0, most).join('');
   const at = Math.max(cut.lastIndexOf('，'), cut.lastIndexOf('：'));
@@ -46,10 +48,11 @@ function badWord(bad: Issue[], rest: boolean): string {
   return `${failText(lead)}${lead.category === 'hard' && bad.some((i) => i.category === 'cannot_remove') ? '，装上后拆不出' : ''}`;
 }
 
-export function gistOf(m: Model, n: number, extra: Mark[] = []): Gist {
+/** lacks：拼装页还有没答的、没认准的，查出来的都过了也不算查完 */
+export function gistOf(m: Model, n: number, lacks = false): Gist {
   const all = issuesOf(m, n);
   const step = m.steps.find((s) => s.n === n);
-  const mark = worst([step?.mark ?? 'unchecked', ...extra]);
+  const mark = worst([step?.mark ?? 'unchecked', ...(lacks ? (['unchecked'] as const) : [])]);
   const bad = all.filter((i) => i.status === 'fail');
   const un = all.filter((i) => i.status === 'unchecked');
   const ok = all.filter((i) => i.status === 'pass').length;
@@ -58,7 +61,7 @@ export function gistOf(m: Model, n: number, extra: Mark[] = []): Gist {
     un.length === 1 ? `还有 1 项没查：${un[0].heading}` : un.length && !bad.length && !ok ? `${un.length} 项都没查` : un.length ? `还有 ${un.length} 项没查` : '',
     // 一条结果都没有的步骤，上面已经写了没查
     all.length && unseen.length ? `动作 ${unseen.join('、')} 没查` : '',
-    !un.length && !unseen.length && mark === 'unchecked' && all.length ? '还有没认准的，不算查完' : '',
+    !un.length && !unseen.length && (lacks || mark === 'unchecked') && all.length ? '还有没认准的，不算查完' : '',
   ].filter(Boolean).join('，');
   const base = { mark, lead: [], why: '', how: null, more: '', open };
   if (!bad.length) {

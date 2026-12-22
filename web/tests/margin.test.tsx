@@ -1,4 +1,7 @@
+// @vitest-environment jsdom
 // 「余量小」说的是哪两个面。引擎的结果是真的（tests/check/real.json），件摆在查它时的位置。
+import { fireEvent, render } from '@testing-library/react';
+import { StepCard } from '../src/assemble/StepCard';
 import { mmBelow } from '../src/assemble/words';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -80,4 +83,18 @@ it.each([
 
 it('差一点点的写得出差多少：不会写成「空 1.00，要 1.00」', () => {
   expect([mmBelow(0.991, 1), mmBelow(0.996, 1), mmBelow(0.9999, 1), mmBelow(1.2, 1)]).toEqual(['0.99', '0.996', '0.999', '1.20']);
+});
+it('外面没给「空不判」按钮的，点开那条，按钮就在它下面；外面给了的不再给一遍', () => {
+  const m = { ...marginOf(table, step, HERE, issue, (id) => geo.get(id))!, names: ['手掌', '舵盘'] } as any;
+  const card = (t: typeof table, p: object) => render(<StepCard table={t} step={t.steps[0]} nameOf={(x) => x} link="on" state={{ at: 'done', got } as any} out={null} margin={m} issue={issue.id} onAgain={() => {}} onSay={() => {}} onOpenStep={() => {}} onIssue={() => {}} onAsk={() => {}} {...p} />);
+  const a = card(table, { leadMargin: m });
+  const buttons = () => a.getAllByRole('button', { name: /和它之间的空不判/ });
+  expect(buttons()).toHaveLength(1);
+  fireEvent.click(a.getByRole('button', { name: '点开看细节' }));
+  expect(buttons()).toHaveLength(1);
+  a.unmount();
+  const b = card(table, {});
+  expect(b.queryByRole('button', { name: /和它之间的空不判/ })).toBeNull();
+  fireEvent.click(b.getByRole('button', { name: '点开看细节' }));
+  expect(b.getAllByRole('button', { name: /和它之间的空不判/ })).toHaveLength(1);
 });

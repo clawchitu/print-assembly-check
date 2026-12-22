@@ -31,7 +31,8 @@ export function Verdict({ model, step, size = 20 }: { model: Model; step: number
   const { mark, open } = gistOf(model, step);
   const all = issuesOf(model, step).length > 0;
   const rest = [all && open && `这一步${open}`, othersText(model, step)].filter(Boolean).join(' · ');
-  const bare = mark === 'pass' && model.steps.every((s) => s.mark === 'pass');
+  // 只有真的整套都没问题才不多说：一共几步没写的，不知道还差什么
+  const bare = model.planKnown && mark === 'pass' && model.steps.every((s) => s.mark === 'pass');
   return (
     <div className="verdict">
       <Fixing text={model.fixing} size={size} />

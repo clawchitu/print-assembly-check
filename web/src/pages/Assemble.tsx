@@ -272,7 +272,8 @@ function Bench({ list, all: every, up, over, wants }: { list: BenchPart[]; all: 
       if (k.busy || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
       // 焦点在别的按钮上时，回车是按那个按钮。按住不放只算一下
       if (e.key === 'Enter' && !e.repeat && !(e.target as Element).closest?.('button, a, input')) k.keep();
-      if (e.key === 'Escape') (k.held ? k.release : k.close)();
+      // 在标准件里按的，关的是它，不碰手里的件
+      if (e.key === 'Escape') (k.held && !(e.target as Element).closest?.('.as-library') ? k.release : k.close)();
     };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);

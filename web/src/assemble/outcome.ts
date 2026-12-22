@@ -1,6 +1,6 @@
 // 引擎查完一步回来的东西 → 页面上写什么。没有报告、看不懂、缺东西的都算没查。
 import { gistOf, shortWord } from '../model/gist';
-import { MARK_LABEL, type Mark, type Model, buildModel, severity, worst } from '../model/model';
+import { MARK_LABEL, type Mark, type Model, buildModel, severity } from '../model/model';
 import { BASE } from './ask';
 import type { State } from './checker';
 import type { Checked, Hole } from './service';
@@ -87,6 +87,8 @@ function humanly({ report, assembly, holes }: Checked): Pick<Checked, 'report' |
   };
 }
 
+/** 还缺东西的、有孔等人点名的，查出来的都过了也不能写通过。引擎自己多半也报未查，这里再保一道：页面写了「没答就是未查」 */
+export const lacks = (got: Checked) => got.missing.some((m) => m.step === got.step) || got.holes.some((h) => h.named === false);
 const NONE: Outcome = { mark: 'unchecked', model: null, text: MARK_LABEL.unchecked, open: true, guessed: 0, waived: [] };
 function read(got: Checked): Outcome {
   if (!got.report || !got.assembly) return NONE;
@@ -102,9 +104,9 @@ function read(got: Checked): Outcome {
   }
   const n = Number(got.step);
   const step = model.steps.find((s) => s.n === n);
-  // 还缺东西的、有孔等人点名的，查出来的都过了也不能写通过。引擎自己多半也报未查，这里再保一道：页面写了「没答就是未查」
-  const mark = worst([step?.mark ?? 'unchecked', ...(got.missing.some((m) => m.step === got.step) || got.holes.some((h) => h.named === false) ? (['unchecked'] as const) : [])]);
-  return { mark, model, text: shortWord(model, n, mark), open: mark === 'unchecked' || gistOf(model, n).open !== '',
+  const g = gistOf(model, n, lacks(got));
+  const { mark } = g;
+  return { mark, model, text: shortWord(model, n, mark), open: mark === 'unchecked' || g.open !== '',
     // 一项都没查成的，没有靠猜的结论
     guessed: step?.checked ? got.guessed.length : 0, waived: got.report.items.filter((i) => i.step === got.step).flatMap((i) => waivedIn(i.details)) };
 }

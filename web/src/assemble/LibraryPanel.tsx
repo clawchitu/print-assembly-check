@@ -90,7 +90,7 @@ export function LibraryPanel({ has, onPlace, onClose }: { /** 台上有几个 */
           {found.map((g) => (
             <li key={g.id}>
               {g.items[0].length === undefined ? (
-                <button className={chosen === g.id ? 'as-one on' : 'as-one'} aria-pressed={chosen === g.id} onClick={() => choose(g.id)}>{g.name}</button>
+                <button className={chosen === g.id ? 'as-one on' : 'as-one'} aria-label={g.name} aria-pressed={chosen === g.id} onClick={() => choose(g.id)}>{g.name}{caution(g, g.items[0]) && <span className="muted small"> {caution(g, g.items[0])!.tag}</span>}</button>
               ) : (
                 <>
                   <p>{g.name}</p>

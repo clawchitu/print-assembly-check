@@ -61,18 +61,18 @@ export const unsure = (s: Size) => s.source === 'estimated' && !s.range;
 export function caution(g: Group, i: Item): { tag: string; text: string } | null {
   if (i.model === 'exact') return null;
   if (g.family === 'tapping' || g.family === 'insert') return { tag: '没量过', text: '没有统一的标准，也没量过。装它的那一步会写没查。' };
-  return { tag: '示意', text: '外形是示意的。离它不到 1 mm 的、靠它定位的，会写没查。' };
+  return { tag: '示意', text: `外形是示意的。离它不到 1 mm 的、靠它定位的，会写没查。${g.family === 'servo' ? '线和插头没画，要自己留位置，检查程序不会替你查。' : ''}` };
 }
 const tidy = (n: number) => String(Number(n.toFixed(3)));
 export const sizeText = (s: Size) => `${tidy(s.value)}${s.unit === '°' ? '' : ' '}${s.unit}`;
 export const rangeText = (s: Size) => (s.range ? `${tidy(s.range[0])} 到 ${tidy(s.range[1])}` : '');
 const TABLE: Partial<Record<Family, string>> = { screw: '标准表', pin: '标准表', nut: '标准表', bearing: '目录' };
-export const sourceText = (s: Size, f: Family) => (unsure(s) ? '标称，没量过' : { drawing: TABLE[f] ?? '规格书', measured: '量过', estimated: '估的' }[s.source]);
+export const sourceText = (s: Size, f: Family) => (unsure(s) ? (f === 'tapping' || f === 'insert' ? '标称，没量过' : '没写误差') : { drawing: TABLE[f] ?? '规格书', measured: '量过', estimated: '估的' }[s.source]);
 
 const flat = (s: string) => s.toLowerCase().replace(/[×*]/g, 'x').replace(/[φø⌀]/g, 'f');
 /** 「m3 8」「3×8」「轴承」「sc09」都找得到。先写粗细再写长 */
 export function search(groups: Group[], words: string): Group[] {
-  const all = flat(words).replace(/(\d)x(?=\d)/g, '$1 ').split(/[\s，,]+/).filter(Boolean);
+  const all = flat(words).replace(/(\d)\s*(mm|毫米)/g, '$1').replace(/(\d)x(?=\d)/g, '$1 ').split(/[\s，,]+/).filter(Boolean);
   const sizes = all.filter((w) => /^(m|pa|f)?\d{1,2}(\.\d+)?$/.test(w));
   const text = all.filter((w) => !sizes.includes(w));
   return groups.flatMap((g) => {

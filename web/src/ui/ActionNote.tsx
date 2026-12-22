@@ -39,3 +39,9 @@ export function ActionCaveat({ model, step, action }: { model: Model; step: numb
     </details>
   );
 }
+
+/** 这一步有几处只按画的样子查。几个动作都说到的只算一处 */
+export function looseCount(m: Model, step: number): number {
+  const at = m.actions.filter((x) => x.step === step).map((x) => m.bundle.report.actions?.[x.raw.id]);
+  return new Set(at.flatMap((a) => [...(a?.as_drawn ?? []).map((d) => d.id), ...Object.keys(a?.not_compared ?? {}).map((k) => `件 ${k}`)])).size;
+}
