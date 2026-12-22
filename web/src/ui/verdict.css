@@ -37,6 +37,10 @@
 .verdict-whole {
   flex-basis: 100%;
 }
+.verdict-rest.small {
+  font-weight: 400;
+  white-space: normal;
+}
 .verdict-changes summary {
   display: inline-flex;
   align-items: center;

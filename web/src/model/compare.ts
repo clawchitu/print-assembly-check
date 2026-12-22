@@ -71,8 +71,8 @@ export const GROUP_LABEL: Record<Group, string> = {
   appeared: '新冒出来',
   remains: '还在',
   solved: '解决了',
-  unchecked: '未查',
-  always_pass: '一直通过',
+  unchecked: '没查',
+  always_pass: '一直没问题',
 };
 const FROM_ENGINE = [['new', 'appeared'], ['still', 'remains'], ['resolved', 'solved'], ['requirement_changed', 'changed'], ['unchecked', 'unchecked'], ['always_pass', 'always_pass']] as const;
 
@@ -149,9 +149,9 @@ export function readCompare(c: RawCompare, left: Model, right: Model): Compariso
   const only = lost.filter((n) => nowAt(n) === undefined);
   const steps = [...(still.length ? [`第 ${still.join('、')} 步`] : []), ...only.map((n) => `原来的第 ${n} 步（${left.steps.find((s) => s.n === n)?.name || '没写名称'}）`)];
   const why: [on: unknown, text: string, ids?: string[], changes?: string[], engine?: number][] = [
-    [of('appeared').length, `新冒出来 ${of('appeared').length} 条不通过`, of('appeared')],
-    [mark('regressed').length, `${mark('regressed').length} 条原来通过，这次没查成`, mark('regressed')],
-    [mark('lost').length, `${mark('lost').length} 条原来不通过，这次没查成，不算解决`, mark('lost')],
+    [of('appeared').length, `新冒出来 ${of('appeared').length} 条有问题的`, of('appeared')],
+    [mark('regressed').length, `${mark('regressed').length} 条原来没问题，这次没查成`, mark('regressed')],
+    [mark('lost').length, `${mark('lost').length} 条原来有问题，这次没查成，不算解决`, mark('lost')],
     [steps.length, `${steps.join('、')}原来查了，这次没查`, [], undefined, dropped.length],
     [gone.length, `${gone.length} 条原来有，新的这份报告里没有了`, gone],
     [mark('worse').length, `${mark('worse').length} 条比原来更严重`, mark('worse')],
@@ -191,11 +191,11 @@ function noteOf(group: Group, marks: string[], asked: string[], l?: Issue, r?: I
   const now = has('dropped') ? '新的这份报告里没有这一条' : '这次没查成';
   return [
     has('was_unchecked') && `原来那版没${l ? '查' : '有'}这一项，不能说是这次改坏的，但一样要处理。`,
-    has('worse') && `比原来更严重：原来${failText(l) || '不通过'}，现在${failText(r) || '不通过'}。`,
+    has('worse') && `比原来更严重：原来${failText(l) || '有问题'}，现在${failText(r) || '有问题'}。`,
     has('moved') && '牵涉到的零件或孔比原来多了。',
-    has('regressed') && `原来通过，${now}，不能当它还通过。`,
-    has('lost') && `原来不通过，${now}，不算解决。`,
-    has('no_baseline') && `原来${l ? '没查' : '没有这一项'}，这次通过，没法比。`,
+    has('regressed') && `原来没问题，${now}，不能当它还没问题。`,
+    has('lost') && `原来有问题，${now}，不算解决。`,
+    has('no_baseline') && `原来${l ? '没查' : '没有这一项'}，这次没问题，没法比。`,
     has('dropped') && !has('regressed') && !has('lost') && `${now}。`,
     has('requirements_changed') && (asked.length ? `这一处的要求也改了：${brief(asked)}。` : '这一处的要求也改了。'),
   ].filter(Boolean).join('');
@@ -263,7 +263,7 @@ export function pairText(p: Pair, left: Model, right: Model): string {
   const { left: l, right: r } = p;
   if (p.group === 'unchecked') {
     const side = (i: Issue | null, name: string) =>
-      !i ? `${name}没有这一项` : i.status === 'unchecked' ? `${name}没查：${i.reason}` : `${name}${i.status === 'pass' ? '通过' : '不通过'}`;
+      !i ? `${name}没有这一项` : i.status === 'unchecked' ? `${name}没查：${i.reason}` : `${name}${i.status === 'pass' ? '没问题' : '有问题'}`;
     if (l?.status === 'unchecked' && r?.status === 'unchecked') return l.reason === r.reason ? `两版都没查：${r.reason}` : `两版都没查。${versionName(left, 'left')}：${l.reason}；${versionName(right, 'right')}：${r.reason}`;
     return `${side(l, spaced(versionName(left, 'left')))}；${side(r, spaced(versionName(right, 'right')))}`;
   }
@@ -322,6 +322,6 @@ export function compareCoverage(left: Model, right: Model): string {
   // 两版每一步、每个动作都查过，没有要提醒的。分法一样不一样都是
   if (!holes.length && [left, right].every((m) => m.steps.every((s) => s.checked))) return '';
   // 两版一步都没查时，「其余」就是全部，不再说一遍
-  return rest && steps.length && !most ? `${who}，其余 ${rest} 步未查` : who;
+  return rest && steps.length && !most ? `${who}，其余 ${rest} 步没查` : who;
 }
 

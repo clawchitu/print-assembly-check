@@ -216,19 +216,12 @@
 }
 .action-note {
   display: flex;
-  gap: 10px;
-  margin: 8px 16px;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--r);
+  gap: 8px;
+  padding: 4px 16px;
 }
 .action-note > svg {
+  flex: none;
   margin-top: 2px;
-}
-.action-note > div {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
 }
 .issue-foot {
   display: flex;

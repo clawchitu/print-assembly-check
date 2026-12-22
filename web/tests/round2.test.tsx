@@ -40,7 +40,7 @@ it('只有一边查了某一步，不把另一边整步没查说成动作没查'
     b.report.items.push({ id: '15a.final_clear', step: '15a', title: '放到位', status: 'pass', summary: '好' });
   });
   const old = edit((b) => b.assembly.steps.push({ id: '15a', action: 'place', part: 'link_a_r', title: '装外连杆框' }));
-  expect(compareCoverage(old, more)).toBe('原样查了第 14 步，新版查了第 14、15 步，其余 26 步未查');
+  expect(compareCoverage(old, more)).toBe('原样查了第 14 步，新版查了第 14、15 步，其余 26 步没查');
 });
 // 老问题 1
 it('新格式的顶出方向，尺寸也标在工具伸进来的那一头', () => {

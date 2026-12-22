@@ -415,7 +415,7 @@ function Stop({ result, open, onJump }: { result: Comparison; open: boolean; onJ
           <summary className="group-head"><Icon name="warn" size={20} /><span>先别接着改，有 {stop.length} 件事要人看<span className="stop-first small muted">{stop[0].text}{stop.length > 1 && '……'}</span></span><span className="small link group-more">看原因<Icon name="down" /></span></summary>
           <ul>{stop.map((r) => <Why key={r.text} reason={r} onJump={onJump} />)}</ul>
         </details>
-      ) : <p className="stop-none">和原来比，没有变坏的地方。还不通过的、没查的，照旧要处理。</p>}
+      ) : <p className="stop-none">和原来比，没有变坏的地方。还有问题的、没查的，照旧要处理。</p>}
       {notes.map((n) => <p key={n} className="stop-note small muted">{n}</p>)}
     </section>
   );

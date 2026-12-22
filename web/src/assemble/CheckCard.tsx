@@ -1,9 +1,8 @@
-// 一步查得怎么样：正在查、结果、哪几样是猜的、还差哪一样要问。一次只问一样；没答就是未查，不替人编。
+// 一步查得怎么样：正在查、结果、哪几样是猜的、还差哪一样要问。一次只问一样；没答就是没查，不替人编。
 import { type ReactNode, useEffect, useReducer, useState } from 'react';
-import { type Issue, issuesOf } from '../model/model';
+import type { Issue } from '../model/model';
 import { IssueList } from '../ui/IssueList';
 import { StatusMark } from '../ui/StatusMark';
-import { Agreed } from '../ui/Verdict';
 import { type Fit, type OutStep, type Said, actionOf, backward, canInsert, holdable, lotOf, wayOf } from './ask';
 import type { Link, State } from './checker';
 import { featureOf } from './features';
@@ -87,7 +86,7 @@ export interface CheckCardProps {
   onOpenStep: (n: number) => void;
   /** 点开的那一条 */
   issue: string | null;
-  /** 点开的那一条要是「余量小」：哪两处之间、现在多少、要多少 */
+  /** 点开的那一条要是「空隙小」：哪两处之间、现在多少、要多少 */
   margin: (Margin & { names: string[] }) | null;
   onIssue: (i: Issue | null) => void;
   /** 正在问的那个孔，3D 里圈出来 */
@@ -99,55 +98,48 @@ export function ByEye({ got, table, nameOf }: { got: Checked } & Pick<CheckCardP
   const all = gapped(got).filter((k) => table.pieces.some((p) => p.id === spotIn(k).instance));
   if (!all.length) return null;
   const name = namer(table, got.holes, nameOf);
-  return <p className="as-note small">检查程序没法按整圆判 {all.map(name).join('、')}。松紧、压装、找孔这几项要你自己看实物或模型，在这里怎么改都还是未查。</p>;
+  return <p className="small">检查程序没法按整圆判 {all.map(name).join('、')}。松紧、压装、找孔这几项要你自己看实物或模型，在这里怎么改都还是没查。</p>;
 }
-/** 查完了的一步，最上面一行 */
-export function Result({ got, n }: { got: Checked; n: number }) {
-  const { mark, model, text, waived } = outcomeOf(got);
-  const left = model ? issuesOf(model, n).filter((i) => i.status === 'unchecked').length : 0;
-  return <p className="as-verdict"><StatusMark mark={mark} size={20} /><b>{mark === 'unchecked' && left ? `有 ${left} 项没查` : text}{waived.length > 0 && `，${waived.length} 处没判`}</b></p>;
-}
-/** 要问的、每一条结果 */
-export function CheckCard({ got, ...p }: CheckCardProps & { got: Checked }) {
+/** 每一条结果，和这一步靠什么查的 */
+export function Findings({ got, mid, lead, group, setGroup, ...p }: CheckCardProps & { got: Checked; mid?: ReactNode; /** 外面已经给了按钮的那条 */ lead?: Issue[]; group: Issue[] | null; setGroup: (g: Issue[] | null) => void }) {
   const { model } = outcomeOf(got);
-  const n = p.step.n;
-  const [group, setGroup] = useState<Issue[] | null>(null);
+  if (!model) return mid;
   return (
-    <>
-      <OtherWays got={got} {...p} />
-      {model && (
-        <div className="as-issues">
-          <IssueList model={model} step={n} openId={p.issue} group={group} onOpen={(i) => { setGroup(null); p.onIssue(i); }} onGroup={(g) => { setGroup(g); p.onIssue(null); }} footer={(i) => i.id === p.issue && p.margin && <Gap m={p.margin} {...p} />} />
-          <div className="as-agreed"><Agreed model={model} size={16} /></div>
-        </div>
-      )}
-    </>
+    <IssueList model={model} step={p.step.n} openId={p.issue} group={group} mid={mid} onOpen={(i) => { setGroup(null); p.onIssue(i); }} onGroup={(g) => { setGroup(g); p.onIssue(null); }}
+      footer={(i) => i.id === p.issue && p.margin && <Gap m={p.margin} own={!lead?.includes(i)} {...p} />} />
   );
 }
 
-/** 人说了不判的那几处，紧跟在结论下面：写明没判、量到多少，当场能改回来 */
+/** 人说了不判的那几处：写明没判、量到多少，当场能改回来 */
 export function Waived({ got, table, step, nameOf, onSay }: { got: Checked | null } & Pick<CheckCardProps, 'table' | 'step' | 'nameOf' | 'onSay'>) {
   const snug = (actionOf(table, step) === 'place' && step.said?.snug) || [];
   return snug.map((id) => {
     const gap = got && outcomeOf(got).waived.find((w) => w.part === id)?.gap;
-    return <p key={id} className="as-note small">和 {nameOf(id)} 之间的空没判（你说靠它定位）{typeof gap === 'number' && `，放到位时量到 ${mm2(gap)} mm`}。<button className="link" onClick={() => onSay({ snug: step.said!.snug!.filter((x) => x !== id) })}>改回要判</button></p>;
+    return <p key={id} className="small">和 {nameOf(id)} 之间的空没判（你说靠它定位）{typeof gap === 'number' && `，放到位时量到 ${mm2(gap)} mm`}。<button className="link" onClick={() => onSay({ snug: step.said!.snug!.filter((x) => x !== id) })}>改回要判</button></p>;
   });
 }
 
-function Gap({ m, nameOf, table, step, onSay }: { m: NonNullable<CheckCardProps['margin']> } & Pick<CheckCardProps, 'table' | 'nameOf' | 'step' | 'onSay'>) {
-  const [to] = m.sides;
+/** 「余量小」说的是哪两处之间 */
+function Gap({ m, own, nameOf, table, step, onSay }: { m: NonNullable<CheckCardProps['margin']>; /** 外面没有它的按钮：它不是最重的那条 */ own: boolean } & Pick<CheckCardProps, 'table' | 'nameOf' | 'step' | 'onSay'>) {
+  const to = nameOf(m.sides[0].instance);
   return (
     <div className="as-gap">
       <p><b>{m.names[0]}</b> 和 <b>{m.names[1]}</b> 之间</p>
       <p>现在空 <b>{mmBelow(m.now, m.need)} mm</b>，要 {mm2(m.need)} mm 以上</p>
-      {actionOf(table, step) === 'place' && (
-        <>
-          <p className="small">{m.mated && '这两个面是你贴在一起的。'}要是你本来就想让它贴着 {nameOf(to.instance)}、靠它定位，可以不判和它之间的空。点了以后这两个件之间空得再小也不提醒；碰上了、放不进去照样会说。</p>
-          <button className="btn" onClick={() => onSay({ snug: [...(step.said?.snug ?? []), to.instance] })}>靠 {nameOf(to.instance)} 定位，和它之间的空不判</button>
-        </>
-      )}
+      {actionOf(table, step) === 'place' && <p className="small">{m.mated && '这两个面是你贴在一起的。'}要是你本来就想让它贴着 {to}、靠它定位，可以点「和它之间的空不判」。点了以后这两个件之间空得再小也不提醒；碰上了、放不进去照样会说。</p>}
+      {own && <Snug m={m} table={table} step={step} nameOf={nameOf} onSay={onSay} />}
     </div>
   );
+}
+function Snug({ m, table, step, nameOf, onSay }: { m: NonNullable<CheckCardProps['margin']> } & Pick<CheckCardProps, 'table' | 'step' | 'nameOf' | 'onSay'>) {
+  if (actionOf(table, step) !== 'place') return null;
+  const to = m.sides[0].instance;
+  return <button className="btn as-act" title="点了以后这两个件之间空得再小也不提醒；碰上了、放不进去照样会说" onClick={() => onSay({ snug: [...(step.said?.snug ?? []), to] })}>靠 {nameOf(to)} 定位，和它之间的空不判</button>;
+}
+/** 照办法点的按钮：空不判、换一边进。留在外面，不收进细节 */
+export function Act({ got, lead, table, step, nameOf, onSay }: { got: Checked; /** 最重的那条说的是哪两处之间 */ lead: CheckCardProps['margin'] } & Pick<CheckCardProps, 'table' | 'step' | 'nameOf' | 'onSay'>) {
+  if (lead && actionOf(table, step) === 'place') return <Snug m={lead} table={table} step={step} nameOf={nameOf} onSay={onSay} />;
+  return <OtherWays got={got} table={table} step={step} onSay={onSay} />;
 }
 
 /** 孔叫什么：引擎说了穿过哪几个就照它的先后，没说到的只写粗细 */
@@ -176,11 +168,10 @@ function OtherWays({ got, table, step, onSay }: { got: Checked } & Pick<CheckCar
   );
 }
 
-/** 只问缺的，一次一样。台面一交上去就知道缺什么，不等碰撞查完 */
-export function Question({ need: all, holes, table, step, nameOf, onSay, onAsk }: { need: Missing[]; holes: Hole[] } & Pick<CheckCardProps, 'table' | 'step' | 'nameOf' | 'onSay' | 'onAsk'>) {
+/** 缺什么：要问的孔、还没答的，和别的缺的 */
+function lacking(all: Missing[], holes: Hole[], table: Table, step: Step) {
   const need = all.filter((m) => m.step === String(step.n));
   const { fits: said = {}, holes: passes = {} } = step.said ?? {};
-  const holeName = namer(table, holes, nameOf);
   const here = (at: { instance?: string | null; feature?: string | null }) => !!at.instance && !!at.feature && table.pieces.some((p) => p.id === at.instance);
   const known = (m: Missing) => (m.need === 'fit' || m.need === 'hole') && here(m);
   const key = (m: { instance?: string | null; feature?: string | null }) => `${m.instance}/${m.feature}`;
@@ -190,7 +181,19 @@ export function Question({ need: all, holes, table, step, nameOf, onSay, onAsk }
   const vague = new Set([...must, ...holes.filter((h) => h.named === false && here(h)).map(key)]);
   const asked = [...new Set([...need.filter(known).map(key), ...vague])];
   const open = asked.filter((k) => (vague.has(k) && !passes[k]) || ((!vague.has(k) || passes[k] === 'yes') && !said[k]));
-  const rest = need.filter((m) => !known(m));
+  return { must, vague, asked, open, rest: need.filter((m) => !known(m)) };
+}
+/** 还有没有要人答的。答过「不知道」的不算：收进细节里，想改再改 */
+export const asks = (all: Missing[], holes: Hole[], table: Table, step: Step): 'ask' | 'lack' | null => {
+  const { open, rest } = lacking(all, holes, table, step);
+  return open.length ? 'ask' : rest.length ? 'lack' : null;
+};
+
+/** 只问缺的，一次一样。台面一交上去就知道缺什么，不等碰撞查完 */
+export function Question({ need: all, holes, table, step, nameOf, onSay, onAsk }: { need: Missing[]; holes: Hole[] } & Pick<CheckCardProps, 'table' | 'step' | 'nameOf' | 'onSay' | 'onAsk'>) {
+  const { must, vague, asked, open, rest } = lacking(all, holes, table, step);
+  const { fits: said = {}, holes: passes = {} } = step.said ?? {};
+  const holeName = namer(table, holes, nameOf);
   const at = open[0] ?? '';
   useEffect(() => {
     onAsk(at ? spotIn(at) : null);
@@ -215,13 +218,13 @@ export function Question({ need: all, holes, table, step, nameOf, onSay, onAsk }
         <fieldset>
           <legend><b>{name}</b> 是不是要穿过 <b>{holeName(at)}</b>？图上亮着的就是它。</legend>
           <div><button className="btn" onClick={() => pass('yes')}>是，要穿过</button><button className="btn" onClick={() => pass('no')}>不穿过</button><button className="btn" onClick={() => pass('unknown')}>不知道</button></div>
-          <p className="small muted">{why(at)}没答就是未查。说了要穿过，会查挡不挡路；它要不是个完整的圆孔，松紧那几项查不了，得人自己看。{later}</p>
+          <p className="small muted">{why(at)}不答就算没查。{later}</p>
         </fieldset>
       ) : (
         <fieldset>
           <legend><b>{name}</b> 在 <b>{holeName(at)}</b> 里，要哪一种？</legend>
           <div>{choices(name).map((f) => <button key={f} className="btn" onClick={() => say(f)}>{FIT[f]}</button>)}<button className="btn" onClick={() => say('unknown')}>{FIT.unknown}</button></div>
-          <p className="small muted">{featureOf(pieceOf(table, spotIn(at).instance).features, spotIn(at).feature)?.certain === false && why(at)}画得多大看得出来，想要紧还是松只有你知道。没答的，靠它的几项就是未查。{later}</p>
+          <p className="small muted">{featureOf(pieceOf(table, spotIn(at).instance).features, spotIn(at).feature)?.certain === false && why(at)}只有你知道要紧还是要松。不答，靠它的几项就算没查。{later}</p>
         </fieldset>
       ))}
       {asked.filter((k) => !open.includes(k)).map((k) => (
@@ -231,7 +234,7 @@ export function Question({ need: all, holes, table, step, nameOf, onSay, onAsk }
     </div>
   );
   function answered(k: string): string {
-    if (vague.has(k) && passes[k] === 'no') return `你说不穿过 ${holeName(k)}。检查程序认不准它，这一步还是未查，得人自己看`;
+    if (vague.has(k) && passes[k] === 'no') return `你说不穿过 ${holeName(k)}。检查程序认不准它，这一步还是没查，得人自己看`;
     if (vague.has(k) && passes[k] === 'unknown') return `${holeName(k)}：不知道是不是穿过它，${must.has(k) ? '这一步没查' : '靠它的没查'}`;
     const v = said[k];
     return v && v !== 'unknown' ? `${holeName(k)}：你说${FIT[v]}，检查程序没把它算进去，靠它的没查` : `${holeName(k)}：不知道要紧还是松，靠它的没查`;
@@ -280,14 +283,14 @@ export function Basis({ got, out, holes, table, step, nameOf, onSay, onOpenStep 
   const base = listed.includes('steps.0.installed');
   const odd = listed.length - own - Number(base) - [...before.values()].reduce((a, b) => a + b, 0);
   return (
-    <details className="as-guess">
-      <summary>{listed.length ? `有 ${listed.length} 处是猜的，猜对了结果才算数` : '这一步是按什么查的'}</summary>
+    <section className="as-guess gist-side">
+      <h3>{listed.length ? `猜的 ${listed.length} 处，猜对了结果才算数` : '这一步是按什么查的'}</h3>
       <ul>
         {base && <li><span>底座是 {lotOf(table, step.n).bases.map(nameOf).join('、')}</span><i>猜的</i></li>}
         {rows.map((r) => <li key={r.key}><span>{r.text}</span><i>{listed.includes(mine + r.key) ? '猜的' : r.guess ? '' : '你定的'}</i>{r.fix}</li>)}
         {[...before].map(([n, k]) => <li key={n}><span>第 {n} 步里有 {k} 处</span><i>猜的</i><button className="link" onClick={() => onOpenStep(n)}>去看</button></li>)}
         {odd > 0 && <li><span>还有 {odd} 处，这一页说不出是哪一样</span><i>猜的</i></li>}
       </ul>
-    </details>
+    </section>
   );
 }

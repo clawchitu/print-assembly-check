@@ -39,7 +39,7 @@
   z-index: 3;
   right: 24px;
   top: 88px;
-  bottom: 150px;
+  max-height: calc(100% - 238px);
   width: 380px;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -53,6 +53,9 @@
 }
 .pad {
   padding: 4px 16px 8px;
+}
+.bench.narrow .pad:has(> .gist) {
+  padding-top: 12px;
 }
 .bench-bar {
   position: absolute;
@@ -157,28 +160,6 @@
 .narrow-tools .switch {
   margin-left: auto;
 }
-.glance .issue {
-  border-left-width: 3px;
-}
-.glance .issue-body {
-  padding-bottom: 0;
-}
-.glance-more {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 0 16px 0 42px;
-}
-.glance-hint {
-  padding: 0 16px 0 42px;
-}
-.glance-next {
-  margin-top: 8px;
-  padding: 0 16px;
-  border-top: 1px solid var(--line);
-}
-
 .bench.whole {
   height: 100dvh;
   overflow-y: auto;

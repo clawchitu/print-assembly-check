@@ -6,8 +6,8 @@ import { Icon } from './icons';
 import { IssueBody, IssueCard } from './IssueCard';
 import { StatusMark } from './StatusMark';
 
-/** 一步里的全部条目：不通过的一条条列，未查的原因一样的合成一行，通过的收起来。 */
-export function IssueList({ model, step, openId, group = null, onOpen, onGroup, footer }: {
+/** 一步里的全部条目：不通过的一条条列，没查的原因一样的合成一行，没问题的收起来。 */
+export function IssueList({ model, step, openId, group = null, onOpen, onGroup, footer, mid }: {
   model: Model;
   step: number;
   openId: string | null;
@@ -16,6 +16,8 @@ export function IssueList({ model, step, openId, group = null, onOpen, onGroup, 
   onOpen: (issue: Issue | null) => void;
   onGroup: (issues: Issue[] | null) => void;
   footer?: (issue: Issue) => ReactNode;
+  /** 没查的和没问题的中间插什么 */
+  mid?: ReactNode;
 }) {
   const [showPass, setShowPass] = useState(false);
   const all = issuesOf(model, step);
@@ -37,9 +39,9 @@ export function IssueList({ model, step, openId, group = null, onOpen, onGroup, 
         <section className="group">
           <h3 className="group-head muted">
             <StatusMark mark="unchecked" />
-            未查 {un.length}
+            没查的 {un.length} 项
           </h3>
-          <p className="small muted group-note">未查的不算通过。点一行，在 3D 里看说的是哪个件。</p>
+          <p className="small muted group-note">没查不等于没问题。点一行，在 3D 里看说的是哪个件。</p>
           <ul>
             {byReason(model, un).map((r) => {
               const single = r.issues.length === 1 ? r.issues[0] : null;
@@ -50,7 +52,7 @@ export function IssueList({ model, step, openId, group = null, onOpen, onGroup, 
                     <StatusMark mark="unchecked" />
                     <span>
                       <span className={open ? 'on' : undefined}>{[...new Set(r.issues.map((i) => i.heading))].join('、')}</span>
-                      <span className="small">没查的原因：{r.text}</span>
+                      <span className="small">为什么没查：{r.text}</span>
                     </span>
                     <span className={single ? 'small nowrap' : 'small'}>{single ? single.action > 0 && whichText(model, [single]) : `${r.issues.length} 条`}</span>
                     <Icon name={open ? 'up' : 'down'} />
@@ -63,12 +65,13 @@ export function IssueList({ model, step, openId, group = null, onOpen, onGroup, 
           </ul>
         </section>
       )}
+      {mid}
       {ok.length > 0 && (
         <section className="group">
           <h3>
             <button className="group-head" aria-expanded={passOpen} onClick={() => { setShowPass(!passOpen); if (passOpen && ok.some((i) => i.id === openId)) onOpen(null); }}>
               <StatusMark mark="pass" />
-              通过 {ok.length}
+              没问题的 {ok.length} 项
               <span className="small link group-more">
                 {passOpen ? '收起' : '展开'}
                 <Icon name={passOpen ? 'up' : 'down'} />

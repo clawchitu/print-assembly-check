@@ -165,10 +165,30 @@
   font-weight: 600;
   line-height: 1.35;
 }
+.as-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+}
+.as-counts button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+}
+.as-counts button:hover:enabled {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.as-waits {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 .as-parts {
   position: absolute;
   left: 24px;
-  top: 116px;
+  top: var(--below, 116px);
   bottom: 102px;
   width: 240px;
   display: flex;
@@ -532,14 +552,8 @@
   .as-busy { animation: none; }
 }
 .as-guess,
-.as-ask-one,
-.as-issues {
+.as-ask-one {
   width: 100%;
-}
-.as-guess summary {
-  min-height: 28px;
-  font-size: var(--fs-small);
-  cursor: pointer;
 }
 .as-guess li,
 .as-row {
@@ -586,13 +600,12 @@
   height: 32px;
   padding: 0 10px;
 }
-/* 问题卡自己带左右边距，贴着卡边放 */
-.as-issues {
-  width: calc(100% + 32px);
-  margin: 0 -16px;
-}
-.as-agreed {
-  padding: 0 16px;
+.as-act {
+  height: auto;
+  min-height: 36px;
+  padding-block: 6px;
+  white-space: normal;
+  text-align: left;
 }
 .as-ways {
   width: 100%;
@@ -706,7 +719,7 @@
 .as-library {
   position: absolute;
   left: 276px;
-  top: 116px;
+  top: var(--below, 116px);
   bottom: 102px;
   z-index: 2;
   display: flex;
@@ -751,6 +764,9 @@
   border-radius: 6px;
   background: var(--surface);
   font-size: var(--fs-small);
+}
+.as-library .chip.rough {
+  border-style: dashed;
 }
 .as-library .chip.on,
 .as-one.on {

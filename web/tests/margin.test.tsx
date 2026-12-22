@@ -1,4 +1,7 @@
+// @vitest-environment jsdom
 // 「余量小」说的是哪两个面。引擎的结果是真的（tests/check/real.json），件摆在查它时的位置。
+import { fireEvent, render } from '@testing-library/react';
+import { StepCard } from '../src/assemble/StepCard';
 import { mmBelow } from '../src/assemble/words';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -7,8 +10,7 @@ import sample from '../public/parts/walle_step14.json';
 import { Sent, askFor } from '../src/assemble/ask';
 import type { Features, Round } from '../src/assemble/features';
 import { marginOf } from '../src/assemble/margin';
-import { brief, fullText, outcomeOf } from '../src/assemble/outcome';
-import { stateText } from '../src/pages/Assemble';
+import { brief, fullText, outcomeOf, stateText } from '../src/assemble/outcome';
 import { align, onTable } from '../src/assemble/mate';
 import { HERE, moved, spun } from '../src/assemble/pose';
 import type { Checked } from '../src/assemble/service';
@@ -48,15 +50,15 @@ it('人说了靠它定位才交，写明是人说的', () => {
   expect(of(table).located_by).toBeUndefined();
   expect(of(say(table, 1, { snug: ['i1'] }))).toMatchObject({ located_by: ['i1'], from: { located_by: 'person' } });
 });
-it('没判的那一处不写成查过：结论、清单、顶上都带着「没判」', () => {
+it('没判的那一处不写成查过：结论、清单、顶上都带着「不判」', () => {
   const free = structuredClone(got);
   const item = free.report!.items.find((i) => i.id.endsWith('.passage'))!;
   Object.assign(item, { status: 'pass', category: null, reason: null, details: { located_by: [{ part: 'i1', gap_mm: 0.003 }] } });
   const now = brief({ at: 'done', got: free });
   expect(now).toMatchObject({ mark: 'pass', waived: [{ part: 'i1', gap: 0.003 }] });
-  expect(fullText(now)).toMatch(/^通过，1 处没判/);
-  expect(stateText([now])).toMatch(/^拼了 1 步：通过 1（有没判的/);
-  expect(JSON.stringify(outcomeOf(free).model!.issues.map((i) => i.title))).toContain('之间的没判');
+  expect(fullText(now)).toMatch(/^能装，1 处不判/);
+  expect(stateText([now])).toBe('拼了 1 步，都能装');
+  expect(JSON.stringify(outcomeOf(free).model!.issues.map((i) => i.title))).toContain('之间的空不判');
 });
 
 // 下面几条的点、方向、空多少，都是引擎对这个摆法真给的。点常落在孔口、轴端的棱边上，那里还有平面
@@ -81,4 +83,24 @@ it.each([
 
 it('差一点点的写得出差多少：不会写成「空 1.00，要 1.00」', () => {
   expect([mmBelow(0.991, 1), mmBelow(0.996, 1), mmBelow(0.9999, 1), mmBelow(1.2, 1)]).toEqual(['0.99', '0.996', '0.999', '1.20']);
+});
+it('外面没给「空不判」按钮的，点开那条，按钮就在它下面；外面给了的不再给一遍', () => {
+  const m = { ...marginOf(table, step, HERE, issue, (id) => geo.get(id))!, names: ['手掌', '舵盘'] } as any;
+  const card = (t: typeof table, p: object) => render(<StepCard table={t} step={t.steps[0]} nameOf={(x) => x} link="on" state={{ at: 'done', got } as any} out={null} margin={m} issue={issue.id} onAgain={() => {}} onSay={() => {}} onOpenStep={() => {}} onIssue={() => {}} onAsk={() => {}} {...p} />);
+  const a = card(table, { leadMargin: m });
+  const buttons = () => a.getAllByRole('button', { name: /和它之间的空不判/ });
+  expect(buttons()).toHaveLength(1);
+  fireEvent.click(a.getByRole('button', { name: '点开看细节' }));
+  expect(buttons()).toHaveLength(1);
+  a.unmount();
+  const b = card(table, {});
+  expect(b.queryByRole('button', { name: /和它之间的空不判/ })).toBeNull();
+  fireEvent.click(b.getByRole('button', { name: '点开看细节' }));
+  expect(b.getAllByRole('button', { name: /和它之间的空不判/ })).toHaveLength(1);
+  b.unmount();
+  // 插进去的一步没有这个按钮，就不能叫人点
+  const c = card({ ...table, steps: [{ ...step, said: { action: 'insert' } }] }, { leadMargin: m });
+  expect(c.container.textContent).toContain('怎么办');
+  expect(c.container.textContent).not.toContain('点下面这个');
+  expect(c.queryByRole('button', { name: /和它之间的空不判/ })).toBeNull();
 });

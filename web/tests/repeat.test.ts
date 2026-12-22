@@ -47,7 +47,7 @@ describe('页面上', () => {
   it('一颗都没查出毛病，也因为视线、松紧没查，不算通过', () => {
     const m = buildModel(load('four_ok'));
     expect(m.steps.map((s) => s.mark)).toEqual(['unchecked', 'unchecked']);
-    expect(headline(m, 24)).toBe('已查的都通过；视线、打印后松紧没查');
+    expect(headline(m, 24)).toBe('查过的都没问题；视线、打印后松紧没查');
   });
   it('内部编号不露出来：结论、每一条、复制的正文', () => {
     expect(headline(four, 24)).toBe('Φ2 销（第 3 个）被下板挡住，装不上；另有 9 项没查');

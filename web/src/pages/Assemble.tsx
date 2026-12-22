@@ -1,6 +1,6 @@
 // 拼装页：把零件拖到一起，孔对孔、面贴面吸上，一步一步记下来。
-// 从 pac serve 给的地址打开才能放自己的零件、随便摆都查得了；网站上打开只有样例零件，照着拼的几步有事先查好的结果（kept.ts），别的摆法是未查。
-import { useEffect, useMemo, useRef, useState } from 'react';
+// 从 pac serve 给的地址打开才能放自己的零件、随便摆都查得了；网站上打开只有样例零件，照着拼的几步有事先查好的结果（kept.ts），别的摆法是没查。
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 import { AlignPanel } from '../assemble/AlignPanel';
 import { Busy, whyNot } from '../assemble/CheckCard';
 import type { State } from '../assemble/checker';
@@ -12,7 +12,7 @@ import { firstTry, spread } from '../assemble/layout';
 import { type Near, snapTo } from '../assemble/near';
 import { type History, type Table, arrive, canTake, commit, groupOf, letGo, pieceOf, record, redo, say as sayIn, start, stepOf, tableOf, takeAway, undo } from '../assemble/table';
 import { type Said, lotOf } from '../assemble/ask';
-import { brief, doubtsOf, fullText, outcomeOf } from '../assemble/outcome';
+import { type Now, brief, countNow, doubtsOf, fullText, outcomeOf, stateText, waitsForAll } from '../assemble/outcome';
 import { useChecks } from '../assemble/useChecks';
 import { drawThumbs } from '../assemble/thumbs';
 import { HERE, moved, placed, scale, add, sub } from '../assemble/pose';
@@ -21,7 +21,7 @@ import { type Side, marginOf } from '../assemble/margin';
 import { namesOf } from '../assemble/names';
 import { countText, mm2, mmBelow } from '../assemble/words';
 import type { Finish } from '../model/interim';
-import { type Issue, MARK_LABEL, issuesOf } from '../model/model';
+import { type Issue, issuesOf } from '../model/model';
 import type { ScenePart } from '../model/scene';
 import type { Vec3 } from '../model/types';
 import type { PartGeometry } from '../three/loader';
@@ -31,6 +31,7 @@ import { Switch } from '../ui/Switch';
 import { Icon } from '../ui/icons';
 import { go, homePath, setupPath } from '../route';
 import { Notice } from './Notice';
+import { useRect } from './useLayout';
 import { AddMore, OwnNeeds, Start, useDrop } from '../assemble/PartsIn';
 import { GUIDE, carries, nextOf, placeNext } from '../assemble/guide';
 import { keyNow } from '../assemble/service';
@@ -72,8 +73,8 @@ const isClosed = (g: PartGeometry) => {
   if (!closed.has(g)) closed.set(g, openEdges(g.idx) === 0);
   return closed.get(g)!;
 };
-/** list：该在台上的；all：标准件谁都能放；up：能放自己的零件时才有 */
-function Bench({ list, all, up, over, wants }: { list: BenchPart[]; all: Parts; up: Parts | null; over: boolean; wants: boolean }) {
+/** list：该在台上的；every（all）：标准件谁都能放；up：能放自己的零件时才有 */
+function Bench({ list, all: every, up, over, wants }: { list: BenchPart[]; all: Parts; up: Parts | null; over: boolean; wants: boolean }) {
   // 真的在台上的：新来的等模型好了、手也松开了，才一起放上来
   const [parts, setParts] = useState(list);
   const nameOf = (id: string) => parts.find((p) => p.id === id)!.name;
@@ -83,6 +84,10 @@ function Bench({ list, all, up, over, wants }: { list: BenchPart[]; all: Parts; 
   const [live, setLive] = useState<Table | null>(null);
   const table = live ?? history.now;
   const { held, steps } = table;
+
+  const head = useRef<HTMLElement>(null);
+  const headH = useRect(head).height;
+  const list1 = useRef<HTMLUListElement>(null);
 
   // ───────── 模型 ─────────
   const [geometry, setGeometry] = useState<Map<string, PartGeometry> | null>(null);
@@ -110,6 +115,8 @@ function Bench({ list, all, up, over, wants }: { list: BenchPart[]; all: Parts; 
     setParts(loaded.list);
     setGeometry(loaded.geometry);
     setLoaded(null);
+    // 新来的排在清单最后，滚过去让人看见
+    if (fresh.length && geometry) setTimeout(() => list1.current?.scrollTo?.({ top: list1.current.scrollHeight }));
   }, [loaded, live, parts]);
   // 拿走的不画、不列
   const here = table.pieces.map((p) => p.id).join();
@@ -265,7 +272,8 @@ function Bench({ list, all, up, over, wants }: { list: BenchPart[]; all: Parts; 
       if (k.busy || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
       // 焦点在别的按钮上时，回车是按那个按钮。按住不放只算一下
       if (e.key === 'Enter' && !e.repeat && !(e.target as Element).closest?.('button, a, input')) k.keep();
-      if (e.key === 'Escape') (k.held ? k.release : k.close)();
+      // 在标准件里按的，关的是它，不碰手里的件
+      if (e.key === 'Escape') (k.held && !(e.target as Element).closest?.('.as-library') ? k.release : k.close)();
     };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
@@ -282,9 +290,9 @@ function Bench({ list, all, up, over, wants }: { list: BenchPart[]; all: Parts; 
   const status = (id: string) => {
     const s = stepOf(table, id);
     if (held?.id === id) return <span className="now">{live ? '吸上了，松手停在这' : '吸上了'}</span>;
-    if (s) return <span className="unchecked"><Mark now={nowOf(s.n)} size={14} />第 {s.n} 步　{fullText(nowOf(s.n))}</span>;
+    if (s) return <span className="unchecked"><Mark now={nowOf(s.n)} size={14} />第 {s.n} 步·{fullText(nowOf(s.n), '·')}</span>;
     const base = steps.find((q) => q.mates.some((m) => m.to.instance === id));
-    return <span className="muted">{base ? '别的件装在它上面' : '在台上'}</span>;
+    return <span className="muted">{base ? '别的件装它上面' : '在台上'}</span>;
   };
   const shown = steps.find((s) => s.n === (open ?? steps.length));
   const shownNow = !held && !aligning ? shown : undefined;
@@ -293,12 +301,22 @@ function Bench({ list, all, up, over, wants }: { list: BenchPart[]; all: Parts; 
   const mineNow = shownNow && model ? issuesOf(model, shownNow.n) : [];
   const issue: Issue | null = chosen && chosen.n === shownNow?.n ? (mineNow.find((i) => i.id === chosen.id) ?? null) : (mineNow.find((i) => i.status === 'fail') ?? null);
   const setIssue = (i: Issue | null) => shownNow && setChosen({ n: shownNow.n, id: i?.id ?? null });
+  const lead = mineNow[0]?.status === 'fail' ? mineNow[0] : null;
+  /** 一条「空隙小」说的是哪两处之间 */
+  const marginAt = (i: Issue | null) => {
+    if (!shownNow || !i) return null;
+    const { pose } = pieceOf(table, lotOf(table, shownNow.n).bases[0]);
+    return { pose, m: marginOf(table, shownNow, pose, i, (id) => geometry?.get(parts.find((p) => p.id === id)!.mesh)) };
+  };
+  const leadMargin = useMemo(() => {
+    const m = marginAt(lead)?.m;
+    return m ? { ...m, names: [] } : null;
+  }, [table, shownNow, lead, geometry, parts]);
   // 引擎说的位置是相对底座的，换回台上
   const where = useMemo(() => {
     if (!shownNow || !issue) return { marks: [], faces: [], margin: null };
-    const { pose } = pieceOf(table, lotOf(table, shownNow.n).bases[0]);
+    const { pose, m } = marginAt(issue)!;
     const meshOf = (id: string) => geometry?.get(parts.find((p) => p.id === id)!.mesh);
-    const m = marginOf(table, shownNow, pose, issue, meshOf);
     const faces = (m?.sides ?? []).flatMap((s) => (s.feature ? [{ instance: s.instance, feature: s.feature }] : []));
     const label = (s: Side) => {
       const q = pieceOf(table, s.instance);
@@ -320,9 +338,16 @@ function Bench({ list, all, up, over, wants }: { list: BenchPart[]; all: Parts; 
     spoken.current = done.join('\n');
     if (fresh.length) setSay(fresh.join('；'));
   }, [done.join('\n')]);
+  const all = steps.map((s) => nowOf(s.n));
+  const counts = countNow(all);
+  const doubts = [all.some((a) => a.waived.length) && '有不判的', all.some((a) => a.guessed) && '有猜的'].filter(Boolean).join('，');
+  const waits = steps.some((s) => {
+    const c = checks.of(s.n);
+    return c?.at === 'done' && waitsForAll(outcomeOf(c.got).model);
+  });
   return (
     // 用鼠标点过的按钮不留着焦点：接着按回车是「记下」，不是再点它一次
-    <main className={shelf ? 'assemble shelved' : 'assemble'} onClick={(e) => e.detail > 0 && !(e.target as Element).closest('input') && (document.activeElement as HTMLElement | null)?.blur()}>
+    <main style={headH ? { '--below': `${headH + 28}px` } as CSSProperties : undefined} className={shelf ? 'assemble shelved' : 'assemble'} onClick={(e) => e.detail > 0 && !(e.target as Element).closest('input') && (document.activeElement as HTMLElement | null)?.blur()}>
       {lost ? (
         <Notice title="零件模型取不到"><p>检查一下网络，再刷新这一页。</p></Notice>
       ) : (
@@ -337,17 +362,23 @@ function Bench({ list, all, up, over, wants }: { list: BenchPart[]; all: Parts; 
       )}
       {!geometry && !lost && <p className="as-wait muted" role="status">正在取模型…</p>}
 
-      <header className="card as-head">
+      <header className="card as-head" ref={head}>
         <div>
           <button className="icon-btn" aria-label="回入口" onClick={() => go(homePath())}><Icon name="back" size={20} /></button>
           <p className="muted">{samples ? `样例零件${up ? '' : '，结果是事先查好的'}` : '自己的零件'}</p>
         </div>
-        <h1 className="as-state">{steps.length ? stateText(steps.map((s) => nowOf(s.n))) : '还没拼'}</h1>
+        <h1 className="as-state">{steps.length ? <>{stateText(all)}{doubts && <span className="small muted"> · {doubts}</span>}</> : '还没拼。拖一个零件到台上，拼一步查一步'}</h1>
+        {counts.length > 1 && (
+          <p className="as-counts small">
+            {counts.map(({ now, n, at }) => <button key={now.text} aria-label={`${now.text} ${n} 步，看第 ${at} 步`} disabled={!!held} onClick={() => { setOpen(at); closeList(); }}><Mark now={now} />{now.text} {n}</button>)}
+          </p>
+        )}
+        {waits && <p className="as-waits small muted"><StatusMark mark="unchecked" size={14} />{guided ? '「固不固定得住」没做整套判断，仍算没查。' : '每一步「固不固定得住」要等整套拼完才能判，现在都算没查。'}</p>}
       </header>
 
       <aside className="card as-parts" aria-label="零件">
         <h2>零件</h2>
-        <ul>
+        <ul ref={list1}>
           {shownParts.map((p) => {
             const free = !stepOf(table, p.id) && groupOf(table, p.id).length === 1;
             return (
@@ -358,7 +389,7 @@ function Bench({ list, all, up, over, wants }: { list: BenchPart[]; all: Parts; 
                   <p className="small">{status(p.id)}</p>
                   {(up || p.library) && picked === p.id && !held && !aligning && (
                     <p className="as-acts small">
-                      <button className="link" aria-label={`再来一个：${p.name}`} onClick={() => all.again(p.id)}>再来一个</button>
+                      <button className="link" aria-label={`再来一个：${p.name}`} onClick={() => every.again(p.id)}>再来一个</button>
                       {up && !p.sample && !p.library && <button className="link" title="买来的不会建议改它的模型" onClick={() => up.setKind(p.id, p.kind === 'printed' ? 'bought' : 'printed')}>{p.kind === 'printed' ? '是买来的' : '是打印的'}</button>}
                       {canTake(table, p.id) && shownParts.length > 1 && <button className="link" aria-label={`拿走：${p.name}`} onClick={() => { put(takeAway(table, p.id), `拿走了 ${p.name}，能撤销`); pick(null); }}>拿走</button>}
                     </p>
@@ -369,9 +400,9 @@ function Bench({ list, all, up, over, wants }: { list: BenchPart[]; all: Parts; 
             );
           })}
         </ul>
-        {up ? <AddMore up={up} onLibrary={() => setShelf(true)} /> : <OwnNeeds up={all} asked={wants} onLibrary={() => setShelf(true)} />}
+        {up ? <AddMore up={up} onLibrary={() => setShelf(true)} /> : <OwnNeeds up={every} asked={wants} onLibrary={() => setShelf(true)} />}
       </aside>
-      {shelf && <LibraryPanel onPlace={(i, at) => all.addLibrary(i, at && reach.current?.(at.x, at.y))} onClose={() => setShelf(false)} />}
+      {shelf && <LibraryPanel has={(id) => shownParts.filter((p) => p.library === id).length} onPlace={(i, at) => every.addLibrary(i, at && reach.current?.(at.x, at.y))} onClose={() => setShelf(false)} />}
 
       <aside className="card as-side" aria-label={held ? '这一步' : aligning ? '对位' : shown ? `第 ${shown.n} 步` : '怎么拼'}>
         {aligning && align && (
@@ -380,14 +411,14 @@ function Bench({ list, all, up, over, wants }: { list: BenchPart[]; all: Parts; 
         {!aligning && held && <HeldCard table={table} nameOf={nameOf} onChange={(t) => !live && put(t)} onMore={() => setAligning(held.id)} now={!live && checks.link === 'on' && <HeldNow now={nowOf(steps.length + 1)} why={heldWhy(checks.of(steps.length + 1), nameOf)} />} />}
         {!aligning && !held && shown && <StepCard
           key={shown.n} table={table} step={shown} nameOf={nameOf} link={checks.link} state={checks.of(shown.n)} out={checks.stepOf(shown.n)} onAgain={checks.again}
-          air={checks.airOf(shown.n)} onStopAir={() => checks.stopAir(shown.n)} onStop={() => checks.stop(shown.n)} onTryAir={() => checks.tryAir(shown.n)} onTable={(t) => put(t)} onSay={(said: Said) => put(sayIn(table, shown.n, said))} onOpenStep={setOpen} issue={issue?.id ?? null} margin={where.margin} onIssue={setIssue} onAsk={setAsking}
+          air={checks.airOf(shown.n)} onStopAir={() => checks.stopAir(shown.n)} onStop={() => checks.stop(shown.n)} onTryAir={() => checks.tryAir(shown.n)} onTable={(t) => put(t)} onSay={(said: Said) => put(sayIn(table, shown.n, said))} onOpenStep={setOpen} issue={issue?.id ?? null} margin={where.margin} leadMargin={leadMargin} onIssue={setIssue} onAsk={setAsking}
           onUndo={history.now === table && shown.n === steps.length && history.past.at(-1)?.steps.length === shown.n - 1 ? back : undefined}
         />}
         {!aligning && !held && !shown && (
           <div className="as-body">
             {!up && <p>点「帮我摆好」，一步一步拼起来，看每一步装不装得上。也可以自己拖。</p>}
             {up && <p>{shownParts.length < 2 ? '再放一个零件进来，就能拼了。' : try1 && [try1.id, try1.base].every((id) => shownParts.some((p) => p.id === id)) ? <>先试试：把 <b>{nameOf(try1.id)}</b> 拖到 <b>{nameOf(try1.base)}</b> 的孔上。</> : '拖一个件靠近另一个件。'}孔对孔、面贴面会自动吸上。</p>}
-            {!up && <p className="small muted">结果是事先用同一个检查程序查好的，只对照着拼的摆法成立。自己另外摆的，写未查。</p>}
+            {!up && <p className="small muted">结果是事先用同一个检查程序查好的，只对照着拼的摆法成立。自己另外摆的，写没查。</p>}
             <p className="small muted">{countText(shownParts.map((p) => p.features))}</p>
             <p className="small muted">按住空处是转，滚轮放大。不想拖，用左边每一行的「对位…」。</p>
           </div>
@@ -402,7 +433,7 @@ function Bench({ list, all, up, over, wants }: { list: BenchPart[]; all: Parts; 
         </div>
       ) : guided && (
         <div className="card as-guide" role="group" aria-label="照着拼">
-          <p><span className="muted">{GUIDE.length} 步都拼完了</span><b>点下面的步骤，看每一步查出了什么</b></p>
+          <p><span className="muted">{GUIDE.length} 步都拼完了</span><b>点下面的步骤，看每一步查出了什么</b>{waits && <span className="small">固不固定得住没查：装好后自己拽一拽、歪一歪。</span>}</p>
           {!up && <a className="btn" href={setupPath()} target="_blank" rel="noreferrer">拼自己的零件</a>}
         </div>
       ))}
@@ -416,7 +447,7 @@ function Bench({ list, all, up, over, wants }: { list: BenchPart[]; all: Parts; 
               <button className={!held && shown === s ? 'on' : undefined} aria-current={!held && shown === s ? 'step' : undefined} onClick={() => { setOpen(s.n); closeList(); }}>
                 <Mark now={nowOf(s.n)} />
                 <span>{s.n}　{nameOf(s.id)}</span>
-                {doubtsOf(nowOf(s.n)) && <span className="small muted" aria-hidden="true">有{doubtsOf(nowOf(s.n))}</span>}
+                {doubtsOf(nowOf(s.n)) && <span className="small muted" aria-hidden="true">{[nowOf(s.n).waived.length && '不判', nowOf(s.n).guessed && '猜'].filter(Boolean).join('、')}</span>}
                 <span className="sr-only">，{fullText(nowOf(s.n))}</span>
               </button>
             </li>
@@ -431,17 +462,7 @@ function Bench({ list, all, up, over, wants }: { list: BenchPart[]; all: Parts; 
   );
 }
 
-type Now = ReturnType<typeof brief>;
 const Mark = ({ now, size = 16 }: { now: Now; size?: number }) => (now.mark === 'busy' ? <Busy size={size} /> : <StatusMark mark={now.mark} size={size} />);
-
-/** 「拼了 3 步：通过 1，未查 2」。都没查时直说都没查 */
-export function stateText(all: Now[]): string {
-  if (all.every((a) => a.text === MARK_LABEL.unchecked)) return `拼了 ${all.length} 步，都没查`;
-  const n = new Map<string, number>();
-  for (const a of all) n.set(a.text, (n.get(a.text) ?? 0) + 1);
-  const doubts = ['没判的', '猜的'].filter((d) => all.some((a) => doubtsOf(a).includes(d))).join('、');
-  return `拼了 ${all.length} 步：${[...n].map(([t, k]) => `${t} ${k}`).join('，')}${doubts && `（有${doubts}）`}`;
-}
 
 const heldWhy = (s: State | null, nameOf: (id: string) => string): string | null =>
   (s?.at === 'done' && s.got.missing.find((m) => m.step === s.got.step && m.need === 'depth')?.text) || whyNot('on', s, nameOf);

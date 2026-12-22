@@ -97,15 +97,19 @@ export interface Model {
 
 export const CATEGORY_LABEL: Record<Category, string> = {
   cannot_assemble: '装不上',
-  loose: '留不住',
+  loose: '固定不住',
   hard: '难装',
   cannot_remove: '拆不出',
-  low_margin: '余量小',
-  other: '不通过',
+  low_margin: '空隙小',
+  other: '有问题',
 };
 /** 这一条是哪一类不通过。页面不认识的类别照引擎的叫法 */
 export const failText = (i: Issue | null | undefined): string => (!i?.category ? '' : (i.category === 'other' && i.raw.category_zh) || CATEGORY_LABEL[i.category]);
-export const MARK_LABEL: Record<Mark, string> = { ...CATEGORY_LABEL, fail: '不通过', unchecked: '未查', pass: '通过' };
+/** 说一条结果的：一条没问题，不等于整步能装 */
+export const ITEM_LABEL = { pass: '没问题', fail: '有问题', unchecked: '没查' } as const;
+/** 引擎自己的叫法，只用来认它的句子 */
+export const ENGINE_WORDS = ['装不上', '留不住', '难装', '拆不出', '余量小', '不通过'];
+export const MARK_LABEL: Record<Mark, string> = { ...CATEGORY_LABEL, fail: '有问题', unchecked: '没查', pass: '能装' };
 
 const ORDER: Mark[] = ['cannot_assemble', 'other', 'fail', 'loose', 'hard', 'cannot_remove', 'low_margin', 'unchecked', 'pass'];
 export const severity = (m: Mark) => ORDER.indexOf(m);
@@ -119,6 +123,9 @@ export const worst = (marks: Mark[]): Mark =>
 const CATEGORIES = new Map<unknown, Category>([['cannot_assemble', 'cannot_assemble'], ['comes_loose', 'loose'], ['hard_to_assemble', 'hard'], ['cannot_remove', 'cannot_remove'], ['low_margin', 'low_margin']]);
 /** 哪种检查：问题号的最后一段。估的尺寸是 `stackup.<说明里起的名>`，最后一段是名字不是检查 */
 const checkOf = (id: string) => (id.startsWith('stackup.') ? 'stackup' : (id.split('.').pop() ?? id));
+
+/** 引擎起的名字太拗口的，换一个 */
+const TITLE: Record<string, string> = { held: '固不固定得住' };
 
 function toStatus(s: string): Status {
   // 不认识的一律当未查，绝不当通过
@@ -321,7 +328,7 @@ export function buildModel(given: Bundle): Model {
   const issues = report.items.map((item): Issue => {
     const kind = fastenerOf(assembly, actionSteps.find((s) => s.id === item.step));
     const say = (text: string) => callIt(assembly, kind, forHumans(bundle, text, names));
-    const title = callIt(assembly, kind, item.title);
+    const title = TITLE[checkOf(item.id)] ?? callIt(assembly, kind, item.title);
     const status = toStatus(item.status);
     const [heading, ...rest] = title.split('：');
     const known = item.status === 'pass' || item.status === 'fail' || item.status === 'unchecked';
@@ -338,7 +345,7 @@ export function buildModel(given: Bundle): Model {
       summary: say(item.summary),
       reason:
         status !== 'unchecked' ? ''
-        : !known ? '引擎给了一个这个页面不认识的结果，按未查算'
+        : !known ? '引擎给了一个这个页面不认识的结果，按没查算'
         : say(item.reason || item.summary.replace(/^未查：/, '')) || '引擎没写原因',
       suggestions: item.suggestions
         ?.filter((s) => s.kind === 'no_reprint' || s.kind === 'change_model')

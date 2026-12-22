@@ -5,7 +5,7 @@ import { matching } from '../src/pages/source';
 import { IssueList } from '../src/ui/IssueList';
 import { StatusMark } from '../src/ui/StatusMark';
 import { agreedText } from '../src/model/requirements';
-import { Verdict } from '../src/ui/Verdict';
+import { Agreed, Verdict } from '../src/ui/Verdict';
 import { DESIGN, design, designBundle } from './fixtures';
 
 afterEach(cleanup);
@@ -25,12 +25,13 @@ describe('结论和问题卡', () => {
       <>
         <Verdict model={m} step={14} />
         <IssueList model={m} step={14} openId={m.issues.find((i) => i.status === 'fail')?.id ?? null} onOpen={() => {}} onGroup={() => {}} />
+        <Agreed model={m} />
       </>,
     );
     const t = container.textContent!;
-    expect(t).toContain(`未查 ${m.bundle.report.counts!.unchecked}`);
-    expect(t).toContain(`通过 ${m.bundle.report.counts!.pass}`);
-    expect(t).toContain(name === 'legacy_v1' ? '一共几步没写' : '其余 27 步未查');
+    expect(t).toContain(`没查的 ${m.bundle.report.counts!.unchecked} 项`);
+    expect(t).toContain(`没问题的 ${m.bundle.report.counts!.pass} 项`);
+    expect(t).toContain(name === 'legacy_v1' ? '一共几步没写' : '其余 27 步都没查');
     expect(t).toContain(agreedText(m));
     expect(t).not.toContain('全部通过');
     expect(t).not.toMatch(/link_a|palm|servo_gr|pin_al|14[abc]|\.step|undefined|NaN/);
@@ -43,7 +44,7 @@ describe('结论和问题卡', () => {
     expect([...rows].map((r) => Number(/(\d+) 条$/.exec(r.textContent!)?.[1] ?? 1)).reduce((a, b) => a + b)).toBe(8);
     for (const r of rows) {
       expect(r.querySelector('[data-mark="unchecked"]')).toBeTruthy();
-      expect(r.textContent).toContain('没查的原因：');
+      expect(r.textContent).toContain('为什么没查：');
     }
     expect(container.querySelectorAll('[data-mark="pass"]')).toHaveLength(1);
   });
@@ -52,7 +53,7 @@ describe('结论和问题卡', () => {
     const b = structuredClone(designBundle('original'));
     for (const i of b.report.items) i.status = 'pass';
     render(<Verdict model={buildModel(b)} step={14} />);
-    expect(screen.getByText('其余 27 步未查')).toBeTruthy();
+    expect(screen.getByText(/其余 27 步都没查/)).toBeTruthy();
   });
 
   it('点标题展开、收起', () => {

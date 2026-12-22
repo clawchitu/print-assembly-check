@@ -36,6 +36,7 @@ it('退开会把别处弄歪的不退；人定过的不替他改', () => {
   expect(airSteps(withAir(two, 1, { mm: 0, by: 'person' })!, 2, [LINK]).map((s) => s.n)).toEqual([2]);
 });
 
+const more = () => fireEvent.click(document.querySelector('.gist-toggle')!);
 it('留过空以后又有件贴上来：还是原来那个面的空，不换到另一个面上', () => {
   const [SERVO, L, TOP] = ['夹爪舵机 SC09', '左内连杆', '右内连杆 v2'].map((n) => parts.find((p) => p.name === n)!.id);
   const on = (mine: string, instance: string, feature: string) => ({ kind: 'flush' as const, mine, to: { instance, feature }, flip: false });
@@ -49,8 +50,9 @@ it('留过空以后又有件贴上来：还是原来那个面的空，不换到�
   expect(airOf(t, t.steps[1])).toBeNull();
   expect(withAir(t, 2, { mm: 0, by: 'person' })).toBeNull();
   const { container } = render(<StepCard table={t} step={t.steps[1]} nameOf={(x) => x} link="on" state={null} out={null} margin={null} issue={null} onAgain={() => {}} onSay={() => {}} onOpenStep={() => {}} onIssue={() => {}} onAsk={() => {}} />);
+  more();
   expect(container.textContent).toContain(`和 ${PALM} 之间留空 0.20 mm。上面又贴了别的件，现在改不了`);
-  expect(container.textContent).not.toContain('在下面直接填');
+  expect(container.textContent).not.toContain('直接填');
   expect(container.querySelector('.as-air')).toBeNull();
 });
 
@@ -191,6 +193,7 @@ it('卡上写明是试出来的最小值、不是设计值；拨一下、直接�
   let put: Table | null = null;
   const { container, getByRole } = render(<StepCard table={t} step={t.steps[0]} nameOf={(x) => x} link="on" state={null} out={null} margin={null} issue={null} onAgain={() => {}} onSay={() => {}} onOpenStep={() => {}} onIssue={() => {}} onAsk={() => {}} onTable={(x) => { put = x; }} />);
   expect(container.textContent).toContain('试出来的最小值，不是设计值');
+  more();
   getByRole('button', { name: '多留 0.1 毫米' }).click();
   expect(put!.steps[0].air).toMatchObject({ mm: 0.3, by: 'person' });
   const box = getByRole('spinbutton') as HTMLInputElement;

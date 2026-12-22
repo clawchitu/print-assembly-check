@@ -75,8 +75,8 @@ function detailOfRaw(m: Model, issue: Issue): Detail {
   const d = issue.raw.details ?? {};
   const out: Detail = { body: [{ text: issue.summary }], short: '', remedies: [], noRemedy: [], unknown: issue.unknowns.join('；'), evidence: evidenceOf(m, issue) };
   if (issue.status === 'unchecked') {
-    out.body = [{ lead: '没查的原因：', text: issue.reason }];
-    out.short = `没查的原因：${issue.reason}`;
+    out.body = [{ lead: '为什么没查：', text: issue.reason }];
+    out.short = `为什么没查：${issue.reason}`;
     return out;
   }
   if (issue.check === 'entry' && issue.status === 'fail') out.body = entryBody(m, d) ?? out.body;
@@ -219,7 +219,7 @@ function entryTable(m: Model, d: any): Evidence | null {
         seen ? cell('手送销对孔') : off ? cell(off) : cell(`算不出：${why}`, 'muted'),
         cell(seen ? '不适用' : mm(l.allowed_mm)),
         cell(seen ? '看得见' : l.guide ? '没有导向' : '没写'),
-        l.status === 'fail' ? cell('不通过', 'bad') : l.status === 'pass' ? cell('通过') : cell('未查', 'muted'),
+        l.status === 'fail' ? cell('有问题', 'bad') : l.status === 'pass' ? cell('没问题') : cell('没查', 'muted'),
       ];
     }),
     foot: d.pin_tip_chamfer ? [String(d.pin_tip_chamfer)] : [],

@@ -30,7 +30,7 @@ describe('编号', () => {
   it.each([['从 0 编', ['0', '1']], ['用字母编', ['base', 'link']]])('%s：引擎句子里的步号和页面一致', (_n, ids) => {
     const m = plan(ids, `查了 1 步（第 ${ids[1]} 步）`);
     expect(m.firstLine).toBe('查了 1 步（第 2 步）');
-    expect(headline(m, 1)).toBe('未查：这次没选这一步');
+    expect(headline(m, 1)).toBe('没查：这次没选这一步');
     expect(m.issues.every((i) => i.step === 2)).toBe(true);
   });
   it('步骤和动作同名：不拼成「第 动作 1 步」', () => {
@@ -52,7 +52,7 @@ describe('对比', () => {
       for (const i of b.report.items) i.status = 'pass';
     });
     const { container } = render(<Compare compare={stubCompare(one(), one())} left={one()} right={one()} issueId={null} />);
-    expect(container.querySelector('.compare-cover')!.textContent).toBe('要求没人确认装配要求（怎么配合、怎么固定、分几步）还没人确认，结果只供参考，不算通过。');
+    expect(container.querySelector('.compare-cover')!.textContent).toBe('装配要求没人确认过装配要求（怎么配合、怎么固定、分几步）还没人确认，结果只供参考，不算通过。');
   });
   it('两份报告写的是同一个版本名，就按左右叫', () => {
     const by = () => edit((b) => { delete b.version; });

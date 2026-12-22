@@ -7,7 +7,7 @@ import real from './check/real.json';
 
 describe('引擎真的回的结果（tests/check/real.json，拿样例零件在本机查出来的）', () => {
   const R = real as unknown as Record<string, Checked>;
-  it.each([['way', 'unchecked', '查了一部分'], ['unanswered', 'unchecked', '查了一部分'], ['small', 'low_margin', '余量小'], ['pin', 'hard', '难装']])('%s：%s', (k, mark, text) => {
+  it.each([['way', 'unchecked', '没查完'], ['unanswered', 'unchecked', '没查完'], ['small', 'low_margin', '空隙小'], ['pin', 'hard', '难装']])('%s：%s', (k, mark, text) => {
     expect(outcomeOf(R[k])).toMatchObject({ mark, text, guessed: R[k].guessed.length });
   });
   it.each(Object.keys(R))('%s：页面上的话里没有件号、孔号、字段名和坐标', (k) => {

@@ -35,7 +35,7 @@ export function keyNow(): string | null {
 
 /** gone：连不上了；key：口令不对；refused：它说不行，text 是它的原话；unkept：网站上没存这个摆法的结果 */
 export class ServiceError extends Error {
-  constructor(readonly kind: 'gone' | 'key' | 'refused' | 'unkept', message = '') {
+  constructor(readonly kind: 'gone' | 'key' | 'refused' | 'unkept', message = '', readonly status = 0) {
     super(message);
   }
 }
@@ -52,7 +52,7 @@ async function ask(path: string, init: RequestInit = {}): Promise<Response> {
   if (r.status === 401 || r.status === 403) throw new ServiceError('key');
   if (!r.ok) {
     const body = await r.json().catch(() => null);
-    throw new ServiceError('refused', typeof body?.error === 'string' ? body.error : '');
+    throw new ServiceError('refused', typeof body?.error === 'string' ? body.error : '', r.status);
   }
   return r;
 }
@@ -175,7 +175,8 @@ export async function sendPart(file: File, signal: AbortSignal, tell: (s: 'queue
 export async function readLibrary({ id, sha256 }: { id: string; sha256: string }): Promise<void> {
   const old = new ServiceError('refused', '这台电脑上的检查程序和网页的标准件库不一样，更新检查程序再试');
   const job = await finish(await post<Job>(`/api/library/${id}`).catch((e) => {
-    throw e instanceof ServiceError && e.kind === 'refused' ? old : e;
+    // 没有这一件才是库不一样；排队满了之类的用它的原话
+    throw e instanceof ServiceError && e.status === 404 ? old : e;
   }), new AbortController().signal);
   if (job.sha256 !== sha256) throw old;
 }

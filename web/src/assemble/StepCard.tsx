@@ -1,12 +1,15 @@
 import { type ReactNode, useRef, useState } from 'react';
 import { setupPath } from '../route';
-import { StatusMark } from '../ui/StatusMark';
-import { Basis, ByEye, CheckCard, type CheckCardProps, Question, Result, Waived, Waiting, whyNot } from './CheckCard';
+import { first, gistOf } from '../model/gist';
+import { type Issue, MARK_LABEL } from '../model/model';
+import { GistCard, GistMore } from '../ui/GistCard';
+import { Agreed } from '../ui/Verdict';
+import { Act, Basis, ByEye, type CheckCardProps, Findings, Question, Waived, Waiting, asks, whyNot } from './CheckCard';
 import { type Found, MOST, airOf, withAir } from './air';
-import type { OutStep } from './ask';
+import { type OutStep, actionOf } from './ask';
 import type { Link, State } from './checker';
-import { keyNow } from './service';
 import { type Feature, isRound } from './features';
+import { doubtsOf, lacks, outcomeOf } from './outcome';
 import { find, onTable, sameLine, thicker } from './mate';
 import { depthNow, setDepth, waysOf } from './near';
 import { type Held, type Table, byPerson, openCount, pieceOf, snap } from './table';
@@ -19,14 +22,24 @@ const pair = (t: Table, h: Pick<Held, 'id' | 'mates'>, i = 0) => {
   return { me, mine: onTable(me.pose, mine), other: find(t.pieces, h.mates[i].to)! };
 };
 
-function Title({ table, held, nameOf }: { table: Table; held: Pick<Held, 'id' | 'mates' | 'off' | 'picked'>; nameOf: NameOf }) {
-  const { mine, other } = pair(table, held);
+type TitleProps = { table: Table; held: Pick<Held, 'id' | 'mates' | 'off' | 'picked'>; nameOf: NameOf };
+function Title({ table, held, nameOf }: TitleProps) {
+  const { mine } = pair(table, held);
   const to = held.mates[0].to.instance;
+  return (
+    <>
+      <h2>{isRound(mine) ? <>把 {nameOf(held.id)} {mine.kind === 'shaft' ? '插进' : '套到'} {nameOf(to)}</> : <>把 {nameOf(held.id)} 贴到 {nameOf(to)}</>}</h2>
+      {held.off > 0.01 && <p className="bad small">第二处还差 {held.off.toFixed(2)} mm 没对准：两边的孔距不一样。</p>}
+    </>
+  );
+}
+/** 孔径轴径、同一根轴线上还有谁 */
+function Sizes({ table, held, nameOf }: TitleProps) {
+  const { mine, other } = pair(table, held);
   const over = thicker(mine, other);
   const more = isRound(other) ? sameLine(table.pieces, other, [held.mates[0].to, { instance: held.id, feature: mine.id }]).filter((x) => x.instance !== held.id) : [];
   return (
     <>
-      <h2>{isRound(mine) ? <>把 {nameOf(held.id)} {mine.kind === 'shaft' ? '插进' : '套到'} {nameOf(to)}</> : <>把 {nameOf(held.id)} 贴到 {nameOf(to)}</>}</h2>
       {isRound(mine) && isRound(other) && (
         <p className="as-sizes">
           <span>{mine.kind === 'shaft' ? '轴' : '孔'} {dia(mine.drawn_diameter)}</span>
@@ -35,7 +48,6 @@ function Title({ table, held, nameOf }: { table: Table; held: Pick<Held, 'id' | 
       )}
       {more.length > 0 && <p className="small muted">同一根轴线上还有：{more.map((x) => `${nameOf(x.instance)} 的${spotShort(x.feature)}`).join('、')}</p>}
       {held.picked && <p className="small">这一处认不准，是人选的。</p>}
-      {held.off > 0.01 && <p className="bad small">第二处还差 {held.off.toFixed(2)} mm 没对准：两边的孔距不一样。</p>}
     </>
   );
 }
@@ -68,6 +80,7 @@ export function HeldCard({ table, nameOf, onChange, onMore, now: seen }: { table
   return (
     <div className="as-body">
       <Title table={table} held={h} nameOf={nameOf} />
+      <Sizes table={table} held={h} nameOf={nameOf} />
       {seen}
       <ul className="as-open">
         <Line done name={round ? '轴线' : '贴平'}>定了</Line>
@@ -114,38 +127,77 @@ export interface StepCardProps extends CheckCardProps {
   onStopAir?: () => void;
   onTryAir?: () => void;
   onTable?: (t: Table) => void;
+  /** 最重的那条要是「空隙小」，说的是哪两处之间 */
+  leadMargin?: CheckCardProps['margin'];
 }
-/** 记下的一步和它的结果 */
-export function StepCard({ link, state, out, onAgain, onUndo, air = null, onTable: put = () => {}, onStop, onStopAir, onTryAir, ...p }: StepCardProps) {
+/** 记下的一步和它的结果：外面只有几行，其余点开看 */
+export function StepCard({ link, state, out, onAgain, onUndo, air = null, onTable: put = () => {}, onStop, onStopAir, onTryAir, leadMargin = null, ...p }: StepCardProps) {
   const { table, step, nameOf } = p;
+  const [opened, setOpened] = useState(false);
+  const [group, setGroup] = useState<Issue[] | null>(null);
   const n = byPerson(step);
   const why = whyNot(link, state, nameOf);
   const seen = state?.at === 'done' ? state.got : state?.at === 'busy' ? state.look : undefined;
   const holes = seen?.holes ?? [];
   const got = state?.at === 'done' ? state.got : null;
+  const need = seen ? asks(seen.missing, holes, table, step) : null;
+  const ask = seen && need && <Question need={seen.missing} holes={holes} {...p} />;
+  const details = (
+    <>
+      {got && <Findings got={got} lead={leadMargin && outcomeOf(got).model ? gistOf(outcomeOf(got).model!, step.n).lead : []} group={group} setGroup={setGroup} mid={out && <Basis got={got} out={out} holes={holes} {...p} />} {...p} />}
+      {!got && out && <Basis got={got} out={out} holes={holes} {...p} />}
+      <div className="gist-side">
+        <h3>其他</h3>
+        {got && <ByEye got={got} {...p} />}
+        {seen && !need && <Question need={seen.missing} holes={holes} {...p} />}
+        <Waived got={got} {...p} />
+        <Sizes table={table} held={step} nameOf={nameOf} />
+        <AirRow step={step} table={table} nameOf={nameOf} onTable={put} />
+        {n > 0 && <p className="small">有 {n} 样是你摆的。查出来的结果只对现在摆的样子成立。</p>}
+        {got && outcomeOf(got).model && <Agreed model={outcomeOf(got).model!} size={16} />}
+        {onUndo && <button className="btn" onClick={onUndo}>撤销这一步</button>}
+      </div>
+    </>
+  );
+  const shared = { opened, onOpen: setOpened, children: details };
+  const card = () => {
+    if (!got || why) {
+      return (
+        <GistCard mark="unchecked" word={MARK_LABEL.unchecked} why="" how={null} more="" open="" ask={<>
+          <p>{why}</p>
+          {state?.at === 'unkept' ? <a className="btn" href={setupPath()} target="_blank" rel="noreferrer">怎么装</a> : link !== 'off' && link !== 'key' && !got && <button className="btn" onClick={onAgain}>再查一次</button>}
+          {ask}
+        </>} {...shared} />
+      );
+    }
+    const o = outcomeOf(got);
+    const g = o.model ? gistOf(o.model, step.n, lacks(got)) : { mark: o.mark, word: MARK_LABEL.unchecked, lead: [], why: '', how: null, more: '', open: '' };
+    // 猜的方向进不去、换一边能进：没有结论，可是有事要人做
+    const stuck = !g.lead.length && got.other_ways?.length ? o.model?.issues.find((i) => i.step === step.n && i.check === 'path' && i.status === 'unchecked') : undefined;
+    return (
+      <GistCard
+        {...g} {...shared} doubts={doubtsOf(o)} ask={ask}
+        {...(need === 'ask' && g.mark === 'unchecked' && { word: '等你答一个问题', why: '', open: g.open && `${g.open}，有的等你答` })}
+        {...(stuck && { word: '没查完', why: first(stuck.reason), how: { text: '换成走得通的方向，再查一次', tried: '' } })}
+        {...(leadMargin && g.how && actionOf(table, step) === 'place' && { how: { text: `要是本来就想让它靠着 ${nameOf(leadMargin.sides[0].instance)} 定位，点下面这个。不是的话要改模型，点开看`, tried: '' } })}
+        act={<Act got={got} lead={leadMargin} {...p} />}
+        onMore={() => p.onIssue(o.model!.issues.find((i) => i.step === step.n && i.status === 'fail' && !g.lead.includes(i)) ?? null)}
+      />
+    );
+  };
   return (
     <div className="as-body">
       <p className="small muted">第 {step.n} 步</p>
       <Title table={table} held={step} nameOf={nameOf} />
-      {got && !why ? <><Result got={got} n={step.n} />{!keyNow() && <p className="small muted">这是事先查好的结果，不是现查的。</p>}</>
-        : why ? (
-          <>
-            <p className="as-verdict"><StatusMark mark="unchecked" size={20} /><b>未查</b></p>
-            <p>{why}</p>
-            {state?.at === 'unkept' ? <a className="btn" href={setupPath()} target="_blank" rel="noreferrer">怎么装</a> : link !== 'off' && link !== 'key' && !got && <button className="btn" onClick={onAgain}>再查一次</button>}
-          </>
-        ) : <Waiting s={state ?? { at: 'waiting' }} table={table} nameOf={nameOf} name={nameOf(step.id)} guess={out?.from.way === 'guess'} onStop={onStop} onStopAir={onStopAir} />}
+      {!got && !why && <Waiting s={state ?? { at: 'waiting' }} table={table} nameOf={nameOf} name={nameOf(step.id)} guess={out?.from.way === 'guess'} onStop={onStop} onStopAir={onStopAir} />}
       <AirSaid air={got && air} step={step} table={table} nameOf={nameOf} onTable={put} onTry={onTryAir} />
-      <AirRow step={step} table={table} nameOf={nameOf} onTable={put} />
-      <Waived got={got} {...p} />
-      {got && <ByEye got={got} {...p} />}
-      {out && <Basis got={got} out={out} holes={holes} {...p} />}
-      {seen && <Question need={seen.missing} holes={holes} {...p} />}
-      {got && <CheckCard got={got} {...p} />}
-      {n > 0 && <p className="as-note small">有 {n} 样是你摆的。查出来的结果只对现在摆的样子成立。</p>}
-      {onUndo && <button className="btn" onClick={onUndo}>撤销这一步</button>}
+      {!got && !why ? <Pending ask={ask} {...shared} /> : card()}
     </div>
   );
+}
+/** 还在查：要问的先问，靠什么查的能先看、先改 */
+function Pending({ ask, opened, onOpen, children }: { ask: ReactNode; opened: boolean; onOpen: (v: boolean) => void; children: ReactNode }) {
+  return <>{ask}<GistMore opened={opened} onOpen={onOpen}>{children}</GistMore></>;
 }
 
 type AirProps = Pick<StepCardProps, 'table' | 'step' | 'nameOf'> & { onTable: (t: Table) => void };
@@ -186,7 +238,7 @@ function Mm({ mm, onSet }: { mm: number; onSet: (x: number) => void }) {
 function AirSaid({ air, table, step, nameOf, onTable: put, onTry }: AirProps & { air: Tried; onTry?: () => void }) {
   const by = table.steps.find((s) => s.air?.by === 'guess' && s.air.for === step.n && s.air.mm > 0);
   const gap = (s: Table['steps'][number]) => `${nameOf(s.id)} 和 ${nameOf((s.air?.mm ? s.air.at : airOf(table, s)?.at ?? s.mates[0].to).instance)} 之间`;
-  if (by) return <p className="as-note small">贴死会撞，{gap(by)}先留了 {mm2(by.air!.mm)} mm。这是试出来的最小值，不是设计值。{airOf(table, by) && `知道设计留多少，${by.n === step.n ? '在下面直接填。' : `到第 ${by.n} 步里直接填。`}`}</p>;
+  if (by) return <p className="as-note small">贴死会撞，{gap(by)}先留了 {mm2(by.air!.mm)} mm。这是试出来的最小值，不是设计值。{airOf(table, by) && `知道设计留多少，${by.n === step.n ? '点开细节直接填。' : `到第 ${by.n} 步的细节里直接填。`}`}</p>;
   if (air === 'none') return <p className="as-note small">试过留 0.1～0.5 mm 的空，没找到不撞的摆法。</p>;
   if (air === 'stopped') return <p className="as-note small">留一点空会不会就不撞，没试完，还不知道。{onTry && <button className="link" onClick={onTry}>再试</button>}</p>;
   if (!air) return null;

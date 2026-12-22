@@ -38,11 +38,14 @@ const labels = (words: string) => search(groups, words).flatMap((g) => g.items.m
 let fake: FakeService;
 /** 检查程序的库里那个件的指纹；null 是它没有标准件库 */
 let theirs: ((id: string) => string) | null = null;
+/** 排队满了 */
+let full = false;
 beforeAll(() => {
   window.matchMedia = ((media: string) => ({ media, matches: media.includes('reduced-motion') || media.includes('min'), addEventListener() {}, removeEventListener() {} })) as any;
   Element.prototype.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1440, bottom: 900, width: 1440, height: 900 }) as DOMRect;
   globalThis.fetch = (async (url: string, init: any = {}) => {
     const lib = /^\/api\/library\/(.+)$/.exec(url);
+    if (lib && full) return Response.json({ error: '排队的文件太多了，等一会儿再传' }, { status: 429 });
     if (lib) return theirs ? Response.json({ id: 'lib', status: 'done', sha256: theirs(lib[1]) }, { status: 202 }) : Response.json({ error: '没有这个' }, { status: 404 });
     if (url.startsWith('/api/')) {
       const { status, body } = fake.handle(init.method ?? 'GET', url, init.headers?.['X-Pac-Key'] ?? null, init.body ?? '');
@@ -76,6 +79,8 @@ it('怎么叫都搜得到，先写粗细再写长', () => {
   expect(labels('m3 8')).toEqual(['M3×8 内六角圆柱头']);
   expect(labels('M3×8')).toEqual(['M3×8 内六角圆柱头']);
   expect(labels('3x8')).toEqual(['M3×8 内六角圆柱头', 'Φ3×8 圆柱销', 'PA3×8 圆头自攻', '693ZZ 轴承（3×8×4）']);
+  expect(labels('m3x8mm')).toEqual(['M3×8 内六角圆柱头']);
+  expect(labels('螺丝 M3 8 mm')).toEqual(labels('螺丝 M3 8'));
   expect(labels('自攻 2.5 10')).toEqual(['PA2.5×10 圆头自攻']);
   expect(labels('φ2 12')).toEqual(['Φ2×12 圆柱销']);
   expect(labels('sc09')).toEqual(['SC09 舵机（SCS0009）', 'SC09 短单臂舵盘']);
@@ -96,7 +101,11 @@ it('没量过的直说，照标准画的不多说；每个数都写着从哪来'
     }
   }
   const pa = groups.find((g) => g.family === 'tapping')!;
-  expect(pa.items[0].sizes.map((s) => sourceText(s, 'tapping'))).toEqual(Array(4).fill('没量过'));
+  expect(pa.items[0].sizes.map((s) => sourceText(s, 'tapping'))).toEqual(Array(4).fill('标称，没量过'));
+  // 舵机的数有出处，只是没写误差；线没画要在外面说
+  const servo = groups.filter((g) => g.family === 'servo');
+  expect(servo.flatMap((g) => g.items[0].sizes.map((s) => sourceText(s, 'servo'))).join()).not.toContain('没量过');
+  for (const g of servo) expect(caution(g, g.items[0])!.text).toContain('线和插头没画');
 });
 
 it('网站上：搜、挑、放到台上；没有现查的结果，照着拼照样往下走；能拿走', async () => {
@@ -106,14 +115,14 @@ it('网站上：搜、挑、放到台上；没有现查的结果，照着拼照�
   fireEvent.change(within(shelf()).getByRole('searchbox'), { target: { value: 'pa3 8' } });
   fireEvent.click(within(shelf()).getByRole('button', { name: 'PA3×8 圆头自攻' }));
   const card = shelf().querySelector('.as-item')!;
-  expect(card.textContent).toContain('装它的那一步会写未查');
-  expect(card.textContent).toMatch(/长，连头10\.1 mm没量过/);
+  expect(card.textContent).toContain('装它的那一步会写没查');
+  expect(card.textContent).toMatch(/长，连头10\.1 mm标称，没量过/);
   expect(card.querySelector('details')!.textContent).toContain('出处：');
   press('放到台上');
   await until(() => expect(list()).toEqual([...sample.parts.map((p) => p.name), 'PA3×8 圆头自攻']));
   expect(document.querySelector('.as-head')!.textContent).toContain('样例零件，结果是事先查好的');
   press('帮我摆好');
-  await until(() => expect(document.querySelector('.as-side')!.textContent).toContain('这是事先查好的结果'));
+  await until(() => expect(document.querySelector('.as-side')!.textContent).toMatch(/空隙小.*为什么.*怎么办/));
   press('关上标准件');
   expect(shelf()).toBeNull();
   press('PA3×8 圆头自攻');
@@ -166,6 +175,11 @@ it('自己电脑上：检查程序先读好，交的是库里的编号，不替�
     await until(() => expect([...document.querySelectorAll('.as-coming li')].at(-1)!.textContent).toContain('更新检查程序再试'));
   }
   expect(list()).toEqual(['手掌']);
+  full = true;
+  press('放到台上');
+  await until(() => expect([...document.querySelectorAll('.as-coming li')].at(-1)!.textContent).toMatch(/等一会儿再传/));
+  expect([...document.querySelectorAll('.as-coming li')].at(-1)!.textContent).not.toContain('更新检查程序');
+  full = false;
   theirs = (id) => items.find((i) => i.id === id)!.sha256;
   press('放到台上');
   await until(() => expect(list()).toEqual(['手掌', 'Φ2×12 圆柱销']));
@@ -178,6 +192,10 @@ it('自己电脑上：检查程序先读好，交的是库里的编号，不替�
   spot(shaft);
   spot('h2');
   for (let i = 0; i < 4; i++) press('深 0.5 毫米');
+  // 手里拿着件，在标准件里按 Esc：关的是标准件
+  await openShelf();
+  fireEvent.keyDown(within(shelf()).getByRole('searchbox'), { key: 'Escape' });
+  expect(shelf()).toBeNull();
   press(/记成一步/);
   await until(() => expect(fake.asked.at(-1)?.table.instances[1]).toMatchObject({ label: 'Φ2×12 圆柱销', library: pin.id, file: pin.sha256 }));
   expect(fake.asked.at(-1).table.instances[1]).not.toHaveProperty('kind');
