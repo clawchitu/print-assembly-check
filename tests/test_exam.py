@@ -5,6 +5,7 @@ All ten have to be found, with the numbers that were measured.
 """
 import json
 import pickle
+import shutil
 import subprocess
 import sys
 import time
@@ -13,9 +14,12 @@ from pathlib import Path
 
 import pytest
 
+from laid_out import laid_out
+from pac import checking, geom, onestep
 from pac.core import FAIL
 from pac.engine import run_checks, select_steps
 from pac.package import load
+from pac.table import Table
 
 HERE = Path(__file__).resolve().parent
 EXAM = json.loads((HERE / "exam" / "walle_arm.expected.json").read_text(encoding="utf-8"))
@@ -130,14 +134,34 @@ def test_what_is_not_looked_at_yet_is_known(version):
     assert " ".join(pkg.later) == PLACES[version]
 
 
-def test_whole_arm_in_one_go(tmp_path):
-    """From the command line, in a process of its own: 92 parts in bounded time (two minutes here, twice that
-    on the slower machines of the CI) and memory, and no pass for the whole."""
+def spent(*args) -> dict:
+    """What a check from the command line takes, in a process of its own."""
     code = ("import json, resource, sys, time; from pac.cli import main; t = time.process_time(); rc = main(sys.argv[1:]); m = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss; "
             "print(json.dumps({'rc': rc, 'cpu_s': time.process_time() - t, 'mb': m / (1e6 if sys.platform == 'darwin' else 1e3)}))")
-    out = subprocess.run([sys.executable, "-c", code, "check", str(HERE.parent / "fixtures" / "walle_arm_new"), "--no-images", "--out", str(tmp_path)],
-                         capture_output=True, text=True, check=True).stdout
-    spent = json.loads(out.splitlines()[-1])
-    assert spent["rc"] == 1 and spent["cpu_s"] < 400 and spent["mb"] < 1000, spent
+    out = subprocess.run([sys.executable, "-c", code, "check", *map(str, args), "--no-images"], capture_output=True, text=True, check=True).stdout
+    return json.loads(out.splitlines()[-1])
+
+
+def test_one_step_near_the_end_of_the_arm_stays_quick(tmp_path):
+    """The assembly page asks for one step whenever a part is let go: here the slowest of them, whatever the whole arm takes.
+    The limit is half of what the page waits for."""
+    assert checking.LIMIT == 120
+    package = HERE.parent / "fixtures" / "walle_arm_new"
+    for n in ("files", "placed"):
+        (tmp_path / n).mkdir()
+    for p in arm("new").parts.values():
+        shutil.copyfile(package / p.file, tmp_path / "files" / f"{geom.digest(package / p.file)}.step")
+    task = Table(*laid_out(package, None)).task("24a")
+    began = time.process_time()
+    report = onestep.check(tmp_path, task)["report"]
+    took = time.process_time() - began
+    assert "path" in {i["check"] for i in report["items"]} and took < checking.LIMIT / 2, took
+
+
+def test_whole_arm_in_one_go(tmp_path):
+    """From the command line: 92 parts in bounded time and memory, and no pass for the whole. About two minutes here; the
+    machines of the CI take three to four times that, and one a quarter longer than another."""
+    took = spent(HERE.parent / "fixtures" / "walle_arm_new", "--out", tmp_path)
+    assert took["rc"] == 1 and took["cpu_s"] < 600 and took["mb"] < 1000, took
     r = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
     assert r["verdict"]["whole"] == FAIL and {"gear.grip.mesh", "gear.grip.float", "stackup.sc09_horn_top", "27c.plug"} <= {i["id"] for i in r["items"] if i["status"] == FAIL}
