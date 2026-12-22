@@ -26,6 +26,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from .checking import Checks
 from .features import SCHEMA as FEATURES
+from .library import items
 from .reading import SCHEMA as PART
 from .reading import ENGINE, Reader
 from .store import home, write
@@ -332,6 +333,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, job)
         if (m := re.fullmatch(r"/api/samples/([a-z0-9_]{1,40})", url.path)) and (sample := work.sample(m[1])):
             return self._send(202, sample)
+        if (m := re.fullmatch(r"/api/library/([A-Za-z0-9._-]{1,64})", url.path)) and (item := items().get(m[1])):
+            data = item.file.read_bytes()
+            return self._send(202, work.add(item.file.name, lambda piece: piece(data)))
         if url.path != "/api/parts":
             raise Refused(404, "没有这个")
         name = one_line((parse_qs(url.query).get("name") or [""])[0])[:200]

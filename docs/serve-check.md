@@ -15,6 +15,7 @@
 | `GET /api/checks/<key>` | 这一步的结果 |
 | `POST /api/packages`，内容 `{"table": …}` | 202 和一个任务；做完后 `GET /api/packages/<key>.zip` 是整个装配包 |
 | `POST /api/samples/walle_step14` | `{"jobs": […], "table": …}`：九个件直接开始读，不用上传；`table` 是和手写装配包同样内容的台面。只有从仓库里跑才有，不然 404 |
+| `POST /api/library/<编号>` | 标准件库里的一个件（[library.md](library.md)）开始读，不用上传：202 和一个任务，和 `/api/parts` 的一样。没有这个编号 404 |
 
 查的任务多这几个字段：`kind`（`"check"`）、`step`、`lane`、`key`（这一步的指纹，取结果用）、`keys`（台面上每一步现在的指纹，`{"1": "…", "2": "…"}`）。查过的指纹再交，直接是 `done`。
 
@@ -34,6 +35,7 @@
 ```
 
 - 件：和 [features-format.md](features-format.md) 的「文件、件、姿态」一样，`file` 是文件指纹（sha256 全长），`pose` 是零件坐标到台面的 3×4 矩阵，按行写，mm，双精度原样交，不要取整。只收刚体（不缩放、不镜像，误差 1e-6 以内）。同一个文件装两次就写两个件，`id` 不同。`id` 只用字母、数字、`.`、`_`、`-`，最长 64。`kind` 不写算 `printed`。
+- 标准件库里的件写 `"library": "iso4762-m3x8"`。`file` 要等于库里那个文件的指纹，不等 400（网页和检查程序版本不一样）。`kind`、`model`、`spec`、`size` 由库说，写了 400；`label` 可以自己起。`standard_parts` 里自动有它的尺寸，备注带出处；`inputs[]` 里这几样的 `from` 是 `data`。库里没量过的件（`model` 是 `schematic`）自己不能改成准的，不写 `library` 也不收；要用量过的尺寸，传自己的 STEP。
 - 步骤的 `id` 用 `"1"`、`"2"`……，改了顺序也不要换号，`steps` 的先后就是装的先后。
 - 件上的 `mates`、`open` 可以照样留着：引擎不看，也不进结果。别的网页自己的东西放在步骤或件的 `page` 里，同上。引擎只按 `pose` 查，不分人摆的还是吸上的。
 - 还没装的件照样可以交，没有哪一步用到的不进装配包。
@@ -74,7 +76,7 @@
 | `assembly` | 这次查用的装配说明（`pac.assembly/2`），用来把孔号、动作号换成人话。`report` 是 `null` 时它也是 |
 | `other_ways[]` | 猜的方向走不通、另外找到的：`dir`、`text`。没有就是空的 |
 | `missing[]` | 缺什么：`step`、`need`（`fit` / `way` / `shaft` / `hole`）、`instance`、`feature`、`text` 一句话，用件的 `label` 说 |
-| `holes[]` | 引擎找到这根销穿过的孔，按先后，`named` 是 `false` 的排在最后：`instance`、`feature`、`certain`、`drawn_diameter`、`fit`（没填是 `null`）；`named` 有没有写进装配包，`false` 是认不准、等人点名的；`gap_mm` 孔径减轴径，按引擎实际用的尺寸；`suggest` 猜的松紧 `{"fit", "text"}`，看不出是 `null`；`secured` 到这一步时这件固定住了没有；`held` 这一步有没有扶着它 |
+| `holes[]` | 引擎找到这根销穿过的孔，按先后，`named` 是 `false` 的排在最后：`instance`、`feature`、`certain`、`drawn_diameter`、`fit`（没填是 `null`）；`named` 有没有写进装配包，`false` 是认不准、等人点名的；`gap_mm` 孔径减轴径，按引擎实际用的尺寸；`suggest` 猜的松紧 `{"fit", "text"}`：两边尺寸有范围的，最紧和最松要都是同一种才猜，看不出是 `null`；`secured` 到这一步时这件固定住了没有；`held` 这一步有没有扶着它 |
 | `inputs[]` | 这一步用到的每个输入：`ref`（比如 `steps.3.way`、`steps.3.fits.palm/h2`、`instances.pin_a.size.diameter`）、`value`、`from`、`items` 靠它的问题号。前面的步里影响到这一步的也在里面 |
 | `guessed[]` | `inputs` 里 `from` 是 `guess` 的 `ref`。不是空的，页面要写「有 N 处是猜的」；每条问题卡按 `items` 对 |
 | `after[]` | 这一步的结果靠前面哪几步 |
@@ -118,7 +120,7 @@
 
 ## 猜松紧的界限
 
-只在引擎里（`src/pac/table.py`）。`gap_mm` 在 −0.1 到 −0.02 之间猜压紧，大于 0.05 到 0.4 猜能转，大于 0.4 猜过孔；界限跟着台面的 `fit_rules` 走。其余回 `null`，要问人：画得一样大的看不出来；孔小 0.1 以上的，自攻、螺纹、铜螺母都可能。
+只在引擎里（`src/pac/table.py`）。比的是最紧和最松两头的间隙（尺寸写了范围的按范围算，没写的两头一样，就是 `gap_mm`）：−0.1 到 −0.02 之间猜压紧，大于 0.05 到 0.4 猜能转，大于 0.4 猜过孔，两头不是同一种就不猜；界限跟着台面的 `fit_rules` 走。其余回 `null`，要问人：画得一样大的看不出来；孔小 0.1 以上的，自攻、螺纹、铜螺母都可能。
 
 ## 怎么算做对
 
