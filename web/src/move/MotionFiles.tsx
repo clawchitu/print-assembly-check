@@ -1,6 +1,7 @@
 // 动作存成文件、从文件读回来。读错了说是第几行，原来的动作不动。
 import { useRef, useState } from 'react';
 import { Menu } from '../ui/Menu';
+import { saveAs } from '../ui/saveAs';
 import { type Angles, type Joint, type Motion, secondsOf, legsOf } from './motion';
 import { ScriptError, read, toFile, toTimes } from './script';
 
@@ -23,11 +24,7 @@ export function MotionFiles({ motion, joints, poses, onLoad }: { motion: Motion;
       setWrong(e instanceof ScriptError ? `${f.name} 读不了：${e.line ? `第 ${e.line} 行，` : ''}${e.message}` : `${f.name} 读不了`);
     }
   };
-  const save = (text: string, end: string, type: string) => {
-    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([text], { type })), download: `${motion.name.replace(/[\\/:*?"<>|]/g, ' ')}${end}` });
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  };
+  const save = (text: string, end: string, type: string) => saveAs(new Blob([text], { type }), motion.name + end);
   return (
     <>
       <Menu label="文件" value="" items={motion.rows.length ? ITEMS : ITEMS.slice(0, 1)} onPick={(id) => {

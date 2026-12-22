@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import io
 import json
 import queue
 import re
@@ -20,6 +21,7 @@ import signal
 import tempfile
 import threading
 import time
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -34,6 +36,7 @@ from .table import PartsMissing, Table, TableError
 from .text import deeper, no_twins, one_line
 
 HOST = "127.0.0.1"
+PORT = 47612                        # the usual one: what a browser keeps for a page belongs to the port too
 MAX_BYTES = 100 * 1024 * 1024       # of one file; estimated: the largest part of the arm has 0.5 MB
 MAX_TABLE = 5 * 1024 * 1024         # bytes of a table
 MAX_WAITING = 200                   # files that wait to be read
@@ -123,6 +126,18 @@ class Work:
     def file(self, sha: str) -> Path:
         return self.folder / "files" / f"{sha}.step"
 
+    def bundle(self, bench: dict, files: list[str]) -> bytes:
+        """What the page has on its table and the files it needs, in one zip. What is in `bench` is the page's own."""
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("bench.json", json.dumps(bench, ensure_ascii=False, indent=1))
+            for sha in dict.fromkeys(files):
+                try:
+                    z.writestr(f"parts/{sha}.step", self.file(sha).read_bytes())
+                except FileNotFoundError:
+                    raise Refused(409, "有零件文件找不到了，重新放进来再存", parts=[sha]) from None
+        return out.getvalue()
+
     def mesh(self, sha: str) -> bytes | None:
         try:
             return (self.folder / "parts" / f"{sha}.glb").read_bytes()
@@ -192,8 +207,8 @@ class Server(ThreadingHTTPServer):
     daemon_threads = True
     request_queue_size = 128        # a page asks about all its files at once; the usual 5 turns some of them away
 
-    def __init__(self, work: Work, port: int = 0, site: Path | None = None):
-        self.work, self.key = work, secrets.token_urlsafe(32)
+    def __init__(self, work: Work, port: int = 0, site: Path | None = None, moved: bool = False):
+        self.work, self.key, self.moved = work, secrets.token_urlsafe(32), moved
         # looked up by name, never put together from what a request says; read again each time, somebody may build anew
         self.site = {"/" + p.relative_to(site).as_posix(): p for p in site.rglob("*") if p.is_file() and not p.is_symlink() and p.suffix in KINDS} if site else {}
         self.upload, self.start = ("/upload", "/assemble") if "/index.html" in self.site else ("/", "/")
@@ -267,7 +282,7 @@ class Handler(BaseHTTPRequestHandler):
         if page := self._page(path):
             return self._send(200, page.read_bytes(), KINDS[page.suffix], OURS if page == PAGE else THEIRS)
         if path == "/api/state":
-            return self._send(200, {"engine": ENGINE, "part_schema": PART, "features_schema": FEATURES, "max_bytes": MAX_BYTES})
+            return self._send(200, {"engine": ENGINE, "part_schema": PART, "features_schema": FEATURES, "max_bytes": MAX_BYTES, "moved": self.server.moved})
         if m := re.fullmatch(r"/api/jobs/([0-9a-f]{16})", path):
             if job := work.job(m[1]) or work.checks.job(m[1]):
                 return self._send(200, job)
@@ -293,7 +308,7 @@ class Handler(BaseHTTPRequestHandler):
             raise Refused(413, f"内容是空的，或者超过 {most // 1024 // 1024} MB")
         return int(length)
 
-    def _json(self, keys: set[str]) -> dict:
+    def _json(self, keys: set[str], needs: str = "table") -> dict:
         data = self.rfile.read(self._length(MAX_TABLE))
 
         def no(x):
@@ -303,7 +318,7 @@ class Handler(BaseHTTPRequestHandler):
             json.dumps(out, ensure_ascii=False).encode("utf-8")         # half a character could not be written down
         except (ValueError, RecursionError) as exc:
             raise Refused(400, "内容不是能用的 JSON") from exc
-        if not isinstance(out, dict) or deeper(out, 40) or not {"table"} <= set(out) <= keys:
+        if not isinstance(out, dict) or deeper(out, 40) or not {needs} <= set(out) <= keys:
             raise Refused(400, f"内容要是一个对象，里面有 {'、'.join(sorted(keys))}")
         return out
 
@@ -327,8 +342,17 @@ class Handler(BaseHTTPRequestHandler):
             raise Refused(429, "排队的太多了，等一会儿再查")
         self._send(202, job)
 
+    def _bench(self) -> None:
+        said = self._json({"bench", "files"}, "bench")
+        files = said.get("files")
+        if not isinstance(said["bench"], dict) or not isinstance(files, list) or not 0 < len(files) <= 1000 or not all(isinstance(f, str) and re.fullmatch(r"[0-9a-f]{64}", f) for f in files):
+            raise Refused(400, "bench 要是一个对象，files 要是零件指纹的列表")
+        self._send(200, self.server.work.bundle(said["bench"], files), "application/zip")
+
     def _post(self, url) -> None:
         work = self.server.work
+        if url.path == "/api/benches":
+            return self._bench()
         if url.path in ("/api/checks", "/api/packages", "/api/tables", "/api/motions"):
             return self._ask(url)
         if m := re.fullmatch(r"/api/jobs/([0-9a-f]{16})/cancel", url.path):
@@ -369,11 +393,21 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
 
-def run(folder: str | None = None, port: int = 0, open_page: bool = True) -> int:
+def listen(work: Work, port: int | None, site: Path | None = None) -> Server:
+    """At the port that was asked for, else at the usual one. When somebody else has that, at any, and the page is told: what the browser kept is not there."""
+    try:
+        return Server(work, PORT if port is None else port, site)
+    except OSError:
+        if port is not None:
+            raise
+        return Server(work, 0, site, moved=True)
+
+
+def run(folder: str | None = None, port: int | None = None, open_page: bool = True) -> int:
     where = Path(folder).expanduser() if folder else home() / "serve"
     work = Work(where)
     try:
-        server = Server(work, port, SITE if (SITE / "index.html").is_file() else None)
+        server = listen(work, port, SITE if (SITE / "index.html").is_file() else None)
     except OSError as exc:
         work.close()
         raise ValueError(f"{port} 这个端口用不了：{exc.strerror}") from exc

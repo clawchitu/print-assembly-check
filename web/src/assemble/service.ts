@@ -156,15 +156,19 @@ export interface Read {
   sha256: string;
   features: Features;
 }
-let limit: Promise<number> | null = null;
+let state: Promise<{ max_bytes?: number; moved?: boolean }> | null = null;
+const stateNow = () => (state ??= call<{ max_bytes?: number; moved?: boolean }>('/api/state').catch((e) => {
+  state = null;
+  throw e;
+}));
+/** 换一个检查程序就重新问 */
+export const forgetState = () => { state = null; };
 /** 一个文件最大多少字节 */
-export function maxBytes(): Promise<number> {
-  limit ??= call<{ max_bytes?: number }>('/api/state').then((s) => s.max_bytes ?? Infinity).catch((e) => {
-    limit = null;
-    throw e;
-  });
-  return limit;
-}
+export const maxBytes = () => stateNow().then((s) => s.max_bytes ?? Infinity);
+/** 平常的端口被占了，这次换了一个：浏览器记的台面不在这里 */
+export const portMoved = () => stateNow().then((s) => s.moved === true, () => false);
+/** 台面连同零件文件，打成一个 zip */
+export const bundle = async (bench: unknown, files: string[]) => (await ask('/api/benches', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bench, files }) })).blob();
 /** 传一个 STEP，读好了才回来。用不了的抛 refused，message 是原因 */
 export async function sendPart(file: File, signal: AbortSignal, tell: (s: 'queued' | 'running') => void): Promise<Read> {
   const max = await maxBytes();

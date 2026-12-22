@@ -1,5 +1,5 @@
 // 台上有哪些零件：样例的，或者自己传给这台电脑上的检查程序的。
-import { VIEW_KEY, keepAll, keptNow, useKept } from '../ui/useKept';
+import { type Kept, VIEW_KEY, keepAll, keptNow, useKept } from '../ui/useKept';
 import { type PartGeometry, loadPart } from '../three/loader';
 import { loadParts, meshUrl } from '../pages/source';
 import type { Extra } from './ask';
@@ -7,7 +7,9 @@ import type { Features } from './features';
 import { type Found, PackError, benchOf, filesFor, findPackage } from './package';
 import type { Vec3 } from '../model/types';
 import { type Item, LIBRARY } from './library';
+import { type Saved, unpack, usable } from './saved';
 import { ServiceError, keyNow, partMesh, readLibrary, sendPart } from './service';
+import { unzip } from './unzip';
 
 export interface BenchPart {
   id: string;
@@ -56,8 +58,9 @@ export interface Parts {
 /** 一次传几个 */
 const LANES = 4;
 const KINDS = /\.(step|stp)$/i;
+const ZIP = /\.zip$/i;
 /** 文件夹里只看这几种 */
-const INSIDE = /\.(step|stp|json)$/i;
+const INSIDE = /\.(step|stp|json|zip)$/i;
 /** 细长、没有孔、车出来的小件多半是销、螺丝，别的先当打印的（盖子也是圆的，可是不细长）。只影响建议里说不说改模型 */
 export function guessKind({ features, lines, box: { min, max } }: Features): 'standard' | 'printed' {
   const [long, wide] = max.map((v, i) => v - min[i]).sort((a, b) => b - a);
@@ -107,23 +110,22 @@ export function useParts(): Parts {
     }));
     return got;
   };
-  /** 打开一个装配包：都读好了才换，读坏一个台上还是原来的 */
-  const openPack = async ({ pack, motion, odd }: Found, files: File[]) => {
+  /** 打开装配包、存过的台面：都读好了才换，读坏一个台上还是原来的。odd：没用上的文件，各说一句 */
+  const swapFor = async (name: string, make: (say: (now: Partial<Coming>) => void, cut: AbortSignal) => Promise<Kept>, odd: Found['odd'] = []) => {
     const key = ++count.current;
     const cut = era.signal;
     const was = keptNow<BenchPart[]>('parts');
-    const name = pack.name || '装配包';
     const say = (now: Partial<Coming>) => setComing((c) => c.map((x) => (x.key === key ? { ...x, ...now } : x)));
     setComing((c) => [...c, { key, name, at: 'running', why: '' }]);
     try {
-      const all = await filesFor(pack, files);
-      const uniq = [...new Set(all.map((x) => x.file))];
-      const got = await readAll(uniq, cut, (n) => say({ name: `${name}（${n} / ${uniq.length}）` }));
+      const all = await make(say, cut);
       if (cut.aborted) return;
       const go = () => {
         setSwap(null);
         const rest = odd.map((o) => ({ key: ++count.current, at: 'bad' as const, ...o }));
-        keepAll({ table: undefined, own: undefined, ...benchOf(pack, motion, all.map(({ id, file }) => ({ id, ...got.get(file)! })), count.current), coming: [...(keptNow<Coming[]>('coming') ?? []).filter((c) => c.key !== key && c.at !== 'bad'), ...rest], [VIEW_KEY]: undefined, round: key });
+        // 编号接着两边大的往后数，不会重
+        const { current } = all.count as { current: number };
+        keepAll({ table: undefined, own: undefined, ...all, count: { current: Math.max(current, count.current) }, coming: [...(keptNow<Coming[]>('coming') ?? []).filter((c) => c.key !== key && c.at !== 'bad'), ...rest], [VIEW_KEY]: undefined, round: key });
       };
       // 读的时候人又放了别的：先问，不悄悄换掉
       const now = keptNow<BenchPart[]>('parts');
@@ -135,18 +137,44 @@ export function useParts(): Parts {
       say({ name, at: 'bad', why: e instanceof PackError ? e.message : why(e) });
     }
   };
+  const openPack = ({ pack, motion, odd }: Found, files: File[]) => swapFor(pack.name || '装配包', async (say, cut) => {
+    const all = await filesFor(pack, files);
+    const uniq = [...new Set(all.map((x) => x.file))];
+    const got = await readAll(uniq, cut, (n) => say({ name: `${pack.name || '装配包'}（${n} / ${uniq.length}）` }));
+    return benchOf(pack, motion, all.map(({ id, file }) => ({ id, ...got.get(file)! })), count.current);
+  }, odd);
+  const openBench = (bench: Saved, name: string, files: File[]) => swapFor(name, async (say, cut) => {
+    await readAll(files, cut, (n) => say({ name: `${name}（${n} / ${files.length}）` }));
+    return unpack(bench).catch((e) => { throw e instanceof ServiceError && e.kind !== 'refused' ? e : new PackError('里面缺零件文件'); });
+  });
+  /** 台上有东西就先问 */
+  const swapTo = (name: string, open: () => Promise<void>) => {
+    const go = () => { setSwap(null); void open(); };
+    if (keptNow<BenchPart[]>('parts')?.length) setSwap({ name, yes: go, no: () => setSwap(null) });
+    else go();
+  };
   const add = async (files: File[]) => {
     let found: Found | null;
+    const given = files;
     try {
+      const zips = files.filter((f) => ZIP.test(f.name));
+      for (const z of zips) {
+        const inside = await unzip(z).catch((e) => { throw new PackError((e as Error).message); });
+        const bench = inside.find((f) => f.name === 'bench.json');
+        if (bench) {
+          const got: unknown = await bench.text().then(JSON.parse).catch(() => null);
+          if (!usable(got)) throw new PackError('里面的台面读不懂');
+          return swapTo(z.name.replace(ZIP, ''), () => openBench(got, z.name.replace(ZIP, ''), inside.filter((f) => KINDS.test(f.name))));
+        }
+        files = [...files.filter((f) => f !== z), ...inside.filter((f) => KINDS.test(f.name) || /\.json$/i.test(f.name))];
+      }
+      if (zips.length && !files.length) throw new PackError('里面没找到 STEP 文件');
       // 平常的 STEP 不用等，马上就列出来
       found = files.some((f) => /\.json$/i.test(f.name)) ? await findPackage(files) : null;
     } catch (e) {
-      return setComing((c) => [...c, { key: ++count.current, name: '装配包', at: 'bad', why: (e as Error).message }]);
+      return setComing((c) => [...c, { key: ++count.current, name: given.find((f) => ZIP.test(f.name))?.name ?? '装配包', at: 'bad', why: (e as Error).message }]);
     }
-    if (found) {
-      const go = () => { setSwap(null); void openPack(found, files); };
-      return keptNow<BenchPart[]>('parts')?.length ? setSwap({ name: found.pack.name || '装配包', yes: go, no: () => setSwap(null) }) : go();
-    }
+    if (found) return swapTo(found.pack.name || '装配包', () => openPack(found, files));
     files = files.filter((f) => !/\.json$/i.test(f.name) || files.length === 1);
     const rows = files.map((file) => ({ file, key: ++count.current }));
     if (!rows.length) return;

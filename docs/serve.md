@@ -1,7 +1,7 @@
 # 本机服务（pac serve）
 
 ```bash
-uv run pac serve            # 打开浏览器里的页面；--no-open 只给地址，--port 固定端口，--dir 换地方存
+uv run pac serve            # 打开浏览器里的页面；--no-open 只给地址，--port 指定端口（0 是随便一个），--dir 换地方存
 ```
 
 把 STEP 拖进页面，每个件几秒内出现：能转着看，能用的列出有几个孔、轴、平面（见 [features-format.md](features-format.md)），用不了的写原因。文件不出这台电脑。
@@ -11,6 +11,7 @@ uv run pac serve            # 打开浏览器里的页面；--no-open 只给地�
 ## 谁连得上
 
 - 只听 `127.0.0.1`，没有选项能改。别的机器连不上。
+- 平常总用同一个端口（47612）：浏览器替网页记的台面是跟着端口走的，换了就找不到。被占了就随便换一个，页面会说。端口人人知道，不靠它挡人，靠下面这几条。
 - 每次启动生成一个新口令，在终端给的地址里 `#key=` 后面。`#` 后面的内容浏览器不会发出去；页面读出来，每个请求放在 `X-Pac-Key` 里带上。
 - 没有口令只拿得到空页面 `/`，里面没有任何零件。`/api/` 下面的一律 401。
 - 请求的 `Host` 要是本机地址，带了 `Origin` 的要是这个页面自己，不然 403：别的网站借你的浏览器也用不了。
@@ -25,11 +26,12 @@ uv run pac serve            # 打开浏览器里的页面；--no-open 只给地�
 
 | 请求 | 回什么 |
 |---|---|
-| `GET /api/state` | `engine` 引擎版本、`part_schema`、`features_schema`、`max_bytes` 一个文件最大多少字节 |
+| `GET /api/state` | `engine` 引擎版本、`part_schema`、`features_schema`、`max_bytes` 一个文件最大多少字节、`moved` 平常的端口被占了，这次换了一个 |
 | `POST /api/parts?name=pin.step`，内容就是文件 | 202 和一个任务。不用等读完 |
 | `GET /api/jobs/<id>` | 任务：`id`、`sha256`、`name`（传的时候叫什么，只给人看）、`status`（`queued` 排队、`running` 在读、`done` 读完、`failed` 没读成）、`seconds` 读了几秒、`error` |
 | `GET /api/parts/<sha256>` | 零件，见下。没读完是 404 |
 | `GET /api/parts/<sha256>/mesh.glb` | 3D 网格 |
+| `POST /api/benches`，内容 `{"bench": {…}, "files": ["<sha256>", …]}` | 一个 zip：`bench.json` 是网页自己的台面，原样写进去；`parts/<sha256>.step` 是用到的零件文件。文件不在了 409 |
 
 任务 `done` 只表示有结果了，零件能不能用看 `usable`。同一个文件再传一次，直接用上次的结果。任务只在服务开着时有，零件的结果留在工作目录里，引擎变了（`engine` 是版本加代码和几何内核的指纹）要重传。
 

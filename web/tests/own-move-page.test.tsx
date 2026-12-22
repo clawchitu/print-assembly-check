@@ -25,11 +25,14 @@ vi.mock('../src/three/loader', async (orig) => {
   return { ...real, loadPart: async (url: string, get?: (u: string) => Promise<ArrayBuffer>) => real.parsePart(get ? await get(url) : new Uint8Array(fs.readFileSync(path.join(import.meta.dirname, '../public', url))).buffer) };
 });
 import { App } from '../src/App';
+import { forgetSaved } from '../src/assemble/saved';
 import { takeKey } from '../src/assemble/service';
+import { unzip } from '../src/assemble/unzip';
 import { forget, keepAll, keptNow } from '../src/ui/useKept';
 import sample from '../public/parts/walle_step14.json';
 import { arm } from './arm-parts';
 import { FakeService } from './fake-service';
+import { zip } from './zip';
 
 const item = (id: string, status: string, details = {}) => ({ id: `motion.${id}`, title: id, status, status_zh: status, category_zh: null, summary: `${id} 的话`, details });
 const report = (items: unknown[], complete = true) => ({ schema: 'pac.motion-report/1', name: '动作 1', seconds: 2, complete, items });
@@ -385,5 +388,90 @@ describe('打开装配包', () => {
     await until(() => press('换掉'));
     await until(() => expect(document.body.textContent).toContain('用不了：有 1 个零件文件没找到'));
     expect([...document.querySelectorAll('.mv-pick .as-name')].map((x) => x.textContent)).toEqual(['foot', 'arm']);
+  });
+});
+
+describe('台面存成文件', () => {
+  const drop = (...files: File[]) => fireEvent.change(document.querySelector('input[type=file]')!, { target: { files } });
+  /** 按「存成文件」，拿到存下来的那个 */
+  const save = async () => {
+    let got: Blob | null = null;
+    Object.assign(URL, { createObjectURL: (b: Blob) => { got = b; return 'blob:x'; }, revokeObjectURL() {} });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { expect(this.download).toBe('台面.zip'); });
+    press('存成文件');
+    await until(() => expect(got).toBeTruthy());
+    return new File([await got!.arrayBuffer()], '我的手臂.zip');
+  };
+  const fresh = async () => {
+    cleanup();
+    forget();
+    forgetSaved();
+    render(<App />);
+    await until(() => expect(document.querySelector('.as-drop')).toBeTruthy());
+  };
+  it('存了再打开，零件、关节和动作一样；再放零件，编号不重', async () => {
+    fake.o.move = () => report([item('clear', 'pass')]);
+    await open(['foot', 'nail', 'arm']);
+    await shoulder();
+    press('设好了');
+    row(30);
+    await until(() => expect(fake.moved).toHaveLength(1));
+    const was = fake.moved[0];
+    const f = await save();
+    await fresh();
+    drop(f);
+    await until(() => expect(screen.getByRole('button', { name: '肩 30°' })).toBeTruthy());
+    await until(() => expect(fake.moved).toHaveLength(2));
+    expect(fake.moved[1].table).toEqual(was.table);
+    expect(fake.moved[1].motion).toEqual(was.motion);
+    // 有关节以后也看得到问的那句
+    drop(f);
+    await until(() => expect(document.body.textContent).toContain('打开「我的手臂」会换掉台上现在的'));
+    press('不换');
+    drop(new File(['x'], 'pad.step'));
+    await until(() => expect(document.querySelector('.mv-told')!.textContent).toContain('pad'));
+    const ids = keptNow<{ id: string; name: string }[]>('parts')!;
+    expect(ids.map((x) => x.name)).toEqual(['foot', 'nail', 'arm', 'pad']);
+    expect(new Set(ids.map((x) => x.id)).size).toBe(4);
+  }, 20000);
+  it('读不懂的、缺零件文件的不收，台上还是原来的', async () => {
+    await open(['foot', 'arm']);
+    const f = await save();
+    const bench = JSON.parse(await (await unzip(f))[0].text());
+    const zipped = (files: Record<string, string>) => new File([zip(files)], '坏的.zip');
+    for (const [files, why] of [
+      [{ 'bench.json': '{' }, '里面的台面读不懂'],
+      [{ 'bench.json': JSON.stringify({ ...bench, pieces: [{ id: '没有', pose: [] }] }) }, '里面的台面读不懂'],
+      [{ 'bench.json': JSON.stringify({ ...bench, own: { joints: [{}] } }) }, '里面的台面读不懂'],
+      [{ '说明.txt': '' }, '里面没找到 STEP 文件'],
+    ] as const) {
+      drop(zipped(files));
+      await until(() => expect(document.body.textContent).toContain(`坏的.zip　用不了：${why}`));
+      press('知道了');
+    }
+    fake.o.files = { 'foot.step': fake.o.files!['foot.step'] };
+    drop(zipped({ 'bench.json': JSON.stringify(bench) }));
+    await until(() => press('换掉'));
+    await until(() => expect(document.body.textContent).toContain('用不了：里面缺零件文件'));
+    expect(document.querySelectorAll('.mv-pick .as-name')).toHaveLength(2);
+    press('存成文件');
+    await until(() => expect(document.body.textContent).toContain('没存成：有零件文件找不到了'));
+  }, 20000);
+  it('zip 里是装配包、是几个 STEP，照样放得进来', async () => {
+    await open(['foot']);
+    drop(new File([zip({ 'x/arm.step': '1', 'x/pad.step': '2', 'x/readme.md': '' })], '零件.zip'));
+    await until(() => expect([...document.querySelectorAll('.mv-pick .as-name')].map((x) => x.textContent)).toEqual(['foot', 'arm', 'pad']));
+  });
+  it('换了端口，开头就说上次的台面不在这里；没换不说', async () => {
+    fake.o.moved = true;
+    const { forgetState } = await import('../src/assemble/service');
+    forgetState();
+    await fresh();
+    await until(() => expect(document.body.textContent).toContain('平常的端口被占了，这次换了一个'));
+    fake.o.moved = false;
+    forgetState();
+    await fresh();
+    await beat();
+    expect(document.body.textContent).not.toContain('端口');
   });
 });
