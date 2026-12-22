@@ -273,6 +273,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, job)
         if (m := re.fullmatch(r"/api/checks/([0-9a-f]{64})", path)) and (found := work.checks.result(m[1])):
             return self._send(200, found)
+        if (m := re.fullmatch(r"/api/motions/([0-9a-f]{64})", path)) and (found := work.checks.motion(m[1])):
+            return self._send(200, found)
         if (m := re.fullmatch(r"/api/packages/([0-9a-f]{64})\.zip", path)) and (data := work.checks.zip(m[1])):
             return self._send(200, data, "application/zip")
         if m := re.fullmatch(r"/api/parts/([0-9a-f]{64})(/mesh\.glb)?", path):
@@ -307,15 +309,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def _ask(self, url) -> None:
         work = self.server.work
-        whole, look = url.path == "/api/packages", url.path == "/api/tables"
-        said = self._json({"table"} if whole or look else {"table", "step", "lane"})
+        whole, look, move = (url.path == f"/api/{x}" for x in ("packages", "tables", "motions"))
+        said = self._json({"table"} if whole or look else {"table", "motion", "lane"} if move else {"table", "step", "lane"})
         step, lane = said.get("step"), said.get("lane")
-        if not whole and not look and (not isinstance(step, str) or not 0 < len(step) <= 64) or lane is not None and (not isinstance(lane, str) or len(lane) > 100):
+        if not whole and not look and not move and (not isinstance(step, str) or not 0 < len(step) <= 64) or lane is not None and (not isinstance(lane, str) or len(lane) > 100):
             raise Refused(400, "step 要写查第几步；lane 可以不写，写了要是 100 个字以内的文字")
         try:
             if look:
                 return self._send(200, {"steps": work.checks.look(work.table(said["table"]))})
-            job = work.checks.ask(work.table(said["table"]), step, lane)
+            table = work.table(said["table"])
+            job = work.checks.ask_motion(table, said.get("motion"), lane) if move else work.checks.ask(table, step, lane)
         except PartsMissing as exc:
             raise Refused(409, str(exc), parts=exc.files) from exc
         except TableError as exc:
@@ -326,7 +329,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _post(self, url) -> None:
         work = self.server.work
-        if url.path in ("/api/checks", "/api/packages", "/api/tables"):
+        if url.path in ("/api/checks", "/api/packages", "/api/tables", "/api/motions"):
             return self._ask(url)
         if m := re.fullmatch(r"/api/jobs/([0-9a-f]{16})/cancel", url.path):
             if job := work.checks.cancel(m[1]):
