@@ -7,6 +7,7 @@ import { HERE, dot, placed, sub, turned, unit } from '../assemble/pose';
 import { type Table, groupOf } from '../assemble/table';
 import type { Item, Servo } from '../assemble/library';
 import { type Burden, type Made, massOf, saidOf, upNow, whoNow } from './load';
+import { type OwnWire, wiresFor } from './wires';
 import { type Axis, type Layout, guessMoves, sameLine } from './guess';
 import type { Vec3 } from '../model/types';
 import { type Angles, type Joint, type Motion, type Row, legsOf } from './motion';
@@ -41,6 +42,8 @@ export interface Own {
   motion: Motion;
   /** 哪面朝下、几伏、件多重，人说过的 */
   burden?: Burden;
+  /** 自己填的线 */
+  wires?: OwnWire[];
 }
 export const EMPTY: Own = { joints: [], fixed: [], lost: [], told: [], seen: [], poses: {}, motion: { schema: 'pac.motion/1', name: '动作 1', rows: [] } };
 
@@ -337,7 +340,8 @@ export function askMove(t: Table, own: Own, parts: Known[], servos: Record<strin
     return (link(a) === mine && link(b) === home) || (link(b) === mine && link(a) === home);
   };
   // 人在页面上说过的，盖过装配包写的；说过以后件转了方向，就当没说
-  const { up: _, ...strain } = strainFor(t, ids, around);
+  const { up: _, wires: packed = [], ...strain } = strainFor(t, ids, around);
+  const wires = [...packed, ...wiresFor(own, t, ids, (id) => parts.find((p) => p.id === id)?.name ?? '')];
   const up = upOf(t, own);
   const volts = own.burden?.volts ?? strain.volts;
   return {
@@ -351,7 +355,7 @@ export function askMove(t: Table, own: Own, parts: Known[], servos: Record<strin
       steps: [{ id: '1', action: 'state', installed: ids }],
       joints, poses: Object.fromEntries(Object.entries(own.poses).map(([k, a]) => [k, clean(a)])),
       fixed: own.fixed.filter((id) => ids.includes(id) && !joints.some((j) => j.moves.includes(id))),
-      ...rest, ...strain, ...(up && { up }), ...(volts !== undefined && { volts }), ...((used.length || said) && { standard_parts: { ...said, ...Object.fromEntries(used.map((s) => [s, servos[s]])) } }),
+      ...rest, ...strain, ...(wires.length && { wires }), ...(up && { up }), ...(volts !== undefined && { volts }), ...((used.length || said) && { standard_parts: { ...said, ...Object.fromEntries(used.map((s) => [s, servos[s]])) } }),
     },
     motion: { ...motion, ...(held && { load: held }), rows: own.motion.rows.map((r) => ({ ...r, to: to(r.to) })), ...(own.motion.start !== undefined && { start: to(own.motion.start) }) },
   };

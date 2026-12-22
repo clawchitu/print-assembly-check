@@ -18,7 +18,7 @@ import { MotionText } from './MotionText';
 import { MoveStage, type MoveStageProps, type Pivot } from './MoveStage';
 import { Timeline } from './Timeline';
 import { type Angles, type Joint, type Motion, angleAt, anglesOf, driven, legsOf, linksOf, nameOf, posesOf, secondsOf, times } from './motion';
-import { type Bundle, type MotionReport, type Now, deg, itemMark, sec, tell, turnsText } from './result';
+import { type Bundle, type MotionReport, type Now, deg, itemMark, itemText, sec, tell, turnsText } from './result';
 
 const INSETS: Insets = { top: 24, right: 420, bottom: 124, left: 288 };
 const SPEEDS = ['0.25', '0.5', '1', '2'];
@@ -36,6 +36,7 @@ export interface Setting {
   role: (part: string) => Role;
   onPick: (part: string | null, at?: Vec3) => void;
   ground?: MoveStageProps['ground'];
+  path?: Vec3[];
   labels?: Label[];
   pivots?: { list: Pivot[]; onHover: (part: string) => void; onChoose: (p: Pivot) => void; lit: string | null };
   left: ReactNode;
@@ -240,7 +241,7 @@ export function MoveTable({ data, motion, onChange, checked, onOwn, own: mine }:
     <MoveStage
       data={data} at={at} role={role} asking={setting?.asking} labels={setting?.labels ?? labels} look={look} insets={insets}
       joint={active && !narrow ? { j: active, base: links.get(holding(active.base)?.id ?? '') ?? HERE, now: shown[active.id], limits: turning?.limits ?? active.limits ?? [null, null] } : null}
-      onTurn={(v) => (turning ? turning.onTurn(v) : turn(active!.id, v))} pivots={setting?.pivots} ground={setting?.ground} keep={!!mine}
+      onTurn={(v) => (turning ? turning.onTurn(v) : turn(active!.id, v))} pivots={setting?.pivots} ground={setting?.ground} path={setting?.path} keep={!!mine}
       onPick={(part, at) => {
         if (setting) return setting.onPick(part, at);
         const j = part ? holding(part) : undefined;
@@ -274,7 +275,7 @@ export function MoveTable({ data, motion, onChange, checked, onOwn, own: mine }:
     >
       {told.by && <p className="small muted mv-by">{told.by}</p>}
       <ul className="mv-items">
-        {[...told.items].sort((a, b) => severity(itemMark(a)) - severity(itemMark(b))).map((i) => <li key={i.id}><StatusMark mark={itemMark(i)} /><p><b>{i.title}</b><span className="small muted">{shorter(i.summary)}</span></p></li>)}
+        {[...told.items].sort((a, b) => severity(itemMark(a)) - severity(itemMark(b))).map((i) => <li key={i.id}><StatusMark mark={itemMark(i)} /><p><b>{i.title}</b><span className="small muted">{shorter(itemText(i, data.fill))}</span></p></li>)}
       </ul>
     </GistCard>
   );
@@ -294,7 +295,7 @@ export function MoveTable({ data, motion, onChange, checked, onOwn, own: mine }:
         {header}
         {setting.left}
         {setting.side && <div className="mv-side">{setting.side}</div>}
-        {setting.bar && <footer className="card mv-bar">{setting.bar}</footer>}
+        {setting.bar && <footer className={setting.joint ? 'card mv-bar' : 'card mv-bar short'}>{setting.bar}</footer>}
       </main>
     );
   }

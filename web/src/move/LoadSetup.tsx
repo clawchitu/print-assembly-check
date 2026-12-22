@@ -8,14 +8,14 @@ const Line = ({ name, children }: { name: string; children: ReactNode }) => <div
 const Unsaid = ({ children }: { children: ReactNode }) => <p className="small mv-unsaid"><StatusMark mark="unchecked" size={14} /><span>{children}</span></p>;
 
 /** 几克。空着就是没说；打错了回到原来的 */
-function Grams({ value, label, each, onChange }: { value: number | null; label: string; /** 台上不止一个，填的是一个的 */ each?: boolean; onChange: (g: number | null) => void }) {
+function Grams({ value, label, each, unit = '克', none = '没称', onChange }: { value: number | null; label: string; /** 台上不止一个，填的是一个的 */ each?: boolean; unit?: string; none?: string; onChange: (g: number | null) => void }) {
   const [draft, setDraft] = useState<string | null>(null);
   const save = () => {
     const v = draft?.trim() ? Number(draft) : null;
     if (draft !== null && v !== value && (v === null || (v > 0 && v <= 1e5))) onChange(v);
     setDraft(null);
   };
-  return <span className="mv-num"><input inputMode="decimal" value={draft ?? value ?? ''} placeholder="没称" aria-label={label} onChange={(e) => setDraft(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && save()} />{each ? '克/个' : '克'}</span>;
+  return <span className="mv-num"><input inputMode="decimal" value={draft ?? value ?? ''} placeholder={none} aria-label={label} onChange={(e) => setDraft(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && save()} />{each ? `${unit}/个` : unit}</span>;
 }
 
 export interface LoadSetupProps {
@@ -31,9 +31,13 @@ export interface LoadSetupProps {
   onVolts: (v: number) => void;
   onHand: (grams: number | null) => void;
   onPoint: (on: boolean) => void;
+  /** 填过的线。short：还没填全的，差什么 */
+  wires: { id: string; name: string; text: string; short: boolean }[];
+  /** null：加一根 */
+  onWire: (id: string | null) => void;
   onDone: () => void;
 }
-export function LoadSetup({ up, volts, choices, hand, motors, pointing, onVolts, onHand, onPoint, onDone }: LoadSetupProps) {
+export function LoadSetup({ up, volts, choices, hand, motors, pointing, onVolts, onHand, onPoint, wires, onWire, onDone }: LoadSetupProps) {
   const now = choices.find((c) => c.volts === volts);
   return (
     <section className="card mv-setup" aria-label="重量和电压">
@@ -49,7 +53,24 @@ export function LoadSetup({ up, volts, choices, hand, motors, pointing, onVolts,
         <p className="mv-volts"><button className="btn" aria-pressed={hand?.grams === 0} onClick={() => onHand(0)}>空手</button><Grams value={hand?.grams || null} label="手上拿几克" onChange={onHand} /></p>
         {!!hand?.grams && (pointing || !hand.on ? <><Unsaid>点一下拿在哪，重量算在那一点</Unsaid>{hand.on && <button className="link" onClick={() => onPoint(false)}>不换了</button>}</> : <p>拿在{hand.on} <button className="link" onClick={() => onPoint(true)}>换个地方</button></p>)}
       </Line>
+      <Line name="线">
+        {wires.length ? <ul className="mv-wires">{wires.map((w) => <li key={w.id}><button className="link" onClick={() => onWire(w.id)}>{w.name}</button>{w.short ? <Unsaid>{w.text}</Unsaid> : <span>{w.text}</span>}</li>)}</ul> : <Unsaid>没填</Unsaid>}
+        <button className="btn" onClick={() => onWire(null)}>加一根线</button>
+        <p className="small muted">网页上只能查出线不够长。要证明够长，得在装配包里把走线写细。</p>
+      </Line>
       <div className="mv-acts"><button className="btn solid" onClick={onDone}>好了</button></div>
+    </section>
+  );
+}
+
+/** 一根线：点了几处、多长 */
+export function WireSetup({ name, points, length, grams, onLength, onGrams, onDrop, onDone }: { name: string; points: number; length: number | null; grams: number | null; onLength: (mm: number | null) => void; onGrams: (g: number | null) => void; onDrop: () => void; onDone: () => void }) {
+  return (
+    <section className="card mv-setup" aria-label={name}>
+      <h2>{name}</h2>
+      <Line name="线长"><Grams value={length} label="线长几毫米" unit="毫米" none="没量" onChange={onLength} /><p className="small muted">从第一个点到最后一个点，拉直了量</p></Line>
+      <Line name="多重"><Grams value={grams} label="这根线几克" onChange={onGrams} /><p className="small muted">空着，托着它转的舵机就算没查</p></Line>
+      <div className="mv-acts">{points > 0 && <button className="btn" onClick={onDrop}>不要这根线</button>}<button className="btn solid" onClick={onDone}>好了</button></div>
     </section>
   );
 }

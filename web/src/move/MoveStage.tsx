@@ -36,6 +36,8 @@ export interface MoveStageProps {
   pivots?: { list: Pivot[]; onHover: (part: string) => void; onChoose: (p: Pivot) => void; /** 清单里正指着的那一处 */ lit: string | null };
   /** 正在挑哪面朝下：六个面各一个圈，指着哪个就画出那块地。box 是全部件占的方框 */
   ground?: { box: [Vec3, Vec3]; now: number | null; onChoose: (side: number) => void };
+  /** 正在填的那根线，台面坐标 */
+  path?: Vec3[];
   /** 去拼装页再回来，镜头不变 */
   keep?: boolean;
   /** 要看清的几个件和那一点；空的就是看全部 */
@@ -132,6 +134,7 @@ export function MoveStage(p: MoveStageProps) {
         onPointerUp={(e) => { if (viewer && tap.current && Math.hypot(e.clientX - tap.current.x, e.clientY - tap.current.y) < 4) { const on = viewer.pick(...local(e)); p.onPick(on?.name ?? null, on?.at); } }}
       />
       {viewer && geometry && !bad && p.joint && <Arc viewer={viewer} {...p.joint} onTurn={p.onTurn} local={local} />}
+      {viewer && geometry && !bad && p.path && <Path viewer={viewer} at={p.path} />}
       {viewer && geometry && !bad && p.pivots && p.pivots.list.map((q) => {
         const { x, y } = viewer.project(q.at);
         return <button key={`${q.instance}/${q.feature}`} className={p.pivots!.lit === q.feature ? 'mv-pivot lit' : 'mv-pivot'} title={q.name} aria-label={`在这里转：${q.name}`} style={{ transform: `translate(${x - 11}px, ${y - 11}px)` }} onClick={() => p.pivots!.onChoose(q)} />;
@@ -165,6 +168,17 @@ function Ground({ viewer, box: [lo, hi], now, onChoose }: NonNullable<MoveStageP
         const { x, y } = side(n).mid;
         return <button key={n} className={now === n ? 'mv-pivot lit' : 'mv-pivot'} title="这面朝下" aria-pressed={now === n} aria-label={`第 ${n + 1} 面朝下`} style={{ transform: `translate(${x - 11}px, ${y - 11}px)` }} onPointerEnter={() => setOn(n)} onPointerLeave={() => setOn(null)} onFocus={() => setOn(n)} onBlur={() => setOn(null)} onClick={() => onChoose(n)} />;
       })}
+    </div>
+  );
+}
+
+/** 点过的几处，按先后连起来 */
+function Path({ viewer, at }: { viewer: Viewer; at: Vec3[] }) {
+  const px = at.map((v) => viewer.project(v));
+  return (
+    <div className="mv-arc mv-path">
+      <svg aria-hidden="true"><polyline points={px.map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' ')} /></svg>
+      {px.map((q, i) => <span key={i} className="mv-dot small" style={{ transform: `translate(${q.x}px, ${q.y}px) translate(-50%, -50%)` }}>{i + 1}</span>)}
     </div>
   );
 }
