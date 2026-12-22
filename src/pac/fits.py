@@ -28,7 +28,7 @@ def _layers(sess: Session, step: Step) -> tuple[list[dict], str | None, Dim | No
     if bad:
         return [], "；".join(bad), pin
     if pin is None:
-        return [], "缺销的直径（standard_parts）", pin
+        return [], "没写销的直径", pin
     why = holes_in(pkg, ctx.through) or _untrusted(pin, ctx.through)
     if why:
         return [], why, pin

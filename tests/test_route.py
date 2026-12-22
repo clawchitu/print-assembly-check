@@ -1,9 +1,11 @@
 """Putting a part, or a sub-assembly, in place: overlap, the way in, the room beside it."""
 import json
+from pathlib import Path
 
 import build123d as bd
 import pytest
 from synth import box, build, cyl, hole, plate
+from test_gears import wheel
 
 from pac.compare import compare
 from pac.core import CANNOT, FAIL, LOW, PASS, UNCHECKED
@@ -238,3 +240,73 @@ def test_asking_for_less_room_solves_nothing(tmp_path):
     assert not [r for r in c["resolved"]]
     r = next(r for r in c["requirement_changed"] if r["id"] == "20.passage")
     assert r["requirements"] == ["limits"]
+
+
+# what it rests on once it is home
+
+def wall(x0, x1, z0=-5.0, z1=20.0, y0=-15.0, y1=15.0):
+    return box(AT + x0, AT + x1, y0, y1, z0, z1)
+
+
+@pytest.mark.parametrize("name, there, gap", [
+    ("along one wall", {"w": wall(5, 9)}, None),
+    ("into a corner", {"w": wall(5, 9), "v": box(AT - 9, AT + 9, 5, 9, -5, 20)}, None),
+    ("between two walls that both touch it", {"w": wall(5, 9), "v": wall(-9, -5)}, 0),
+    ("the same, of one part", {"w": wall(5, 9) + wall(-9, -5) + wall(-9, 9, -9, -4)}, 0),
+    ("another part close on the other side", {"w": wall(5, 9), "v": wall(-9, -5.3)}, 0.3),
+    ("the same part close on the other side", {"w": wall(5, 9) + wall(-9, -5.4) + wall(-9, 9, -9, -4)}, 0.4),
+    ("the same part close beside the face", {"w": wall(5, 9) + box(AT - 5, AT + 5, 5.2, 9, 0, 9)}, 0.2),
+    ("touched on the way only", {"w": wall(5, 9, 12, 20)}, 0),
+    ("near, not touching", {"w": wall(5.05, 9)}, 0.05),
+    ("a corner that touches", {"w": wall(5, 9, 9.95, 20, 4.9, 9)}, 0)])
+def test_a_face_it_ends_up_resting_on_is_not_beside_the_way(tmp_path, name, there, gap):
+    r = put(tmp_path, there, block())
+    assert r["path"].status == PASS
+    i = r["passage"]
+    if gap is None:
+        assert i.status == PASS and "贴着" in i.summary and i.details["rests_on"], i.summary
+    else:
+        assert i.status == FAIL and i.margin["value"] == pytest.approx(gap, abs=0.011), i.summary
+
+
+def test_resting_at_an_angle(tmp_path):
+    turn = bd.Pos(0, 100, 0) * bd.Rot(30, 40, 0)
+    d = (bd.Rot(30, 40, 0) * bd.Pos(0, 0, -1)).position
+    r = put(tmp_path, {"w": turn * wall(5, 9)}, turn * block(), path={"dir": list(d), "approach_mm": 20})
+    assert r["path"].status == r["passage"].status == PASS and "贴着" in r["passage"].summary
+
+
+def test_resting_on_a_part_that_is_not_drawn_as_it_is(tmp_path):
+    r = put(tmp_path, {"w": wall(5, 9)}, block(), models={"w": "envelope"})
+    assert r["passage"].status == UNCHECKED and r["passage"].details["rests_on"] == []
+
+
+def test_teeth_that_work_together_are_not_beside_the_way(tmp_path):
+    """The two wheels of test_gears, 0.4 mm between the teeth. Said to be a pair, that is for the checks of the gears; what else is near still counts."""
+    one, two = wheel(AT, 7, 0, 8, 2.5, 0), wheel(AT + 12, 7, 0, 8, 1.05, 15)
+
+    def said(d):
+        d["gears"] = [{"id": "g", "module": 1.0, "pressure_angle": 20, "addendum_coef": 1.0, "a": {"part": "one", "teeth": 12, "axis": {"point": [AT, 0, 0], "dir": [0, 0, 1]}},
+                       "b": {"part": "me", "teeth": 12, "axis": {"point": [AT + 12, 0, 0], "dir": [0, 0, -1]}}}]
+    r = put(tmp_path / "unsaid", {"one": one}, two)
+    assert r["path"].status == PASS and r["passage"].status == FAIL and any("齿轮" in s["text"] for s in r["passage"].suggestions)
+    gap = r["passage"].margin["value"]
+    i = put(tmp_path / "said", {"one": one}, two, said)["passage"]
+    assert gap < 1 and i.status == PASS and "一对齿轮" in i.summary and i.details["teeth_of"] == [{"part": "one", "of": "me"}]
+    # an arm of the same part beside the other wheel, and a cap on it over the teeth: neither is a tooth
+    arm = one + box(AT - 2, AT + 23, -12, -7.3, 0, 8) + box(AT - 2, AT + 2, -12, 0, 0, 4)
+    assert put(tmp_path / "arm", {"one": arm}, two, said)["passage"].margin["value"] == pytest.approx(0.43, abs=0.02)
+    boss = one + cyl(4.8, 8, 12, AT, 0)
+    i = put(tmp_path / "boss", {"one": boss}, two, said)["passage"]
+    assert i.status == FAIL and i.margin["value"] == pytest.approx(0.5, abs=0.02)
+
+
+@pytest.mark.parametrize("way", [[0, -1, 0], [1, 0, 0], [-1, 0, 0]])
+def test_the_link_of_the_sample_slides_over_the_palm(tmp_path, way):
+    """The left inner link, 0.2 mm lower than it is drawn, so that it rests on the palm: all that is near it on the way is the face it ends up on."""
+    here = Path(__file__).parent.parent / "fixtures" / "walle_step14"
+    files = {n: p["file"] for n, p in json.loads((here / "assembly.json").read_text(encoding="utf-8"))["parts"].items()}
+    palm, link = (bd.import_step(str(here / files[n])) for n in ("palm", "link_a_l"))
+    for drop, status in ((-0.2, PASS), (0, FAIL)):
+        r = put(tmp_path / str(drop), {"palm": bd.Pos(300, 0, 0) * palm}, bd.Pos(300, 0, drop) * link, path={"dir": way, "approach_mm": 20})
+        assert r["final_clear"].status == r["path"].status == PASS and r["passage"].status == status

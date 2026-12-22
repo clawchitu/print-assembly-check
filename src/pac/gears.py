@@ -84,7 +84,7 @@ def check_gear(sess, gear: dict, step: Step) -> list[Item]:
     return out
 
 
-def _line(pkg: Package, w: dict) -> tuple[bd.Vector, bd.Vector]:
+def axis_line(pkg: Package, w: dict) -> tuple[bd.Vector, bd.Vector]:
     """Where the axis of a wheel is said to be: a point and the way it runs."""
     if "axis" in w:
         return bd.Vector(*w["axis"]["point"]), bd.Vector(*w["axis"]["dir"]).normalized()
@@ -95,8 +95,8 @@ def _line(pkg: Package, w: dict) -> tuple[bd.Vector, bd.Vector]:
 def _wheels(pkg: Package, gear: dict, pins: list[Step]) -> tuple[Wheel, Wheel, bd.Plane]:
     if rough := [pkg.parts[gear[k]["part"]].label for k in "ab" if pkg.parts[gear[k]["part"]].model != "exact"]:
         raise Open(f"{'、'.join(rough)} 的模型不准，齿量不出来")
-    p, d = _line(pkg, gear["a"])
-    if d.cross(_line(pkg, gear["b"])[1]).length > 1e-3:
+    p, d = axis_line(pkg, gear["a"])
+    if d.cross(axis_line(pkg, gear["b"])[1]).length > 1e-3:
         raise Open("两根轴不平行，本版只会查平行轴的直齿轮")
     plane = bd.Plane(origin=p, z_dir=d)
     a, b = (_wheel(pkg, plane, gear[k], pins) for k in "ab")
@@ -192,7 +192,7 @@ def _teeth(w: Wheel, other: Wheel, module: float, z: float) -> Cut:
 
 def _wheel(pkg: Package, plane: bd.Plane, raw: dict, pins: list[Step]) -> Wheel:
     part, shape = pkg.parts[raw["part"]], geom.to_local(plane, pkg.parts[raw["part"]].shape)
-    q = plane.to_local_coords(_line(pkg, raw)[0])
+    q = plane.to_local_coords(axis_line(pkg, raw)[0])
     hole = pkg.holes[raw["axis_hole"]] if "axis_hole" in raw else None
     walls = [w for w in geom.bores(shape) + ([] if hole else geom.shafts(shape)) if w.parallel and w.offset_from((q.X, q.Y)) <= POSITION_TOL]
     if hole:

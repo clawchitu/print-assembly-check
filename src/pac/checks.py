@@ -119,7 +119,7 @@ def _pin_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: str, 
     lost = [zh for k, zh in (("diameter", "直径"), ("length", "长度"))
             if pkg.spec_dim(pkg.standard, spec, k, f"standard_parts.{spec}") is None]
     if lost:
-        return unchecked(iid, step.id, title, f"说明里没写销的{'、'.join(lost)}（standard_parts）", deps)
+        return unchecked(iid, step.id, title, f"没写销的{'、'.join(lost)}", deps, [f"standard_parts.{spec}"])
     if hidden := (washers_open(ctx) if under else []) + [unseen_text(pkg, n, s) for n, s in sized.items() if s.unseen or s.guessed]:
         return unchecked(iid, step.id, title, "；".join(hidden), deps)
     more = [n for n, s in sized.items() if s.agree]
@@ -158,7 +158,7 @@ def _holes_item(pkg: Package, ctx: StepContext, hole_parts: list[str], iid: str,
                     f"（有没有漏写的孔没查：{'；'.join(others)}）", {"holes": rows}, deps)
     if ctx.undeclared:
         return Item(iid, sid, title, UNCHECKED, f"未查：销还穿过说明里没写的孔：{_undeclared_text(pkg, ctx)}。"
-                    "要在 through 里补上，不然配合和找孔算不全", {"holes": rows, "undeclared": ctx.undeclared}, deps)
+                    "写上它在那里多紧才算得全", {"holes": rows, "undeclared": ctx.undeclared, "fields": [f"steps.{sid}.through"]}, deps)
     return Item(iid, sid, title, PASS, f"{len(rows)} 段孔都在销轴上找到了，孔径和位置和说明一致", {"holes": rows}, deps)
 
 

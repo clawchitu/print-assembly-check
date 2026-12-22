@@ -262,7 +262,7 @@ def check_hold(sess: Session, step: Step, ins: Step | None = None) -> list[Item]
     deps = [step.part] + [n for n in sess.pkg.installed_before(step.id) if n != step.part]
     pins = [ins] if ins else _inserts_for_hold(sess.pkg, step)
     if not pins:
-        return [unchecked(iid, step.id, title, "没有哪一步的销靠这一步对位（insert.aligned_by）", deps)]
+        return [unchecked(iid, step.id, title, "扶着它，可没有哪颗销或螺丝说是靠这一步对正的", deps, ["aligned_by"])]
     items = [guarded(iid, step.id, title, deps, lambda p=p: _locating_item(sess, step, p, iid, title, deps)) for p in pins]
     k = min(range(len(items)), key=lambda i: (FAIL, UNCHECKED, PASS).index(items[i].status))
     if len(pins) > 1:
@@ -278,7 +278,7 @@ def _locating_item(sess: Session, step: Step, ins: Step, iid: str, title: str, d
     pin = _pin_diameter(pkg, ins)
     deps = deps + [f"standard_parts.{pkg.parts[ins.part].spec}.diameter"]
     if pin is None:
-        return unchecked(iid, step.id, title, "缺销的直径（standard_parts），算不出孔能容许偏多少", deps)
+        return unchecked(iid, step.id, title, "没写销的直径，算不出孔能容许偏多少", deps, [f"standard_parts.{pkg.parts[ins.part].spec}.diameter"])
     play = sess.play(step, ins)
     if play is None or "error" in play:
         return unchecked(iid, step.id, title, (play or {}).get("error", "算不出"), deps)
@@ -338,7 +338,7 @@ def _locating_item(sess: Session, step: Step, ins: Step, iid: str, title: str, d
             return unchecked(iid, step.id, title, "它要靠销或螺丝带着的件挡住，能晃多少算不出：" + (second or {}).get("error", "有件不能用"), deps)
         if not second["unbounded"] and margins(second)["margin_mm"] >= 0:
             return unchecked(iid, step.id, title, "要靠 " + "、".join(pkg.parts[n].label for n in ([n for n in second["stopped_by"] if n in wobbly] or sorted(wobbly))) +
-                             " 挡住，可它只是被销或螺丝带着，说明里没写固定，会不会一起动没算；确实装牢的，在它的 place 里写 secured_by；是销或螺丝本身的，列进后面一步 state", deps)
+                             " 挡住，可它只是被销或螺丝带着，没写靠什么固定，会不会一起动没算。确实装牢的，写上靠什么（卡扣、胶）", deps, ["secured_by", "installed"])
         margins(play)
     lead = pkg.spec_dim(pkg.standard, pkg.parts[ins.part].spec, "tip_chamfer", f"standard_parts.{pkg.parts[ins.part].spec}")
     if not play["unbounded"] and worst["margin_mm"] + (lead.lo if lead else LEAD_GUESS) >= 0:
