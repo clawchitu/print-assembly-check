@@ -66,7 +66,7 @@ export function lotOf(t: Table, n: number): { bases: string[]; steps: Step[] } {
 }
 
 /** 孔的半径比轴大出这么多，就不是插在里面（引擎的 WIDER） */
-const WIDER = 0.5;
+export const WIDER = 0.5;
 /** 轴对孔的那一处。先贴的面、再对的孔也算；没有就是第一处 */
 function mineOf(t: Table, s: Step) {
   const own = (id: string) => pieceOf(t, s.id).features.features.find((f) => f.id === id)!;

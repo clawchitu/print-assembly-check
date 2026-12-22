@@ -1,5 +1,6 @@
 // 「对位…」能选哪些：清单和 3D 里点的是同一份。
 import type { PartGeometry } from '../three/loader';
+import { WIDER } from './ask';
 import type { Feature } from './features';
 import { isRound } from './features';
 import { type Piece, find, fits, onTable } from './mate';
@@ -46,6 +47,8 @@ function within(t: Table | null, id: string): Table | null {
   const { mine, to } = t.held!.mates.at(-1)!;
   const [a, b] = [find(t.pieces, { instance: id, feature: mine })!, find(t.pieces, to)!];
   if (!isRound(a) || !isRound(b) || a.kind === b.kind) return t;
+  // 套在大很多的孔里不算插，只是对中：轴没伸进去也行
+  if (Math.abs(a.drawn_diameter - b.drawn_diameter) / 2 > WIDER) return t;
   const [[p, q], [u, v]] = [a, b].map((f) => f.ends.map((e) => dot(e.mouth, unit(b.axis.dir))).sort((x, y) => x - y));
   return q < u + 1e-6 || v < p + 1e-6 ? null : t;
 }
