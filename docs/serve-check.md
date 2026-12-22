@@ -76,7 +76,7 @@
 | `assembly` | 这次查用的装配说明（`pac.assembly/2`），用来把孔号、动作号换成人话。`report` 是 `null` 时它也是 |
 | `other_ways[]` | 猜的方向走不通、另外找到的：`dir`、`text`。没有就是空的 |
 | `missing[]` | 缺什么：`step`、`need`（`fit` / `way` / `shaft` / `hole`）、`instance`、`feature`、`text` 一句话，用件的 `label` 说 |
-| `holes[]` | 引擎找到这根销穿过的孔，按先后，`named` 是 `false` 的排在最后：`instance`、`feature`、`certain`、`drawn_diameter`、`fit`（没填是 `null`）；`named` 有没有写进装配包，`false` 是认不准、等人点名的；`gap_mm` 孔径减轴径，按引擎实际用的尺寸；`suggest` 猜的松紧 `{"fit", "text"}`，看不出是 `null`；`secured` 到这一步时这件固定住了没有；`held` 这一步有没有扶着它 |
+| `holes[]` | 引擎找到这根销穿过的孔，按先后，`named` 是 `false` 的排在最后：`instance`、`feature`、`certain`、`drawn_diameter`、`fit`（没填是 `null`）；`named` 有没有写进装配包，`false` 是认不准、等人点名的；`gap_mm` 孔径减轴径，按引擎实际用的尺寸；`suggest` 猜的松紧 `{"fit", "text"}`：两边尺寸有范围的，最紧和最松要都是同一种才猜，看不出是 `null`；`secured` 到这一步时这件固定住了没有；`held` 这一步有没有扶着它 |
 | `inputs[]` | 这一步用到的每个输入：`ref`（比如 `steps.3.way`、`steps.3.fits.palm/h2`、`instances.pin_a.size.diameter`）、`value`、`from`、`items` 靠它的问题号。前面的步里影响到这一步的也在里面 |
 | `guessed[]` | `inputs` 里 `from` 是 `guess` 的 `ref`。不是空的，页面要写「有 N 处是猜的」；每条问题卡按 `items` 对 |
 | `after[]` | 这一步的结果靠前面哪几步 |

@@ -99,6 +99,16 @@ def test_the_page_cannot_say_it_guessed_and_the_gap_is_that_of_the_library(serve
     assert fake._said_size("screw", "diameter") == M3.size["diameter"]
 
 
+def test_what_is_guessed_of_a_hole_is_not_what_the_sizes_say_is_wrong(server, laid):  # noqa: F811
+    """An M3 is 2.87 to 2.98 thick: in a hole of 3.4 that is a hole it goes through, by its name of 3.0 it would be one it slides in."""
+    t = copy.deepcopy(laid)
+    t["steps"][2]["fits"] = {k: v for k, v in t["steps"][2]["fits"].items() if k.startswith("base/")}
+    cover = next(h for h in said(server, {"table": t}, "/api/tables", status=200)["steps"]["3"]["holes"] if h["instance"] == "cover")
+    assert cover["gap_mm"] == pytest.approx(0.4) and cover["suggest"] == {"fit": "loose", "text": "孔比轴大 0.47 mm，像是只让它穿过去的"}
+    t["steps"][2]["fits"][f"cover/{cover['feature']}"] = "loose"
+    assert {i["id"]: i["status"] for i in result(server, t, "3")["report"]["items"]}["3.fits"] == "pass"
+
+
 def test_one_more_on_the_table_leaves_the_answers_as_they_are(server, laid):  # noqa: F811
     keys = lambda t: {k: v["key"] for k, v in said(server, {"table": t}, "/api/tables", status=200)["steps"].items()}  # noqa: E731
     more = items()["iso4762-m3x10"]

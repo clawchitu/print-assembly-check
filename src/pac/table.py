@@ -431,19 +431,26 @@ class Table:
         Where two fits are as likely nobody guesses."""
         said = self._said_size(me, "diameter")
         try:
-            pin = parse_dim(said, "").value if said is not None else shaft["d"]
-            gap = parse_dim(h["size"], "").value - pin
+            pin = parse_dim(said if said is not None else shaft["d"], "")
+            hole = parse_dim(h["size"], "")
         except ValueError as exc:
             raise TableError(f"件 {me} 或孔 {h['ref']} 的直径写错了") from exc
+        gap = hole.value - pin.value
         rules = FIT_DEFAULTS | {k: v for k, v in _obj(self.raw.get("fit_rules", {}), "fit_rules").items() if isinstance(v, (int, float))}
-        fit = None
-        if -rules["tight_max_interference"] - 1e-9 <= gap < -SAME_SIZE:
-            fit, why = "tight", f"孔比轴小 {-gap:.2f} mm，像是压紧的"
-        elif rules["tight_max_clearance"] < gap <= rules["slip_max_clearance"] + 1e-9:
-            fit, why = "slip", f"孔比轴大 {gap:.2f} mm，像是能转、能滑的"
-        elif gap > rules["slip_max_clearance"]:
-            fit, why = "loose", f"孔比轴大 {gap:.2f} mm，像是只让它穿过去的"
-        return {"gap_mm": round(gap, 4) + 0.0, "suggest": {"fit": fit, "text": why} if fit else None}
+
+        def meant(gap: float) -> str | None:
+            if -rules["tight_max_interference"] - 1e-9 <= gap < -SAME_SIZE:
+                return "tight"
+            if rules["tight_max_clearance"] < gap <= rules["slip_max_clearance"] + 1e-9:
+                return "slip"
+            return "loose" if gap > rules["slip_max_clearance"] else None
+
+        # as tight and as wide as they may be: where that is not one fit, one of the two would be said to be wrong
+        near, far = hole.lo - pin.hi, hole.hi - pin.lo
+        fit = meant(near) if meant(near) == meant(far) else None
+        size = f"{abs(near + far) / 2:.2f} mm"
+        why = {"tight": f"孔比轴小 {size}，像是压紧的", "slip": f"孔比轴大 {size}，像是能转、能滑的", "loose": f"孔比轴大 {size}，像是只让它穿过去的"}
+        return {"gap_mm": round(gap, 4) + 0.0, "suggest": {"fit": fit, "text": why[fit]} if fit else None}
 
     def _own_rows(self) -> None:
         """A row of the library is for a part of the library, and the page has no say in it."""
