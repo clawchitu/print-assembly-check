@@ -57,7 +57,7 @@ def test_nothing_is_renamed_when_a_part_is_just_called_that(tmp_path):
     assert speak(pkg, pkg.steps[-1], "销尖碰到 销") == "销尖碰到 销"
 
 
-@pytest.mark.parametrize("label, fit, name", [("M2×12 内六角螺丝", "loose", "螺丝"), ("M2 圆头自攻", "slip", "螺丝"), ("定位销", "self_tap", "销"), ("M3 铜螺母", "tight", "铜螺母"), ("件", "loose", "销"),
+@pytest.mark.parametrize("label, fit, name", [("M2×12 内六角螺丝", "loose", "螺丝"), ("M2 圆头自攻", "slip", "螺丝"), ("定位销", "self_tap", "销"), ("M3 铜螺母", "tight", "铜螺母"), ("M3 热熔螺母", "heat_set", "铜螺母"), ("件", "loose", "销"),
                                               ("M3×6 螺丝（拧进铜螺母）", "thread", "螺丝"), ("M3 螺丝用的铜螺母", "heat_set", "铜螺母"), ("M3×6 螺丝（拧进铜螺母）", "loose", "销"),
                                               ("M2 六角螺母", "thread", "销"), ("M2 铜柱", "thread", "销"), ("轴承", "self_tap", "销"), ("螺丝刀定位杆", "tight", "销"), ("装舵盘的 M2 螺丝", "loose", "螺丝")])
 def test_its_label_comes_before_the_holes(tmp_path, label, fit, name):

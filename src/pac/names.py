@@ -14,7 +14,7 @@ from .stackups import CLAMPS
 # {family in the library of standard parts: what a person calls it}: the one table of names
 FAMILY = {"screw": "螺丝", "tapping": "螺丝", "insert": "铜螺母", "pin": "销", "nut": "螺母", "bearing": "轴承", "servo": "舵机", "horn": "舵盘"}
 PIN, SCREW, BRASS = FAMILY["pin"], FAMILY["screw"], FAMILY["insert"]
-LABEL = ((PIN, "销"), (BRASS, "铜螺母"), (SCREW, "螺丝(?!刀)|螺钉|自攻|圆柱头"))         # the page tells them apart by the same words (web/src/model/fastener.ts)
+LABEL = ((PIN, "销"), (BRASS, "铜螺母|(热熔|滚花|嵌入)螺母"), (SCREW, "螺丝(?!刀)|螺钉|自攻|圆柱头"))         # the page has nearly the same words (web/src/model/fastener.ts)
 OTHER = "(?<!铜)螺母|轴承|铜柱|螺柱|舵机|舵盘"          # a label with none of the words above, but one of these, is no screw
 KEEP = ("螺丝或销", "销或螺丝",
         "没有哪根靠这一步对位的销穿过")           # the page looks for this sentence, to put labels for the ids before it, and then puts the name itself
@@ -22,7 +22,7 @@ KEEP = ("螺丝或销", "销或螺丝",
 WORDS = {"一根销": {SCREW: "一颗{}", BRASS: "一个{}"}, "几根销": {SCREW: "几颗{}", BRASS: "几个{}"}, "哪根靠": {SCREW: "哪颗靠", BRASS: "哪个靠"},
          "销轴": "{}轴线", "销径": "{}直径", "销长是": "{}长度是", "量销长": "量{}长度", "销长和": "{}长度和", "销头": "{}前端", "离销端": "离{}末端", "销端": "{}末端", "一根圆销": "圆的", "圆销": "圆的",
          "销尖": {SCREW: "{}尖", BRASS: "{}前端"},
-         "压不压得动：一根销几处紧配合": {SCREW: "紧不紧：一颗{}几处紧配合", BRASS: "压不压得动：一个{}几处紧配合"},
+         "压不压得动：一根销几处紧配合": {SCREW: "拧不拧得动：一颗{}几处紧配合", BRASS: "压不压得动：一个{}几处紧配合"},
          "反向顶出：刚装完这一步时能不能把销顶出来": {SCREW: "取不取得出来：刚装完这一步时能不能把{}取出来", BRASS: "反向顶出：刚装完这一步时能不能把{}顶出来"},
          "压到底": {SCREW: "拧到底", BRASS: "压到底"}, "销": "{}"}
 

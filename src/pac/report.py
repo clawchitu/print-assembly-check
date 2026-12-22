@@ -117,7 +117,7 @@ def _of_which(items: list[Item]) -> str:
 
 def _asked(pkg: Package, step: Step, check: str) -> str:
     return {"final_clear": "到位后碰不碰", "path": "插入路线" if step.action == "insert" else "放入路线", "holes": "孔的位置",
-            "pin": f"{called(pkg, step)}的尺寸", "fits": "配合松紧", "press": "紧不紧" if called(pkg, step) == SCREW else "压不压得动", "entry": "找孔", "plug": "插头"}[check]
+            "pin": f"{called(pkg, step)}的尺寸", "fits": "配合松紧", "press": "拧不拧得动" if called(pkg, step) == SCREW else "压不压得动", "entry": "找孔", "plug": "插头"}[check]
 
 
 def _odds(pkg: Package, items: list[Item]) -> str:
