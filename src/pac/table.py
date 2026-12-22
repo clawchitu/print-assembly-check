@@ -448,6 +448,8 @@ class Table:
         ours = {i["spec"]: items()[i["library"]].size for i in self.instances.values() if "library" in i and "spec" in i}
         if twice := sorted(said.keys() & ours.keys()):
             raise TableError(f"standard_parts 里的 {twice[0]} 是库里的件，由库说，不要写")
+        if borrowed := sorted(i["id"] for i in self.instances.values() if "library" not in i and i.get("spec") in ours):
+            raise TableError(f"{borrowed[0]} 的 spec 是库里的件：是同一个件就写 library，不是就换个名字")
         return said | ours
 
     def _said_size(self, n: str, key: str):

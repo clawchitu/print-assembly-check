@@ -79,6 +79,15 @@ def test_the_page_cannot_write_over_a_row_of_the_library(server, laid):  # noqa:
     assert "由库说" in said(server, {"table": t, "step": "3"}, status=400)["error"]
 
 
+def test_a_part_that_is_not_from_the_library_cannot_borrow_its_sizes(server, laid):  # noqa: F811
+    pa = items()["pa3x8"]
+    t = copy.deepcopy(laid)
+    t["instances"].append({"id": "real", "file": M3.sha256, "pose": at(40, 0, 0), "library": M3.id})         # in no step
+    t["instances"][2] = {"id": "screw", "file": pa.sha256, "pose": laid["instances"][2]["pose"], "kind": "standard", "model": "exact", "spec": M3.id}
+    for path in ("/api/checks", "/api/packages"):
+        assert "screw 的 spec 是库里的件" in said(server, {"table": t} | ({"step": "3"} if path == "/api/checks" else {}), path, status=400)["error"]
+
+
 def test_a_part_that_is_only_put_down_and_a_name_of_ones_own(server, laid):  # noqa: F811
     nut = items()["iso4032-m3"]
     t = copy.deepcopy(laid)
