@@ -98,7 +98,7 @@ function loops(js: OwnJoint[], id: string): boolean {
 const sound = (js: OwnJoint[]) => js.every((j) => j.moves.includes(j.on.instance) && !loops(js, j.id));
 
 /**
- * 点了件上的一个孔或一根轴：这里是关节，点的那个件会转。这根轴线上没有别的件，不知道装在哪，就是 null。
+ * 点了件上的一个孔或一根轴：这里是关节，点的那个件会转。这根轴线上没有别的件、分不清是哪个转，就是 null。
  * 点的那个件自己就是外面那个关节的转轴件（在肘那里点了大臂上的孔）：它得留在肩上，换成轴线另一边的转
  */
 export function addJoint(t: Table, own: Own, layout: Layout, on: OwnJoint['on'], other = false): { own: Own; id: string } | null {
@@ -110,7 +110,8 @@ export function addJoint(t: Table, own: Own, layout: Layout, on: OwnJoint['on'],
   const { base, lost } = guess;
   if (!base) return null;
   if (was && guess.moves.includes(was.on.instance)) {
-    const far = other ? undefined : pivotsOf(t, [base]).find((p) => sameLine(axis, p.feature.axis));
+    // 轴线另一边不止一摊（中间另穿一根销），分不清是哪边转，要人直接点
+    const far = other || guess.sides > 1 ? undefined : pivotsOf(t, [base]).find((p) => sameLine(axis, p.feature.axis));
     return far ? addJoint(t, own, layout, { instance: base, feature: far.feature.id }, true) : null;
   }
   // 人说过不动的，猜的不能盖过去
@@ -124,7 +125,7 @@ export function addJoint(t: Table, own: Own, layout: Layout, on: OwnJoint['on'],
   return {
     id: joint.id,
     own: {
-      ...own, joints, seen: [...new Set([...own.seen, ...standing(t)])], fixed: own.fixed.filter((id) => id !== on.instance),
+      ...own, joints, seen: [...new Set([...own.seen, ...pool])], fixed: own.fixed.filter((id) => id !== on.instance),
       // 别的关节那里说不准的，这里猜到了也还是说不准
       lost: [...new Set([...own.lost.filter((id) => id !== on.instance), ...asks])],
     },
@@ -173,7 +174,8 @@ export function dropJoint(own: Own, id: string): Own {
   const rows = own.motion.rows.map((r) => ({ ...r, to: trim(r.to) })).filter((r) => typeof r.to === 'string' || Object.keys(r.to).length);
   const joints = own.joints.flatMap((x) => (x.id === id ? [] : [x.id === home?.id ? { ...x, moves: [...x.moves, ...j.moves] } : x]));
   // 原来那一节里再没有别的关节了，在这一节里说不准的就有着落了；一个关节都没有，也没什么可问的
-  const settled = home && !joints.some((x) => home.moves.includes(x.base)) ? home.moves : [];
+  const now = joints.find((x) => x.id === home?.id)?.moves ?? [];
+  const settled = joints.some((x) => now.includes(x.base)) ? [] : now;
   return {
     ...own, joints,
     lost: joints.length ? own.lost.filter((p) => !settled.includes(p)) : [],

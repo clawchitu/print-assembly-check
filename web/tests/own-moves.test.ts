@@ -138,6 +138,24 @@ describe('说不准的，不能悄悄当成不动', () => {
     expect(unsure(more, assign(own, 'new', 'j2'))).toEqual([]);
     expect(unsure(more, EMPTY)).toEqual([]);
   });
+  it('后来放上来的件，再设一个别处的关节，还是要问', () => {
+    const more = [...arm(), part('new', [0, 0, 50], [5, 5, 55], [])];
+    const o2 = addJoint(tableOf(more), { ...add(EMPTY, 'arm', 'h1').own, lost: [] }, layoutOf(more), { instance: 'fore', feature: 's1' })!.own;
+    expect(unsure(tableOf(more), o2)).toEqual(['new']);
+  });
+  it('去掉中间的关节，夹着的那块对外面那个关节还是说不准', () => {
+    // 小臂头上再挂一只手；mid 同时贴着大臂、小臂、手，三处一样大
+    const ps = [...arm(),
+      part('hand', [80, -5, 10], [120, 5, 15], [round('s1', 'shaft', 3.9, [85, 0, 5], [85, 0, 10]), face('p5', [100, 5, 12], [0, -1, 0], 50)]),
+      part('mid', [45, 0, 5], [120, 20, 15], [face('p1', [66, 5, 5], [0, 1, 0], 50), face('p2', [66, 0, 5], [0, 0, -1], 50), face('p3', [100, 5, 12], [0, 1, 0], 50)])];
+    ps.find((p) => p.id === 'fore')!.features.features.push(round('h2', 'hole', 4, [85, 0, 5], [85, 0, 10]), face('p9', [66, 5, 7], [0, -1, 0], 50));
+    ps.find((p) => p.id === 'arm')!.features.box.max = [125, 20, 5];
+    const at = tableOf(ps), layout = layoutOf(ps);
+    const set = (...on: [string, string][]) => on.reduce((o, [instance, feature]) => addJoint(at, o, layout, { instance, feature })!.own, EMPTY);
+    expect(set(['arm', 'h1'], ['hand', 's1']).lost).toContain('mid');
+    const all = set(['arm', 'h1'], ['hand', 's1'], ['fore', 's1']);
+    expect(dropJoint(all, all.joints.find((j) => j.on.instance === 'fore')!.id).lost).toContain('mid');
+  });
   it('人说过不动的，再设关节也不动；只留一个的时候，不替人说别的不动', () => {
     const own = follow(add(EMPTY, 'arm', 'h1').own, 'j1', 'pad', false);
     const more = add(own, 'fore', 's1').own;
@@ -160,6 +178,13 @@ describe('转轴件不离开自己的关节', () => {
     expect(of(own, id)).toMatchObject({ on: { instance: 'fore', feature: 's1' }, base: 'arm', moves: ['fore'] });
     const js = jointsOf(t(), own);
     expect(placed(posesOf(js, anglesOf(js, { [id]: 20 }))('arm'), [0, 0, 0])).toEqual([0, 0, 0]);
+  });
+  it('肘上另穿一根销：点大臂上的孔分不清是哪边转，要人直接点小臂', () => {
+    const ps = arm().flatMap((p) => (p.id === 'fore' ? [part('pin', [48, -2, -1], [52, 2, 11], [round('s1', 'shaft', 3.9, [50, 0, 0], [50, 0, 10])]), part('fore', [45, -5, 5], [90, 5, 10], [round('h1', 'hole', 4, [50, 0, 5], [50, 0, 10])])] : [p]));
+    const [at, layout] = [tableOf(ps), layoutOf(ps)];
+    const o1 = addJoint(at, EMPTY, layout, { instance: 'arm', feature: 'h1' })!.own;
+    expect(addJoint(at, o1, layout, { instance: 'arm', feature: 'h3' })).toBeNull();
+    expect(addJoint(at, o1, layout, { instance: 'fore', feature: 'h1' })!.own.joints[1].moves).toContain('fore');
   });
   it('改跟着谁转，拿不走别的关节的', () => {
     const o = add(add(EMPTY, 'arm', 'h1').own, 'fore', 's1').own;
