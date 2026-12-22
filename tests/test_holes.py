@@ -117,8 +117,16 @@ def test_a_gap_in_one_hole_does_not_hide_what_is_wrong_with_another(tmp_path):
     assert two["press"].status == FAIL
     fine = check(build(tmp_path / "fine", {"a": plate(5, 8, 2.0), "b": cut}, [hole("a", "a", 8, 5, 2.0, "tight"), hole("b", "b", 3, 0)]))
     assert [fine[k].status for k in ("holes", "fits", "press", "entry", "removal")] == [UNCHECKED] * 5
+    assert all("没法按整圆判" in fine[k].reason for k in ("holes", "fits", "press", "entry", "removal"))
     thin = check(build(tmp_path / "thin", {"a": plate(5, 8, 1.2), "b": cut}, [hole("a", "a", 8, 5, 1.2, "tight"), hole("b", "b", 3, 0)]))
     assert thin["removal"].status == FAIL and thin["removal"].failure == "tool_too_thick"
+
+
+def test_a_gap_in_a_hole_does_not_hide_that_the_pin_cannot_be_pushed_out(tmp_path):
+    cut = plate(0, 3) - box(0, 11, -0.6, 0.6, 1, 2)
+    for n, b in (("whole", plate(0, 3)), ("cut", cut)):
+        r = check(build(tmp_path / n, {"b": b, "wall": box(-10, 10, -10, 10, -12, -2)}, [hole("b", "b", 3, 0)], pin=cyl(1, -1, 2.5)))
+        assert r["removal"].status == FAIL and bool(r["removal"].unknowns and "没法按整圆判" in r["removal"].unknowns[-1]) == (n == "cut")
 
 
 @pytest.mark.parametrize("tip", [-0.3, -0.8])

@@ -144,8 +144,8 @@ def match(hole_id: str, part_local: bd.Shape, decl_xy: tuple[float, float], decl
     m.is_open = fill == 0.0
     if not m.is_open:
         m.faults.append(Fault("孔里有料（被封住或有薄膜）", "filled", "孔里的料", fill, "geom.VOLUME_EPS", "mm³", z=at))
-    gone = _wall_gap(part_local, d / 2, x, y, (z0, z1), (max(z0, z_lo), min(z1, z_hi)))
-    if gone and not m.gap:
+    gone = None if m.gap else _wall_gap(part_local, d / 2, x, y, (z0, z1), (max(z0, z_lo), min(z1, z_hi)))
+    if gone:
         m.gap = f"这个孔有缺口，没法按整圆判：孔壁不完整，{gone}（开了槽、一边被切掉，或孔口在斜面上）"
     return m
 

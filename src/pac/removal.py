@@ -62,9 +62,7 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
         return failed(iid, sid, title, "tool_too_thick", f"顶不出来：{tool_label} 比 {thick} 的孔粗，伸不进去", {"tool": tool_label}, deps,
                       # a wider hole would no longer hold the pin
                       [advice("thinner_tool", f"换细一点的工具，要细过 {min(lo for _, (lo, _) in room):.2f} mm", reprint=False)],
-                      unknowns=[ctx.gaps] if ctx.gaps else [], evidence=lambda: _narrow(ctx, tool_d, tool_key, tool_label))
-    if ctx.gaps:
-        return unchecked(iid, sid, title, ctx.gaps, deps)
+                      evidence=lambda: _narrow(ctx, tool_d, tool_key, tool_label))
     if any(lo - tool_d.hi <= 0 for _, (lo, _) in room):
         close = "、".join(n for n, (lo, _) in room if lo - tool_d.hi <= 0)
         return unchecked(iid, sid, title, f"{tool_label} 和 {close} 的孔差不多粗，按误差范围不一定伸得进去，要量", deps)
