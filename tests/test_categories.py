@@ -228,9 +228,9 @@ def test_conclusion_names_what_is_in_the_way(tmp_path, label, by, want):
 
 
 @pytest.mark.parametrize("name, want", [
-    ("original", "难装，装上后拆不出；左内连杆放入路线等 3 项没查"),
-    ("fix_slip_boss", "装上后拆不出；左内连杆放入路线等 4 项没查"),
-    ("fix_slip_boss_clip", "左 A 销 Φ2×12 被线夹挡住，装不上；另有 5 项没查"),
+    ("original", "难装，装上后拆不出；左内连杆放入路线等 4 项没查"),
+    ("fix_slip_boss", "装上后拆不出；左内连杆放入路线等 5 项没查"),
+    ("fix_slip_boss_clip", "左 A 销 Φ2×12 被线夹挡住，装不上；另有 6 项没查"),
 ])
 def test_headline_of_step_14_and_of_two_repairs(tmp_path, name, want):
     """The sentences agreed on for the page, which shows them as they are."""

@@ -2,7 +2,12 @@
 import build123d as bd
 import pytest
 
+from OCP.BRepBuilderAPI import BRepBuilderAPI_NurbsConvert
+from pac import geom
+from pac.core import FAIL, UNCHECKED
+from pac.features import find
 from pac.holes import match
+from synth import box, build, check, cyl, hole, plate
 
 
 def plate_pair(offset_lower=0.0, membrane=False):
@@ -63,13 +68,94 @@ def test_wall_split_into_two_half_cylinders_is_one_bore():
 
 def test_half_a_wall_is_not_a_hole():
     half = (bd.Box(10, 10, 3) - bd.Cylinder(1.0, 3)) & (bd.Pos(5, 0, 0) * bd.Box(10, 20, 10))
-    assert not match("a", half, (0, 0), (1.5, -1.5), 2.0).found
+    m = match("a", half, (0, 0), (1.5, -1.5), 2.0)
+    assert not m.ok and m.gap
+
+
+def test_a_hole_with_a_slot_down_its_side_is_there_but_not_round():
+    slot, keyways = bd.Pos(5, 0, 0) * bd.Box(10, 0.5, 5), [bd.Rot(0, 0, a) * (bd.Pos(1, 0, 0) * bd.Box(1, 0.5, 5)) for a in (0, 120, 240)]
+    for cut in (slot, keyways):
+        m = match("a", bd.Box(10, 10, 3) - bd.Cylinder(1.0, 3) - cut, (0, 0), (1.5, -1.5), 2.0)
+        assert not m.ok and not m.faults and "这个孔有缺口，没法按整圆判" in m.gap and m.diameter == pytest.approx(2)
+
+
+def test_what_is_plainly_wrong_with_a_slotted_hole_is_still_said():
+    """Too short, closed at an end, or of another size: that does not take a full circle to see."""
+    slot = bd.Pos(5, 0, 0) * bd.Box(10, 0.5, 3)
+    m = match("a", bd.Box(10, 10, 10) - bd.Cylinder(1.0, 3) - slot, (0, 0), (5, -5), 2.0)
+    assert m.gap and [f.key for f in m.faults] == ["too_short", "filled"]
+    m = match("a", bd.Box(10, 10, 3) - bd.Cylinder(1.0, 3) - slot, (0, 0), (1.5, -1.5), 3.0)
+    assert m.gap and m.faults[0].key == "diameter_off"
+
+
+def test_partly_slotted_with_a_chamfer_is_not_called_too_short():
+    low = bd.Pos(0, 0, 1) * bd.Box(10, 10, 2) - bd.Cylinder(1, 20)
+    high = bd.Pos(0, 0, 3.5) * bd.Box(10, 10, 3) - bd.Cylinder(1, 20) - bd.Pos(0, 0, 4.75) * bd.Cone(1, 1.5, 0.5) - bd.Pos(5, 0, 3.5) * bd.Box(10, 0.4, 3)
+    m = match("a", bd.Compound([low.solid(), high.solid()]), (0, 0), (5, 0), 2.0)
+    assert m.gap and not m.faults
+
+
+def free(shape):
+    return bd.Solid(BRepBuilderAPI_NurbsConvert(shape.solid().wrapped, True).Shape())
+
+
+@pytest.mark.parametrize("tilt", [0, 45, 60])
+def test_a_free_form_hole_in_a_slanted_plate_goes_all_the_way_round(tilt):
+    s = bd.Rot(0, tilt, 0) * bd.Box(30, 30, 3) - bd.Cylinder(1, 40)
+    slot = bd.Pos(5, 0, 0) * bd.Box(10, 0.5, 60)
+    assert [round(b.degrees) for b in geom.open_bores(free(s), 1.5)] == [360]
+    assert [round(b.degrees) for b in geom.open_bores(free(s - slot), 1.5)] == [331]
+    assert [f["round_deg"] for f in find(free(s))["features"] if f["kind"] == "hole"] == [pytest.approx(360)]
+
+
+def test_a_gap_in_one_hole_does_not_hide_what_is_wrong_with_another(tmp_path):
+    cut = plate(0, 3) - box(0, 11, -0.6, 0.6, 1, 2)
+    loose = check(build(tmp_path / "loose", {"a": plate(5, 8, 2.6), "b": cut}, [hole("a", "a", 8, 5, 2.6, "tight"), hole("b", "b", 3, 0)]))
+    assert loose["fits"].status == FAIL and "没法按整圆判" in loose["fits"].unknowns[-1]
+    two = check(build(tmp_path / "two", {"a": plate(5, 8, 2.0), "c": plate(3.5, 4.5, 2.0), "b": cut},
+                      [hole("a", "a", 8, 5, 2.0, "tight"), hole("c", "c", 4.5, 3.5, 2.0, "tight"), hole("b", "b", 3, 0)]))
+    assert two["press"].status == FAIL
+    fine = check(build(tmp_path / "fine", {"a": plate(5, 8, 2.0), "b": cut}, [hole("a", "a", 8, 5, 2.0, "tight"), hole("b", "b", 3, 0)]))
+    assert [fine[k].status for k in ("holes", "fits", "press", "entry", "removal")] == [UNCHECKED] * 5
+    assert all("没法按整圆判" in fine[k].reason for k in ("holes", "fits", "press", "entry", "removal"))
+    thin = check(build(tmp_path / "thin", {"a": plate(5, 8, 1.2), "b": cut}, [hole("a", "a", 8, 5, 1.2, "tight"), hole("b", "b", 3, 0)]))
+    assert thin["removal"].status == FAIL and thin["removal"].failure == "tool_too_thick"
+
+
+def test_a_gap_in_a_hole_does_not_hide_that_the_pin_cannot_be_pushed_out(tmp_path):
+    cut = plate(0, 3) - box(0, 11, -0.6, 0.6, 1, 2)
+    for n, b in (("whole", plate(0, 3)), ("cut", cut)):
+        r = check(build(tmp_path / n, {"b": b, "wall": box(-10, 10, -10, 10, -12, -2)}, [hole("b", "b", 3, 0)], pin=cyl(1, -1, 2.5)))
+        assert r["removal"].status == FAIL and bool(r["removal"].unknowns and "没法按整圆判" in r["removal"].unknowns[-1]) == (n == "cut")
+
+
+@pytest.mark.parametrize("tip", [-0.3, -0.8])
+def test_a_short_slotted_end_is_asked_about_when_the_pin_stops_in_it(tmp_path, tip):
+    """The round part below it is not asked about: the pin does not get there."""
+    low = box(-10, 10, -10, 10, -4, -0.5) - cyl(1.1, -5, 1)
+    high = box(-10, 10, -10, 10, -0.5, 0.5) - cyl(1.1, -5, 1) - box(0, 11, -0.3, 0.3, -0.5, 1)
+    r = check(build(tmp_path / "p", {"a": plate(5, 8, 2.2), "b": bd.Compound([low.solid(), high.solid()])}, [hole("a", "a", 8, 5)], pin=cyl(1, tip, 11)))
+    assert r["holes"].status == UNCHECKED
+
+
+def test_a_free_form_hole_with_a_chamfer_is_not_called_too_short():
+    s = (bd.Box(10, 10, 3) - bd.Cylinder(1.0, 3) - bd.Pos(0, 0, 1.25) * bd.Cone(1.0, 1.5, 0.5)).solid()
+    m = match("a", free(s), (0, 0), (1.5, -1.5), 2.0)
+    assert "自由曲面" in m.gap and not m.faults
+
+
+def test_a_hole_that_is_only_round_part_of_the_way_is_there_but_not_round():
+    left, right = (bd.Pos(x, 0, 0) * bd.Box(10, 20, 10) for x in (-5, 5))
+    whole = bd.Box(10, 10, 3) - bd.Cylinder(1.0, 3)
+    s = bd.Compound([*(whole & left).solids(), *((whole & right) - bd.Pos(5, 0, 0.5) * bd.Box(10, 0.5, 2)).solids()])
+    m = match("a", s, (0, 0), (1.5, -1.5), 2.0)
+    assert not m.faults and "没法按整圆判" in m.gap
 
 
 def test_overlapping_half_walls_do_not_add_up_to_a_hole():
     half = (bd.Box(10, 10, 3) - bd.Cylinder(1.0, 3)) & (bd.Pos(5, 0, 0) * bd.Box(10, 20, 10))
     twice = bd.Compound([*half.solids(), *(bd.Pos(0, 0, 0.00001) * half).solids()])
-    assert not match("a", twice, (0, 0), (1.49, -1.49), 2.0).found
+    assert "只有 180°" in match("a", twice, (0, 0), (1.49, -1.49), 2.0).gap
 
 
 def test_two_segments_declared_as_one_hole_are_reported():
@@ -164,7 +250,7 @@ def test_same_half_wall_in_two_solids_is_not_a_hole():
     def half(w):
         return (bd.Box(w, w, 3) - bd.Cylinder(1, 3)) & (bd.Pos(5, 0, 0) * bd.Box(10, 20, 10))
     s = bd.Compound([*half(10).solids(), *half(8).solids()])
-    assert not match("a", s, (0, 0), (1.5, -1.5), 2.0).found
+    assert "只有 180°" in match("a", s, (0, 0), (1.5, -1.5), 2.0).gap
 
 
 def test_film_at_the_end_of_the_bore_is_found():

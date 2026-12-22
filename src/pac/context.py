@@ -10,7 +10,7 @@ import build123d as bd
 
 from . import geom, motion
 from .evidence import Fault, middle
-from .holes import DIAMETER_TOL, POSITION_TOL, SEARCH_RADIUS, WALL_MISSING_MAX, WALL_SLICE_MAX, HoleMatch, as_described, match
+from .holes import DIAMETER_TOL, POSITION_TOL, SEARCH_RADIUS, WALL_MISSING_MAX, WALL_SLICE, WALL_SLICE_MAX, HoleMatch, as_described, match
 from .package import APPROACH, Dim, Hole, Package, Step
 from .rough import MODEL_SLACK, look, rough_parts
 
@@ -256,9 +256,14 @@ class StepContext:
             return list(self.through)
         return [h for h, (_, hi) in spans if hi - tip < ENGAGE_MIN]
 
+    @property
+    def gaps(self) -> str | None:
+        """The holes of this step that are not round all the way: how the pin sits in those nobody can say, in the others it can be said."""
+        return "；".join(f"{h.label}（{h.id}）{m.gap}" for h in self.through if (m := self.matches.get(h.id)) and m.gap) or None
+
     @cached_property
     def undeclared(self) -> list[dict]:
-        """Bores the pin goes through (or past) that the step does not list."""
+        """Bores the pin goes through (or past) that the step does not list, those with a gap in the wall too."""
         r_pin = max((b.diameter for b in self.pin_shafts if b.offset <= POSITION_TOL), default=0.0) / 2
         out = []
         for n in self.installed:
@@ -266,14 +271,20 @@ class StepContext:
                 continue
             known = [m for h, m in self.matches.items() if self.pkg.holes[h].part == n and m.found]
             near = r_pin + 0.5 + (MODEL_SLACK if self.pkg.parts[n].model == "schematic" else 0.0)
-            for b in geom.bores(self.local(n)):
+            whole = geom.bores(self.local(n))
+            for b in whole + geom.open_bores(self.local(n), SEARCH_RADIUS):
                 if (not b.parallel or b.offset > SEARCH_RADIUS or b.diameter / 2 > near or
                         b.z1 - max(b.z0, self.pin_box.min.Z) <= 0.1):
                     continue
                 if any(min(b.z1, m.z1) - max(b.z0, m.z0) > 0 for m in known):
                     continue
+                why = b.why if isinstance(b, geom.OpenBore) else None
+                asked = [q for q in whole if q.z1 - max(q.z0, self.pin_box.min.Z) > 0.1]
+                if why and b.z1 - b.z0 <= WALL_SLICE and any(math.hypot(b.x - q.x, b.y - q.y) < 1e-3 and abs(b.diameter - q.diameter) < 1e-3 and
+                                                             max(q.z0 - b.z1, b.z0 - q.z1) < 0.01 for q in [*asked, *known]):
+                    continue            # the end of a round hole where something cuts into it
                 out.append({"part": n, "diameter": round(b.diameter, 3), "z": [round(b.z0, 3), round(b.z1, 3)],
-                            "offset_mm": round(b.offset, 3)} | ({"maybe": True} if b.diameter / 2 > r_pin + 0.5 else {}))
+                            "offset_mm": round(b.offset, 3)} | ({"open": why} if why else {}) | ({"maybe": True} if b.diameter / 2 > r_pin + 0.5 else {}))
         return out
 
     @cached_property
@@ -297,7 +308,8 @@ class StepContext:
     def seat(self) -> float:
         """Height of the underside of the head: the topmost cylinder and what is as wide right under it, a washer drawn
         along with it. The top of the pin when it has no head. A shoulder further down, or a thin tip, is none."""
-        segments = sorted(self.segments, key=lambda s: s.z1, reverse=True)
+        # a washer and the shank under it may end at one height but for the last digit: the washer first, or it is overlooked
+        segments = sorted(self.segments, key=lambda s: (round(s.z1, 4), s.lo), reverse=True)
         spec = self.pkg.parts[self.moving].spec
         d = self.pkg.spec_dim(self.pkg.standard, spec, "diameter", f"standard_parts.{spec}")
         top = segments[0]
@@ -492,4 +504,4 @@ class StepContext:
 
 
 def _undeclared_text(pkg: Package, ctx: StepContext) -> str:
-    return "、".join(f"{pkg.parts[u['part']].label} Ø{u['diameter']:.2f}" for u in ctx.undeclared)
+    return "、".join(dict.fromkeys(f"{pkg.parts[u['part']].label} Ø{u['diameter']:.2f}" + (f"（{u['open']}，认不准）" if "open" in u else "") for u in ctx.undeclared))

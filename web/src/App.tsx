@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { Bench } from './pages/Bench';
 import { Compare, OnlyOne } from './pages/Compare';
 import { Home } from './pages/Home';
@@ -10,6 +10,8 @@ import type { Issue, Model } from './model/model';
 import { reportPath, useRoute } from './route';
 import { CopyForAi } from './ui/CopyForAi';
 
+// 看报告的人用不到，单独一包，不让他们下载
+const Assemble = lazy(() => import('./pages/Assemble').then((m) => ({ default: m.Assemble })));
 const linkTo = (m: Model, i: Issue) => new URL(reportPath(m.id, i.id), location.href).href;
 const footer = (m: Model, i: Issue) => <CopyForAi model={m} issue={i} link={linkTo(m, i)} />;
 
@@ -23,6 +25,7 @@ export function App() {
   if (route.page === 'report') return <Report key={route.id} id={route.id} issue={route.issue} samples={samples} />;
   if (route.page === 'compare') return <Pair key={`${route.left}..${route.right}`} left={route.left} right={route.right} issue={route.issue} />;
   if (route.page === 'home') return <Home samples={samples} offline={offline} />;
+  if (route.page === 'assemble') return <Suspense fallback={<p className="pad muted" role="status">正在打开…</p>}><Assemble /></Suspense>;
   return <Notice title="打不开">{FAIL_TEXT.bad_link}</Notice>;
 }
 

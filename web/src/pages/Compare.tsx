@@ -1,8 +1,9 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { type Comparison, GROUPS, GROUP_LABEL, type Pair, type RawCompare, type Reason, compareCoverage, incomparable, pairText, readCompare, sameStep, versionName } from '../model/compare';
+import { type Comparison, GROUPS, GROUP_LABEL, type Pair, type RawCompare, type Reason, compareCoverage, goneSteps, incomparable, otherStep, pairText, readCompare, sameStep, versionName } from '../model/compare';
 import { CATEGORY_LABEL, type Issue, type Mark, type Model, markOf, spaced, worst, unseenActions } from '../model/model';
 import { buildScene } from '../model/scene';
 import { agreedText } from '../model/requirements';
+import { sameWords } from '../model/unchecked';
 import { headline, tally } from '../model/verdict';
 import { comparePath, go, reportPath } from '../route';
 import type { Viewer } from '../three/viewer';
@@ -23,6 +24,7 @@ import './compare.css';
 type Side = 'left' | 'right';
 const PANE_MIN = 420;
 const SIDE_W = 380;
+const MANY = 8;
 
 type Props = { left: Model; right: Model; issueId: string | null; issueFooter?: (m: Model, i: Issue) => ReactNode };
 
@@ -74,17 +76,19 @@ function Both({ result, left, right, issueId, issueFooter }: Props & { result: C
 
   const cover = useMemo(() => compareCoverage(left, right), [left, right]);
   const wanted = issueId ? result.pairs.find((p) => p.id === issueId) : undefined;
-  const allSteps = useMemo(() => [...new Set(result.pairs.map((p) => p.step))].sort((a, b) => Math.abs(a) - Math.abs(b) || b - a), [result]);
+  const allSteps = useMemo(() => [...new Set([...result.pairs.map((p) => p.step), ...goneSteps(left, right).map((n) => -n)])].sort((a, b) => Math.abs(a) - Math.abs(b) || b - a), [result, left, right]);
   const at = (n: number) => result.pairs.filter((p) => p.step === n);
   // 步骤分法不一样时，两版各用自己的那一步；没有就是 0，画不出东西，页面会说没有这一步
-  const inLeft = (n: number) => (n < 0 ? -n : (sameStep(right, left, n) ?? 0));
+  const other = (n: number) => otherStep(left, right, n);
+  const inLeft = (n: number) => { const o = other(n); return n < 0 ? -n : o ? (o.at ?? 0) : (sameStep(right, left, n) ?? 0); };
   // 有动作没查的，这一步不能标成通过
   const top = (n: number) => topGroup(at(n), unseenActions(left, inLeft(n)).length + unseenActions(right, n).length > 0);
-  const [step, setStep] = useState(() => wanted?.step ?? worstStep(allSteps, top) ?? right.steps[0]?.n ?? 0);
+  const [step, setStep] = useState(() => wanted?.step ?? worstStep(allSteps.filter((n) => n > 0 && !other(n)), top) ?? right.steps[0]?.n ?? 0);
   const pairs = useMemo(() => {
     const at = (p: Pair) => GROUPS.indexOf(p.group);
-    return result.pairs.filter((p) => p.step === step).sort((a, b) => at(a) - at(b));
-  }, [result, step]);
+    // 两版的这个号不是同一步，引擎按编号对出来的几条不能拿来看
+    return otherStep(left, right, step) ? [] : result.pairs.filter((p) => p.step === step).sort((a, b) => at(a) - at(b));
+  }, [result, step, left, right]);
   const [openId, setOpenId] = useState<string | null>(wanted?.id ?? null);
   const pair = pairs.find((p) => p.id === openId) ?? pairs[0];
   const [side, setSide] = useState<Side>(pair?.group === 'solved' || pair?.group === 'changed' ? 'left' : 'right');
@@ -112,7 +116,8 @@ function Both({ result, left, right, issueId, issueFooter }: Props & { result: C
   };
 
   const jump = (ids: string[]) => {
-    const p = result.pairs.find((x) => ids.includes(x.id));
+    const mine = result.pairs.filter((x) => ids.includes(x.id));
+    const p = mine.find((x) => !other(x.step)) ?? mine[0];
     if (!p) return;
     setStep(p.step);
     pick(p);
@@ -170,6 +175,8 @@ function Both({ result, left, right, issueId, issueFooter }: Props & { result: C
     );
   };
 
+  const stepName = (step < 0 ? left.steps.find((s) => s.n === -step) : right.steps.find((s) => s.n === step))?.name ?? '';
+  const moved = other(step);
   const list = (
     <div className="pairs">
       {GROUPS.map((g) => {
@@ -177,17 +184,41 @@ function Both({ result, left, right, issueId, issueFooter }: Props & { result: C
         if (!mine.length) return null;
         return <Group key={g} group={g} pairs={mine} left={left} right={right} open={pair?.id} onPick={pick} footer={issueFooter} />;
       })}
-      {!pairs.length && <p className="group-note muted">这一步没有检查结果。</p>}
+      {moved ? (
+        <div className="moved">
+          {moved.to ? (
+            <p><b>「{stepName}」换过号，现在是第 {moved.to} 步。</b></p>
+          ) : (
+            <p>
+              <b>{moved.from ? `两版的第 ${step} 步不是同一件事。` : `「${stepName}」换过号。`}</b>
+              {moved.from && `原来的第 ${moved.from.n} 步是「${moved.from.name}」。`}
+              {moved.at ? `「${stepName}」原来是第 ${moved.at} 步。` : moved.several ? `原来叫「${stepName}」的步骤不止一个，分不清是哪个。` : `原来没有叫「${stepName}」的步骤。`}
+            </p>
+          )}
+          <p className="small muted">引擎按编号对比，这一步没有逐条的对比。{narrow ? '上面' : '左边'}是两版各自查这一步的结果，要看每一条，打开那一份。</p>
+          <OnlyOne left={left} right={right} />
+        </div>
+      ) : !pairs.length && <p className="group-note muted">{step < 0 ? '新版里没有同名的步骤，没有逐条的对比。' : '这一步没有检查结果。'}</p>}
     </div>
   );
   const names = `${spaced(versionName(left, 'left'))}和 ${spaced(versionName(right, 'right'))}比，改出了什么`;
-  const stepName = (step < 0 ? left.steps.find((s) => s.n === -step) : right.steps.find((s) => s.n === step))?.name ?? '';
   const stopping = <Stop result={result} open={!narrow} onJump={jump} />;
+  const apartAt = (n: number) => !!other(n) || (n < 0 && !at(n).length);
+  const stepButton = (n: number) => (
+    <button key={n} className="btn" aria-pressed={n === step} onClick={() => { setStep(n); setOpenId(null); setSide('right'); }}><StatusMark mark={apartAt(n) ? 'unchecked' : stepMark(at(n), top(n))} size={16} />{stepLabel(n)} {apartAt(n) ? (n > 0 ? (other(n)?.from ? '不是同一步' : '换过号') : other(n) ? '换过号' : '新版没有') : GROUP_LABEL[top(n)]}</button>
+  );
+  // 步骤多的时候先列两版不一样的，一样的收着
+  const differs = (n: number) => n === step || apartAt(n) || at(n).some((p) => p.left?.status !== p.right?.status || p.left?.category !== p.right?.category || p.wider);
+  const rest = allSteps.length > MANY ? allSteps.filter((n) => !differs(n)) : [];
   const steps = allSteps.length > 1 && (
     <div className="step-pick" role="group" aria-label="看哪一步">
-      {allSteps.map((n) => (
-        <button key={n} className="btn" aria-pressed={n === step} onClick={() => { setStep(n); setOpenId(null); setSide('right'); }}><StatusMark mark={stepMark(at(n), top(n))} size={16} />{stepLabel(n)} {GROUP_LABEL[top(n)]}</button>
-      ))}
+      {allSteps.filter((n) => !rest.includes(n)).map(stepButton)}
+      {rest.length > 0 && (
+        <details>
+          <summary className="link">另外 {rest.length} 步，两版每一条的结果都一样</summary>
+          <div>{rest.map(stepButton)}</div>
+        </details>
+      )}
     </div>
   );
   const exit = () => go(reportPath(right.id));
@@ -311,13 +342,14 @@ function Group({ group, ...rest }: RowsProps & { group: Pair['group'] }) {
 function PairRows({ pairs, left, right, open, onPick, footer }: RowsProps) {
   return (
     <ul>
-      {pairs.map((p) => {
+      {alikePairs(pairs, left, right).map((same) => {
+        const p = same.find((x) => x.id === open) ?? same[0];
         const on = p.id === open;
         // 未查组里有一边不通过的，那边的类别和记号要露出来
         const bad = [p.right, p.left].find((i) => i?.status === 'fail');
         const mark = p.group === 'unchecked' ? 'unchecked' : p.group === 'solved' || p.group === 'always_pass' ? 'pass' : p.group === 'changed' ? 'unchecked' : markOf(p.show);
         return (
-          <li key={p.id} className={on ? 'pair on' : 'pair'} data-pair={p.id}>
+          <li key={same[0].id} className={on ? 'pair on' : 'pair'} data-pair={p.id}>
             <button aria-pressed={on} onClick={() => onPick(p)}>
               <StatusMark mark={mark} />
               <span className="pair-main">
@@ -328,6 +360,7 @@ function PairRows({ pairs, left, right, open, onPick, footer }: RowsProps) {
                     : <b className="issue-cat">{CATEGORY_LABEL[bad.category]}</b>
                   )}
                   <b className={p.group === 'unchecked' ? 'muted' : undefined}>{p.show.heading}</b>
+                  {same.length > 1 && <span className="small muted">　{same.length} 条一样</span>}
                 </span>
                 {p.group === 'unchecked' && bad?.category && (
                   <span className="pair-bad small"><StatusMark mark={markOf(bad)} size={14} />{spaced(bad === p.left ? versionName(left, 'left') : versionName(right, 'right'))}{CATEGORY_LABEL[bad.category]}</span>
@@ -336,12 +369,28 @@ function PairRows({ pairs, left, right, open, onPick, footer }: RowsProps) {
                 {p.note && <span className="small pair-note"><Icon name="warn" />{p.note}</span>}
               </span>
             </button>
+            {on && same.length > 1 && (
+              <p className="pair-same small muted">
+                现在看的是动作 {p.show.action}
+                {same.filter((x) => x !== p).map((x) => <button key={x.id} className="link" onClick={() => onPick(x)}>看动作 {x.show.action}</button>)}
+              </p>
+            )}
             {on && p.show.status === 'fail' && <IssueBody model={p.right ? right : left} issue={p.show} footer={footer?.(p.right ? right : left, p.show)} />}
           </li>
         );
       })}
     </ul>
   );
+}
+
+/** 说的话一样的几条合成一行，数写明；一颗一颗的只差在第几个 */
+function alikePairs(pairs: Pair[], left: Model, right: Model): Pair[][] {
+  const out = new Map<string, Pair[]>();
+  for (const p of pairs) {
+    const key = JSON.stringify([p.group, p.show.check, p.show.heading, p.left?.status, p.right?.status, p.left?.category, p.right?.category, sameWords(p.right ? right : left, pairText(p, left, right)), sameWords(p.right ? right : left, p.note)]);
+    out.set(key, [...(out.get(key) ?? []), p]);
+  }
+  return [...out.values()];
 }
 
 const stepLabel = (n: number) => (n < 0 ? `原来的第 ${-n} 步` : `第 ${n} 步`);

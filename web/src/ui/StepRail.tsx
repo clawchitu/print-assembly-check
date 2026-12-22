@@ -2,6 +2,7 @@ import { type PointerEvent, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { type Mark, type Model, type Step, MARK_LABEL, severity } from '../model/model';
 import { Tallies } from './Verdict';
+import { hasOverview } from '../model/overview';
 import { tallySteps } from '../model/verdict';
 import { StatusMark } from './StatusMark';
 import './rail.css';
@@ -12,7 +13,8 @@ const HOLD_MS = 400;
 /** 底部 28 格。桌面悬停、手机长按出一行字；长按只看不跳，点一下才跳。 */
 export function StepRail({ model, step, onStep, onHold, compact }: {
   model: Model;
-  step: number;
+  /** null：在看总览，没停在哪一步 */
+  step: number | null;
   onStep: (n: number) => void;
   /** 用过一次长按 */
   onHold?: () => void;
@@ -134,7 +136,8 @@ export function StepRail({ model, step, onStep, onHold, compact }: {
         })}
       </ol>
       {ends.right && ends.right !== 'unchecked' && <EndHint mark={ends.right} side="right" />}
-      {!compact && (
+      {/* 查了整套的，每种几步写在顶上和总览里 */}
+      {!compact && !hasOverview(model) && (
         <div className="rail-sum small">
           <Tallies list={tallySteps(model)} unit=" 步" size={16} />
         </div>

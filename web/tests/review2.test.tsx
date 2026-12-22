@@ -35,7 +35,7 @@ describe('报告里不止一步', () => {
     const { container } = render(<App />);
     await waitFor(() => expect(container.querySelector('.verdict')).toBeTruthy());
     expect(container.textContent).toMatch(/装不上/);
-    expect(container.textContent).toContain('第 2 步 装不上');
+    expect(container.textContent).toMatch(/不通过 1.*2.*装不上/);
     expect(container.textContent).not.toContain('这里没列的都没查');
   });
 

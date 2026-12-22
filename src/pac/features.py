@@ -22,14 +22,13 @@ from OCP.gp import gp_Cylinder, gp_Pln
 from OCP.ShapeAnalysis import ShapeAnalysis_CanonicalRecognition
 
 from . import geom
+from .geom import FREE_TOL, HALF
 from .holes import POSITION_TOL, WALL_MISSING_MAX, WALL_SLICE, WALL_SLICE_MAX
 
 P = tuple[float, float, float]           # a place or a direction; bd.Vector takes a hundred times as long to add
 SCHEMA = "pac.features/1"
 SAME_DIR = 1e-6         # two directions are one: as in geom._cylinders
 SAME_LINE = 1e-4        # mm: two axes, two diameters, two planes are one: as in geom._join_arcs
-HALF = math.pi - 1e-3   # an arc has to go half way round to be listed; less holds nothing and is most often a rounded edge
-FREE_TOL = 1e-3         # mm: a free-form face this close to a cylinder or a plane is listed as one, with a doubt
 FULL = 1e-4             # share of a wall that may be missing in the sum of the areas before it is measured
 ATTACHED_MAX = 5e-4     # share of a shaft that may be inside other material: a hair more than the kernel is off
 NEXT_TO = 1.1           # a shaft is looked at up to this many times its radius for what is around it
@@ -138,8 +137,9 @@ class _Part:
         point, d = _vec(ax.Location()), _vec(ax.Direction())
         if v is None or any(e.geom_type not in (bd.GeomType.LINE, bd.GeomType.CIRCLE) for e in face.edges()):
             v = self._extent(face, point, d)        # the kernel's own bounds are too wide where an edge is a free curve
-        if span is None:            # of a free-form face: what its area needs
-            span = min(2 * math.pi, face.area / max(c.Radius() * (v[1] - v[0]), 1e-12))
+        if span is None:            # of a free-form face: how far round its edges go
+            x, y = _vec(c.XAxis().Direction()), _vec(c.YAxis().Direction())
+            span = geom.turned(face, lambda q: math.atan2(_dot(_sub(tuple(q), point), y), _dot(_sub(tuple(q), point), x)))
         out = _across(_sub(face.position_at(0.5, 0.5), point), d)
         inward = _dot(face.normal_at(0.5, 0.5), out) < 0
         self.walls.append(_Wall(point, d, c.Radius(), inward, *v, face.area, [(out, span)], [i], list(doubts)))

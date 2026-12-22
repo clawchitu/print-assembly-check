@@ -151,11 +151,11 @@ def step14(tmp_path_factory):
 
 def test_a_repair_with_a_new_part_in_the_way(step14):
     c = compare(step14("original"), step14("fix_slip_boss_clip"))
-    assert c["counts"] == {"new": 1, "still": 1, "resolved": 1, "requirement_changed": 0, "unchecked": 5, "always_pass": 5}
+    assert c["counts"] == {"new": 1, "still": 1, "resolved": 1, "requirement_changed": 0, "unchecked": 6, "always_pass": 4}
     assert [r["id"] for g in ("new", "still", "resolved") for r in c[g]] == ["14c.path", "14c.removal", "14b.locating"]
     assert "moved" in row(c, "14c.removal")["marks"] and c["stop"]
     assert {r["id"] for r in c["unchecked"] if "lost" in r["marks"]} == {"14c.press", "14c.entry"}
-    assert c["summary_zh"].startswith("新增 1｜仍在 1｜解决 1｜要求变化 0｜未查 5｜一直通过 5｜停")
+    assert c["summary_zh"].startswith("新增 1｜仍在 1｜解决 1｜要求变化 0｜未查 6｜一直通过 4｜停")
 
 
 def test_opening_the_guard_changes_what_is_asked(step14):

@@ -46,7 +46,7 @@ describe('报告里的每一条都在页面的某一步里', () => {
       { id: '14c.path', step: '14c', title: '甲', status: 'pass', summary: '好' },
       { id: '29.path', step: '29', title: '乙', status: 'fail', category: 'cannot_assemble', summary: '被挡住' },
     ];
-    expect(await show(b)).toMatch(/第 29 步\s*装不上/);
+    expect(await show(b)).toMatch(/29[^步]*装不上.*被挡住/);
   });
   it('一条结果都没有时说出来', async () => {
     const b = copy();

@@ -22,7 +22,9 @@ const count = (c: Comparison) => {
 const pair = (c: Comparison, id: string) => c.pairs.find((p) => p.id === id)!;
 const why = (c: Comparison) => c.stop.map((r) => r.text);
 const UNKNOWN = '引擎还写了别的要停的原因，这个页面不认识，用 pac compare 看原文';
-const DIRECTIONS = samples.flatMap((a) => samples.filter((b) => b !== a).map((b): [string, string] => [a.name, b.name]));
+// 整条手臂和单独一步不是同一套东西，入口页不让对比
+const subject = (s: { name: string }) => sampleBundle(s.name).report.package.name;
+const DIRECTIONS = samples.flatMap((a) => samples.filter((b) => b !== a && subject(b) === subject(a)).map((b): [string, string] => [a.name, b.name]));
 
 describe('公开样例', () => {
   it.each(DIRECTIONS)('%s → %s：有引擎的对比，和两份报告对得上，不露内部编号', (a, b) => {
@@ -181,6 +183,18 @@ describe('两版步骤分法不一样', () => {
     expect(new Set(c.pairs.map((p) => p.step))).toEqual(new Set([2, 3]));
     expect(c.notes).toEqual(['两版的步骤分法不一样，下面按新版的步骤排。']);
     expect(compareCoverage(l, r)).toMatch(/，其余 1 步未查$/);
+  });
+  it('查过的步骤一多，说没查的是哪几步', () => {
+    const many = (skip: number[]) => {
+      const b: any = structuredClone(sampleBundle('原样'));
+      const ids = Array.from({ length: 12 }, (_, i) => String(i + 1));
+      b.report.plan = { known: true, steps: ids.map((id) => ({ id, name: `第 ${id} 件事`, actions: [], conclusion: '', reason: null })) };
+      b.report.items = ids.filter((id) => !skip.includes(Number(id))).map((id) => ({ ...b.report.items[0], id: `${id}.path`, step: id, plan_step: id }));
+      b.assembly.steps = [];
+      return buildModel(b);
+    };
+    expect(compareCoverage(many([4, 9]), many([4, 9]))).toBe('两版第 4、9 步没查');
+    expect(compareCoverage(many([4]), many([]))).toBe('原样第 4 步没查，原样每一步都查了');
   });
   it('同一个号不是同一步：不说「两版都只查了第 N 步」', () => {
     const said = compareCoverage(plan(['link', 'prep', 'tail']), plan(['prep', 'link', 'tail']));

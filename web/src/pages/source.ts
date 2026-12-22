@@ -1,5 +1,6 @@
 // 从哪里取报告。组件不直接用它，由页面传数据进去；以后换成接口只改这里。
 import type { RawCompare } from '../model/compare';
+import type { Features } from '../assemble/features';
 import type { Bundle, MeshMap, RawAssembly, RawReport } from '../model/types';
 
 export interface Sample {
@@ -57,6 +58,15 @@ export async function loadBundle(id: string): Promise<Bundle> {
   if (!Array.isArray(report?.items) || !report.package || !Array.isArray(assembly?.steps) || !assembly.parts || report.report_id !== id) throw new LoadError('broken');
   return { id, report, assembly, meshes: matching(report, meshes), version: list.find((s) => s.id === id) };
 }
+
+/** 拼装页的样例零件，tools/export_parts.py 写的 */
+export interface SamplePart {
+  name: string;
+  kind: string;
+  mesh: string;
+  features: Features;
+}
+export const loadParts = () => getJson<{ parts: SamplePart[] }>('parts/walle_step14.json').then((x) => x.parts);
 
 /** 两份报告的对比由引擎事先做好放进来（见 README）。没有就是 null，页面不自己比 */
 export async function loadCompare(left: string, right: string): Promise<RawCompare | null> {

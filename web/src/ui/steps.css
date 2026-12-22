@@ -1,0 +1,81 @@
+/* 全部步骤：桌面在右边那栏，手机占满屏，只查了一步的在弹窗里 */
+.step-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 16px 10px;
+}
+.step-kinds button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  font-size: var(--fs-small);
+}
+.step-kinds [aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+.all-steps li {
+  border-top: 1px solid var(--line);
+}
+.all-steps button {
+  display: grid;
+  grid-template-columns: 16px 1.4em minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 16px;
+}
+.all-steps button:hover {
+  background: var(--bg);
+}
+.all-steps button.on {
+  box-shadow: inset 3px 0 var(--accent);
+}
+.all-steps button > svg {
+  align-self: center;
+}
+.all-steps-n {
+  text-align: right;
+}
+.all-steps-name {
+  font-weight: 600;
+}
+.all-steps-why,
+.all-steps-sum {
+  grid-column: 3 / -1;
+}
+/* 有的原话很长，点进去看全 */
+.all-steps-why {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.all-steps-sum {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+.all-steps-sum .tallies {
+  gap: 0 10px;
+}
+.all-steps-note {
+  padding: 8px 16px 12px;
+}
+.whole-title {
+  padding: 14px 16px 6px;
+  font-size: var(--fs-title);
+  font-weight: 600;
+}
+@media (pointer: coarse) {
+  .step-kinds button {
+    min-height: 44px;
+  }
+}

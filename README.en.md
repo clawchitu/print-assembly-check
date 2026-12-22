@@ -68,7 +68,7 @@ One kind of action so far: **pressing a pin or a screw in along a straight axis*
 | Can it be pressed | how many press fits are pressed at once, and how long each one is |
 | Finding the holes | how far off each entry may be, against how far the pin and loose parts can really be off |
 | Pushing it back out | whether the tool gets in and is long enough, whether the pin gets out, what has to come off first |
-| Does it stay | passes only when a screw or a tight pin goes through it and it is stopped all round at both ends, or when it is shut in; fails when it can be pulled straight out |
+| Does it stay | passes only when a screw or a tight pin bites into it, or when it is shut in; fails when it can be pulled straight out; what only hangs on a screw or pin is left for a person to look at |
 
 Every item is **pass / fail / unchecked**. Missing data, a file of another version or something that cannot be computed is
 always unchecked. **Unchecked is not a pass.**

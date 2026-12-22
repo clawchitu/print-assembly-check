@@ -258,7 +258,7 @@ def test_a_reader_that_nobody_is_left_to_stop_ends_by_itself():
     reader.start()
     try:
         assert reader.pipe.recv() == "ready"
-        reader.pipe.send(("/dev/zero", "0" * 64, -4))           # never ends; one second is left
+        reader.pipe.send(("part", (Path("/dev/zero"), "0" * 64), -4))           # never ends; one second is left
         reader.process.join(20)
         assert reader.process.exitcode == -signal.SIGALRM
     finally:
@@ -368,6 +368,7 @@ def test_every_reason_the_engine_gives_is_said_in_chinese():
 def test_another_kernel_is_another_engine(monkeypatch):
     found = [d for n in ("build123d", "cadquery-ocp", "cadquery-ocp-novtk") for d in reading.distributions(name=n)]
     assert len({d.name for d in found}) >= 2, "a package has another name now: then old results pass for new ones"
-    assert reading._engine() == reading.ENGINE
+    names = ["features.py", "geom.py", "holes.py", "reading.py"]
+    assert reading.engine(names) == reading.ENGINE
     monkeypatch.setattr(reading, "distributions", lambda name: [type("D", (), {"name": name, "version": "0"})])
-    assert reading._engine() != reading.ENGINE
+    assert reading.engine(names) != reading.ENGINE

@@ -1,16 +1,13 @@
 """Whether every part stays in once all is assembled: one item for every part that is put in, for every joined sub-assembly,
 and for a pin that no hole grips. Where exactly it sits, and whether it can turn, is not asked.
 
-"Pass" comes from three proofs only, worked out from what the main assembly stands on outwards, so that two loose parts
+"Pass" comes from two proofs only, worked out from what the main assembly stands on outwards, so that two loose parts
 never keep each other:
-- a screw that bites, or a pin that is tight whatever its real size, goes through a hole of the part whose rim is whole. On
-  both sides of the part, past all of its holes on that pin, comes a ring that is wider than that rim: the head of the pin, or
-  what grips the pin on that same side. Pin and rings are then one piece, like a dumbbell. A round hole does not go over a ring
-  that is wider, whatever way the part is shifted or leans: no play is measured for this. A pin that ends in the part or in a
-  loose hole is no such piece: the part leans and goes round its end;
-- it grips the part itself;
+- a screw that bites it, or a pin that is tight in it whatever its real size, and that is held in turn;
 - the part is shut in: the biggest ball found in it cannot get out between the walls, on any way at all. A wall is only what is
   one with the base. A part that hangs on screws may turn a little, and how far that goes is not worked out: it is no wall.
+That a part on a screw or pin is stopped at both ends is no proof here: a pin may end inside the part, and what grips it may
+stand inside the part too, so that the part goes round the end. Such a part is left for a person to look at.
 "Fail" comes from a way out that was shown to be clear. That none was found is no proof: a ball rolls out of a bent slot
 in which every straight way is blocked. Forces (glue, a snap, a magnet, friction, weight) are not checked.
 """
@@ -31,15 +28,12 @@ from .package import Package, Step
 from .rough import MODEL_SLACK
 from .stackups import CLAMPS, GRIPS, PRESS
 
-SEAT = 0.2              # mm: so wide a ring has to meet, all round
-RING = 3.0              # mm: so far out from a hole such a ring is looked for
-DEEP = 0.05             # mm: and it has to be so thick
-GRIP = 1.0              # mm: past the part, so much of the pin has to be in the hole that grips it there
 STOP = 0.5              # mm³: what a pulled part runs into has to be in its way by so much
 PULLS = (0.5, 1.0, 2.0, 3.0, 5.0, 8.0, 13.0, 21.0, 34.0)       # mm: how far out it is first looked for something in the way
 FACES = 12              # further ways to pull, out of the faces of the part
 ADRIFT = 1.0            # mm: a part this far from all others hangs in the air
 TITLE = "留不留得住"
+LOOK = "能不能掉出来还没法证明，请人看一眼"        # for what hangs on a screw or pin
 
 
 @dataclass
@@ -47,31 +41,12 @@ class Link:
     a: str                          # the screw or pin
     b: str
     step: str                       # the action that makes it
-    kind: str                       # state: they were one from the start; grip: the hole holds it; ring: stopped at both ends; said: only words, or friction
+    kind: str                       # state: they were one from the start; grip: the hole holds it; ring: hangs on it, never shown; said: only words, or friction
     how: str                        # for a person: what holds here, or would
     why: str = ""                   # why it was not shown; "" = it was
     unsure: bool = False            # not shown, but it may well hold: that it can be pulled out then says nothing
     seen: list[dict] = field(default_factory=list)          # what was measured
     limits: list[dict] = field(default_factory=list)
-
-
-@dataclass
-class Layer:
-    """A hole of a part that a pin or screw goes through without being held by it, along the axis of that step."""
-    step: Step
-    part: str
-    label: str
-    widest: float                   # mm: the diameter it may have at most
-    z0: float
-    z1: float
-
-
-@dataclass
-class Grip:
-    """A hole that a pin or screw was shown to be held in, along the axis of that step."""
-    part: str
-    z0: float
-    z1: float
 
 
 @dataclass
@@ -98,9 +73,6 @@ class Holding:
         self.checked = {i.step for i in items}
         self.links: list[Link] = []
         self._bodies: dict[str, geom.Body] = {}
-        self._locals: dict[tuple[str, str], geom.Body] = {}
-        self._mouths: dict[tuple, list[tuple[float, float]]] = {}
-        self._stops: dict[tuple, tuple[float, float] | None] = {}
         self._hit: dict[tuple, bool] = {}
         self._past: dict[tuple, tuple[str | None, float]] = {}
         self._towards: dict[tuple, motion.Part] = {}
@@ -117,12 +89,9 @@ class Holding:
         self.begun = own
         for names in own.values():
             self.links += [Link(names[0], n, "", "state", "一开始就写着是连好的") for n in names[1:]]
-        self.layers: list[Layer] = []
-        self.grips: dict[str, list[Grip]] = {}          # {step: ...}
         for s in pkg.steps:
             if s.action == "insert":
                 self._insert(s)
-        self._slide()
         self.held = self._reached(self.base)
         self.shut: dict[str, tuple] = {}         # {part: thickest ball in it, how far that can go, or how thick a one gets out}
         self.pulls: dict[str, Pull] = {}
@@ -134,16 +103,6 @@ class Holding:
         if name not in self._bodies:
             self._bodies[name] = geom.body(self.pkg.parts[name].shape)
         return self._bodies[name]
-
-    def local(self, step: Step, name: str) -> geom.Body:
-        """A part in the frame of an insert: it is put in towards -Z."""
-        if (step.id, name) not in self._locals:
-            self._locals[step.id, name] = geom.body(geom.to_local(self._plane(step), self.pkg.parts[name].shape))
-        return self._locals[step.id, name]
-
-    @staticmethod
-    def _plane(step: Step) -> bd.Plane:
-        return geom.axis_plane(step.raw["axis"]["point"], step.raw["axis"]["dir"])
 
     def label(self, name: str) -> str:
         return self.pkg.parts[name].label or name
@@ -177,27 +136,15 @@ class Holding:
             elif not no:
                 seen = [measured(f"depth.{h.id}", f"拧进 {h.label}", layers[h.id]["length_mm"], ref=f"holes.{h.id}")]
                 limits = [engine_limit("context.ENGAGE_MIN", ">=", f"depth.{h.id}")]
-            if not why:
-                self.grips.setdefault(step.id, []).append(Grip(h.part, *layers[h.id]["z"]))
             self.links.append(Link(pin, h.part, step.id, "grip", f"{self.label(pin)} {'拧在' if h.fit in CLAMPS else '压在'} {self.label(h.part)} 里", why, bool(why), seen, limits))
-        for h in (h for h in holes if h.fit not in GRIPS and h.part not in bites):
-            why = no or (f"{h.label} 的直径是估的" if h.diameter.source == "estimated" else "") or self._vague(pin, h.part)
-            if why:
-                self.links.append(Link(pin, h.part, step.id, "ring", f"{self.label(h.part)} 套在 {self.label(pin)} 上", why, True))
-            else:
-                L = layers[h.id]
-                self.layers.append(Layer(step, h.part, h.label, max(h.diameter.hi, h.diameter.value, L["diameter_max"]) + 2 * L["offset_mm"], *L["z"]))
-        for n in step.raw.get("with") or []:
-            if why := no or self._vague(pin, n):
-                self.links.append(Link(pin, n, step.id, "ring", f"{self.label(n)} 套在 {self.label(pin)} 上", why, True))
-                continue
-            for b in geom.bores(geom.to_local(self._plane(step), pkg.parts[n].shape)):
-                if b.parallel and b.offset < b.diameter / 2:
-                    self.layers.append(Layer(step, n, self.label(n), b.diameter + 2 * b.offset, b.z0, b.z1))
-        if screw and not no and self.solid(pin):
-            named = {h.part for h in holes} | set(step.raw.get("with") or [])
-            for n in self._pressed_by(step) - named:       # a long slot, a clamp
-                self.links.append(Link(pin, n, step.id, "said", "", f"{self.label(n)} 只被 {self.label(pin)} 压着，说明里没写它穿过去；螺丝压着才不滑，这个力没查", True))
+        around = [h for h in holes if h.fit not in GRIPS and h.part not in bites]
+        rough = [n for n in dict.fromkeys(h.part for h in holes) if not self.solid(n)]
+        pressed = self._pressed_by(step) if screw and not no and self.solid(pin) else set()
+        for n in dict.fromkeys([h.part for h in around] + (step.raw.get("with") or [])):
+            unsure = bool(no or self._vague(pin, n) or [m for m in rough if m != n]) or n in pressed or any(h.part == n and h.diameter.source == "estimated" for h in around)
+            self.links.append(Link(pin, n, step.id, "ring", f"{self.label(n)} 套在 {self.label(pin)} 上", f"{self.label(n)} 套在 {self.label(pin)} 上，{LOOK}", unsure))
+        for n in sorted(pressed - {h.part for h in holes} - set(step.raw.get("with") or [])):       # a long slot, a clamp
+            self.links.append(Link(pin, n, step.id, "said", "", f"{self.label(n)} 只被 {self.label(pin)} 压着，说明里没写它穿过去；螺丝压着才不滑，这个力没查", True))
 
     def _vague(self, *names: str) -> str:
         if bad := _bad_parts(self.pkg, names):
@@ -222,76 +169,6 @@ class Holding:
         """Whether `a` meets `b` when it is pushed on a little; not when they are in each other as drawn."""
         at = self.body(a).shifted(*(way * PRESS))
         return at.near(self.body(b)) and bool(geom.common_pieces(at, self.body(b))) and not geom.common_pieces(self.body(a), self.body(b))
-
-    def _full(self, body: geom.Body, r: float, z0: float, z1: float) -> bool:
-        """Whether a ring from `r` on, SEAT wide, is all in the body between two heights."""
-        ring = geom.cylinder_z(r + SEAT, z0, z1) - geom.cylinder_z(r, z0 - 1, z1 + 1)
-        # solid by solid: where two solids of a part overlap, half a ring would count twice
-        return any(sum(abs(s.volume) for s in geom.common_pieces(geom.Body([one], one[1]), ring, keep_small=True)) >= (1 - 1e-4) * ring.volume for one in body.solids)
-
-    def _mouth(self, at: Layer, up: bool) -> list[float]:
-        """The rings (inner radius) that the part has all round, right at one end of the hole."""
-        key = (at.step.id, at.part, at.z0, at.z1, up)
-        if key not in self._mouths:
-            me, z = self.local(at.step, at.part), at.z1 - DEEP if up else at.z0
-            r = [at.widest / 2 + 0.01 + k * SEAT for k in range(int(RING / SEAT))]
-            self._mouths[key] = [x for x in r if self._full(me, x, z, z + DEEP)]
-        return self._mouths[key]
-
-    def _stop(self, at: Layer, name: str, up: bool) -> tuple[float, float] | None:
-        """(how far the part slides along the pin until this one meets it all round, the radius there)"""
-        key = (at.step.id, at.part, at.z0, at.z1, up, name)
-        if key not in self._stops:
-            it, best = self.local(at.step, name), None
-            top, low = it.box[1][2], it.box[0][2]
-            start, end = (at.z1 - PRESS, top) if up else (low, at.z0 + PRESS)
-            if end - start > DEEP:
-                for r in self._mouth(at, up):
-                    if best is not None and best[0] <= PRESS:
-                        break
-                    tube = geom.cylinder_z(r + SEAT, start, end) - geom.cylinder_z(r, start - 1, end + 1)
-                    ends = sorted({round(b.min.Z if up else -b.max.Z, 4) for p in geom.common_pieces(it, tube) for b in [p.bounding_box()]})
-                    for e in ends[:4]:
-                        z = e if up else -e
-                        if self._full(it, r, *((z + 1e-4, z + DEEP) if up else (z - DEEP, z - 1e-4))):
-                            far = max(0.0, z - at.z1 if up else at.z0 - z)
-                            if best is None or far < best[0]:
-                                best = (far, r)
-                            break
-            self._stops[key] = best
-        return self._stops[key]
-
-    def _slide(self) -> None:
-        """Find what cannot come off the pin that goes through it."""
-        done: dict[tuple[str, str], Link] = {}
-        for at in self.layers:
-            pin, key = at.step.part, (at.step.id, at.part)
-            if key in done or len(self.local(at.step, pin).solids) != 1:         # in two pieces it is no one rod
-                continue
-            mine, rod = [a for a in self.layers if a.step is at.step and a.part == at.part], self.local(at.step, pin).box
-            got = []
-            for up, end in ((True, max(mine, key=lambda a: a.z1)), (False, min(mine, key=lambda a: a.z0))):
-                # what is one with the pin on this side; a washer or another loose part may be shifted itself, and its rim may miss this one
-                stops = [pin, *(g.part for g in self.grips.get(at.step.id, ()) if g.part != at.part and (
-                    min(g.z1, rod[1][2]) - max(g.z0, end.z1) if up else min(g.z1, end.z0) - max(g.z0, rod[0][2])) >= GRIP - 1e-6)]
-                got.append(min(((*s, n) for n in dict.fromkeys(stops) if self.solid(n) and (s := self._stop(end, n, up))), default=None))
-            if None in got:
-                continue
-            (u, _, nu), (d, _, nd) = got
-            how = f"{self.label(at.part)} 套在 {self.label(pin)} 上，一头被 {self.label(nu)}{'的头' if nu == pin else ''}、另一头被 {self.label(nd)} 整圈挡住"
-            seen = [measured("along", f"{self.label(at.part)} 沿 {self.label(pin)} 直着滑最多", u + d)]
-            done[key] = Link(pin, at.part, at.step.id, "ring", how, "", False, seen)
-            self.links.append(done[key])
-        for at in self.layers:
-            if (key := (at.step.id, at.part)) in done:
-                continue
-            pin, screw = at.step.part, any(self.pkg.holes[h].fit in CLAMPS for h in at.step.raw["through"])
-            clamped = screw and at.part in self._pressed_by(at.step)
-            rough = [self.label(n) for n in dict.fromkeys(self.pkg.holes[h].part for h in at.step.raw["through"]) if n != at.part and not self.solid(n)]
-            why = (f"{self.label(at.part)} 套在 {self.label(pin)} 上，挡着它的 {'、'.join(rough)} 模型不准，要对实物" if rough else
-                   f"{self.label(at.part)} 套在 {self.label(pin)} 上，两头没有都被整圈挡住（孔不是整圈封口、{'头' if screw else '挡着的面'}不比孔大，或者挡着它的件没在这一头咬住{self.label(pin)}）" + ("；螺丝压着才不滑，这个力没查" if clamped else ""))
-            done[key] = Link(pin, at.part, at.step.id, "ring", f"{self.label(at.part)} 套在 {self.label(pin)} 上", why, clamped or bool(rough))
-            self.links.append(done[key])
 
     def rigid(self) -> set[str]:
         """What cannot move at all: the base, and the screws and pins that bite into it. Not what these hold in turn: a part
@@ -571,10 +448,7 @@ def _item(hold: Holding, step: Step, name: str, deps: list[str], said: dict[tupl
             ball, far = hold.shut[name]
             text = f"{me} 被围死：它里面放得下 Ø{ball:.2f} 的球，这么大的球怎么拐弯都出不去；X、Y、Z 每边最多能动 {far[0]:.1f}、{far[1]:.1f}、{far[2]:.1f} mm"
             return Item(iid, step.id, TITLE, PASS, text, details | {"shut_in": {"ball_mm": round(ball, 3), "play_mm": [round(x, 2) for x in far]}}, deps)
-        rings = [k for k in hold.links if not k.why and k.kind == "ring" and name in (k.a, k.b)]
-        parts = ["；".join(dict.fromkeys(k.how for k in rings or way[-1:] if k.how)) or f"{me} 和底座连着"]
-        if rings:
-            parts += [f"直着沿轴最多滑 {min(m['value'] for k in rings for m in k.seen if m['key'] == 'along'):.2f} mm"]
+        parts = ["；".join(dict.fromkeys(k.how for k in way[-1:] if k.how)) or f"{me} 和底座连着"]
         if len({k.step for k in hold.links if not k.why and k.kind != "state" and name in (k.a, k.b)}) == 1 and step.action != "insert":
             parts += ["只有一颗，能绕它转"]
         if any(k.kind != "state" and any(pkg.holes[h].fit in CLAMPS for s in pkg.steps if s.id == k.step for h in s.raw["through"]) for k in way):
@@ -613,7 +487,7 @@ def _item(hold: Holding, step: Step, name: str, deps: list[str], said: dict[tupl
     root = next((k for k in reversed(way) if k.why), None) or hold.own(name, step)
     if root is not None:
         first = said.setdefault((root.step, root.a, root.b), iid)
-        return left(f"{root.why}。查清了就能判；先在装的时候拽一拽 {me}" if first == iid else f"和 {first} 是同一处没查清", first)
+        return left((f"{root.why}：装好以后拽一拽、歪一歪 {me}" if root.why.endswith(LOOK) else f"{root.why}。查清了就能判；先在装的时候拽一拽 {me}") if first == iid else f"和 {next((hold.label(n) for n, i in hold.item_of.items() if i == first), first)} 是同一处没查清", first)
     if not hold.base:
         return left("说明里没写整套装在什么上面（main 里没有 state）")
     if pull is None or pull.why:

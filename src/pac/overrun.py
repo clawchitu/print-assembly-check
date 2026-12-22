@@ -16,6 +16,7 @@ from .package import Step
 from .rough import KIND_ZH, MODEL_SLACK
 from .text import mm
 
+WALL = 0.02             # mm: how far from the wall of a hole its bottom is looked for
 TIP_REACH = 1.0         # mm, estimated: looked this much further than the gap that is asked for
 
 
@@ -23,6 +24,17 @@ def overrun_item(sess, step: Step, iid: str, title: str, deps: list[str]) -> Ite
     open_: list[str] = []
     item = _overrun_item(sess, step, iid, title, deps, open_)
     return unchecked(iid, step.id, title, "；".join(open_), deps) if open_ and item.status != FAIL else item
+
+
+def _bottom(ctx, tip: bd.Shape, hole, low: float, top: float, far: float) -> bool:
+    """Whether what the tip meets lies across the hole. A tip that is thicker than the hole gives way to meets its wall right away, and
+    a hole that is open at the other end has nothing to stand on."""
+    m = ctx.matches[hole.id]
+    core = geom.common_pieces(tip, geom.cylinder_z(m.diameter / 2 - WALL, low - 1, top, m.x, m.y))
+    try:
+        return bool(core) and bool(ctx.sweep(bd.Compound(core), [hole.part], -1.0, far + BISECT_TOL))
+    except Unproved:
+        return True
 
 
 def _overrun_item(sess, step: Step, iid: str, title: str, deps: list[str], open_: list[str]) -> Item:
@@ -89,6 +101,9 @@ def _overrun_item(sess, step: Step, iid: str, title: str, deps: list[str], open_
     own = [(t, n) for t, n in hits if n == last.part]
     if own and not last.modelled and own[0][0] - more < ENGAGE_MIN:
         return Item(iid, sid, title, UNCHECKED, f"未查：{last.label} 模型里没画，说明写的孔底正好在螺丝尖那里，真的有多深要对实物", details, deps)
+    if own and last.modelled and own[0][0] <= more + BISECT_TOL and not _bottom(ctx, tip, last, low, top, own[0][0] + BISECT_TOL):
+        m = ctx.matches[last.id]
+        return Item(iid, sid, title, UNCHECKED, f"未查：螺丝尖 Ø{2 * (r - 0.01):.2f} 碰到的是 {last.label}（Ø{m.diameter:.2f}）的孔壁，不是孔底：先看它进不进得去", details | {"meets_the_wall": True}, deps)
     if own and own[0][0] <= more + BISECT_TOL:
         t = own[0][0]
         if pkg.parts[last.part].model != "exact" and last.modelled:

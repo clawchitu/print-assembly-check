@@ -1,0 +1,122 @@
+import type { ReactNode } from 'react';
+import { StatusMark } from '../ui/StatusMark';
+import { type Feature, isRound } from './features';
+import { find, onTable, sameLine, thicker } from './mate';
+import { depthNow, setDepth, waysOf } from './near';
+import { type Held, type Step, type Table, byPerson, openCount, pieceOf, snap } from './table';
+import { STOP, dia, mm2, spotShort } from './words';
+
+type NameOf = (id: string) => string;
+const pair = (t: Table, h: Pick<Held, 'id' | 'mates'>, i = 0) => {
+  const me = pieceOf(t, h.id);
+  const mine = me.features.features.find((f) => f.id === h.mates[i].mine) as Feature;
+  return { me, mine: onTable(me.pose, mine), other: find(t.pieces, h.mates[i].to)! };
+};
+
+function Title({ table, held, nameOf }: { table: Table; held: Pick<Held, 'id' | 'mates' | 'off' | 'picked'>; nameOf: NameOf }) {
+  const { mine, other } = pair(table, held);
+  const to = held.mates[0].to.instance;
+  const over = thicker(mine, other);
+  const more = isRound(other) ? sameLine(table.pieces, other, [held.mates[0].to, { instance: held.id, feature: mine.id }]).filter((x) => x.instance !== held.id) : [];
+  return (
+    <>
+      <h2>{isRound(mine) ? <>把 {nameOf(held.id)} {mine.kind === 'shaft' ? '插进' : '套到'} {nameOf(to)}</> : <>把 {nameOf(held.id)} 贴到 {nameOf(to)}</>}</h2>
+      {isRound(mine) && isRound(other) && (
+        <p className="as-sizes">
+          <span>{mine.kind === 'shaft' ? '轴' : '孔'} {dia(mine.drawn_diameter)}</span>
+          <span className={over >= 0.005 ? 'bad' : undefined}>{other.kind === 'shaft' ? '轴' : '孔'} {dia(other.drawn_diameter)}{over >= 0.005 && `　${mine.kind === 'shaft' ? '比轴细' : '比孔粗'} ${over.toFixed(2)}`}</span>
+        </p>
+      )}
+      {more.length > 0 && <p className="small muted">同一根轴线上还有：{more.map((x) => `${nameOf(x.instance)} 的${spotShort(x.feature)}`).join('、')}</p>}
+      {held.picked && <p className="small">这一处认不准，是人选的。</p>}
+      {held.off > 0.01 && <p className="bad small">第二处还差 {held.off.toFixed(2)} mm 没对准：两边的孔距不一样。</p>}
+    </>
+  );
+}
+
+function Line({ done, name, children }: { done: boolean; name: string; children: ReactNode }) {
+  return (
+    <li className={done ? 'done' : 'todo'}>
+      <span className="dot" aria-hidden="true" />
+      <div><b>{name}：</b>{children}</div>
+    </li>
+  );
+}
+
+/** 吸上了、还没记：定了哪几样，没定的现在是什么样、怎么调 */
+export function HeldCard({ table, nameOf, onChange, onMore }: { table: Table; nameOf: NameOf; onChange: (t: Table) => void; onMore: () => void }) {
+  const h = table.held!;
+  const { mine, other } = pair(table, h);
+  const deep = depthNow(table);
+  const round = isRound(mine) && isRound(other);
+  const ways = round ? waysOf(mine, other) : [];
+  const now = ways.find((w) => w.flip === h.mates[0].flip && w.far === h.far);
+  const go = (w?: (typeof ways)[number]) => {
+    if (!w) return;
+    const next = snap(table, h.id, { ...h.mates[0], flip: w.flip }, w.far, h.picked);
+    onChange(deep ? setDepth(next, deep.now) : next);
+  };
+  const flip = now && ways.find((w) => w.tip !== now.tip && w.into === now.into);
+  const side = now && ways.find((w) => w.into !== now.into && w.tip === now.tip);
+  const left = openCount(h);
+  return (
+    <div className="as-body">
+      <Title table={table} held={h} nameOf={nameOf} />
+      <ul className="as-open">
+        <Line done name={round ? '轴线' : '贴平'}>定了</Line>
+        {h.open.map((o) => {
+          const by = o.settled_by;
+          if (o.kind === 'slide') {
+            const at = deep?.stops.find((s) => Math.abs(s.depth - deep.now) < 1e-6);
+            return (
+              <Line key={o.kind} done={by !== null} name="插多深">
+                {by ? '定了' : <>现在{at ? STOP[at.kind] : `进去 ${mm2(deep!.now)} mm`}。沿轴线拖，或点一个刻度</>}
+                {deep && !by && (
+                  <div className="as-steps">
+                    <button className="btn" aria-label="浅 0.5 毫米" onClick={() => onChange(setDepth(table, deep.now - 0.5))}>−</button>
+                    <span>{mm2(deep.now)} mm</span>
+                    <button className="btn" aria-label="深 0.5 毫米" onClick={() => onChange(setDepth(table, deep.now + 0.5))}>＋</button>
+                    {side && <button className="link" onClick={() => go(side)}>从孔的另一头进</button>}
+                  </div>
+                )}
+              </Line>
+            );
+          }
+          if (o.kind === 'turn') return <Line key={o.kind} done={by !== null} name="转多少">{by === 'same_shape' ? '不用定，怎么转都一样' : by ? '定了' : '拖弧形把手，或再对上一处孔'}</Line>;
+          if (o.kind === 'flip') return <Line key={o.kind} done={by !== null} name="哪头朝前">{by === 'same_shape' ? '不用定，两头一样' : <>两头都能进。{flip && <button className="link" onClick={() => go(flip)}>翻个头</button>}</>}</Line>;
+          return <Line key={o.kind} done={by !== null} name="在面上挪到哪">{by ? '定了' : '在面上拖它，或再对上一处孔'}</Line>;
+        })}
+      </ul>
+      {left > 0 && <button className="btn" onClick={onMore}>再对上一处…</button>}
+      {left > 0 && <p className="as-note small">有 {left} 样是你摆的。查出来的结果只对现在摆的样子成立。</p>}
+    </div>
+  );
+}
+
+/** 记下的一步。还没接引擎，只能是未查 */
+export function StepCard({ table, step, nameOf, onUndo }: { table: Table; step: Step; nameOf: NameOf; onUndo?: () => void }) {
+  const n = byPerson(step);
+  return (
+    <div className="as-body">
+      <p className="small muted">第 {step.n} 步</p>
+      <Title table={table} held={step} nameOf={nameOf} />
+      <p className="as-verdict"><StatusMark mark="unchecked" size={20} /><b>未查</b></p>
+      <p>拼装页还没接上检查，这一步装不装得上还不知道。</p>
+      {n > 0 && <p className="as-note small">有 {n} 样是你摆的。查出来的结果只对现在摆的样子成立。</p>}
+      {onUndo && <button className="btn" onClick={onUndo}>撤销这一步</button>}
+    </div>
+  );
+}
+
+export function ConfirmBar({ table, shake, onKeep, onRelease }: { table: Table; shake: boolean; onKeep: () => void; onRelease: () => void }) {
+  const left = openCount(table.held!);
+  return (
+    <div className={shake ? 'card as-confirm shake' : 'card as-confirm'} role="group" aria-label="这一步要不要">
+      <div>
+        <button className="btn solid" onClick={onKeep}>记成一步<kbd>回车</kbd></button>
+        <button className="btn" onClick={onRelease}>不对，松开<kbd>Esc</kbd></button>
+      </div>
+      {left > 0 && <p className="small muted">还有 {left} 样没定</p>}
+    </div>
+  );
+}

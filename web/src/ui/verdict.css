@@ -26,7 +26,8 @@
 .verdict-rest,
 .verdict-names,
 .verdict-changes,
-.verdict-base {
+.verdict-base,
+.verdict-whole {
   flex-basis: 100%;
 }
 .verdict-changes summary {

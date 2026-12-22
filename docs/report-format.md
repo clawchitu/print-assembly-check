@@ -48,7 +48,8 @@
 2. 其余的不通过按这个顺序写：难装，装上后拆不出，余量小。
 3. 没查的：决定装不装得上的七类（到位后碰不碰、放入或插入路线、孔的位置、销的尺寸、配合松紧、压不压得动、找孔）里，点动作最早的那一项的名，例如「难装，装上后拆不出；左内连杆放入路线等 3 项没查」。剩下的都不是这七类（定位、顶出、视线、打印后松紧），写「另有 N 项没查」。
 4. 没有不通过但有没查的：「还不能下结论：……没查」。没查的只有视线、打印后松紧：「已查的都通过；视线、打印后松紧没查」。都查了、都通过：「这一步检查全部通过」。
-5. 超过 30 个字（空格不算）就去掉零件名。不写「能装上」「压得进去」。
+5. 装配包里写了 `guessed`、要求又没由人确认过的，末尾写明「（有 N 处是猜的，没有人确认）」，不算进下面的字数。
+6. 超过 30 个字（空格不算）就去掉零件名。不写「能装上」「压得进去」。
 
 只查了一步，`headline` 就是这一句；查了好几步，每句前面加「第 N 步：」，多于 5 步有不通过时只写最重的 5 步，其余写几步、几项。只查了一步里的部分动作，末尾写明只查了哪几个。没有不通过、计划里还有整步没查时，末尾写「其余 N 步未查」。
 
@@ -103,7 +104,7 @@
 | `reason` | 为什么未查；其他状态是 `null` |
 | `subject` | 查的是谁：`part` 和它要穿过、对准的 `holes` |
 | `depends_on` | 用到了说明里的哪些内容：`parts.`、`holes.`、`steps.`、`standard_parts.`、`tools.` 开头的引用，`limits` 是配合和余量的界限，`gears` 是齿轮那张表，`stackups` 是有件的位置靠估的尺寸，`before.<步骤>` 是这一步开始时装着哪些件，每件是固定、被销或螺丝带着，还是没固定（和步骤的先后有关） |
-| `details` | 各项检查自己的明细。留不留得住（`held`）有 `links[]`：从底座连到它的螺丝和销，`shown` 是证明了没有，`measurements`、`limits` 是用到的数；被围死的有 `shut_in`：`ball_mm` 件里放得下的球的直径、`play_mm` 沿 X、Y、Z 最多能动多少；往外拉过的有 `pulled`：`ways` 试了几个方向，`way_out` 找到的出路往哪个方向（没有是 `null`），`with` 一起出来的件，`stopped_by` 挡住它、自己也留得住的件，`stopped_by_loose` 挡着它、自己没证明留得住的件；`way_out_mm` 是大约多粗的球出得去；悬在空中的有 `gap_mm`、`nearest`。找孔（`entry`）的 `layers[]` 有 `kind`：`hand` 手送的第一层、`moving` 会动的件、`fixed` 固定的件；`at_least` 是真时，偏多少没有找到上限。顶出（`removal`）的 `direct[]` 有 `from`：`far_end` 从另一头顶、`entry` 从入口那头顶。路边有包络或示意模型的件时，直插和顶出多一个 `rough_models[]`：`part`、`model`、`path_of` 谁走的路、`verdict`（`clear` 碰不到、`unsure` 说不准、`blocks` 一定挡）、`depth_mm` 正中进到模型里多深，超过 1 就不再往下量、`undrawn` 路上那个模型没画的孔（有才写） |
+| `details` | 各项检查自己的明细。留不留得住（`held`）有 `links[]`：从底座连到它的螺丝和销，`shown` 是证明了没有，`measurements`、`limits` 是用到的数；被围死的有 `shut_in`：`ball_mm` 件里放得下的球的直径、`play_mm` 沿 X、Y、Z 最多能动多少；往外拉过的有 `pulled`：`ways` 试了几个方向，`way_out` 找到的出路往哪个方向（没有是 `null`），`with` 一起出来的件，`stopped_by` 挡住它、自己也留得住的件，`stopped_by_loose` 挡着它、自己没证明留得住的件；`way_out_mm` 是大约多粗的球出得去；悬在空中的有 `gap_mm`、`nearest`。找孔（`entry`）的 `layers[]` 有 `kind`：`hand` 手送的第一层、`moving` 会动的件、`fixed` 固定的件；`at_least` 是真时，偏多少没有找到上限。顶出（`removal`）的 `direct[]` 有 `from`：`far_end` 从另一头顶、`entry` 从入口那头顶。路边有包络或示意模型的件时，直插和顶出多一个 `rough_models[]`：`part`、`model`、`path_of` 谁走的路、`verdict`（`clear` 碰不到、`unsure` 说不准、`blocks` 一定挡）、`depth_mm` 正中进到模型里多深，超过 1 就不再往下量、`undrawn` 路上那个模型没画的孔（有才写）。未查是因为装配包里少写了东西时，`fields` 列出要填的字段（`steps.3.through`、`standard_parts.m2`），给写装配包的人看；`summary`、`reason` 和办法里只用件的名字和人话。放进去的路上（`passage`）有 `rests_on[]`（贴着哪件滑到位，那一面不算）、`teeth_of[]`（和哪件是一对齿轮，齿归齿轮那几条）、`fits_in[]`（和哪件同轴套着，`gap_mm` 一边的空），都是 `part` 和 `of`。找孔（`entry`）的 `layers[]` 有 `kind`：`hand` 手送的第一层、`moving` 会动的件、`fixed` 固定的件；`at_least` 是真时，偏多少没有找到上限。顶出（`removal`）的 `direct[]` 有 `from`：`far_end` 从另一头顶、`entry` 从入口那头顶。路边有包络或示意模型的件时，直插和顶出多一个 `rough_models[]`：`part`、`model`、`path_of` 谁走的路、`verdict`（`clear` 碰不到、`unsure` 说不准、`blocks` 一定挡）、`depth_mm` 正中进到模型里多深，超过 1 就不再往下量、`undrawn` 路上那个模型没画的孔（有才写） |
 
 ### 量到的数、界限和点
 

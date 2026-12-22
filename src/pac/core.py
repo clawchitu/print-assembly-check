@@ -87,8 +87,9 @@ class Item:
         return self.details.get("reason") or self.summary.removeprefix("未查：") if self.status == UNCHECKED else None
 
 
-def unchecked(id_: str, step: str, title: str, why: str, deps: list[str]) -> Item:
-    return Item(id_, step, title, UNCHECKED, f"未查：{why}", {"reason": why}, deps)
+def unchecked(id_: str, step: str, title: str, why: str, deps: list[str], fields: list[str] = ()) -> Item:
+    """`fields`: what to fill in for it in assembly.json. Not in the words, which are shown to somebody who may never see that file."""
+    return Item(id_, step, title, UNCHECKED, f"未查：{why}", {"reason": why} | ({"fields": list(fields)} if fields else {}), deps)
 
 
 def failed(id_: str, step: str, title: str, kind: str, summary: str, details: dict, deps: list[str],
@@ -136,4 +137,4 @@ def guarded(id_: str, step: str, title: str, deps: list[str], fn) -> Item:
 
 
 def _bad_parts(pkg: Package, names: list[str]) -> list[str]:
-    return [f"{n}：{pkg.parts[n].problem}" for n in names if not pkg.parts[n].usable]
+    return [f"{pkg.parts[n].label}：{pkg.parts[n].problem}" for n in names if not pkg.parts[n].usable]
