@@ -1,5 +1,6 @@
 """Putting a part, or a sub-assembly, in place: overlap, the way in, the room beside it."""
 import json
+import math
 from pathlib import Path
 
 import build123d as bd
@@ -304,6 +305,29 @@ def test_teeth_that_work_together_are_not_beside_the_way(tmp_path):
     assert i.status == FAIL and i.margin["value"] == pytest.approx(0.5, abs=0.02)
 
 
+def test_a_hub_beside_a_disc_is_not_the_teeth_of_two_gears(tmp_path):
+    one = wheel(AT, 7, 0, 8, 2.5, 0) + cyl(4.8, 8, 12, AT, 0)
+    two = wheel(AT + 12, 7, 0, 8, 1.05, 15) + ring(1.05, 3, 7, 9, 12) + ring(1.05, 7.1, 8.5, 12, 12)
+    gears = [{"id": "g", "module": 1.0, "pressure_angle": 20, "addendum_coef": 1.0, "a": {"part": "one", "teeth": 12, "axis": {"point": [AT, 0, 0], "dir": [0, 0, 1]}},
+              "b": {"part": "me", "teeth": 12, "axis": {"point": [AT + 12, 0, 0], "dir": [0, 0, -1]}}}]
+    i = put(tmp_path, {"one": one}, two, lambda d: d.update(gears=gears))["passage"]
+    assert i.status == FAIL and i.margin["value"] == pytest.approx(0.1, abs=0.011)
+
+
+def test_the_room_of_a_fit_is_that_on_its_nearer_side(tmp_path):
+    i = put(tmp_path, {"f": ring(4.1, 12, 0, 6, 0.045)}, FLANGED)["passage"]
+    assert i.status == PASS and i.details["fits_in"][0]["gap_mm"] == pytest.approx(0.055, abs=0.002) and "其余各边" in i.summary
+
+
+@pytest.mark.parametrize("tilt", [0, 1, 5])
+def test_a_wedge_between_two_faces_does_not_rest_on_either(tmp_path, tilt):
+    def prism(a, b, z0, z1):
+        x, y = (4 + math.tan(math.radians(tilt)) * (v + 5) for v in (a, b))
+        return bd.extrude(bd.Pos(AT, 0, z0) * bd.make_face(bd.Polyline((-x, a), (x, a), (y, b), (-y, b), close=True)), z1 - z0, dir=(0, 0, 1))
+    i = put(tmp_path, {"f": box(AT - 12, AT + 12, -12, 9, -5, 20) - prism(-7, 9, -6, 21)}, prism(-5, 5, 0, 10))["passage"]
+    assert i.status == FAIL and i.margin["value"] == pytest.approx(0, abs=0.011)
+
+
 def test_what_is_only_said_to_be_a_pair_of_gears_still_counts(tmp_path):
     """Two blocks, and two wheels with another number of teeth than is said: the models do not bear it out."""
     def said(teeth, x):
@@ -349,6 +373,9 @@ FLANGED = cyl(4, 0, 10, AT, 0) + cyl(7, 10, 12, AT, 0)            # a boss under
     ("past one hole into another of the same part", {"f": ring(4.2, 12, 0, 6) + ring(4.15, 12, 14, 18) + box(AT + 10, AT + 12, -1, 1, 5, 15)}, cyl(4, 0, 10, AT, 0), 0.15),
     ("as loose as a sliding fit may be, 0.40 wider", {"f": ring(4.2, 12, 0, 6)}, cyl(4, 0, 10, AT, 0), None),
     ("a hair looser, 0.41 wider", {"f": ring(4.205, 12, 0, 6)}, cyl(4, 0, 10, AT, 0), 0.205),
+    ("no room at all", {"f": ring(4.0, 12, 0, 6)}, FLANGED, 0.0),
+    ("as little as a tight fit", {"f": ring(4.02, 12, 0, 6)}, FLANGED, 0.02),
+    ("nearly touching on one side", {"f": ring(4.05, 12, 0, 6, 0.045)}, FLANGED, 0.0),
     ("looser than a fit", {"f": ring(4.3, 12, 0, 6)}, FLANGED, 0.3),
     ("off its axis", {"f": ring(4.2, 12, 0, 6, 0.1)}, FLANGED, 0.1),
     ("hardly in it", {"f": ring(4.2, 12, -6, 0.3)}, cyl(4, 0, 10, AT, 0), 0.2),

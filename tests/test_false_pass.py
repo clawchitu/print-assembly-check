@@ -467,7 +467,7 @@ def test_stop_on_a_pin_counts_only_when_declared_fixed(tmp_path, case, secured, 
     root = build(tmp_path, parts, [HOLES[0], hole("m", "link", 6, 4), HOLES[1], *holes], before=before,
                  through=["a", "m", "b"], insert={"aligned_by": "3"})
     r = check(root, "3")["locating"]
-    assert r.status == want and (secured or "secured_by" in r.details["fields"])
+    assert r.status == want and (secured or any(f.endswith(".secured_by") for f in r.details["fields"]))
 
 
 @pytest.mark.parametrize("rear", ["square", "taper"])

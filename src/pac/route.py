@@ -35,6 +35,7 @@ FIT_DEPTH = 0.5         # mm, estimated: a round part has to be this deep in a r
 MOSTLY = 0.75           # share, estimated: a round wall with this much of it there still holds from all sides
 SIDES_MAX = 8           # flat sides of a part that are used to tell what is near it
 FITS_MAX = 3            # a part with more of them than this is looked at as if it had none: every one doubles the work
+SEATS_APART = 135       # degrees, estimated: two such faces that look further apart than this have the part between them, like a wedge
 SEAT_CUT = 1e-5         # mm: how far above the face the cut is when it is about whether the part gets past at all
 LOCATED_REACH = 2.0     # mm: looked this far for what a part is said to be located by
 
@@ -205,7 +206,8 @@ class Route:
                         out.setdefault((m, f), []).append((u, far))
         angles = sorted(math.atan2(u.Y, u.X) for rows in out.values() for u, _ in rows)
         gaps = [b - a for a, b in zip(angles, [*angles[1:], angles[0] + 2 * math.pi])] if angles else []
-        return out if gaps and max(gaps) > math.pi + 1e-3 else {}
+        opposite = any(math.pi - abs(abs(a - b) - math.pi) > math.radians(SEATS_APART) for a in angles for b in angles)
+        return out if gaps and max(gaps) > math.pi + 1e-3 and not opposite else {}
 
     def _flats(self, f: str) -> list[tuple[bd.Vector, bd.Vector]]:
         return [(face.center(), face.normal_at()) for face in self.shapes[f].faces() if face.geom_type == bd.GeomType.PLANE]
@@ -254,16 +256,16 @@ class Route:
     def apart_from_fits(self, m: str, f: str, names: tuple[str, str]) -> tuple[list[tuple[str, str]], list[float]]:
         """A round place of one part that ends up in a round hole of the other, on one axis along the way, and no looser than what
         `fit_rules.slip_max_clearance` says of a sliding fit (0.4 mm on the diameter unless the package says otherwise, estimated; the same
-        limit by which the fits of pins are judged): how much room is there is a matter of fits. Which pairs of what is left of the two are to be
+        limit by which the fits of pins are judged), and no tighter on any side than `tight_max_clearance` leaves: how much room is there is a matter of fits. Which pairs of what is left of the two are to be
         looked at instead of `names`, what is left of them already, and the room of the fits. For every fit either the wall of its hole is left out or what
         is on its axis, each way once: so all is seen of both but that wall against what is in the hole."""
-        fits: dict = {}
+        fits, rules = {}, self.pkg.fit_rules
         for inner, outer in ((m, f), (f, m)) if not self.rough(m, f) else ():
             shafts = _round_walls(self.shapes[inner], False)
             for h in _round_walls(self.shapes[outer], True) if shafts else []:
                 for s in shafts:
-                    room = (h.diameter - s.diameter) / 2
-                    if (0 <= 2 * room <= self.pkg.fit_rules["slip_max_clearance"] + 1e-6 and math.dist((h.x, h.y), (s.x, s.y)) <= POSITION_TOL and
+                    wide, off = h.diameter - s.diameter, math.dist((h.x, h.y), (s.x, s.y))
+                    if (wide <= rules["slip_max_clearance"] + 1e-6 and 2 * (wide / 2 - off) > rules["tight_max_clearance"] + 1e-6 and off <= POSITION_TOL and
                             min(h.z1, s.z1) - max(h.z0, s.z0) >= FIT_DEPTH):
                         fits.setdefault((inner, *(round(v, 4) for v in (h.diameter, s.diameter, h.x, h.y))), []).append((outer, h, s))
         if not 0 < len(fits) <= FITS_MAX:
@@ -280,7 +282,7 @@ class Route:
             pair = [self._less(n, f"{n} without its fits, {k}, {m} {f}", cuts) if (cuts := [c for w, cs in chosen if w == p for c in cs]) else n for p, n in zip((m, f), names)]
             if all(pair):
                 out.append(tuple(pair))
-        return out, [(h.diameter - s.diameter) / 2 for rows in fits.values() for _, h, s in rows]
+        return out, [(h.diameter - s.diameter) / 2 - math.dist((h.x, h.y), (s.x, s.y)) for rows in fits.values() for _, h, s in rows]
 
     def _side_entry(self):
         """The whole lot must get to the specified start along the same line."""
@@ -576,4 +578,4 @@ def _passage_item(r: Route, iid: str, title: str, deps: list[str]) -> Item:
         return Item(iid, sid, title, UNCHECKED, "未查：" + "；".join(open_) + tail, details, deps)
     if vague:
         return Item(iid, sid, title, UNCHECKED, "未查：" + "；".join(f"{r.label(x['of'])} 经过 {r.label(x['part'])} 时按模型一边空 {x['gap_mm']:.2f} mm" for x in vague) + f"，要对实物{tail}", details, deps)
-    return Item(iid, sid, title, PASS, f"路上每边都空 {limit:g} mm 以上{tail}", details, deps)
+    return Item(iid, sid, title, PASS, f"路上{'其余各边' if rests or teeth or fits else '每边'}都空 {limit:g} mm 以上{tail}", details, deps)

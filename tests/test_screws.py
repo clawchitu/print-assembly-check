@@ -176,7 +176,7 @@ def test_a_screw_too_thick_for_its_hole_does_not_stand_on_the_bottom(tmp_path):
         return {**PARTS, "base": box(-10, 10, -10, 10, -4, 3) - cyl(size / 2, low, 4)}
     r = screwed(tmp_path / "through", at(1.2), holes("self_tap", 1.2, (3, -4)))
     assert r["overrun"].status == UNCHECKED and "孔壁" in r["overrun"].summary and "底了" not in r["overrun"].summary
-    assert r["fits"].status == r["press"].status == FAIL and "螺丝比孔粗 0.80 mm" in r["press"].summary and "最多粗 0.70 mm" in r["press"].summary and "拧不进" in r["fits"].summary
+    assert r["fits"].status == r["press"].status == FAIL and "比孔粗 0.80 mm" in r["press"].summary and "最多粗 0.70 mm" in r["press"].summary and "拧不进" in r["fits"].summary
     # as thick as it may be, right through; and with a real bottom under the tip
     r = screwed(tmp_path / "fits", at(1.4), holes("self_tap", 1.4, (3, -4)))
     assert r["overrun"].status == r["fits"].status == PASS

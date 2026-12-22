@@ -262,7 +262,7 @@ def check_hold(sess: Session, step: Step, ins: Step | None = None) -> list[Item]
     deps = [step.part] + [n for n in sess.pkg.installed_before(step.id) if n != step.part]
     pins = [ins] if ins else _inserts_for_hold(sess.pkg, step)
     if not pins:
-        return [unchecked(iid, step.id, title, "扶着它，可没有哪颗销或螺丝说是靠这一步对正的", deps, ["aligned_by"])]
+        return [unchecked(iid, step.id, title, "扶着它，可没有哪颗销或螺丝说是靠这一步对正的", deps, ["steps[insert].aligned_by"])]
     items = [guarded(iid, step.id, title, deps, lambda p=p: _locating_item(sess, step, p, iid, title, deps)) for p in pins]
     k = min(range(len(items)), key=lambda i: (FAIL, UNCHECKED, PASS).index(items[i].status))
     if len(pins) > 1:
@@ -337,8 +337,10 @@ def _locating_item(sess: Session, step: Step, ins: Step, iid: str, title: str, d
         if second is None or "error" in second:
             return unchecked(iid, step.id, title, "它要靠销或螺丝带着的件挡住，能晃多少算不出：" + (second or {}).get("error", "有件不能用"), deps)
         if not second["unbounded"] and margins(second)["margin_mm"] >= 0:
-            return unchecked(iid, step.id, title, "要靠 " + "、".join(pkg.parts[n].label for n in ([n for n in second["stopped_by"] if n in wobbly] or sorted(wobbly))) +
-                             " 挡住，可它只是被销或螺丝带着，没写靠什么固定，会不会一起动没算。确实装牢的，写上靠什么（卡扣、胶）", deps, ["secured_by", "installed"])
+            stops = [n for n in second["stopped_by"] if n in wobbly] or sorted(wobbly)
+            put = [f"steps.{s.id}.secured_by" for s in pkg.steps if s.action == "place" and s.part in stops]
+            return unchecked(iid, step.id, title, "要靠 " + "、".join(pkg.parts[n].label for n in stops) +
+                             " 挡住，可它只是被销或螺丝带着，没写靠什么固定，会不会一起动没算。确实装牢的，写上靠什么（卡扣、胶）；是销或螺丝本身的，在后面写明它已经装好", deps, [*put, "steps[state].installed"])
         margins(play)
     lead = pkg.spec_dim(pkg.standard, pkg.parts[ins.part].spec, "tip_chamfer", f"standard_parts.{pkg.parts[ins.part].spec}")
     if not play["unbounded"] and worst["margin_mm"] + (lead.lo if lead else LEAD_GUESS) >= 0:
