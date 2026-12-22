@@ -21,12 +21,17 @@ export interface Book {
   gears?: Gear[];
   /** 靠没量准的尺寸定位的件 */
   stackups?: Stackup[];
+  /** 哪边朝上、舵机用几伏、线怎么走：查动作才用 */
+  up?: Vec3;
+  volts?: number;
+  wires?: Wire[];
 }
 interface Stackup { id: string; label?: string; moves: string | string[]; relative_to: string; [k: string]: unknown }
+export interface Wire { id: string; points?: { on: string; at: Vec3; [k: string]: unknown }[]; [k: string]: unknown }
 interface Pack {
   schema: string;
   name?: string;
-  parts: Record<string, { file: string; sha256: string; kind?: string; label?: string; model?: string; spec?: string }>;
+  parts: Record<string, { file: string; sha256: string; kind?: string; label?: string; model?: string; spec?: string; mass_g?: unknown; density_gcm3?: unknown }>;
   holes?: { id: string; from: Vec3; to: Vec3 }[];
   steps?: { installed?: string[]; part?: string; with?: string[] }[];
   joints?: Joint[];
@@ -64,12 +69,15 @@ export async function findPackage(files: File[]): Promise<Found | null> {
 
 const shaOf = async (f: File) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', await f.arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
-/** 装完以后在上面的件。成组的螺丝写的是组名 */
-function installed({ parts, steps = [] }: Pack): string[] {
+/** 装完以后在上面的件。成组的螺丝写的是组名。步骤里没写，关节、齿轮、线用到的也算：漏了它就是另一台机器 */
+function installed({ parts, steps = [], joints = [], fixed = [], gears = [], wires = [] }: Pack & Partial<Book>): string[] {
   const all = Object.keys(parts);
+  const turns = [...joints.flatMap((j) => [j.base, ...j.moves]), ...fixed, ...gears.flatMap(bothOf), ...wires.flatMap((w) => (w.points ?? []).map((q) => q.on))];
+  const none = turns.filter((id) => !Object.hasOwn(parts, id));
+  if (none.length) throw new PackError(`关节、齿轮或线用到的件，零件表里没有：${[...new Set(none)].slice(0, 3).join('、')}`);
   const on = new Set(steps.flatMap((s) => [...(s.installed ?? []), ...(s.with ?? []), ...(s.part ? [s.part] : [])]));
   const some = all.filter((id) => on.has(id) || on.has(id.split('#')[0]));
-  return some.length ? some : all;
+  return some.length ? all.filter((id) => some.includes(id) || turns.includes(id)) : all;
 }
 /** 每个件是哪个文件：照指纹认，改过名也认得；缺一个都不开 */
 export async function filesFor(pack: Pack, files: File[]): Promise<{ id: string; file: File }[]> {
@@ -86,8 +94,9 @@ export async function filesFor(pack: Pack, files: File[]): Promise<{ id: string;
 /** 零件都读好了，换成这一页要记的那几样 */
 export function benchOf(pack: Pack, motion: Motion | null, read: { id: string; features: Features; mesh: string }[], count: number): Kept {
   const parts = read.map(({ id, features, mesh }): BenchPart => {
-    const { label, kind, model, spec } = pack.parts[id];
-    return { id, name: label || id, kind: kind ?? 'printed', features, mesh, ...((model || spec) && { extra: { ...(model && { model }), ...(spec && { spec }) } }) };
+    const { label, kind, model, spec, mass_g, density_gcm3 } = pack.parts[id];
+    const extra = Object.fromEntries(Object.entries({ model, spec, mass_g, density_gcm3 }).filter(([, v]) => v !== undefined));
+    return { id, name: label || id, kind: kind ?? 'printed', features, mesh, ...(Object.keys(extra).length && { extra }) };
   });
   const on = (id: string) => read.some((r) => r.id === id);
   const joints = (pack.joints ?? []).flatMap((j): OwnJoint[] => {
@@ -105,9 +114,9 @@ export function benchOf(pack: Pack, motion: Motion | null, read: { id: string; f
     const h = pack.holes?.find((x) => x.id === w.axis_hole);
     return h ? { ...w, axis: { point: h.from, dir: sub(h.to, h.from) } } : null;
   };
-  const { standard_parts, fit_rules, rules, stackups } = pack as Pack & Partial<Book>;
+  const { standard_parts, fit_rules, rules, stackups, up, volts, wires } = pack as Pack & Partial<Book>;
   const gears = (pack as Partial<Book>).gears?.flatMap((g) => { const [a, b] = [hole(g.a), hole(g.b)]; return a && b ? [{ ...g, a, b }] : []; });
-  const book: Book = { name: pack.name || '装配包', ...(standard_parts && { standard_parts }), ...(fit_rules !== undefined && { fit_rules }), ...(rules !== undefined && { rules }), ...(gears?.length && { gears }), ...(stackups?.length && { stackups }) };
+  const book: Book = { name: pack.name || '装配包', ...(standard_parts && { standard_parts }), ...(fit_rules !== undefined && { fit_rules }), ...(rules !== undefined && { rules }), ...(gears?.length && { gears }), ...(stackups?.length && { stackups }), ...(up && { up }), ...(volts !== undefined && { volts }), ...(wires?.length && { wires }) };
   return { parts, table: start({ pieces: read.map(({ id, features }) => ({ id, features, pose: HERE })), held: null, steps: [], book }), own: start(own), count: { current: count } };
 }
 
@@ -148,4 +157,14 @@ export function notAsked(t: Table, ids: string[], nameOf: (id: string) => string
     ...stackups.filter((s) => { const now = movesOf(s).filter((id) => ids.includes(id)); return has(asked.stackups, s) && !said(now.slice(0, 1)).here; })
       .map((s) => `「${s.label || movesOf(s).filter((id) => ids.includes(id)).map(nameOf).join('、')}」的位置靠没量准的尺寸，后来放的件会不会碰着它，没查`),
   ];
+}
+
+/** 只有查动作才用的。线的走法按画的位置写：件拿走了、挪开了，走法就不算数，只留线长，引擎报「没写走线点」 */
+export function strainFor(t: Table, ids: string[]): Pick<Book, 'up' | 'volts' | 'wires'> {
+  const { up, volts, wires } = t.book ?? {};
+  const still = ids.every(stillIn(t, ids));
+  return {
+    ...(up && { up }), ...(volts !== undefined && { volts }),
+    ...(wires?.length && { wires: wires.map((w) => { const { points, ...rest } = w; return points && still && points.every((p) => ids.includes(p.on)) ? w : rest; }) }),
+  };
 }

@@ -2,7 +2,7 @@
 import type { Known } from '../assemble/ask';
 import { type Round, isRound } from '../assemble/features';
 import { find } from '../assemble/mate';
-import { bookFor } from '../assemble/package';
+import { bookFor, strainFor } from '../assemble/package';
 import { HERE, placed, turned, unit } from '../assemble/pose';
 import { type Table, groupOf } from '../assemble/table';
 import type { Servo } from '../assemble/library';
@@ -251,7 +251,7 @@ export function askMove(t: Table, own: Own, parts: Known[], servos: Record<strin
       steps: [{ id: '1', action: 'state', installed: ids }],
       joints, poses: Object.fromEntries(Object.entries(own.poses).map(([k, a]) => [k, clean(a)])),
       fixed: own.fixed.filter((id) => ids.includes(id) && !joints.some((j) => j.moves.includes(id))),
-      ...rest, ...((used.length || said) && { standard_parts: { ...said, ...Object.fromEntries(used.map((s) => [s, servos[s]])) } }),
+      ...rest, ...strainFor(t, ids), ...((used.length || said) && { standard_parts: { ...said, ...Object.fromEntries(used.map((s) => [s, servos[s]])) } }),
     },
     motion: { ...own.motion, rows: own.motion.rows.map((r) => ({ ...r, to: to(r.to) })), ...(own.motion.start !== undefined && { start: to(own.motion.start) }) },
   };

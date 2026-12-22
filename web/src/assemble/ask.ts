@@ -60,8 +60,8 @@ export interface Known {
   library?: string;
   extra?: Extra;
 }
-/** 装配包里写的：画得准不准、什么规格。照抄着交 */
-export interface Extra { model?: string; spec?: string }
+/** 装配包里写的：画得准不准、什么规格。照抄着交；重量只在查动作时交 */
+export interface Extra { model?: string; spec?: string; mass_g?: unknown; density_gcm3?: unknown }
 
 /** 正在对、还没记的那个件当成下一步 */
 export const withHeld = (t: Table): Step[] => (t.held ? [...t.steps, { ...t.held, n: t.steps.length + 1 }] : t.steps);

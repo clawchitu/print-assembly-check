@@ -310,8 +310,7 @@ describe('打开装配包', () => {
   const pack = (label: string, names: string[]) => new File([JSON.stringify({
     schema: 'pac.assembly/2', name: label,
     parts: Object.fromEntries(names.map((n) => [n, { file: `${n}.step`, sha256: createHash('sha256').update(`文件 ${n}`).digest('hex'), label: `${n} 件`, kind: 'printed', ...(n === 'nail' && { model: 'schematic' }) }])),
-    joints: [{ id: 'shoulder', label: '肩', axis: { point: [0, 0, 0], dir: [0, 0, 1] }, base: 'foot', moves: ['arm'], drawn: 10, limits: [-90, 90] }],
-    poses: { 举: { shoulder: 60 } },
+    ...(names.includes('arm') && { joints: [{ id: 'shoulder', label: '肩', axis: { point: [0, 0, 0], dir: [0, 0, 1] }, base: 'foot', moves: ['arm'], drawn: 10, limits: [-90, 90] }], poses: { 举: { shoulder: 60 } } }),
   })], 'assembly.json');
   const steps = (names: string[]) => names.map((n) => new File([`文件 ${n}`], `${n}.step`));
   const drop = (...files: File[]) => fireEvent.change(document.querySelector('input[type=file]')!, { target: { files } });

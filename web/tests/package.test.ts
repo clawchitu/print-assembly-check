@@ -35,6 +35,18 @@ describe('照包里写的来', () => {
     expect(table.joints).toEqual(real.joints.map(plain));
     expect([table.poses, table.gears, table.standard_parts]).toEqual([real.poses, real.gears, real.standard_parts]);
   });
+  it('重量、朝上、电压、线：包里写了的照样交；件挪开了，线的走法不算数', async () => {
+    const wires = [{ id: 'w', label: '线', length: { value: 300, source: 'measured' }, points: [{ on: 'link_a_l', at: [0, 0, 0] }] }];
+    const mass_g = { value: 31.2, source: 'measured' };
+    const pack = { ...real, up: [0, 0, 1], volts: 6, wires, parts: { ...real.parts, link_a_l: { ...real.parts.link_a_l, mass_g }, link_a_r: { ...real.parts.link_a_r, density_gcm3: mass_g } } };
+    const { parts, t, own } = await open(pack);
+    const { table } = askMove(t, own, parts, {})!;
+    expect(table).toMatchObject({ up: [0, 0, 1], volts: 6, wires });
+    const row = (id: string) => (table.instances as any[]).find((x) => x.id === id);
+    expect([row('link_a_l').mass_g, row('link_a_r').density_gcm3]).toEqual([mass_g, mass_g]);
+    const at = { ...t, pieces: t.pieces.map((p) => ({ ...p, pose: moved(p.pose, [5, 0, 0]) })) };
+    expect((askMove(at, own, parts, {})!.table.wires as any[])[0]).toEqual({ id: 'w', label: '线', length: wires[0].length });
+  });
   it('件挪开了，轴跟着件走，齿轮那几条不带', async () => {
     const { parts, t, own } = await open();
     const at = { ...t, pieces: t.pieces.map((p) => ({ ...p, pose: moved(p.pose, [5, 0, 0]) })) };
@@ -117,6 +129,15 @@ describe('对文件', () => {
   it('照指纹认，改过名也认得；没装上的件不要；成组的都算', async () => {
     const got = await filesFor(pack as any, [step('改过名.step', 'A'), step('b1.step', 'B')]);
     expect(got.map((x) => [x.id, x.file.name])).toEqual([['a', '改过名.step'], ['b#1', 'b1.step'], ['b#2', 'b1.step']]);
+  });
+  it('步骤里没写、关节会动的件也要：缺文件不开，给了就和关节一起打开', async () => {
+    const turn = { ...pack, steps: [{ id: '1', action: 'state', installed: ['a'] }], joints: [{ id: 'j', axis: { point: [0, 0, 0], dir: [0, 0, 1] }, base: 'a', moves: ['spare'] }] };
+    await expect(filesFor(turn as any, [step('a.step', 'A')])).rejects.toThrow('有 1 个零件文件没找到，或者和 assembly.json 写的不是同一版：s.step');
+    const got = await filesFor(turn as any, [step('a.step', 'A'), step('s.step', 'S')]);
+    expect(got.map((x) => x.id)).toEqual(['a', 'spare']);
+    const own = (benchOf(turn as any, null, got.map(({ id }) => ({ id, features, mesh: id })), 1).own as History<Own>).now;
+    expect(own.joints.map((j) => [j.base, j.moves])).toEqual([['a', ['spare']]]);
+    await expect(filesFor({ ...turn, fixed: ['没有'] } as any, [step('a.step', 'A')])).rejects.toThrow('零件表里没有：没有');
   });
   it('缺文件、换了版本：说是哪几个', async () => {
     await expect(filesFor(pack as any, [step('a.step', '改过'), step('b1.step', 'B')])).rejects.toThrow('有 1 个零件文件没找到，或者和 assembly.json 写的不是同一版：a.step');
