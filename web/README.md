@@ -49,7 +49,7 @@ npm run add-compare -- compare.json
 
 地址是 `/assemble`，网站上没有指过去的链接。现在只有样例第 14 步的零件：把件拖到一起，孔对孔、面贴面会吸上，一步一步记下来。还没接引擎，记下的每一步都是未查；也不能放自己的零件、不能存。窄屏不能拼。
 
-- 位置只由 `pac features` 量的特征算（`src/assemble/mate.ts`，双精度，不经过网格）。认不准的地方（`certain: false`）不自动吸。
+- 位置只由 `pac features` 量的特征算（`src/assemble/mate.ts`，双精度，不经过网格）。认不准的地方（`certain: false`）不自动吸，要人点「用它对位」或者在「对位…」里选。
 - 吸上以后没定的几样（插多深、转多少……）照实写着，记下时算人摆的，不当成定了。
 - 装在一起的几个件只能一起挪，还不能整摊再去对别的件。
 - 样例零件 `public/parts/walle_step14.json` 由 `tools/export_parts.py` 写出来，用法在文件头上。

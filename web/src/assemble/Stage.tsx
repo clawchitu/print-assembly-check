@@ -5,7 +5,7 @@ import type { PartGeometry } from '../three/loader';
 import { type Insets, Viewer, basis } from '../three/viewer';
 import { NoStage } from '../ui/NoStage';
 import { Overlay } from './Overlay';
-import { type Cam, type Drag, type Target, AROUND, depthNow, dragTo, grab, rank, targetsFor } from './near';
+import { type Cam, type Drag, type Near, type Target, AROUND, depthNow, dragTo, grab, rank, targetsFor } from './near';
 import { add } from './pose';
 import { type Table, groupOf, pieceOf } from './table';
 
@@ -24,6 +24,9 @@ export interface StageProps {
   onDrop: (t: Table) => void;
   /** 有一处没记下来就去拖别的件 */
   onBusy: () => void;
+  onUse: (n: Near) => void;
+  /** 「对位…」清单里指着的那一处 */
+  point: { instance: string; feature: string } | null;
   /** 先拖它试试 */
   hint: { id: string; text: string } | null;
 }
@@ -51,7 +54,7 @@ export function Stage(p: StageProps) {
     }
     v.onLost = () => setBad(true);
     v.onRestored = () => setBad(false);
-    v.canvas.setAttribute('aria-label', '台上的零件');
+    v.canvas.setAttribute('aria-label', '台上的零件。不想拖，可以用左边每一行的「对位…」');
     setViewer(v);
     const off = v.onRender(redraw);
     return () => {
