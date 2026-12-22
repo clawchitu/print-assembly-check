@@ -127,6 +127,45 @@ def _wheels(pkg: Package, gear: dict, pins: list[Step]) -> tuple[Wheel, Wheel, b
     return a, b, plane
 
 
+def meshing(pkg: Package, gear: dict) -> dict[str, bd.Shape]:
+    """{part: the toothed piece of its wheel on the side of the other one}, where the package has it. Empty unless the models bear out
+    what is said: teeth of the pitch and as far out as described, on both, that reach into each other."""
+    said = [gear[k] for k in "ab"]
+    if any(pkg.parts[w["part"]].model != "exact" or not pkg.parts[w["part"]].usable for w in said):
+        return {}
+    p, d = axis_line(pkg, said[0])
+    if d.cross(axis_line(pkg, said[1])[1]).length > 1e-3:
+        return {}
+    plane, wheels = bd.Plane(origin=p, z_dir=d), []
+    for w in said:
+        q = plane.to_local_coords(axis_line(pkg, w)[0])
+        wheels.append(Wheel(w["part"], w["teeth"], geom.to_local(plane, pkg.parts[w["part"]].shape), q.X, q.Y, 0.0, None, True))
+    a, b = wheels
+    m, tips = gear["module"], [gear["module"] * (w.teeth / 2 + gear["addendum_coef"]) for w in wheels]
+    boxes = [w.shape.bounding_box() for w in wheels]
+    low, high = max(x.min.Z for x in boxes), min(x.max.Z for x in boxes)
+    if not 1e-3 < math.hypot(b.x - a.x, b.y - a.y) < sum(tips) or high - low < 0.01:
+        return {}
+    for k in sorted(range(HEIGHTS), key=lambda k: abs(k - HEIGHTS // 2)):
+        z = low + (high - low) * (k + 0.5) / HEIGHTS
+        cuts = [_teeth(w, o, m, z) for w, o in ((a, b), (b, a))]
+        if all(c.right and abs(c.tip - tip) <= TIP_TOL for c, tip in zip(cuts, tips)):
+            break
+    else:
+        return {}
+    out = {}
+    for w, o, cut, tip in zip((a, b), (b, a), cuts, tips):
+        lo, hi = _toothed(w, o, m, cut, z)
+        if hi - lo < 0.01:
+            return {}
+        way, far = math.degrees(math.atan2(o.y - w.y, o.x - w.x)), 2 * tip
+        side = far * math.tan(math.radians(TIP_ANGLE))
+        wedge = bd.extrude(bd.make_face(bd.Polyline((0, 0), (far, -side), (far, side), (0, 0))), hi - lo)
+        piece = geom.cylinder_z(tip + TIP_TOL, lo, hi, w.x, w.y) & (bd.Pos(w.x, w.y, lo) * bd.Rot(0, 0, way) * wedge)
+        out[w.part] = plane.from_local_coords(bd.Compound(piece.solids()))
+    return out
+
+
 @dataclass
 class Cut:
     """What a cut across a wheel shows on the side of the other wheel."""

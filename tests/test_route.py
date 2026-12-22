@@ -293,12 +293,29 @@ def test_teeth_that_work_together_are_not_beside_the_way(tmp_path):
     gap = r["passage"].margin["value"]
     i = put(tmp_path / "said", {"one": one}, two, said)["passage"]
     assert gap < 1 and i.status == PASS and "一对齿轮" in i.summary and i.details["teeth_of"] == [{"part": "one", "of": "me"}]
+    # an arm of what moves beside the wheel that stands there
+    arm = two + box(AT - 2, AT + 13, -12, -7.3, 0, 8) + box(AT + 10, AT + 14, -12, 0, 8, 10)
+    assert put(tmp_path / "moving arm", {"one": one}, arm, said)["passage"].margin["value"] == pytest.approx(0.32, abs=0.02)
     # an arm of the same part beside the other wheel, and a cap on it over the teeth: neither is a tooth
     arm = one + box(AT - 2, AT + 23, -12, -7.3, 0, 8) + box(AT - 2, AT + 2, -12, 0, 0, 4)
     assert put(tmp_path / "arm", {"one": arm}, two, said)["passage"].margin["value"] == pytest.approx(0.43, abs=0.02)
     boss = one + cyl(4.8, 8, 12, AT, 0)
     i = put(tmp_path / "boss", {"one": boss}, two, said)["passage"]
     assert i.status == FAIL and i.margin["value"] == pytest.approx(0.5, abs=0.02)
+
+
+def test_what_is_only_said_to_be_a_pair_of_gears_still_counts(tmp_path):
+    """Two blocks, and two wheels with another number of teeth than is said: the models do not bear it out."""
+    def said(teeth, x):
+        def change(d):
+            d["gears"] = [{"id": "g", "module": 1.0, "pressure_angle": 20, "addendum_coef": 1.0, "a": {"part": "w", "teeth": teeth, "axis": {"point": [x, 0, 0], "dir": [0, 0, 1]}},
+                           "b": {"part": "me", "teeth": 12, "axis": {"point": [x + 12 if teeth != 12 else x - 10, 0, 0], "dir": [0, 0, 1]}}}]
+        return change
+    for name, change in (("plain", None), ("said", said(12, AT + 10))):
+        i = put(tmp_path / name, {"w": wall(5.3, 9, z0=0, z1=10, y0=-2, y1=2)}, block(), change)["passage"]
+        assert i.status == FAIL and i.margin["value"] == pytest.approx(0.3, abs=0.01) and not i.details["teeth_of"]
+    i = put(tmp_path / "teeth", {"w": wheel(AT, 7, 0, 8, 2.5, 0)}, wheel(AT + 12, 7, 0, 8, 1.05, 15), said(11, AT))["passage"]
+    assert i.status == FAIL and not i.details["teeth_of"]
 
 
 @pytest.mark.parametrize("way, drops", [([0, -1, 0], (-0.2, 0)), ([1, 0, 0], (-0.2,)), ([-1, 0, 0], (-0.2,))])

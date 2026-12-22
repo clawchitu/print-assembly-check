@@ -17,7 +17,7 @@ from OCP.BRepAdaptor import BRepAdaptor_Surface
 from . import geom, motion
 from .core import FAIL, PASS, UNCHECKED, Item, _bad_parts, advice, failed, guarded, unchecked
 from .evidence import Evidence, anchor, computed_limit, design_limit, engine_limit, measured
-from .gears import axis_line
+from .gears import meshing
 from .holes import POSITION_TOL
 from .package import Package, Step
 from .rough import KIND_ZH, MODEL_SLACK
@@ -231,29 +231,31 @@ class Route:
             self.parts[name] = motion.Part(shape, self.bodies[name])
         return name if self.bodies[name].solids else None
 
-    def without_teeth(self, m: str, f: str, name: str) -> str | None:
-        """The standing part (`name`: what is left of it already) without the ring in which the teeth of the two reach into each other.
-        How deep they do is what `gears` is about."""
+    def without_teeth(self, m: str, f: str, name: str) -> list[tuple[str, str]] | None:
+        """Which pairs of what is left of the two are to be looked at instead of (m, name), when they are a pair of gears by the
+        description and by their models: how deep the teeth reach into each other is what `gears` is about. The toothed piece of
+        one wheel is left out, then that of the other: so all is seen but the one against the other. None: they are no such pair."""
         for g in self.pkg.gears:
-            if {g["a"]["part"], g["b"]["part"]} != {m, f}:
+            if {g["a"]["part"], g["b"]["part"]} != {m, f} or not (cut := {n: geom.to_local(self.plane, s) for n, s in self._meshing(g).items()}):
                 continue
-            w = g["a"] if g["a"]["part"] == f else g["b"]
-            p, d = axis_line(self.pkg, w)
-            q = self.plane.to_local_coords(p)
-            along = (self.plane.to_local_coords(p + d) - q).normalized()
-            spans = [(-_out(self.shapes[n], -along) - q.dot(along), _out(self.shapes[n], along) - q.dot(along)) for n in (m, f)]
-            lo, hi = max(a for a, _ in spans), min(b for _, b in spans)
-            if hi - lo > SEATED:
-                ring = bd.Plane(origin=q + along * lo, z_dir=along).location * bd.Cylinder(
-                    g["module"] * (w["teeth"] / 2 + g["addendum_coef"]) + SEATED, hi - lo, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
-                return self._less(name, f"{name} less teeth of {m}", [ring])
-        return name
+            pairs = (m, self._less(name, f"{name} less teeth of {m}", [cut[f]])), (self._less(m, f"{m} less teeth of {f}", [cut[m]]), name)
+            return [p for p in pairs if all(p)]
+        return None
 
-    def apart_from_fits(self, m: str, f: str, name: str) -> tuple[list[tuple[str, str]], list[float]]:
+    def _meshing(self, gear: dict) -> dict[str, bd.Shape]:
+        if gear["id"] not in self._pairs_of_gears:
+            self._pairs_of_gears[gear["id"]] = meshing(self.pkg, gear)
+        return self._pairs_of_gears[gear["id"]]
+
+    @cached_property
+    def _pairs_of_gears(self) -> dict[str, dict[str, bd.Shape]]:
+        return {}
+
+    def apart_from_fits(self, m: str, f: str, names: tuple[str, str]) -> tuple[list[tuple[str, str]], list[float]]:
         """A round place of one part that ends up in a round hole of the other, on one axis along the way, and no looser than what
         `fit_rules.slip_max_clearance` says of a sliding fit (0.4 mm on the diameter unless the package says otherwise, estimated; the same
         limit by which the fits of pins are judged): how much room is there is a matter of fits. Which pairs of what is left of the two are to be
-        looked at instead of (m, name), and the room of the fits. For every fit either the wall of its hole is left out or what
+        looked at instead of `names`, what is left of them already, and the room of the fits. For every fit either the wall of its hole is left out or what
         is on its axis, each way once: so all is seen of both but that wall against what is in the hole."""
         fits: dict = {}
         for inner, outer in ((m, f), (f, m)) if not self.rough(m, f) else ():
@@ -265,7 +267,7 @@ class Route:
                             min(h.z1, s.z1) - max(h.z0, s.z0) >= FIT_DEPTH):
                         fits.setdefault((inner, *(round(v, 4) for v in (h.diameter, s.diameter, h.x, h.y))), []).append((outer, h, s))
         if not 0 < len(fits) <= FITS_MAX:
-            return [(m, name)], []
+            return [names], []
         more, options = self.pkg.rules["passage_min"], []
         for (inner, *_), rows in fits.items():
             walls, (lo, hi) = [], self.bodies[inner].box
@@ -275,7 +277,7 @@ class Route:
             options.append(((outer, walls), (inner, [geom.cylinder_z(s.diameter / 2 + SEAT_SKIN, lo[2] - 1, hi[2] + 1, s.x, s.y)])))
         out = []
         for k, chosen in enumerate(itertools.product(*options)):
-            pair = [self._less(n, f"{n} without its fits, {k}, {m} {f}", cuts) if (cuts := [c for w, cs in chosen if w == p for c in cs]) else n for p, n in ((m, m), (f, name))]
+            pair = [self._less(n, f"{n} without its fits, {k}, {m} {f}", cuts) if (cuts := [c for w, cs in chosen if w == p for c in cs]) else n for p, n in zip((m, f), names)]
             if all(pair):
                 out.append(tuple(pair))
         return out, [(h.diameter - s.diameter) / 2 for rows in fits.values() for _, h, s in rows]
@@ -513,18 +515,20 @@ def _passage_item(r: Route, iid: str, title: str, deps: list[str]) -> Item:
             bound = r.room_proof(m, f, limit)
             if bound.status == PASS:
                 continue
-            of = f
+            pairs = [(m, f)]
             if not r.side:              # what it ends up resting on, and the teeth it works with, are not beside the way
                 if (of := r.over(m, f)) != f:
                     rests.append((m, f))
-                if of and (less := r.without_teeth(m, f, of)) != of:
-                    of = less
+                    pairs = [(m, of)] if of else []
+                if of and (apart := r.without_teeth(m, f, of)) is not None:
+                    pairs = apart
                     teeth.append((m, f))
-                if not of or of != f and (bound := r.room_proof(m, of, limit)).status == PASS:
-                    continue
-            pairs, round_ = ([(m, of)], []) if r.side else r.apart_from_fits(m, f, of)
-            if round_:
-                fits.append({"part": f, "of": m, "gap_mm": round(min(round_), 3)})
+                if pairs != [(m, f)]:
+                    pairs = [p for p in pairs if r.room_proof(*p, limit).status != PASS]
+                split = [r.apart_from_fits(m, f, p) for p in pairs]
+                if split and split[0][1]:
+                    fits.append({"part": f, "of": m, "gap_mm": round(min(split[0][1]), 3)})
+                    pairs = [p for ps, _ in split for p in ps]
                 bounds = [(p, b) for p in pairs if (b := r.room_proof(*p, limit)).status != PASS]
                 if not bounds:
                     continue
