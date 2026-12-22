@@ -60,8 +60,16 @@ describe('一条说的是哪里', () => {
     const s = buildScene(m, 2, 1, m.issues[0]);
     expect(s.parts.filter((p) => p.role === 'fail').map((p) => p.name)).toEqual(['palm']);
     expect(part(s, 'palm').offset).toEqual([0, 7, 0]);
-    expect(evidenceOf(m, m.issues[0])!.rows.map((r) => r.map((c) => c.text))).toEqual([['转接板', '9.00 mm', '模型不准，不算'], ['手臂', '7.00 mm', '挡住了']]);
+    expect(evidenceOf(m, m.issues[0])!.rows.map((r) => r.map((c) => c.text))).toEqual([['螺丝 碰到 转接板', '9.00 mm', '模型不准，不算'], ['手掌 碰到 手臂', '7.00 mm', '挡住了']]);
     expect(buildScene(m, 2, 1, m.issues[1]).labels[0].at).toEqual([25, 12, 5]);
+  });
+  it('先后是两个件碰到同一个件：两行写出是谁碰的，不会看着自相矛盾', () => {
+    const rows = (of: string) => {
+      const m = buildModel(arm([item('2a.path', '2a', '2', 'fail', { category: 'cannot_assemble', details: { first_contact: { part: 'arm', of: 'screw', remaining_mm: 9 }, blocked_by: { part: 'arm', of, remaining_mm: 7 } } })]));
+      return evidenceOf(m, m.issues[0])!.rows.map((r) => r[0].text);
+    };
+    expect(rows('palm')).toEqual(['螺丝 碰到 手臂', '手掌 碰到 手臂']);
+    expect(rows('screw')).toEqual(['手臂', '手臂']);
   });
   it('看到位后碰不碰时，画的是到位的样子，不停在半路', () => {
     const m = buildModel(arm([

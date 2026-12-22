@@ -29,9 +29,11 @@ export interface IssueCardProps {
   footer?: ReactNode;
   /** 只写最要紧的：一句原因和不用重打的办法 */
   brief?: boolean;
+  /** 没查的原因上面已经写了 */
+  noReason?: boolean;
 }
 
-export function IssueCard({ model, issue, open, onToggle, same = [issue], onPick, footer, brief }: IssueCardProps) {
+export function IssueCard({ model, issue, open, onToggle, same = [issue], onPick, footer, brief, noReason }: IssueCardProps) {
   const id = useId();
   return (
     <section className={issue.status === 'fail' ? 'issue bad' : 'issue'} data-issue={issue.id}>
@@ -55,19 +57,20 @@ export function IssueCard({ model, issue, open, onToggle, same = [issue], onPick
             ))}
           </p>
         )}
-        {open && <IssueBody model={model} issue={issue} brief={brief} footer={footer} />}
+        {open && <IssueBody model={model} issue={issue} brief={brief} footer={footer} noReason={noReason} />}
       </div>
     </section>
   );
 }
 
-export function IssueBody({ model, issue, brief, footer }: { model: Model; issue: Issue; brief?: boolean; footer?: ReactNode }) {
+/** noReason：没查的原因上面已经写了 */
+export function IssueBody({ model, issue, brief, footer, noReason }: { model: Model; issue: Issue; brief?: boolean; footer?: ReactNode; noReason?: boolean }) {
   const d = detailOf(model, issue);
   const quick = d.remedies.filter((r) => r.kind === 'no_reprint');
   return (
     <div className="issue-body">
       {issue.sub && !brief && <p className="small muted">{issue.sub}</p>}
-      {brief ? <p>{d.short}</p> : <Body parts={d.body} />}
+      {brief ? <p>{d.short}</p> : !noReason && <Body parts={d.body} />}
       {(brief ? quick : d.remedies).map((r, i) => (
         <div className="remedy" key={i}>
           <span className={r.kind === 'no_reprint' ? 'tag solid' : 'tag'}>{REMEDY_LABEL[r.kind]}</span>

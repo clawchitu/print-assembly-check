@@ -22,7 +22,9 @@ const count = (c: Comparison) => {
 const pair = (c: Comparison, id: string) => c.pairs.find((p) => p.id === id)!;
 const why = (c: Comparison) => c.stop.map((r) => r.text);
 const UNKNOWN = '引擎还写了别的要停的原因，这个页面不认识，用 pac compare 看原文';
-const DIRECTIONS = samples.flatMap((a) => samples.filter((b) => b !== a).map((b): [string, string] => [a.name, b.name]));
+// 整条手臂和单独一步不是同一套东西，入口页不让对比
+const subject = (s: { name: string }) => sampleBundle(s.name).report.package.name;
+const DIRECTIONS = samples.flatMap((a) => samples.filter((b) => b !== a && subject(b) === subject(a)).map((b): [string, string] => [a.name, b.name]));
 
 describe('公开样例', () => {
   it.each(DIRECTIONS)('%s → %s：有引擎的对比，和两份报告对得上，不露内部编号', (a, b) => {

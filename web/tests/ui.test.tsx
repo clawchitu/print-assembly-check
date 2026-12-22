@@ -24,7 +24,7 @@ describe('结论和问题卡', () => {
     const { container } = render(
       <>
         <Verdict model={m} step={14} />
-        <IssueList model={m} step={14} openId={m.issues.find((i) => i.status === 'fail')?.id ?? null} onOpen={() => {}} />
+        <IssueList model={m} step={14} openId={m.issues.find((i) => i.status === 'fail')?.id ?? null} onOpen={() => {}} onGroup={() => {}} />
       </>,
     );
     const t = container.textContent!;
@@ -37,9 +37,10 @@ describe('结论和问题卡', () => {
   });
 
   it('缺销径那份：8 条未查各有原因，画出来的勾只有「通过」那一组的', () => {
-    const { container } = render(<IssueList model={design('missing_pin_diameter')} step={14} openId={null} onOpen={() => {}} />);
+    const { container } = render(<IssueList model={design('missing_pin_diameter')} step={14} openId={null} onOpen={() => {}} onGroup={() => {}} />);
     const rows = container.querySelectorAll('.unchecked-row');
-    expect(rows).toHaveLength(8);
+    // 原因一样的合成一行，条数加起来还是 8
+    expect([...rows].map((r) => Number(/(\d+) 条$/.exec(r.textContent!)?.[1] ?? 1)).reduce((a, b) => a + b)).toBe(8);
     for (const r of rows) {
       expect(r.querySelector('[data-mark="unchecked"]')).toBeTruthy();
       expect(r.textContent).toContain('没查的原因：');
@@ -57,7 +58,7 @@ describe('结论和问题卡', () => {
   it('点标题展开、收起', () => {
     const m = design('original');
     const got: (string | null)[] = [];
-    render(<IssueList model={m} step={14} openId="14b.locating" onOpen={(i) => got.push(i?.id ?? null)} />);
+    render(<IssueList model={m} step={14} openId="14b.locating" onOpen={(i) => got.push(i?.id ?? null)} onGroup={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: /拆不出.*反向顶出/ }));
     fireEvent.click(screen.getByRole('button', { name: /难装.*定位/ }));
     expect(got).toEqual(['14c.removal', null]);

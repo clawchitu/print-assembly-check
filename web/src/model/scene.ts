@@ -94,20 +94,23 @@ export function partsOf(m: Model, i: Issue): string[] {
   return [...out];
 }
 
-/** focus：展开的那一条 */
-export function buildScene(m: Model, step: number, actionN: number, focus: Issue | null): SceneSpec {
+/** focus：展开的那一条，或者原因一样的一组 */
+export function buildScene(m: Model, step: number, actionN: number, focus: Issue | Issue[] | null): SceneSpec {
   const { assembly, meshes } = m.bundle;
   const actions = m.actions.filter((a) => a.step === step);
   const action = actions.find((a) => a.n === actionN) ?? actions[0];
   if (!action) return { parts: [], labels: [], axis: null, out: 0, missing: [], frame: [] };
   const raw = action.raw;
-  const items = focus ? [focus] : [];
+  const items = focus ? [focus].flat() : [];
+  const one = items.length === 1 ? items[0] : null;
   const whole = items.some(seenWhole);
 
   // 分开装的几摊各画各的，和引擎查的时候一样
   const lots = lotsOf(assembly);
-  const { there, brings } = lots.at.get(raw.id)!;
-  const present = whole ? lots.end : [...new Set([...there, ...brings])];
+  const { brings } = lots.at.get(raw.id)!;
+  // 一组里的几条可能在不同的几摊上：说到的都画出来，牌子不能指着没画的件
+  const doing = [raw, ...items.map((i) => m.actions.find((a) => a.raw.id === i.raw.step)?.raw)].flatMap((s) => (s ? [lots.at.get(s.id)!] : []));
+  const present = whole ? lots.end : [...new Set(doing.flatMap((l) => [...l.there, ...l.brings]))];
 
   const own = items.length && whole ? items : m.issues.filter((i) => i.raw.step === raw.id && !seenWhole(i));
   const roles = new Map<string, Role>();
@@ -132,7 +135,7 @@ export function buildScene(m: Model, step: number, actionN: number, focus: Issue
   if (!whole) for (const p of brings) if (p !== main) roles.set(p, contact?.of === p ? 'fail' : (roles.get(p) ?? 'new'));
 
   const about = new Set(items.filter((i) => i.status !== 'fail').flatMap((i) => partsOf(m, i)));
-  const stuck = whole ? HOME : stuckOffset(contact, raw, focus);
+  const stuck = whole ? HOME : stuckOffset(contact, raw, one);
   const way = wayOf(raw);
   // 「拆开看」：这一步里装上的件，各自朝来的方向退回去
   const back = new Map<string, Vec3>();
@@ -168,7 +171,7 @@ export function buildScene(m: Model, step: number, actionN: number, focus: Issue
   const frame = items.length ? items.flatMap((i) => partsOf(m, i)) : [...brings, ...holeParts(raw.through), ...holeParts(raw.for_holes), ...(raw.located_by ?? []), ...[raw.part, raw.to].filter((p) => p !== undefined)];
   // 停在半路的件，牌子跟着它走，不指它该到的那个空地方
   const off = (p: string): Vec3 => (!whole && brings.includes(p) ? stuck : HOME);
-  const labels = focus ? labelsOf(m, focus, off) : [];
+  const labels = one ? labelsOf(m, one, off) : groupLabels(m, items, off);
   const axis = axisOf(m, action, actions, whole ? items : []);
   const seen = [...new Set(frame)].filter((p) => present.includes(p));
   const boxes = (seen.length ? seen : present).flatMap((p) => (meshes[p]?.box ? [meshes[p].box.map((v) => add(v, off(p))) as [Vec3, Vec3]] : []));
@@ -298,4 +301,13 @@ function spotOn(m: Model, part: string, step?: RawStep): Vec3 | null {
   const { dir } = step.axis;
   const half = dir.reduce((sum, d, i) => sum + (Math.abs(d) * (hi[i] - lo[i])) / 2, 0) / Math.hypot(...dir);
   return add(c, dir, -half / Math.hypot(...dir));
+}
+
+/** 原因一样的一组：每个件指一次，最多三个，多的写在最后一块牌子上 */
+const MOST = 3;
+function groupLabels(m: Model, items: Issue[], off: (part: string) => Vec3): Label[] {
+  const first = new Map<string, Label>();
+  for (const i of items) for (const l of pointAt(m, i, off)) if (!first.has(l.lines[0])) first.set(l.lines[0], { ...l, lines: [l.lines[0], '没查'] });
+  const all = [...first.values()];
+  return all.slice(0, MOST).map((l, k) => (k === MOST - 1 && all.length > MOST ? { ...l, lines: [l.lines[0], `没查，还有 ${all.length - MOST} 个件一样`] } : l));
 }

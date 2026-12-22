@@ -159,19 +159,40 @@
 .group-note {
   padding: 0 16px 6px 40px;
 }
-.unchecked-row {
+.unchecked-row + .unchecked-row {
+  border-top: 1px solid var(--line);
+}
+.unchecked-head {
   display: flex;
   gap: 10px;
-  padding: 6px 16px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 16px;
 }
-.unchecked-row > svg {
+.unchecked-head > svg {
   margin-top: 3px;
 }
-.unchecked-row > div {
+.unchecked-head > span:nth-child(2) {
+  display: grid;
   flex: 1;
+  min-width: 0;
 }
-.unchecked-row > span {
+.unchecked-head .on {
+  color: var(--ink);
+  font-weight: 600;
+}
+.unchecked-head > .small {
   padding-top: 2px;
+}
+.unchecked-row > .issue-body {
+  padding-left: 42px;
+}
+.unchecked-each {
+  padding: 0 0 8px 13px;
+}
+.unchecked-each h3 {
+  font-size: var(--fs-small);
+  font-weight: 400;
 }
 .caveat {
   padding: 4px 16px 8px;

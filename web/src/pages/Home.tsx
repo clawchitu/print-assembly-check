@@ -1,9 +1,10 @@
 import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import { type Model, buildModel, firstIssue } from '../model/model';
-import { buildScene } from '../model/scene';
+import { hasOverview } from '../model/overview';
+import { buildScene, wholeScene } from '../model/scene';
 import { headline, tally } from '../model/verdict';
 import { comparePath, go, parseRoute, reportPath } from '../route';
-import { Coverage, OtherSteps, Tallies } from '../ui/Verdict';
+import { Coverage, OtherSteps, Tallies, Whole } from '../ui/Verdict';
 import { Icon } from '../ui/icons';
 import { type Recent, dropRecent, readRecent } from './recent';
 import { Stage3D } from './Stage3D';
@@ -55,6 +56,9 @@ export function Home({ samples, offline }: { samples: Sample[]; offline: boolean
   // 第三个勾上时，换掉最早勾的
   const pick = (id: string) => setPicked((o) => (o.includes(id) ? o.filter((x) => x !== id) : [...o, id].slice(-2)));
   const order = samples.filter((s) => picked.includes(s.id));
+  // 整条手臂和单独一步不是同一套东西，对比出来全是「另一版没有这一条」
+  const subjects = order.map((s) => models.get(s.id)?.bundle.report.package.name);
+  const apart = !!subjects[0] && !!subjects[1] && subjects[0] !== subjects[1];
   const others = recent.filter((r) => !samples.some((s) => s.id === r.id));
   const shown = models.get(look ?? samples[0]?.id ?? '');
 
@@ -91,8 +95,8 @@ export function Home({ samples, offline }: { samples: Sample[]; offline: boolean
         </ul>
         {samples.length > 1 && (
           <div className="pick-bar">
-            <span className="muted">{order.length ? `已选 ${order.length} 版：${order.map((s) => s.name).join('、')}` : '勾两版可以对比。'}</span>
-            <button className="btn solid" disabled={order.length < 2} onClick={() => go(comparePath(order[0].id, order[1].id))}>
+            <span className="muted">{apart ? `「${order[0].name}」和「${order[1].name}」查的不是同一套东西，不能对比。` : order.length ? `已选 ${order.length} 版：${order.map((s) => s.name).join('、')}` : '勾同一套的两版可以对比。'}</span>
+            <button className="btn solid" disabled={order.length < 2 || apart} onClick={() => go(comparePath(order[0].id, order[1].id))}>
               <Icon name="compare" />对比这两版
             </button>
           </div>
@@ -122,7 +126,8 @@ function VersionCard({ sample, model }: { sample: Sample; model?: Model | null }
   return (
     <>
       <p><b>{model?.name ?? (model === null ? '现在取不到，点开再试' : '正在取…')}</b>　<span className="muted">{sample.name}{sample.note && `：${sample.note}`}</span></p>
-      {model && step != null && (
+      {model && hasOverview(model) && <div className="version-whole"><Whole model={model} size={16} /></div>}
+      {model && !hasOverview(model) && step != null && (
         <>
           <p><b>第 {step} 步　{headline(model, step)}</b></p>
           <Tallies list={tally(model, step)} size={16} />
@@ -135,19 +140,21 @@ function VersionCard({ sample, model }: { sample: Sample; model?: Model | null }
 
 function Preview({ model }: { model: Model }) {
   const step = firstIssue(model)?.step ?? 0;
-  // 这一步装完的样子
+  const whole = hasOverview(model);
+  // 查了整套的画整套，只查了一步的画这一步装完的样子
   const scene = useMemo(() => {
+    if (whole) return wholeScene(model);
     const last = model.actions.filter((a) => a.step === step).at(-1)?.n ?? 1;
     return { ...buildScene(model, step, last, null), labels: [] };
-  }, [model, step]);
+  }, [model, step, whole]);
   if (!scene.parts.length) return null;
   const stuck = scene.parts.some((p) => p.offset.some(Boolean));
   return (
     <figure className="home-preview">
       <div>
-        <Stage3D scene={scene} section={false} insets={{ top: 24, right: 24, bottom: 24, left: 24 }} viewKey="home" wide label={`${model.name} ${model.version} 第 ${step} 步的 3D 画面`} />
+        <Stage3D scene={scene} section={false} insets={{ top: 24, right: 24, bottom: 24, left: 24 }} viewKey={`home ${model.bundle.report.package.name}`} wide label={`${model.name} ${model.version} ${whole ? '整套' : `第 ${step} 步`}的 3D 画面`} />
       </div>
-      <figcaption className="muted">{model.version}　第 {step} 步{stuck ? '，销停在被挡住的地方' : '装完的样子'}</figcaption>
+      <figcaption className="muted">{model.version}　{whole ? '整套装完的样子' : `第 ${step} 步${stuck ? '，销停在被挡住的地方' : '装完的样子'}`}</figcaption>
     </figure>
   );
 }
