@@ -134,6 +134,10 @@ def test_what_people_are_told_is_what_is_drawn():
         for k in SAID.get(i.family, ()):
             for axis in AS_DRAWN[k]:
                 assert getattr(box_, axis.upper()) == pytest.approx(i.about[k]["value"], abs=1e-3), (i.id, k)
+        if i.family == "bearing":
+            assert [b.diameter for b in geom.bores(drawn(i))] == [pytest.approx(i.about["内径"]["value"], abs=1e-3)], i.id
+        if i.family == "nut":               # as narrow as the thread may be inside: D1 of 6H
+            assert [b.diameter for b in geom.bores(drawn(i))] == [pytest.approx({"m2": 1.567, "m2.5": 2.013, "m3": 2.459}[i.id.rsplit("-")[-1]], abs=1e-3)], i.id
         if i.family in ("tapping", "insert"):
             wide = i.size.get("head_diameter") or i.size["diameter"]
             assert (box_.X, box_.Z) == pytest.approx((wide["value"], i.size["length"]["value"]), abs=1e-3), i.id
@@ -155,6 +159,7 @@ def test_a_servo_is_drawn_as_it_is_said_to_be(name, dims):
     assert set(i.about) - dims.keys() <= {"插头插上、线弯过去，高出背面"}
     for k, f in dims.items():
         d = parse_dim(i.about[k], k)
+        assert d.lo <= d.value <= d.hi, k
         assert min(d.lo, d.value) - 1e-3 <= f(shape) <= max(d.hi, d.value) + 0.1, (k, f(shape))
 
 
