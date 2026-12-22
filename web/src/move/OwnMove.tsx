@@ -15,7 +15,7 @@ import type { Pivot } from './MoveStage';
 import { MoveTable, type Setting } from './MoveTable';
 import { deg } from './result';
 import { layoutOf } from './guess';
-import { EMPTY, type Own, addJoint, agree, alone, askMove, assign, dropJoint, editJoint, follow, followJoint, jointsOf, leadsOf, pivotsOf, ratioTo, scattered, standing, unset, unsure, withServo, writtenIn } from './own';
+import { EMPTY, type Own, addJoint, agree, alone, askMove, assign, dropJoint, editJoint, follow, followJoint, jointsOf, leadsOf, pivotsOf, ratioTo, scattered, standing, turnGuessed, unset, unsure, withServo, writtenIn } from './own';
 import { sayNow, useMove } from './useMove';
 
 export function OwnMove({ onSample }: { onSample: () => void }) {
@@ -140,11 +140,11 @@ function Mine({ up, list, over }: { up: Parts; list: BenchPart[]; over: boolean 
       ),
       side: (
         <JointSetup
-          key={setting.id} joint={setting} now={ownNow} picking={mode.picking} servos={servos} lost={lost} joints={works}
+          key={setting.id} joint={setting} turnGuessed={turnGuessed(table, own, setting)} now={ownNow} picking={mode.picking} servos={servos} lost={lost} joints={works}
           leads={leadsOf(own, setting.id)} led={own.joints.filter((x) => x.follows?.joint === setting.id).map((x) => x.label)}
           onAxis={(part) => { setSaid(''); setMode({ at: 'add', part }); }}
           onFollow={(to) => { const next = followJoint(table, own, setting.id, to, (part) => /齿轮|gear/i.test(nameOf(part))); put(next); const at = to ? writtenIn(own, setting.id) : []; setSaid(at.length ? `${at.map((n) => (n ? `第 ${n} 行` : '开始的姿势')).join('、')}里${setting.label}的角度去掉了，要拿回来就撤销` : ''); setMode({ ...mode, now: next.joints.find((x) => x.id === (to ?? setting.id))?.drawn ?? 0 }); }}
-          onRatio={(v) => put(ratioTo(own, setting.id, v))}
+          onRatio={(v) => put(ratioTo(table, own, setting.id, v))}
           onName={(label) => put(editJoint(own, setting.id, { label }))}
           onLimits={(limits) => put(editJoint(own, setting.id, { limits, from: { ...setting.from, limits: 'person' } }))}
           onServo={(id) => put(withServo(own, setting.id, id, numbers))}
@@ -189,7 +189,7 @@ function Mine({ up, list, over }: { up: Parts; list: BenchPart[]; over: boolean 
 
   const guessed = works.filter((j) => j.from.moves === 'guess');
   /** 跟着转多少是猜的，人没看过 */
-  const guessedTurn = works.filter((j) => j.follows && j.from.follows !== 'person');
+  const guessedTurn = works.filter((j) => turnGuessed(table, own, j));
   /** 查完了、可是要人看一眼的，先去哪个 */
   const see = guessed[0] ?? guessedTurn[0];
   const left = here.length < table.pieces.length ? table.pieces.length - here.length : 0;

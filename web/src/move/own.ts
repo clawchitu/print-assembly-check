@@ -20,7 +20,7 @@ export interface OwnJoint {
   /** 画的样子算几度，不写是 0 */
   drawn?: number;
   /** 自己不带动力，跟着别的关节转 */
-  follows?: { joint: string; /** 领头的转 1 度它转几度；null：还没说 */ ratio: number | null };
+  follows?: { joint: string; /** 领头的转 1 度它转几度；null：还没说 */ ratio: number | null; /** 人看过比例的时候，两根轴朝得一不一样（同向 1，反向 −1） */ way?: number };
   /** 标准件库里的编号 */
   servo?: string;
   from: { axis: 'person' | 'guess'; moves: 'person' | 'guess'; limits?: 'person' | 'guess'; follows?: 'person' | 'guess' };
@@ -253,11 +253,24 @@ export function followJoint(t: Table, own: Own, id: string, to: string | null, i
   return { ...setJointTo(own, now), ...unwritten(own, id) };
 }
 const setJointTo = (own: Own, j: OwnJoint): Own => ({ ...own, joints: own.joints.map((x) => (x.id === j.id ? j : x)) });
-/** 领头的转 1 度它转几度。0 和写得没谱的不收 */
-export function ratioTo(own: Own, id: string, ratio: number): Own {
+/** 两根轴朝得一不一样。比例的正负是照轴的朝向说的 */
+export const wayOf = (a: Axis, b: Axis) => dot(unit(a.dir), unit(b.dir));
+function wayNow(t: Table, own: Own, j: OwnJoint): number | undefined {
+  const lead = own.joints.find((x) => x.id === j.follows?.joint);
+  const [a, b] = [axisOf(t, j.on), lead ? axisOf(t, lead.on) : null];
+  return a && b ? wayOf(a, b) : undefined;
+}
+/** 转多少还没人看过：猜的，或者看过以后件翻了面，正负不一定还对 */
+export function turnGuessed(t: Table, own: Own, j: OwnJoint): boolean {
+  if (!j.follows) return false;
+  const [then, now] = [j.follows.way, wayNow(t, own, j)];
+  return j.from.follows !== 'person' || then === undefined || now === undefined || Math.abs(then - now) > 1e-3;
+}
+/** 领头的转 1 度它转几度，人说的。0 和写得没谱的不收 */
+export function ratioTo(t: Table, own: Own, id: string, ratio: number): Own {
   const j = own.joints.find((x) => x.id === id)!;
   if (!j.follows || !Number.isFinite(ratio) || !ratio || Math.abs(ratio) > 100) return own;
-  return setJointTo(own, { ...j, follows: { ...j.follows, ratio }, from: { ...j.from, follows: 'person' } });
+  return setJointTo(own, { ...j, follows: { joint: j.follows.joint, ratio, way: wayNow(t, own, j) }, from: { ...j.from, follows: 'person' } });
 }
 /** 不要这个关节：跟着它的回到原来那一节，姿势和动作里也没有它了 */
 export function dropJoint(own: Own, id: string): Own {

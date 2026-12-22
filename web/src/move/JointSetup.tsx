@@ -8,6 +8,8 @@ import { deg } from './result';
 type Limits = OwnJoint['limits'];
 export interface JointSetupProps {
   joint: OwnJoint;
+  /** 跟着转多少是猜的，或者看过以后件翻了面 */
+  turnGuessed: boolean;
   /** 它自己现在几度；null：跟着转，还没说转多少 */
   now: number | null;
   /** 正在 3D 里点件 */
@@ -39,7 +41,7 @@ export interface JointSetupProps {
   onDone: () => void;
   onDrop: () => void;
 }
-export function JointSetup({ joint: j, now, picking, lost, servos, joints, leads, led, onAxis, onFollow, onRatio, onName, onLimits, onServo, onPicking, onAlone, onAgree, onAssign, onPoint, onDone, onDrop }: JointSetupProps) {
+export function JointSetup({ joint: j, turnGuessed, now, picking, lost, servos, joints, leads, led, onAxis, onFollow, onRatio, onName, onLimits, onServo, onPicking, onAlone, onAgree, onAssign, onPoint, onDone, onDrop }: JointSetupProps) {
   const [name, setName] = useState<string | null>(null);
   const [lo, hi] = j.limits;
   const stop = (k: 0 | 1, v: number | null) => onLimits(k ? [lo, v] : [v, hi]);
@@ -93,8 +95,8 @@ export function JointSetup({ joint: j, now, picking, lost, servos, joints, leads
       {led.length > 0 && <Line name="怎么转"><p className="small muted">{led.join('、')}跟着它，它只能自己转</p></Line>}
       {lead && (
         <Line name="转多少">
-          <p className="mv-ratio">{lead.label}转 1°，它转 <Ratio value={ratio} onChange={onRatio} />{ratio !== null && <button className="btn" onClick={() => onRatio(-ratio)}>换方向</button>}{ratio !== null && j.from.follows !== 'person' && <span className="small muted">猜</span>}</p>
-          {ratio !== null && j.from.follows !== 'person' && <button className="btn" onClick={() => onRatio(ratio)}>对，就这么转</button>}
+          <p className="mv-ratio">{lead.label}转 1°，它转 <Ratio value={ratio} onChange={onRatio} />{ratio !== null && <button className="btn" onClick={() => onRatio(-ratio)}>换方向</button>}{ratio !== null && turnGuessed && <span className="small muted">猜</span>}</p>
+          {ratio !== null && turnGuessed && <button className="btn" onClick={() => onRatio(ratio)}>对，就这么转</button>}
         </Line>
       )}
       {servos.length > 0 && !lead && (

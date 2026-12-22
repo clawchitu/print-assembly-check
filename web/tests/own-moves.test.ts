@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { moved, placed } from '../src/assemble/pose';
 import { tableOf } from '../src/assemble/table';
 import { layoutOf } from '../src/move/guess';
-import { EMPTY, type Own, addJoint, agree, alone, askMove, assign, axisOf, dropJoint, editJoint, follow, followJoint, jointsOf, leadsOf, pivotsOf, ratioTo, scattered, standing, unset, unsure, withServo } from '../src/move/own';
+import { EMPTY, type Own, addJoint, agree, alone, askMove, assign, axisOf, dropJoint, editJoint, follow, followJoint, jointsOf, leadsOf, pivotsOf, ratioTo, scattered, standing, turnGuessed, unset, unsure, withServo } from '../src/move/own';
 import { anglesOf, posesOf } from '../src/move/motion';
 import { arm, face, part, round } from './arm-parts';
 
@@ -418,6 +418,17 @@ describe('跟着别的关节转的', () => {
     expect(back.follows).toBeUndefined();
     expect(back.from).toEqual({ axis: 'person', moves: 'guess' });
   });
+  it('转多少看过以后，件翻了面：又算没看过；翻回来还算', () => {
+    const own = ratioTo(t(), followJoint(t(), two(), 'j2', 'j1'), 'j2', 1);
+    const j = of(own, 'j2');
+    expect(turnGuessed(t(), own, j)).toBe(false);
+    expect(turnGuessed(t(), followJoint(t(), two(), 'j2', 'j1'), of(followJoint(t(), two(), 'j2', 'j1'), 'j2'))).toBe(true);
+    const flip = (id: string) => ({ ...t(), pieces: t().pieces.map((p) => (p.id === id ? { ...p, pose: [1, 0, 0, 0, 0, -1, 0, 0, 0, 0, -1, 0] as typeof p.pose } : p)) });
+    const [mine, lead] = [j.on.instance, of(own, 'j1').on.instance];
+    expect(turnGuessed(flip(mine), own, j)).toBe(true);
+    expect(turnGuessed(flip(lead), own, j)).toBe(true);
+    expect(turnGuessed(t(), own, { ...j, follows: { joint: 'j1', ratio: 1 } })).toBe(true);
+  });
   it('没说转多少：不交给引擎；它那几个件跟谁走是知道的，不算说不准', () => {
     const own = followJoint(t(), two(), 'j2', 'j1');
     const blank = { ...own, joints: own.joints.map((j) => (j.follows ? { ...j, follows: { ...j.follows, ratio: null } } : j)) };
@@ -445,7 +456,7 @@ describe('跟着别的关节转的', () => {
   });
   it('比例人改了就不是猜的；0、不是数、大得没谱的不收', () => {
     const own = followJoint(t(), two(), 'j2', 'j1');
-    expect(of(ratioTo(own, 'j2', -2.5), 'j2')).toMatchObject({ follows: { ratio: -2.5 }, from: { follows: 'person' } });
-    for (const bad of [0, NaN, Infinity, 101]) expect(ratioTo(own, 'j2', bad)).toBe(own);
+    expect(of(ratioTo(t(), own, 'j2', -2.5), 'j2')).toMatchObject({ follows: { ratio: -2.5 }, from: { follows: 'person' } });
+    for (const bad of [0, NaN, Infinity, 101]) expect(ratioTo(t(), own, 'j2', bad)).toBe(own);
   });
 });
