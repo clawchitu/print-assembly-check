@@ -21,10 +21,10 @@
 
 ```json
 {"schema": "pac.table/1", "name": "我的夹爪",
- "instances": {
-   "palm":  {"sha256": "bf79…", "pose": [1,0,0,0, 0,1,0,0, 0,0,1,0], "label": "手掌", "kind": "printed"},
-   "link":  {"sha256": "bb6e…", "pose": […], "label": "左内连杆", "kind": "printed"},
-   "pin_a": {"sha256": "848e…", "pose": […], "label": "左 A 销", "kind": "standard"}},
+ "instances": [
+   {"id": "palm",  "file": "bf79…", "pose": [1,0,0,0, 0,1,0,0, 0,0,1,0], "label": "手掌", "kind": "printed"},
+   {"id": "link",  "file": "bb6e…", "pose": […], "label": "左内连杆", "kind": "printed"},
+   {"id": "pin_a", "file": "848e…", "pose": […], "label": "左 A 销", "kind": "standard"}],
  "steps": [
    {"id": "1", "action": "state", "installed": ["palm"]},
    {"id": "2", "action": "place", "part": "link", "way": {"dir": [0,0,-1], "approach_mm": 20}},
@@ -32,9 +32,9 @@
     "fits": {"palm/h2": "tight", "link/h1": "slip", "palm/h3": "tight"}}]}
 ```
 
-- 件：`pose` 是零件坐标到台面的 3×4 矩阵，按行写，mm，双精度原样交，不要取整。只收刚体（不缩放、不镜像，误差 1e-6 以内）。同一个文件装两次就写两个件，名字不同。名字只用字母、数字、`.`、`_`、`-`，最长 64。`kind` 不写算 `printed`。
+- 件：和 [features-format.md](features-format.md) 的「文件、件、姿态」一样，`file` 是文件指纹（sha256 全长），`pose` 是零件坐标到台面的 3×4 矩阵，按行写，mm，双精度原样交，不要取整。只收刚体（不缩放、不镜像，误差 1e-6 以内）。同一个文件装两次就写两个件，`id` 不同。`id` 只用字母、数字、`.`、`_`、`-`，最长 64。`kind` 不写算 `printed`。
 - 步骤的 `id` 用 `"1"`、`"2"`……，改了顺序也不要换号，`steps` 的先后就是装的先后。
-- 网页自己的东西（`mates`、`open`、哪几样是人摆的）可以放在步骤的 `page` 里：引擎不看，也不进结果。引擎只按 `pose` 查，不分人摆的还是吸上的。
+- 件上的 `mates`、`open` 可以照样留着：引擎不看，也不进结果。别的网页自己的东西放在步骤或件的 `page` 里，同上。引擎只按 `pose` 查，不分人摆的还是吸上的。
 - 还没装的件照样可以交，没有哪一步用到的不进装配包。
 
 ### 除了轴线和朝向，引擎还要这些
