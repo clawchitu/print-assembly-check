@@ -93,7 +93,8 @@ export function JointSetup({ joint: j, now, picking, lost, servos, joints, leads
       {led.length > 0 && <Line name="怎么转"><p className="small muted">{led.join('、')}跟着它，它只能自己转</p></Line>}
       {lead && (
         <Line name="转多少">
-          <p className="mv-ratio">{lead.label}转 1°，它转 <Ratio value={ratio} onChange={onRatio} />{ratio !== null && <button className="btn" onClick={() => onRatio(-ratio)}>换方向</button>}{ratio !== null && j.from.follows === 'guess' && <span className="small muted">猜</span>}</p>
+          <p className="mv-ratio">{lead.label}转 1°，它转 <Ratio value={ratio} onChange={onRatio} />{ratio !== null && <button className="btn" onClick={() => onRatio(-ratio)}>换方向</button>}{ratio !== null && j.from.follows !== 'person' && <span className="small muted">猜</span>}</p>
+          {ratio !== null && j.from.follows !== 'person' && <button className="btn" onClick={() => onRatio(ratio)}>对，就这么转</button>}
         </Line>
       )}
       {servos.length > 0 && !lead && (

@@ -114,7 +114,7 @@ function asked(own: Own, all: string[]): Own {
   if (!own.joints.some((j) => 'only' in j)) return own;
   const pivots = own.joints.map((j) => j.on.instance);
   const lost = all.filter((id) => !pivots.includes(id) && !own.told.includes(id) && !own.fixed.includes(id));
-  return { ...own, joints: own.joints.map((j) => { const { only: _, ...rest } = j as typeof j & { only?: true }; return rest; }), lost };
+  return { ...own, joints: own.joints.map((j) => { const { only: _, ...rest } = j as typeof j & { only?: true }; return rest; }), lost: [...new Set([...own.lost, ...lost])] };
 }
 /** 取回上次的台面 */
 export const openSaved = async () => keepAll(await unpack(read()));

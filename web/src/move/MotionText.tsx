@@ -11,14 +11,14 @@ export function MotionText({ motion, joints, poses, onUse, onClose }: { motion: 
   const [text, setText] = useState(was);
   const got = useMemo((): { m: Motion } | { why: string } => {
     try {
-      const m: Motion = { schema: 'pac.motion/1', name: motion.name, ...fromText(text, { joints, poses }) };
+      const m: Motion = { schema: 'pac.motion/1', name: motion.name, ...fromText(text, { joints, poses }), ...(motion.load && { load: motion.load }) }; // 手上拿多重写不成字，原样留着
       const s = secondsOf(legsOf(joints, poses, m));
       return s > LONGEST ? { why: `一共 ${Math.round(s)} 秒，一段最多 ${LONGEST} 秒` } : { m };
     } catch (e) {
       if (!(e instanceof ScriptError)) throw e;
       return { why: `${e.line ? `第 ${e.line} 行，` : ''}${e.message}` };
     }
-  }, [text, joints, poses]);
+  }, [text, motion, joints, poses]);
   const [a, b] = driven(joints).map(nameOf);
   const wrong = 'why' in got && text.trim() !== '' ? got.why : '';
   return (

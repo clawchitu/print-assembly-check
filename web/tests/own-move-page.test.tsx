@@ -387,6 +387,23 @@ describe('打开装配包', () => {
     await until(() => expect(document.querySelector('.mv-head')?.textContent).toContain('小臂'));
     expect(screen.getByLabelText('第 1 行用几秒')).toHaveProperty('value', '2');
   }, 20000);
+  it('早先存的（四连杆只留点的那个）：没说过的补问，本来在问的也还在问', async () => {
+    await open();
+    await shoulder();
+    press('设好了');
+    await beat(400);
+    cleanup();
+    forget();
+    const was = JSON.parse(localStorage.getItem('pac.bench')!);
+    const [a, b] = was.pieces.map((p: any) => p.id).filter((id: string) => id !== was.own.joints[0].on.instance);
+    Object.assign(was.own, { joints: [{ ...was.own.joints[0], only: true }], fixed: [], told: [a], lost: [a] });
+    localStorage.setItem('pac.bench', JSON.stringify(was));
+    render(<App />);
+    await until(() => expect(document.querySelector('.mv-table')).toBeTruthy());
+    const { lost, joints } = keptNow<any>('own')!.now;
+    expect(lost).toEqual(expect.arrayContaining([a, b]));
+    expect(joints[0]).not.toHaveProperty('only');
+  });
   it('存着、可是读不懂的台面，说取不回来，不当没存过', async () => {
     localStorage.setItem('pac.bench', '{"schema":"pac.bench/9"}');
     render(<App />);
@@ -602,6 +619,73 @@ it('设成跟着别的关节转：左栏收起来，拖领头的；反过来；�
   fireEvent.click(screen.getByRole('menuitemradio', { name: '自己转' }));
   press('设好了');
   expect(document.querySelectorAll('.mv-joints .slide')).toHaveLength(2);
+});
+
+/** 肩和关节 2 都点过「对，就这些」，关节 2 跟着肩转，转多少还是猜的 */
+const twoLinked = async () => {
+  await open(['foot', 'nail', 'arm', 'fore']);
+  await shoulder();
+  press('对，就这些');
+  press('设好了');
+  press('加一个关节');
+  press('fore');
+  fireEvent.click(document.querySelector('.mv-spots button')!);
+  await until(() => expect(screen.getByLabelText('关节的名字')).toBeTruthy());
+  press('对，就这些');
+  press('自己转');
+  fireEvent.click(screen.getByRole('menuitemradio', { name: '跟着肩' }));
+};
+it('转多少是猜的：全过也不给绿；去看，点「对，就这么转」再给', async () => {
+  fake.o.move = () => report([item('clear', 'pass')]);
+  await twoLinked();
+  press('设好了');
+  row(30);
+  await until(() => expect(card()).toContain('关节 2跟着转多少是猜的，请看一眼对不对'));
+  expect(head()).toBe('没查完');
+  expect(document.querySelector('.mv-told [data-mark="pass"]')).toBeNull();
+  press('去看');
+  const { value } = screen.getByLabelText('它转几度') as HTMLInputElement;
+  press('对，就这么转');
+  expect((screen.getByLabelText('它转几度') as HTMLInputElement).value).toBe(value);
+  expect(screen.queryByRole('button', { name: '对，就这么转' })).toBeNull();
+  press('设好了');
+  await until(() => expect(head()).not.toBe('没查完'));
+  expect(card()).not.toContain('猜的');
+});
+it('没说转多少：写明是哪个关节，「去说」打开的就是它', async () => {
+  fake.o.move = () => report([item('clear', 'pass')]);
+  await twoLinked();
+  press('设好了');
+  row(30);
+  await until(() => expect(fake.moved.length).toBeGreaterThan(0));
+  const sent = fake.moved.length;
+  const own = keptNow<any>('own')!;
+  act(() => keepAll({ own: { ...own, now: { ...own.now, joints: own.now.joints.map((j: any) => (j.follows ? { ...j, follows: { ...j.follows, ratio: null } } : j)) } } }));
+  await until(() => expect(card()).toContain('还没说关节 2跟着转多少'));
+  expect(card()).not.toContain('不知道跟谁走');
+  press('去说');
+  expect((screen.getByLabelText('关节的名字') as HTMLInputElement).value).toBe('关节 2');
+  expect(document.querySelector('.mv-lost')).toBeNull();
+  type('它转几度', '-0.5');
+  press('设好了');
+  await until(() => expect(fake.moved.length).toBeGreaterThan(sent));
+  expect(fake.moved.at(-1).table.joints[1].follows).toEqual({ joint: 'j1', ratio: -0.5 });
+}, 20000);
+it('写成字来改，手上拿多重还在；在字里撤销，不动台面', async () => {
+  fake.o.move = () => report([item('clear', 'pass')]);
+  await open();
+  await shoulder();
+  press('设好了');
+  row(30);
+  const own = keptNow<any>('own')!;
+  act(() => keepAll({ own: { ...own, now: { ...own.now, motion: { ...own.now.motion, load: { grams: 500 } } } } }));
+  press('写成字');
+  const box = screen.getByLabelText('动作，一行一个');
+  fireEvent.change(box, { target: { value: '肩 到 20 用 2 秒' } });
+  expect(fireEvent.keyDown(box, { key: 'z', metaKey: true })).toBe(true);
+  expect(keptNow<any>('own')!.now.motion.rows).toEqual([{ to: { j1: 30 }, seconds: 2 }]);
+  press('换上');
+  await until(() => expect(fake.moved.at(-1).motion).toMatchObject({ load: { grams: 500 }, rows: [{ to: { j1: 20 }, seconds: 2 }] }));
 });
 
 it('动作里单独写了它的角度，设成跟着转时说哪几行去掉了，能撤销', async () => {

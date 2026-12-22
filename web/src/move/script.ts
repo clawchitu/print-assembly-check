@@ -153,7 +153,8 @@ export function fromTimes(text: string, { joints }: Pick<Known, 'joints'>): Pick
   if (!top || body.length < 2) throw new ScriptError(0, '至少要一行名字、两行数：第一行写「时间, 肩, 肘」，下面每行一个时刻');
   const ids = top.cells.slice(1).map((c) => {
     const found = own.filter((j) => cell(nameOf(j)).trim() === c || j.id === c);
-    if (found.length !== 1) throw new ScriptError(top.n, `没有叫「${c}」的关节。有：${own.map(nameOf).join('、')}`);
+    if (found.length > 1) throw new ScriptError(top.n, `有 ${found.length} 个关节在表里都叫「${c}」，先改个名字`);
+    if (found.length < 1) throw new ScriptError(top.n, `没有叫「${c}」的关节。有：${own.map(nameOf).join('、')}`);
     return found[0].id;
   });
   if (!ids.length || new Set(ids).size !== ids.length) throw new ScriptError(top.n, ids.length ? '同一个关节写了两列' : '除了时间，还要有关节那几列');

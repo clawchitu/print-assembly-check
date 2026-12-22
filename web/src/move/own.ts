@@ -87,11 +87,16 @@ export function jointsOf(t: Table, own: Own): Joint[] {
 /** 台上说不准跟谁走的：猜不出的、设完关节才放上来的、它那个关节现在转不起来的。有一个就不交给引擎：当它不动去查，会报出假的「通过」 */
 export function unsure(t: Table, own: Own): string[] {
   if (!own.joints.length) return [];
-  const works = new Set(jointsOf(t, own).map((j) => j.id));
+  const [works, blank] = [new Set(jointsOf(t, own).map((j) => j.id)), unset(t, own)];
   return standing(t).filter((id) => {
     const j = ownerOf(own.joints, id);
-    return own.lost.includes(id) || !(own.seen.includes(id) || own.told.includes(id)) || (j && !works.has(j.id));
+    return own.lost.includes(id) || !(own.seen.includes(id) || own.told.includes(id)) || (j && !works.has(j.id) && !blank.includes(j));
   });
+}
+/** 跟着别的关节转、还没说转多少的。它带的件跟谁走是知道的，只差一个数；一样不能交给引擎 */
+export function unset(t: Table, own: Own): OwnJoint[] {
+  const on = standing(t);
+  return own.joints.filter((j) => j.follows?.ratio === null && j.moves.some((id) => on.includes(id)));
 }
 
 /** 从 base 一路往里走，会不会走回 id 自己 */
@@ -288,7 +293,7 @@ export interface AskedMove { table: { schema: 'pac.table/1'; name: string; [k: s
 export function askMove(t: Table, own: Own, parts: Known[], servos: Record<string, Servo>): AskedMove | null {
   const joints = jointsOf(t, own);
   const ids = standing(t);
-  if (!joints.length || !own.motion.rows.length || unsure(t, own).length) return null;
+  if (!joints.length || !own.motion.rows.length || unsure(t, own).length || unset(t, own).length) return null;
   const mine = new Set(joints.map((j) => j.id));
   const clean = (a: Angles) => Object.fromEntries(Object.entries(a).filter(([k]) => mine.has(k)));
   // 库里的件自己带着数，不用再写

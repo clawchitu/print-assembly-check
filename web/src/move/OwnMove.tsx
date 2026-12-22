@@ -15,7 +15,7 @@ import type { Pivot } from './MoveStage';
 import { MoveTable, type Setting } from './MoveTable';
 import { deg } from './result';
 import { layoutOf } from './guess';
-import { EMPTY, type Own, addJoint, agree, alone, askMove, assign, dropJoint, editJoint, follow, followJoint, jointsOf, leadsOf, pivotsOf, ratioTo, scattered, standing, unsure, withServo, writtenIn } from './own';
+import { EMPTY, type Own, addJoint, agree, alone, askMove, assign, dropJoint, editJoint, follow, followJoint, jointsOf, leadsOf, pivotsOf, ratioTo, scattered, standing, unset, unsure, withServo, writtenIn } from './own';
 import { sayNow, useMove } from './useMove';
 
 export function OwnMove({ onSample }: { onSample: () => void }) {
@@ -65,7 +65,8 @@ function Mine({ up, list, over }: { up: Parts; list: BenchPart[]; over: boolean 
   const asked = useMemo(() => askMove(table, own, list, numbers), [table, own, list, numbers]);
   const moving = useMove(mode ? null : asked);
   const lost = unsure(table, own).filter((id) => here.includes(id)).map((id) => ({ id, name: nameOf(id) }));
-  const now = sayNow(moving, joints.length > 0, own.motion.rows.length > 0, lost.map((p) => p.name));
+  const blank = unset(table, own);
+  const now = sayNow(moving, joints.length > 0, own.motion.rows.length > 0, lost.map((p) => p.name), blank.map((j) => j.label));
   const busy = moving.state?.at === 'busy' || moving.state?.at === 'waiting';
   const report = moving.state?.at === 'done' ? moving.state.got : null;
 
@@ -85,7 +86,7 @@ function Mine({ up, list, over }: { up: Parts; list: BenchPart[]; over: boolean 
   // 撤销、重做也能用键盘；正在填字的那一格自己管
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z' || (e.target as Element).closest?.('input:not([type=range])')) return;
+      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z' || (e.target as Element).closest?.('input:not([type=range]), textarea')) return;
       e.preventDefault();
       setWork(e.shiftKey ? redo : undo);
       setMode(null);
@@ -187,6 +188,10 @@ function Mine({ up, list, over }: { up: Parts; list: BenchPart[]; over: boolean 
   }
 
   const guessed = works.filter((j) => j.from.moves === 'guess');
+  /** 跟着转多少是猜的，人没看过 */
+  const guessedTurn = works.filter((j) => j.follows && j.from.follows !== 'person');
+  /** 查完了、可是要人看一眼的，先去哪个 */
+  const see = guessed[0] ?? guessedTurn[0];
   const left = here.length < table.pieces.length ? table.pieces.length - here.length : 0;
   return (
     <>
@@ -194,8 +199,8 @@ function Mine({ up, list, over }: { up: Parts; list: BenchPart[]; over: boolean 
         data={{ name: title, parts, joints, poses: own.poses, motions: [] }} motion={own.motion} checked={report}
         onChange={(motion, poses) => put({ ...own, motion, poses: poses ?? own.poses })}
         own={{
-          now, partial: [...works.filter((j) => j.from.axis === 'guess').map((j) => `${j.label}的转轴在哪是猜的，没人看过`), ...(left > 0 ? [`还有 ${left} 个件没拼上，没算进去`] : [])], guess: guessed.map((j) => j.label), setting: set, pages: <PageSwitch on="move" />, undo: back, onJoint: open, onAsk: (ids) => { put({ ...own, lost: [...new Set([...own.lost, ...ids])], fixed: own.fixed.filter((id) => !ids.includes(id)) }); open(jointRows.at(-1)!.id); },
-          act: lost.length > 0 && own.motion.rows.length > 0 ? <button className="btn" onClick={() => open(jointRows.at(-1)!.id)}>去说</button> : busy && asked ? <button className="link" onClick={moving.stop}>不查了</button> : now && asked ? <button className="btn" onClick={moving.again}>再查一次</button> : report && !report.complete ? <button className="btn" onClick={moving.again}>再查一次</button> : report && guessed.length > 0 ? <button className="btn" onClick={() => open(guessed[0].id)}>去看</button> : null,
+          now, partial: [...works.filter((j) => j.from.axis === 'guess').map((j) => `${j.label}的转轴在哪是猜的，没人看过`), ...guessedTurn.map((j) => `${j.label}跟着转多少是猜的，请看一眼对不对`), ...(left > 0 ? [`还有 ${left} 个件没拼上，没算进去`] : [])], guess: guessed.map((j) => j.label), setting: set, pages: <PageSwitch on="move" />, undo: back, onJoint: open, onAsk: (ids) => { put({ ...own, lost: [...new Set([...own.lost, ...ids])], fixed: own.fixed.filter((id) => !ids.includes(id)) }); open(jointRows.at(-1)!.id); },
+          act: lost.length > 0 && own.motion.rows.length > 0 ? <button className="btn" onClick={() => open(jointRows.at(-1)!.id)}>去说</button> : blank.length > 0 && own.motion.rows.length > 0 ? <button className="btn" onClick={() => open(blank[0].id)}>去说</button> : busy && asked ? <button className="link" onClick={moving.stop}>不查了</button> : now && asked ? <button className="btn" onClick={moving.again}>再查一次</button> : report && !report.complete ? <button className="btn" onClick={moving.again}>再查一次</button> : report && see ? <button className="btn" onClick={() => open(see.id)}>去看</button> : null,
           foot: <><div className="as-more"><button className="btn" onClick={() => { setSaid(''); setMode({ at: 'add', part: null }); }}>加一个关节</button>{left > 0 && <p className="small muted">还有 {left} 个没拼上的，没画出来</p>}</div><AddMore up={up} /></>,
         }}
       />

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { moved, placed } from '../src/assemble/pose';
 import { tableOf } from '../src/assemble/table';
 import { layoutOf } from '../src/move/guess';
-import { EMPTY, type Own, addJoint, agree, alone, askMove, assign, axisOf, dropJoint, editJoint, follow, followJoint, jointsOf, leadsOf, pivotsOf, ratioTo, scattered, standing, unsure, withServo } from '../src/move/own';
+import { EMPTY, type Own, addJoint, agree, alone, askMove, assign, axisOf, dropJoint, editJoint, follow, followJoint, jointsOf, leadsOf, pivotsOf, ratioTo, scattered, standing, unset, unsure, withServo } from '../src/move/own';
 import { anglesOf, posesOf } from '../src/move/motion';
 import { arm, face, part, round } from './arm-parts';
 
@@ -418,11 +418,15 @@ describe('跟着别的关节转的', () => {
     expect(back.follows).toBeUndefined();
     expect(back.from).toEqual({ axis: 'person', moves: 'guess' });
   });
-  it('没说转多少：不猜的时候它那几个件算说不准，不交给引擎', () => {
+  it('没说转多少：不交给引擎；它那几个件跟谁走是知道的，不算说不准', () => {
     const own = followJoint(t(), two(), 'j2', 'j1');
     const blank = { ...own, joints: own.joints.map((j) => (j.follows ? { ...j, follows: { ...j.follows, ratio: null } } : j)) };
     expect(jointsOf(t(), blank).map((j) => j.id)).toEqual(['j1']);
-    expect(unsure(t(), blank)).toContain('fore');
+    expect(unset(t(), blank).map((j) => j.id)).toEqual(['j2']);
+    expect(unsure(t(), blank)).toEqual(unsure(t(), own));
+    const asked = (o: typeof own) => askMove(t(), { ...o, lost: [], motion: { ...o.motion, rows: [{ to: { j1: 5 }, seconds: 1 }] } }, t().pieces.map((p) => ({ id: p.id, name: p.id, kind: 'printed' })), {});
+    expect(asked(own)).not.toBeNull();
+    expect(asked(blank)).toBeNull();
   });
   it('对着咬的齿轮反着转：包里写了齿数就按齿数，没写就是 −1；轴不平行的不猜', () => {
     const ps = [

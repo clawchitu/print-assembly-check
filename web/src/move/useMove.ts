@@ -42,11 +42,12 @@ export function useMove(asked: AskedMove | null): Moving {
 }
 
 /** 还没有结果的时候说什么。null：有结果 */
-export function sayNow({ link, state }: Pick<Moving, 'link' | 'state'>, joints: boolean, rows: boolean, lost: string[] = []): Now | null {
+export function sayNow({ link, state }: Pick<Moving, 'link' | 'state'>, joints: boolean, rows: boolean, lost: string[] = [], unset: string[] = []): Now | null {
   if (state?.at === 'done') return null;
   if (!joints) return { word: '还没告诉它哪里会转', why: '', how: '' };
   if (!rows) return { word: '还没排动作', why: '', how: '拖左边的滑块摆个样子，点「记下现在的样子」' };
   if (lost.length) return { word: '没查', why: `${lost.slice(0, 2).join('、')}${lost.length > 2 ? `等 ${lost.length} 个件` : ''}不知道跟谁走`, how: '说了才能查' };
+  if (unset.length) return { word: '没查', why: `还没说${unset.slice(0, 2).join('、')}跟着转多少`, how: '说了才能查' };
   if (link === 'gone') return { word: '没查', why: '连不上这台电脑上的检查程序了。排好的都还在', how: '看看终端里它还开着没有，再试一次' };
   if (link === 'key') return { word: '没查', why: '检查程序重开过，这一页的口令过期了', how: '从终端里新的地址再打开一次' };
   if (state?.at === 'stopped') return { word: '没查', why: '你叫停了', how: '' };
