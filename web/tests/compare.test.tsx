@@ -184,6 +184,18 @@ describe('两版步骤分法不一样', () => {
     expect(c.notes).toEqual(['两版的步骤分法不一样，下面按新版的步骤排。']);
     expect(compareCoverage(l, r)).toMatch(/，其余 1 步未查$/);
   });
+  it('查过的步骤一多，说没查的是哪几步', () => {
+    const many = (skip: number[]) => {
+      const b: any = structuredClone(sampleBundle('原样'));
+      const ids = Array.from({ length: 12 }, (_, i) => String(i + 1));
+      b.report.plan = { known: true, steps: ids.map((id) => ({ id, name: `第 ${id} 件事`, actions: [], conclusion: '', reason: null })) };
+      b.report.items = ids.filter((id) => !skip.includes(Number(id))).map((id) => ({ ...b.report.items[0], id: `${id}.path`, step: id, plan_step: id }));
+      b.assembly.steps = [];
+      return buildModel(b);
+    };
+    expect(compareCoverage(many([4, 9]), many([4, 9]))).toBe('两版第 4、9 步没查');
+    expect(compareCoverage(many([4]), many([]))).toBe('原样第 4 步没查，原样每一步都查了');
+  });
   it('同一个号不是同一步：不说「两版都只查了第 N 步」', () => {
     const said = compareCoverage(plan(['link', 'prep', 'tail']), plan(['prep', 'link', 'tail']));
     expect(said).toMatch(/，其余 1 步未查$/);

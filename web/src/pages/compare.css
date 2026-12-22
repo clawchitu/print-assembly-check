@@ -1,6 +1,6 @@
 .compare.wide {
   display: grid;
-  grid-template: 64px minmax(0, 1fr) / minmax(0, 1fr) 380px;
+  grid-template: minmax(64px, auto) minmax(0, 1fr) / minmax(0, 1fr) 380px;
   height: 100dvh;
   min-height: 420px;
 }
@@ -13,7 +13,7 @@
   align-items: center;
   gap: 16px;
   min-width: 0;
-  padding: 0 24px;
+  padding: 6px 24px;
   border-bottom: 1px solid var(--line);
   background: var(--surface);
   white-space: nowrap;
@@ -80,6 +80,19 @@
   flex-wrap: wrap;
   gap: 8px;
   padding: 4px 16px 8px;
+}
+.step-pick details {
+  flex-basis: 100%;
+}
+.step-pick summary {
+  min-height: 32px;
+  cursor: pointer;
+}
+.step-pick details > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 4px;
 }
 .step-pick [aria-pressed='true'] {
   border-color: var(--accent);
@@ -200,4 +213,23 @@
 }
 .stop > details[open] .stop-first {
   display: none;
+}
+.pair-same {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  padding: 0 16px 4px 39px;
+}
+.pair-same button {
+  min-height: 32px;
+}
+.moved {
+  display: grid;
+  gap: 8px;
+  padding: 8px 16px;
+}
+@media (pointer: coarse) {
+  .pair-same button {
+    min-height: 44px;
+  }
 }

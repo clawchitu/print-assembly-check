@@ -22,7 +22,7 @@ const numbered = once((assembly): [RegExp, Map<string, string>] | null => {
   const bare = new Map(all.map((l) => [l, l.replace(/（第 \d+ 个）$| ?\d+$/, '')]));
   return bare.size ? [new RegExp(`${oneOf([...bare.keys()])}(?!\\d) ?`, 'g'), bare] : null;
 });
-function sameWords(m: Model, s: string): string {
+export function sameWords(m: Model, s: string): string {
   const names = numbered(m.bundle.assembly);
   return names ? s.replace(names[0], (t) => names[1].get(t.trimEnd())!) : s;
 }

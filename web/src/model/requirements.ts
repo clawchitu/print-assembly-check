@@ -78,6 +78,15 @@ function say(m: Model, ref: string, value: any, old?: Model): Said {
           removal_tool: [STEP_KEY.removal_tool, (v) => (v ? named('tools', v, '工具') : '没写')],
           secured_by: [STEP_KEY.secured_by, plain],
           approach_mm: [STEP_KEY.approach_mm, mm],
+          path: [STEP_KEY.path],
+          port: [STEP_KEY.port],
+          located_by: [STEP_KEY.located_by, (v) => list(v, part)],
+          with: [STEP_KEY.with, (v) => list(v, part)],
+          tool: [STEP_KEY.tool, (v) => (v ? named('tools', v, '工具') : '没写')],
+          to: [STEP_KEY.to, (v) => (v ? part(v) : '没写')],
+          plug: [STEP_KEY.plug, (v) => (v ? named('standard_parts', v, '插头') : '没写')],
+          in: [STEP_KEY.in],
+          sub: [STEP_KEY.sub],
         },
       };
     case 'before':

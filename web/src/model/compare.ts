@@ -18,6 +18,8 @@ export interface Pair {
   show: Issue;
   /** 用到的要求也改了 */
   affected: boolean;
+  /** 牵涉到的零件或孔比原来多了 */
+  wider: boolean;
   /** 附注：是不是这次改坏的、要求变没变 */
   note: string;
 }
@@ -122,6 +124,7 @@ export function readCompare(c: RawCompare, left: Model, right: Model): Compariso
       pairs.push({
         id, group, left: l ?? null, right: r ?? null, show: (r ?? l)!,
         step: r?.step ?? sameStep(left, right, l!.step) ?? -l!.step,
+        wider: marks.includes('moved'),
         affected: group === 'changed' || marks.includes('requirements_changed'),
         note: noteOf(group, marks, requirements.map((x) => said.get(x)).filter((x) => !!x) as string[], l, r),
       });
@@ -135,15 +138,21 @@ export function readCompare(c: RawCompare, left: Model, right: Model): Compariso
   const gone = c.coverage_change?.dropped_items ?? [];
   if (!same([...gone].sort(), mark('dropped').sort())) return null;
   // 新版还有的步骤按新版的号说，没有的说是原来的第几步
-  const lost = (c.coverage_change?.dropped_steps ?? []).flatMap((id) => stepNumbers(left.bundle.report).get(id) ?? []);
-  const still = lost.flatMap((n) => sameStep(left, right, n) ?? []);
-  const only = lost.filter((n) => sameStep(left, right, n) === undefined);
+  const dropped = (c.coverage_change?.dropped_steps ?? []).flatMap((id) => stepNumbers(left.bundle.report).get(id) ?? []);
+  // 换过号的，看它现在的那一步查了没有；查了就不是漏查
+  const seen = (n: number) => right.steps.some((s) => s.checked && s.n === n);
+  // 引擎按号对，号被别的步骤占了就看不出漏查，按名字再对一遍
+  const missed = left.steps.filter((s) => { const to = movedTo(left, right, s.n); return s.checked && to !== undefined && !seen(to); }).map((s) => s.n);
+  const lost = [...new Set([...dropped.filter((n) => { const to = movedTo(left, right, n); return to === undefined || !seen(to); }), ...missed])];
+  const nowAt = (n: number) => movedTo(left, right, n) ?? (goneSteps(left, right).includes(n) ? undefined : sameStep(left, right, n));
+  const still = [...new Set(lost.flatMap((n) => nowAt(n) ?? []))];
+  const only = lost.filter((n) => nowAt(n) === undefined);
   const steps = [...(still.length ? [`第 ${still.join('、')} 步`] : []), ...only.map((n) => `原来的第 ${n} 步（${left.steps.find((s) => s.n === n)?.name || '没写名称'}）`)];
-  const why: [unknown, string, string[]?, string[]?][] = [
+  const why: [on: unknown, text: string, ids?: string[], changes?: string[], engine?: number][] = [
     [of('appeared').length, `新冒出来 ${of('appeared').length} 条不通过`, of('appeared')],
     [mark('regressed').length, `${mark('regressed').length} 条原来通过，这次没查成`, mark('regressed')],
     [mark('lost').length, `${mark('lost').length} 条原来不通过，这次没查成，不算解决`, mark('lost')],
-    [steps.length, `${steps.join('、')}原来查了，这次没查`],
+    [steps.length, `${steps.join('、')}原来查了，这次没查`, [], undefined, dropped.length],
     [gone.length, `${gone.length} 条原来有，新的这份报告里没有了`, gone],
     [mark('worse').length, `${mark('worse').length} 条比原来更严重`, mark('worse')],
     [mark('moved').length, `${mark('moved').length} 条牵涉到的零件或孔比原来多了`, mark('moved')],
@@ -151,9 +160,17 @@ export function readCompare(c: RawCompare, left: Model, right: Model): Compariso
     [c.baseline_changed, '两版确认过的要求不是同一份，或者只有一版确认过'],
     [c.same_version, '两份查的是同一版，没有改东西'],
   ];
-  const stop = why.filter(([on]) => on).map(([, text, ids = [], list]): Reason => ({ text, ids, ...(list && { changes: list }) }));
-  if (c.stop === false && stop.length) return null;
-  if ((c.stop !== false && !stop.length) || (c.stop_reasons?.length ?? 0) > stop.length) stop.push({ text: '引擎还写了别的要停的原因，这个页面不认识，用 pac compare 看原文', ids: [] });
+  // 换过号的步骤，引擎拿两件不同的事对，这几条不能当成改好或改坏
+  const adrift = new Set(pairs.filter((p) => otherStep(left, right, p.step)).map((p) => p.id));
+  const aside = (ids: string[]) => {
+    const n = ids.filter((id) => adrift.has(id)).length;
+    return n ? n === ids.length ? '，都在换过号的步骤里，两版对不上' : `，其中 ${n} 条在换过号的步骤里，两版对不上` : '';
+  };
+  const stop = why.filter(([on]) => on).map(([, text, ids = [], list]): Reason => ({ text: text + aside(ids), ids, ...(list && { changes: list }) }));
+  // 和引擎的结论核对，只算引擎自己给的：漏查那一句里有页面按名字补的，引擎不知道
+  const known = why.filter(([on, , , , engine = on]) => engine).length;
+  if (c.stop === false && known) return null;
+  if ((c.stop !== false && !(known && stop.length)) || (c.stop_reasons?.length ?? 0) > known) stop.push({ text: '引擎还写了别的要停的原因，这个页面不认识，用 pac compare 看原文', ids: [] });
 
   const plan = (m: Model) => m.bundle.report.plan?.steps.map((s) => s.id);
   return {
@@ -183,6 +200,52 @@ function noteOf(group: Group, marks: string[], asked: string[], l?: Issue, r?: I
     has('requirements_changed') && (asked.length ? `这一处的要求也改了：${brief(asked)}。` : '这一处的要求也改了。'),
   ].filter(Boolean).join('');
 }
+
+const nameAt = (m: Model, n: number) => m.steps.find((s) => s.n === n)?.name ?? '';
+/** 换过号的一步。from：旧版里占着这个号的那一步；at：旧版里同名的是第几步；several：旧版里同名的不止一步，说不准是哪个；to：现在是第几步（只剩旧版的那几步才有） */
+export interface Moved {
+  from?: { n: number; name: string };
+  at?: number;
+  several?: boolean;
+  to?: number;
+}
+const NO_NAME = '没写名称';
+/** from 里叫这个名字、又换了号的步骤。没写名称的认不出；号和名字都没变的没换，不算 */
+const loose = (from: Model, to: Model, name: string) =>
+  name && name !== NO_NAME ? from.steps.filter((s) => { const k = sameStep(from, to, s.n); return s.name === name && (k === undefined || nameAt(to, k) !== name); }) : [];
+/**
+ * 步骤的先后改过以后，同一个号在两版里可能是两件事。引擎按编号对，这种步骤的「新冒出来」「还在」说的不是同一处，不能照着念。
+ * n 是负数的，说的是新版没有这个号的旧步骤
+ */
+export function otherStep(left: Model, right: Model, n: number): Moved | null {
+  if (n < 0) {
+    const to = movedTo(left, right, -n);
+    return to === undefined ? null : { to };
+  }
+  const k = sameStep(right, left, n);
+  const now = nameAt(right, n);
+  const twins = loose(left, right, now);
+  const at = { ...(twins.length === 1 && { at: twins[0].n }), ...(twins.length > 1 && { several: true }) };
+  // 中间插过一步：最后几步的号旧版里没有，名字却有
+  if (k === undefined) return twins.length ? at : null;
+  const was = nameAt(left, k);
+  if (!was || !now || was === now) return null;
+  // 光改了叫法的还是同一步：两个名字里有一个跑到别的号上去了，才是换过号
+  if (!twins.length && !loose(right, left, was).length) return null;
+  return { from: { n: k, name: was }, ...at };
+}
+/** 旧版的第 n 步换了号，现在是第几步。没换、找不到、同名的不止一步，都是 undefined */
+function movedTo(left: Model, right: Model, n: number): number | undefined {
+  const name = nameAt(left, n);
+  const k = sameStep(left, right, n);
+  if (!name || (k !== undefined && nameAt(right, k) === name)) return undefined;
+  // 只在确认过的要求里留着的步骤另有叫法，不会对上
+  const twins = loose(right, left, name);
+  return twins.length === 1 ? twins[0].n : undefined;
+}
+/** 旧版里有、新版没有同名的步骤，只算号被别的步骤占了的那几个 */
+export const goneSteps = (left: Model, right: Model): number[] =>
+  left.steps.filter((s) => { const n = sameStep(left, right, s.n); return n !== undefined && otherStep(left, right, n) && !right.steps.some((x) => x.name === s.name); }).map((s) => s.n);
 
 /** 这一版的第 n 步，在另一版里是第几步。没写计划的按同一个号；另一版没有就是 undefined */
 export function sameStep(from: Model, to: Model, n: number): number | undefined {
@@ -225,11 +288,17 @@ export function compareCoverage(left: Model, right: Model): string {
   const of = (m: Model) => m.steps.filter((s) => s.checked).map((s) => s.n);
   const [a, b] = [of(left), of(right)];
   const steps = [...new Set([...a, ...b])].sort((x, y) => x - y);
-  const did = (x: number[]) => (x.length ? `查了第 ${x.join('、')} 步` : '一步都没查');
+  // 查过的一多，说没查的是哪几步才看得过来
+  const most = [left, right].every((m) => m.planKnown && m.steps.filter((s) => s.checked).length > 8);
+  const did = (x: number[], m: Model) => {
+    if (!most) return x.length ? `查了第 ${x.join('、')} 步` : '一步都没查';
+    const not = m.steps.filter((s) => !s.checked).map((s) => s.n);
+    return not.length ? `第 ${not.join('、')} 步没查` : '每一步都查了';
+  };
   // 步骤分法不一样时，同一个号可能不是同一步，各说各的
   const plan = (m: Model) => m.bundle.report.plan?.steps.map((s) => s.id);
   const aligned = same(plan(left), plan(right));
-  const seen = aligned && same(a, b) ? `两版${a.length ? '都只' : ''}${did(a)}` : `${spaced(versionName(left, 'left'))}${did(a)}，${spaced(versionName(right, 'right'))}${did(b)}`;
+  const seen = aligned && same(a, b) ? `两版${a.length && !most ? '都只' : ''}${did(a, left)}` : `${spaced(versionName(left, 'left'))}${did(a, left)}，${spaced(versionName(right, 'right'))}${did(b, right)}`;
   // 一步里只查了几个动作的，也要说
   const holes = steps.flatMap((n) => {
     const [l, r] = [a.includes(n) ? untouched(left, n) : [], b.includes(n) ? untouched(right, n) : []];
@@ -243,6 +312,6 @@ export function compareCoverage(left: Model, right: Model): string {
   // 两版每一步、每个动作都查过，没有要提醒的。分法一样不一样都是
   if (!holes.length && [left, right].every((m) => m.steps.every((s) => s.checked))) return '';
   // 两版一步都没查时，「其余」就是全部，不再说一遍
-  return rest && steps.length ? `${who}，其余 ${rest} 步未查` : who;
+  return rest && steps.length && !most ? `${who}，其余 ${rest} 步未查` : who;
 }
 
