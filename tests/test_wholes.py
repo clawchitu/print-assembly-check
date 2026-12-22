@@ -207,3 +207,25 @@ def test_the_next_one_is_still_looked_at_when_there_was_no_room(tmp_path, monkey
         assert end("b") == "done"
     finally:
         w.close()
+
+
+def test_stopped_in_the_last_moment_is_stopped(tmp_path, monkeypatch):
+    monkeypatch.setenv("PAC_HOME", str(tmp_path / "home"))
+    (tmp_path / "work" / "files").mkdir(parents=True)
+    for p in said()["parts"].values():
+        (tmp_path / "work" / "files" / f"{p['sha256']}.step").write_bytes((STEP14 / p["file"]).read_bytes())
+    w = wholes.Wholes(tmp_path / "work")
+    key = w.add(json.dumps(said()), None)["key"]
+
+    def answers(*a):                # it is through, and only then somebody presses the button
+        w.cancel(next(iter(w.jobs)))
+        return {"report_id": "r-1", "run": {"checked_at": ""}, "counts": {}}
+    monkeypatch.setattr(w.reader, "ask", answers)
+    try:
+        job = w.ask(key)
+        until = time.monotonic() + 10
+        while (w.scratch or w.waiting or w.job(job["id"])["status"] in ("queued", "running")) and time.monotonic() < until:
+            time.sleep(0.05)
+        assert w.job(job["id"])["status"] == "cancelled" and w.about(key)["result"] is None
+    finally:
+        w.close()

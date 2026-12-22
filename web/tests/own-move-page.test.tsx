@@ -549,7 +549,7 @@ describe('打开装配包', () => {
     expect(document.querySelector('.as-coming')).toBeNull();
   });
   describe('包里写的步骤整套查一遍', () => {
-    const read = (f: string) => JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../public/reports/r-05aa0865e0699a28', f), 'utf8'));
+    const read = (f: string) => JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../public/reports/r-490264b60c37d234', f), 'utf8'));
     const whole = () => document.querySelector('.as-whole')?.textContent ?? '';
     const openPack = async (...more: File[]) => {
       render(<App />);

@@ -253,7 +253,11 @@ class Wholes:
         got = self.reader.ask("whole", (root, self.scratch / "out", self.scratch / AT), self.limit, lambda: self.closed or job["status"] == "cancelled")
         if isinstance(got, Exception):
             raise got
-        write(at / "result.json", json.dumps({"engine": ENGINE, "report_id": got["report_id"], "checked_at": got["run"]["checked_at"], "report": got}, ensure_ascii=False).encode("utf-8"))
+        with self.lock:                             # stopped in the last moment is stopped, and there is no report
+            if job["status"] == "cancelled":
+                raise Stopped
+            write(at / "result.json", json.dumps({"engine": ENGINE, "report_id": got["report_id"], "checked_at": got["run"]["checked_at"], "report": got}, ensure_ascii=False).encode("utf-8"))
+            job |= {"seconds": round(time.monotonic() - job["started"], 1), "status": "done"}
 
     def close(self) -> None:
         with self.lock:
