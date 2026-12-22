@@ -1,5 +1,5 @@
 // 台上有哪些零件：样例的，或者自己传给这台电脑上的检查程序的。
-import { useRef, useState } from 'react';
+import { useKept } from '../ui/useKept';
 import { type PartGeometry, loadPart } from '../three/loader';
 import { loadParts, meshUrl } from '../pages/source';
 import type { Features } from './features';
@@ -66,10 +66,10 @@ export function freshName(name: string, taken: string[]): string {
 }
 
 export function useParts(): Parts {
-  const [list, setList] = useState<BenchPart[]>([]);
-  const [coming, setComing] = useState<Coming[]>([]);
-  const [failed, setFailed] = useState(false);
-  const count = useRef(0);
+  const [list, setList] = useKept<BenchPart[]>('parts', []);
+  const [coming, setComing] = useKept<Coming[]>('coming', []);
+  const [failed, setFailed] = useKept('failed', false);
+  const [count] = useKept('count', { current: 0 });
   /** 放上台，名字不重样 */
   const put = (some: Omit<BenchPart, 'id'>[]) => {
     const ids = some.map(() => `own-${++count.current}`);

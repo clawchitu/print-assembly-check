@@ -27,6 +27,7 @@ import type { Vec3 } from '../model/types';
 import type { PartGeometry } from '../three/loader';
 import { openEdges } from '../three/loader';
 import { StatusMark } from '../ui/StatusMark';
+import { keptNow, useKept } from '../ui/useKept';
 import { Switch } from '../ui/Switch';
 import { Icon } from '../ui/icons';
 import { go, homePath, setupPath, movePath } from '../route';
@@ -76,10 +77,14 @@ const isClosed = (g: PartGeometry) => {
 /** list：该在台上的；every（all）：标准件谁都能放；up：能放自己的零件时才有 */
 function Bench({ list, all: every, up, over, wants }: { list: BenchPart[]; all: Parts; up: Parts | null; over: boolean; wants: boolean }) {
   // 真的在台上的：新来的等模型好了、手也松开了，才一起放上来
-  const [parts, setParts] = useState(list);
+  // 从动起来切回来的，那边新加的也当新来的
+  const [parts, setParts] = useState(() => {
+    const on = keptNow<History>('table');
+    return on ? list.filter((p) => everOn(on).some((q) => q.id === p.id)) : list;
+  });
   const nameOf = (id: string) => parts.find((p) => p.id === id)!.name;
   const try1 = useMemo(() => firstTry(parts), [parts]);
-  const [history, setHistory] = useState<History>(() => start(tableOf(spread(parts, try1?.id))));
+  const [history, setHistory] = useKept<History>('table', () => start(tableOf(spread(parts, try1?.id))));
   /** 拖到一半的样子 */
   const [live, setLive] = useState<Table | null>(null);
   const table = live ?? history.now;

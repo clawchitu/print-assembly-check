@@ -3,6 +3,8 @@ import type { RawAssembly, RawReport, Vec3 } from '../model/types';
 import type { Asked } from './ask';
 import type { Features } from './features';
 import { keptCheck, keptLook } from './kept';
+import type { AskedMove } from '../move/own';
+import type { MotionReport } from '../move/result';
 
 const KEY = 'pac.key';
 /** 只有它自己端出来的页面才认口令：别的网站上的，拿了也不能往外发 */
@@ -206,21 +208,31 @@ export async function check(asked: Asked, lane: string, signal: AbortSignal): Pr
   if (early) return early;
   if (keyNow() === null) return keptCheck(asked);
   const { table, step, lacks = [] } = asked;
-  let job = await post<Job>('/api/checks', { table, step, lane });
+  return run('/api/checks', { table, step, lane }, signal, (got: Checked, key) => {
+    // 不是这一步的、看不懂的，不拿来当结果
+    if (got.schema !== 'pac.check/1' || got.step !== asked.step || got.key !== key || !Array.isArray(got.missing) || !Array.isArray(got.holes) || !Array.isArray(got.guessed)) return null;
+    return lacks.length ? { ...got, missing: [...got.missing, ...lacks] } : got;
+  });
+}
+/** 查一段动作，回来的是整份报告（pac.motion-report/1） */
+export const checkMove = (asked: AskedMove, lane: string, signal: AbortSignal): Promise<MotionReport> =>
+  run('/api/motions', { ...asked, lane }, signal, (got: { schema: string; key: string; report: MotionReport }, key) => (got.schema === 'pac.move/1' && got.key === key && got.report?.schema === 'pac.motion-report/1' && Array.isArray(got.report.items) ? got.report : null));
+
+/** 交一件要查的，等它查完取回来。read 看不懂的是 null。signal 断了就叫它也停下 */
+async function run<T, G>(path: string, body: unknown, signal: AbortSignal, read: (got: T, key: string | undefined) => G | null): Promise<G> {
+  let job = await post<Job>(path, body);
   try {
     let end = await finish(job, signal);
-    // 被别的顶掉了，可这一步还要：再排一次
+    // 被别的顶掉了，可这一件还要：再排一次
     for (let n = 0; end.status === 'cancelled' && n < 3; n++) {
       signal.throwIfAborted();
-      job = await post<Job>('/api/checks', { table, step, lane });
+      job = await post<Job>(path, body);
       end = await finish(job, signal);
     }
     if (end.status !== 'done') throw new ServiceError('refused');
-    const { key } = end;
-    const got = await call<Checked>(`/api/checks/${key}`, { signal });
-    // 不是这一步的、看不懂的，不拿来当结果
-    if (got.schema !== 'pac.check/1' || got.step !== asked.step || got.key !== key || !Array.isArray(got.missing) || !Array.isArray(got.holes) || !Array.isArray(got.guessed)) throw new ServiceError('refused', '');
-    return lacks.length ? { ...got, missing: [...got.missing, ...lacks] } : got;
+    const got = read(await call<T>(`${path}/${end.key}`, { signal }), end.key);
+    if (got === null) throw new ServiceError('refused', '');
+    return got;
   } catch (e) {
     if (signal.aborted) post(`/api/jobs/${job.id}/cancel`).catch(() => {});
     throw e;

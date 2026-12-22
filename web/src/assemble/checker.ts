@@ -3,12 +3,12 @@ import type { Trying } from './air';
 import type { Asked } from './ask';
 import { type Checked, type Look, ServiceError } from './service';
 
-export type State =
+export type State<G = Checked> =
   /** 排着队 */
   | { at: 'waiting' }
   /** look：结果没出来，但已经知道缺什么；trying：查出来贴死会撞，正在试留多少空 */
   | { at: 'busy'; since: number; look?: Look; trying?: Trying | 'queued' }
-  | { at: 'done'; got: Checked }
+  | { at: 'done'; got: G }
   /** 没查成，why 是给人看的，可能是空的 */
   | { at: 'failed'; why: string }
   /** 人叫停的 */
@@ -18,35 +18,35 @@ export type State =
 /** off：没有口令；gone：连着的断了；key：口令过期了 */
 export type Link = 'off' | 'on' | 'gone' | 'key';
 
-export const sigOf = (a: Asked) => JSON.stringify(a);
+export const sigOf = (a: unknown) => JSON.stringify(a);
 
-export class Checker {
+export class Checker<A = Asked, G = Checked> {
   link: Link;
-  #known = new Map<string, State>();
-  #want: { sig: string; asked: Asked }[] = [];
+  #known = new Map<string, State<G>>();
+  #want: { sig: string; asked: A }[] = [];
   #now: { sig: string; stop: AbortController } | null = null;
 
   constructor(
     on: boolean,
-    private readonly run: (a: Asked, signal: AbortSignal, seen: (l: Look) => void) => Promise<Checked>,
+    private readonly run: (a: A, signal: AbortSignal, seen: (l: Look) => void) => Promise<G>,
     private readonly changed: () => void,
   ) {
     this.link = on ? 'on' : 'off';
   }
 
-  stateOf(a: Asked): State {
+  stateOf(a: A): State<G> {
     return this.#known.get(sigOf(a)) ?? { at: 'waiting' };
   }
 
   /** 台上现在这几步，要紧的在前。正在查的不在里面了就停下：一次只查一步，不为旧的占着 */
-  want(list: Asked[]) {
+  want(list: A[]) {
     this.#want = list.map((asked) => ({ sig: sigOf(asked), asked }));
     if (this.#now && !this.#want.some((w) => w.sig === this.#now!.sig)) this.#drop();
     this.#next();
   }
 
   /** 这一步不查了，接着查别的。样子变了、按「再查一次」才再查 */
-  skip(a: Asked) {
+  skip(a: A) {
     const sig = sigOf(a);
     const s = this.stateOf(a);
     if (s.at !== 'waiting' && s.at !== 'busy') return;
@@ -85,7 +85,7 @@ export class Checker {
     const since = Date.now();
     this.#known.set(w.sig, { at: 'busy', since });
     this.changed();
-    let end: State | null = null;
+    let end: State<G> | null = null;
     let link: Link = 'on';
     try {
       end = { at: 'done', got: await this.run(w.asked, mine.stop.signal, (look) => {
