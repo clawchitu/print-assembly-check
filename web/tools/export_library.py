@@ -43,7 +43,8 @@ def library() -> dict:
         mine = [all_[f"{g['id']}x{n}"] for n in g["lengths"]] if "lengths" in g else [all_[g["id"]]]
         out.append({"id": g["id"], "family": g["family"], "name": g["label"].replace("×{l}", ""), "note": g["note"], "items": [
             {"id": i.id, "label": i.label, "kind": i.kind, "model": i.model, "sha256": i.sha256, "sizes": sizes(i)}
-            | ({"length": n} if "lengths" in g else {}) for i, n in zip(mine, g.get("lengths", [None]))]})
+            | ({"length": n} if "lengths" in g else {})
+            | ({"servo": {k: i.size[k] for k in ("travel_deg", "speed_dps") if k in i.size}} if i.family == "servo" else {}) for i, n in zip(mine, g.get("lengths", [None]))]})
     return {"schema": "pac.web-library/1", "groups": out}
 
 
