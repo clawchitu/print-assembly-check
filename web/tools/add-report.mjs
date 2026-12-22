@@ -11,6 +11,7 @@ import { Logger, NodeIO, getBounds } from '@gltf-transform/core';
 import { EXTMeshoptCompression, KHRMeshQuantization } from '@gltf-transform/extensions';
 import { meshopt } from '@gltf-transform/functions';
 import { MeshoptEncoder } from 'meshoptimizer';
+import sharp from 'sharp';
 import { parseReport, reportId, sanitize } from './report-id.mjs';
 
 const args = process.argv.slice(2);
@@ -61,7 +62,12 @@ for (const [part, p] of Object.entries(assembly.parts)) {
   meshes[part] = { file: out, step: hash, box: [min, max].map((p) => p.map((v) => Number(v.toFixed(3)))) };
 }
 report.images = (report.images ?? []).filter((img) => fs.existsSync(path.join(src, img)));
-for (const img of report.images) fs.copyFileSync(path.join(src, img), path.join(dir, img));
+// 图里只有几块平涂的颜色和字：收成 256 种颜色，看不出差别，能小一半多。指纹跟着换（它不算进编号）
+for (const img of report.images) {
+  const bytes = await sharp(path.join(src, img)).removeAlpha().png({ palette: true, dither: 0, effort: 10, compressionLevel: 9 }).toBuffer();
+  fs.writeFileSync(path.join(dir, img), bytes);
+  if (report.image_sha256?.[img]) report.image_sha256[img] = createHash('sha256').update(bytes).digest('hex');
+}
 
 const write = (f, v) => fs.writeFileSync(f, `${JSON.stringify(v, null, 1)}\n`);
 write(path.join(dir, 'report.json'), report);

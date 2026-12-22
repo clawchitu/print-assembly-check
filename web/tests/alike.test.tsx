@@ -85,17 +85,17 @@ describe('合不合', () => {
 });
 
 describe('页面', () => {
-  it('未查的条数还是 8，列成两行，各写「4 颗」；内部编号不露', () => {
+  it('未查的条数还是 8；引擎这一版不查的两样合成一行，写明 8 条；内部编号不露', () => {
     const m = buildModel(load('four_ok'));
-    const { container } = render(<IssueList model={m} step={24} openId={null} onOpen={() => {}} />);
+    const { container } = render(<IssueList model={m} step={24} openId={null} onOpen={() => {}} onGroup={() => {}} />);
     expect(screen.getByText('未查 8')).toBeTruthy();
-    expect([...container.querySelectorAll('.unchecked-row')].map((r) => r.textContent)).toEqual([expect.stringMatching(/^视线.*4 颗$/), expect.stringMatching(/^打印.*4 颗$/)]);
+    expect([...container.querySelectorAll('.unchecked-row')].map((r) => r.textContent)).toEqual([expect.stringMatching(/^视线.*打印.*这一版引擎不查8 条$/)]);
     expect(container.textContent).not.toMatch(/#\d/);
   });
   it('链接指着第 2 颗，展开的就是第 2 颗，还能换到另一颗', () => {
     const m = buildModel(load('four_ok'));
     const onOpen = vi.fn();
-    const { container } = render(<IssueList model={m} step={24} openId="24c#2.path" onOpen={onOpen} />);
+    const { container } = render(<IssueList model={m} step={24} openId="24c#2.path" onOpen={onOpen} onGroup={() => {}} />);
     expect(container.querySelector('[data-issue="24c#2.path"]')!.textContent).toContain('现在看的是动作 2');
     fireEvent.click(screen.getByText('看动作 4'));
     expect(onOpen.mock.calls[0][0].id).toBe('24c#4.path');

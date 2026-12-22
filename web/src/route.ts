@@ -38,7 +38,15 @@ export const homePath = () => BASE;
 export function go(path: string, replace = false) {
   if (path === location.pathname + location.hash) return;
   history[replace ? 'replaceState' : 'pushState'](null, '', path);
-  dispatchEvent(new PopStateEvent('popstate'));
+  dispatchEvent(new PopStateEvent('popstate', { state: OURS }));
+}
+const OURS = 'go';
+/** 是人按了后退、前进，不是页面自己换的地址 */
+export const isBack = (e: PopStateEvent) => e.state !== OURS;
+/** 地址一样也多压一层：从总览点进一步，后退要能回到总览 */
+export function push(path: string) {
+  if (path === location.pathname + location.hash) history.pushState(null, '', path);
+  else go(path);
 }
 
 const subscribe = (fn: () => void) => {
