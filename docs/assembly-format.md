@@ -26,15 +26,16 @@
 | `version`（/2，可以不写） | `name` 这一版叫什么，`note` 可以不写 |
 | `plan[]`（/2，可以不写） | 整套装配的全部步骤，按顺序：`id`、`name`，可以有 `desc`。见「完整计划」 |
 | `patterns.<名>`（/2，可以不写） | 一组偏移 `[[x, y, z], …]`，至少两个。见「成组的螺丝」 |
-| `parts.<名>` | `file`、`sha256`（必须有，对不上就算版本不对）、`kind`（printed / bought / standard）、`label`（中文名）、`spec`（标准件规格名）、`model`（/2，模型画得准不准，见「不准的模型」） |
+| `parts.<名>` | `file`、`sha256`（必须有，对不上就算版本不对）、`kind`（printed / bought / standard）、`label`（中文名）、`spec`（标准件规格名）、`model`（/2，模型画得准不准，见「不准的模型」）、`mass_g` 或 `density_gcm3`（/2，查动作时算舵机吃不吃力用，见 [motion-format.md](motion-format.md)） |
 | `standard_parts.<规格>` | 标准件尺寸：销要有 `diameter`、`length`（总长；螺丝连头一起算）。引擎会拿它核对 STEP。可以有 `tip_chamfer`。会动的件（/2）还可以写 `mass_g`（克）、`travel_deg`（行程，度），和按电压分的 `stall_kgcm`（堵转力矩）、`speed_dps`（每秒几度）：`{"6": {"value": …, "source": …}, "7.4": …}`。装配检查不用这四个，写了不影响结果。常见螺丝和销的尺寸在[标准件库](library.md)里 |
 | `tools.<名>` | 工具：`diameter`（能伸进孔的最大直径）、`reach`（能伸多长）、`straight`（/2，是不是直杆；写 `false` 时用它顶销报未查，没写 `true` 时「拧螺丝转不转得开」报未查）、`handle_diameter`（/2，手柄直径，写了就连手柄一起查；没写，工具伸出来的那头 10 mm 以内又有东西时报未查）。工具从最外面直着伸进来，一路都查；挡路的东西离螺丝头比杆长加 60 mm 还远时，工具整把放得进它下面，又没被整个围死的，报未查 |
 | `holes[]` | 每一段孔一条：`id`（固定编号，改版后不变）、`part`、`label`、`from`/`to`（孔轴两端的坐标，`from` 是装入时先到的那头）、`diameter`、`fit`（设计意图：tight 紧 / slip 滑 / loose 松 / self_tap 自攻螺丝咬进去；/2 还有 thread 金属螺纹、heat_set 热熔铜螺母的孔，见「螺丝」）、`purpose`。**同一个零件、同一根轴上的两段孔要分成两条；两条写到同一段孔上会报不通过。** 螺丝头坐的沉孔不要写进来，配合是按进孔的那一段最粗处算的 |
 | `fit_rules` | 配合分类的界限（直径间隙，mm）：`tight_max_clearance` 默认 0.05、`slip_max_clearance` 默认 0.4；允许的过盈（直径，mm）：`tight_max_interference` 默认 0.1、`self_tap_max_interference` 默认 0.7、`heat_set_max_interference`（/2）默认 0.4，超过就算压不进 |
-| `rules`（/2） | 别的界限（mm）：`head_recess_extra` 螺丝头那里的空，直径比头至少大多少，默认 1.5；`tip_min_gap` 螺丝尖沿轴往前离别的件至少多少，默认 1.0；`passage_min` 放进去的路上每边至少空多少，默认 1.0；`motion_min_gap` 动起来件和件至少离多远，默认 1.0，只有查动作时用 |
+| `rules`（/2） | 别的界限（mm）：`head_recess_extra` 螺丝头那里的空，直径比头至少大多少，默认 1.5；`tip_min_gap` 螺丝尖沿轴往前离别的件至少多少，默认 1.0；`passage_min` 放进去的路上每边至少空多少，默认 1.0；`motion_min_gap` 动起来件和件至少离多远，默认 1.0，`servo_share` 舵机长时间按堵转的几成算，默认三分之一：这两个只有查动作时用 |
 | `steps[]` | 装配步骤，按顺序，见下。`id` 会用在图片文件名里，只能有字母、数字、`.`、`_`、`-`，最长 64 个；只差大小写算重复 |
 | `guessed[]`（/2，可以不写） | 哪些内容是程序猜的、没有人确认，一条一句。写了，一句话结论后面就写明有几处；要求由人确认过（`pac baseline accept`）以后不再写。不影响怎么判 |
 | `joints[]`、`poses.<名>`、`fixed[]`（/2，可以不写） | 哪里会转、起了名字的姿势、明说不动的件，见 [motion-format.md](motion-format.md)。不影响装配检查 |
+| `up`、`volts`、`wires[]`（/2，可以不写） | 哪边朝上、舵机用几伏、线怎么走，见 [motion-format.md](motion-format.md)。不影响装配检查 |
 | `notes[]` | 给人看的备注，原样进报告 |
 
 ## 步骤

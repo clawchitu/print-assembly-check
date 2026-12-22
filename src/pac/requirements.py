@@ -74,7 +74,8 @@ def requirements(pkg: Package) -> dict[str, dict | list | None]:
             out[f"before.{s.id}"] = {n: "wobbly" if n in wobbly else "loose" if n in loose else "fixed" for n in pkg.installed_before(s.id)}
     for n, p in pkg.parts.items():
         out[f"parts.{n}"] = {"file": p.file, "kind": p.kind, "spec": p.spec, "fixed": fixed.get(n)} | (
-            {} if p.kind == "printed" else {"sha256": p.sha256}) | ({} if p.model == "exact" else {"model": p.model})
+            {} if p.kind == "printed" else {"sha256": p.sha256}) | ({} if p.model == "exact" else {"model": p.model}) | {
+            k: _dim(pkg.data["parts"][n][k], f"parts.{n}.{k}") for k in ("mass_g", "density_gcm3") if k in pkg.data["parts"].get(n, {})}
     for h in pkg.holes.values():
         d = {"source": h.diameter.source, "range": list(h.diameter.range) if h.diameter.range else None}
         out[f"holes.{h.id}"] = {"part": h.part, "fit": h.fit, "purpose": h.purpose,
@@ -88,6 +89,10 @@ def requirements(pkg: Package) -> dict[str, dict | list | None]:
     for j in pkg.joints:            # as read: neither its name nor the order things are written in is asked for
         out[f"joints.{j.id}"] = {"axis": {"point": list(j.point), "dir": list(j.dir)}, "base": j.base, "moves": sorted(j.moves), "drawn": j.drawn, "limits": j.limits and list(j.limits),
                                  "servo": j.servo, "follows": j.follows and {"joint": j.follows[0], "ratio": j.follows[1]}}
+    out |= {k: v for k, v in (("up", pkg.up and list(pkg.up)), ("volts", pkg.volts)) if v is not None}
+    for w in pkg.wires:
+        out[f"wires.{w.id}"] = {"points": [{"on": on, "at": list(at)} | ({"round": {"joint": r.joint, "wrap": r.wrap}} if r else {}) for on, at, r in w.points],
+                                **{k: _dim(raw, f"wires.{w.id}.{k}") for raw_w in pkg.data["wires"] if str(raw_w["id"]) == w.id for k, raw in raw_w.items() if k in ("length", "mass_g")}}
     if rest := {k: v for k, v in (pkg.data.get("rules") or {}).items() if k in later.RULE_KEYS | MOTION_RULES}:
         out["rules"] = rest
     return tidy(out)

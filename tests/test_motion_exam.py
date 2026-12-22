@@ -1,7 +1,7 @@
 """The exam of what moves: a real arm, on its own and on the robot. What is expected was measured on the CAD model before there was
 an engine for it (the numbers of the plan); where that turned out to be said loosely, it says so here.
 
-Numbered as in the plan. 7, 8 and 15 are about torque and wires, which are not checked yet; 12 and the mirrored, faster and
+Numbered as in the plan. 7, 8 and 15, torque and wires, are held against what the CAD code reckons itself (walle_arm_v11.loads.json). 12 and the mirrored, faster and
 backward motions of 13 are in test_turning.py too, on parts whose answer can be worked out by hand."""
 import json
 import time
@@ -19,7 +19,7 @@ from OCP.gp import gp_Pnt
 from pac import geom, moves, turning
 from pac.cli import main
 from pac.joints import Linkage
-from pac.package import load
+from pac.package import Dim, load
 
 HERE = Path(__file__).resolve().parent
 
@@ -180,3 +180,57 @@ def test_on_the_command_line(tmp_path, capsys):
     assert main(["motion", "check", root, "--sweep"]) == 0 and "两个关节一起转的组合没查" in capsys.readouterr().out
     for wrong in ([], [str(motion), "--sweep"], [str(tmp_path / "none.json")], [str(motion), "--patience", "0"]):
         assert main(["motion", "check", root, *wrong]) == 3
+
+
+def reckoned():
+    return json.loads((HERE / "motion" / "walle_arm_v11.loads.json").read_text(encoding="utf-8"))
+
+
+def with_weights(data):
+    """What the CAD code reckons with. The torque of the big servo at 6 V is in no data sheet that was found: only xiaobu's own papers say about 16.5."""
+    off_the_desk(data)
+    cad = reckoned()
+    for n, p in data["parts"].items():
+        p["mass_g"] = {"value": cad["mass_g"][n], "source": "estimated", "range": [cad["mass_g"][n]] * 2}
+    stall = lambda v: {"stall_kgcm": {"6": {"value": v, "source": "estimated", "note": "xiaobu"}}}              # noqa: E731
+    data |= {"up": [0, 0, 1], "volts": 6, "standard_parts": {"sts3215": stall(16.5), "sc09": stall(2.3)}}
+    at = cad["wire_drawn"]          # of the wire from the shoulder to the elbow; between 48 and 72 it goes half round the shoulder in its ring
+    data["wires"] = [{"id": "shoulder", "label": "肩线", "mass_g": {"value": round(cad["wire_g_mm"] * 228, 2), "source": "estimated", "range": [2, 4]}, "length": {"value": 300, "source": "measured"},
+                      "points": [*({"on": "servo_sh", "at": p} for p in [*at[:47:3], at[48]]), {"on": "upper_arm", "at": at[72], "round": {"joint": "shoulder", "wrap": -180}},
+                                 *({"on": "upper_arm", "at": p} for p in at[73:-1:3]), {"on": "servo_el", "at": at[-1]}]}]
+
+
+def test_torque_and_wires(tmp_path):
+    """7, 8 and 15. The plan has 4.5, 2.0 and 0.75 kg cm, for the gripper at its worst opening; open 30, as drawn, the CAD code says 4.40, 1.94 and 0.72.
+    It also takes 81 % and 98 % for enough. Here they are not: nobody said how far the 16.5 and the 2.3 may be off, nor where in a servo its weight sits."""
+    cad = reckoned()
+    arm = Arm(variant(tmp_path / "p", with_weights))
+    table = {"schema": "pac.motion/1", "rows": [{"to": {"wrist": 60}, "seconds": 1}, {"to": {"wrist": 0, "shoulder": 90}, "seconds": 2}], "load": {"grams": 100, "on": "palm", "at": cad["grasp"]}}
+    look = lambda **k: {i["id"].removeprefix("motion."): i for i in moves.check(arm.pkg, table | k, patience=600, prepared=arm.clear)["items"]}                # noqa: E731
+    r = look()
+    plan, seen = {"shoulder": (4.5, 0.81), "elbow": (2.0, None), "wrist": (0.75, 0.98)}, {}
+    for j, (kgcm, part) in plan.items():                                                # 7
+        d = seen[j] = r[f"torque.{j}"]["details"]
+        assert d["needs_kgcm"] == pytest.approx(cad["torque"]["with_wires"][j], rel=0.011) and d["needs_kgcm"] == pytest.approx(kgcm, rel=0.05)
+        assert part is None or d["part_of_allowed"] == pytest.approx(part, rel=0.05)
+        assert r[f"torque.{j}"]["status"] == "unchecked" and "估的数没写范围：6 V 的堵转力矩" in r[f"torque.{j}"]["summary"] and d["volts"] == "6"
+    assert seen["shoulder"]["row"] == 2 and seen["shoulder"]["angles"]["shoulder"] == pytest.approx(90, abs=2) and seen["wrist"]["row"] == 1 and seen["wrist"]["angles"]["wrist"] == 60
+    assert "夹东西的力" in r["torque.grip"]["summary"] and r["torque.dynamic"]["status"] == "unchecked"
+    assert r["wire.shoulder"]["status"] == "pass", r["wire.shoulder"]["summary"]        # 15
+    assert r["wire.shoulder"]["details"]["needs"] == pytest.approx(cad["wire_lengths"]["shoulder_elbow"][1], abs=1) and cad["wire_lengths"]["shoulder_elbow"][1] - cad["wire_lengths"]["shoulder_elbow"][0] < 0.5
+
+    arm.pkg.volts, volts = None, arm.pkg.volts                                          # 8
+    bare = look()
+    assert all(bare[k]["status"] == "unchecked" and "没写舵机用几伏" in bare[k]["summary"] for k in bare if k.startswith("torque.") and k != "torque.dynamic")
+    other = lambda x: {k: v if k != "speed" else v["status"] for k, v in x.items() if not k.startswith("torque.")}          # noqa: E731  what is missing of the speed is said with the volts
+    assert other(bare) == other(r)
+    arm.pkg.volts = volts
+
+    # with the torque known to within 5 % the shoulder is enough for the plan's reason; the wrist is not, wherever the weight in its servo may be
+    for row, v in (("sts3215", 16.5), ("sc09", 2.3)):
+        arm.pkg.standard[row]["stall_kgcm"]["6"] |= {"range": [0.95 * v, 1.05 * v]}
+    arm.pkg.wires[0].length = Dim(cad["wire_lengths"]["shoulder_elbow"][1], "drawing")  # 15: also as long as the CAD draws it, and not when it is shorter
+    r = look()
+    assert [r[f"torque.{j}"]["status"] for j in plan] == ["pass", "pass", "unchecked"] and "估的数" in r["torque.shoulder"]["summary"] and r["wire.shoulder"]["status"] == "pass"
+    arm.pkg.wires[0].length = Dim(225.0, "drawing")
+    assert look()["wire.shoulder"]["status"] == "fail"

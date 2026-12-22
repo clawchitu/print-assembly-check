@@ -34,7 +34,9 @@ FIT_DEFAULTS = {"tight_max_clearance": 0.05, "slip_max_clearance": 0.4, "tight_m
 HEAT_SET = {"heat_set_max_interference": 0.4}       # only in pac.assembly/2
 RULE_DEFAULTS = {"tip_min_gap": 1.0, "passage_min": 1.0, "head_recess_extra": 1.5, "min_gap": 1.0,
                  "gear_min_depth_coef": 2.0, "gear_min_contact_ratio": 1.2, "axial_float_max": 0.6}                # design rules that are not about fits
-MOTION_RULES = {"motion_min_gap"}                   # only for what moves (moves.py); not among the defaults, so that a package without joints asks for the same as before
+MOTION_RULES = {"motion_min_gap", "servo_share"}                   # only for what moves (moves.py); not among the defaults, so that a package without joints asks for the same as before
+WRAP_TOL = 10.0         # degrees, estimated: how far off it may be said how much of a round a wire makes ...
+WIRE_ROUND_TOL = 1.0    # mm, estimated: ... and how much nearer to the axis it may be at one end of it
 APPROACH = 20.0         # mm above the entry a pin starts from, when the description does not say
 SOURCES = {"measured", "drawing", "model", "estimated"}
 SOURCE_ZH = {"measured": "实测", "drawing": "图纸", "model": "模型", "estimated": "估的"}
@@ -119,6 +121,8 @@ class Part:
     label: str
     spec: str | None = None
     model: str = "exact"         # how far it is to be trusted: exact, envelope or schematic
+    mass: Dim | None = None      # g, as weighed; what is said of its spec counts when this is not
+    density: Dim | None = None   # g/cm3 of what it is made of, for a part that is not weighed: it is no heavier than solid
     shape: bd.Shape | None = None
     sha256_found: str | None = None   # of the file as it is; None when it is missing or cannot be read
     problem: str | None = None   # why the part cannot be used (missing / wrong version / unreadable)
@@ -173,6 +177,22 @@ class Step:
 
 
 @dataclass
+class Round:
+    """How a wire gets to a point: around a joint, as far from its axis as the two points are."""
+    joint: str
+    wrap: float                     # degrees it goes around as drawn, right-handed about the axis of the joint
+
+
+@dataclass
+class Wire:
+    id: str
+    label: str
+    length: Dim | None              # of the wire as it is, from its first point to its last
+    mass: Dim | None
+    points: list[tuple[str, tuple[float, float, float], Round | None]]      # (part it is held at, where as drawn, how it gets there; None: straight)
+
+
+@dataclass
 class Package:
     root: Path
     name: str
@@ -193,6 +213,9 @@ class Package:
     joints: list[joints.Joint] = field(default_factory=list)        # the one nearer to the base first
     poses: dict[str, dict[str, float]] = field(default_factory=dict)
     fixed: list[str] = field(default_factory=list)      # said to stand still, for parts that only touch what moves
+    up: tuple[float, float, float] | None = None        # of length 1, away from the ground; None = nobody said
+    volts: str | None = None                            # what the servos run on, as the columns of standard_parts are named
+    wires: list[Wire] = field(default_factory=list)
     plan: list[dict] | None = None  # every step of the whole assembly; None = the description does not say
 
     def plan_step(self, action: str) -> str:
@@ -381,11 +404,74 @@ def _check_port(s: dict, parts: dict[str, Part], where: str) -> None:
         raise PackageError(f"{where}.port.source: must be one of {sorted(SOURCES)}")
 
 
+def _wires(raw: Any, parts: dict[str, Part], known: list[joints.Joint]) -> list[Wire]:
+    if not isinstance(raw, list) or not all(isinstance(w, dict) for w in raw):
+        raise PackageError("wires 要写成一列线，每根是 {id, length, points}")
+    out: list[Wire] = []
+    named = {j.id: j for j in known}
+    link = joints.Linkage(known, parts)
+    for i, w in enumerate(raw):
+        where = f"wires[{i}]"
+        _known_keys(w, {"id", "label", "length", "mass_g", "points", "note"}, where)
+        _check_id(w.get("id"), where)
+        if str(w["id"]).lower() in {o.id.lower() for o in out}:
+            raise PackageError(f"{where}: 有两根线都叫 {w['id']}")
+        points = w.get("points", [])
+        if not isinstance(points, list) or len(points) == 1 or not all(isinstance(p, dict) for p in points):
+            raise PackageError(f"{where}.points: 至少写两个走线点 {{on, at}}，第一个是线的一头，最后一个是另一头")
+        got: list[tuple[str, tuple[float, float, float], Round | None]] = []
+        for k, p in enumerate(points):
+            at = f"{where}.points[{k}]"
+            _known_keys(p, {"on", "at", "round"}, at)
+            if not isinstance(p.get("on"), str) or p["on"] not in parts:
+                raise PackageError(f"{at}.on: 没有 {p.get('on')!r} 这个件")
+            spot, way = _vec3(p.get("at"), f"{at}.at"), None
+            if (r := p.get("round")) is not None:
+                if not isinstance(r, dict) or set(r) != {"joint", "wrap"} or not isinstance(r["joint"], str) or r["joint"] not in named or not _is_number(r["wrap"]):
+                    raise PackageError(f"{at}.round: 要写 {{joint 绕哪个关节, wrap 画的样子绕了几度}}")
+                j = named[r["joint"]]
+                if not got or {link.link_of[p["on"]], link.link_of[got[-1][0]]} != {j.id, link.parent[j.id]}:
+                    raise PackageError(f"{at}.round: 绕着 {j.id} 走的一段，一头要在跟着它转的件上，另一头要在它装着的那一节上")
+                way = Round(j.id, _wrap(j, got[-1][1], spot, float(r["wrap"]), f"{at}.round"))
+            got.append((p["on"], spot, way))
+        out.append(Wire(str(w["id"]), str(w.get("label", w["id"])), parse_dim(w["length"], f"{where}.length") if "length" in w else None,
+                        parse_dim(w["mass_g"], f"{where}.mass_g") if "mass_g" in w else None, got))
+    return out
+
+
+def _wrap(j: joints.Joint, a: tuple, b: tuple, wrap: float, where: str) -> float:
+    """How far a wire goes around from a to b: exactly what these two points make it, `wrap` says which way and how many rounds."""
+    way = bd.Vector(*j.dir)
+    u, v = (d - way * d.dot(way) for d in (bd.Vector(*p) - bd.Vector(*j.point) for p in (a, b)))
+    if min(u.length, v.length) < WIRE_ROUND_TOL or abs(u.length - v.length) > WIRE_ROUND_TOL:
+        raise PackageError(f"{where}: 两个点离转轴 {u.length:.1f} 和 {v.length:.1f}，要一样远（差不到 {WIRE_ROUND_TOL:g}），也不能在轴上：线就沿这个半径绕")
+    off = (math.degrees(math.atan2(u.cross(v).dot(way), u.dot(v))) - wrap + 180) % 360 - 180
+    if abs(off) > WRAP_TOL:
+        raise PackageError(f"{where}: wrap 写的是 {wrap:g} 度，按这两个点算差 {abs(off):.0f} 度")
+    return wrap + off
+
+
+def _up(raw: Any) -> tuple[float, float, float]:
+    x, y, z = _vec3(raw, "up")
+    size = math.hypot(x, y, z)
+    if size < 1e-9:
+        raise PackageError("up: 方向是零，看不出哪边朝上")
+    return x / size, y / size, z / size
+
+
+def _volts(raw: Any) -> str:
+    if not _is_number(raw) or not VOLTS.fullmatch(f"{raw:g}"):
+        raise PackageError("volts: 要写一个数，舵机用几伏，比如 6 或 7.4")
+    return f"{raw:g}"
+
+
 def _rules(raw: dict) -> dict[str, float]:
     _known_keys(raw, set(RULE_DEFAULTS) | later.RULE_KEYS | MOTION_RULES, "rules")
     for k, v in raw.items():
         if not _is_number(v) or v < 0:
             raise PackageError(f"rules.{k}: must be a number, 0 or more")
+    if not 0 < raw.get("servo_share", 1) <= 1:
+        raise PackageError("rules.servo_share: 要大于 0，不超过 1（堵转的几成）")
     return RULE_DEFAULTS | {k: v for k, v in raw.items() if k in RULE_DEFAULTS}
 
 
@@ -660,7 +746,7 @@ def _parse(root: Path, data: dict) -> Package:
     if data.get("units") != "mm":
         raise PackageError('assembly.json units must be "mm"')
     _known_keys(data, {"schema", "name", "units", "frame", "source", "parts", "standard_parts", "tools", "holes",
-                       "fit_rules", "steps", "notes"} | ({"plan", "version", "patterns", "rules", "gears", "stackups", "guessed", "joints", "poses", "fixed"} if new else set()), "assembly.json")
+                       "fit_rules", "steps", "notes"} | ({"plan", "version", "patterns", "rules", "gears", "stackups", "guessed", "joints", "poses", "fixed", "up", "volts", "wires"} if new else set()), "assembly.json")
     _check_version(data.get("version"))
     if not isinstance(data.get("guessed", []), list) or not all(isinstance(g, str) for g in data.get("guessed", [])):
         raise PackageError("guessed: expected a list of what was guessed")
@@ -675,7 +761,7 @@ def _parse(root: Path, data: dict) -> Package:
     for name, p in (data.get("parts") or {}).items():
         if not isinstance(p, dict) or "file" not in p:
             raise PackageError(f"parts.{name}: needs a file")
-        _known_keys(p, {"file", "sha256", "kind", "label", "spec"} | ({"model"} if new else set()), f"parts.{name}")
+        _known_keys(p, {"file", "sha256", "kind", "label", "spec"} | ({"model", "mass_g", "density_gcm3"} if new else set()), f"parts.{name}")
         win = PureWindowsPath(p["file"])        # knows both kinds of slash
         if Path(p["file"]).is_absolute() or win.anchor or ".." in win.parts:    # it goes into the report as written
             raise PackageError(f"parts.{name}: file must be written relative to the package folder, without '..'")
@@ -683,7 +769,8 @@ def _parse(root: Path, data: dict) -> Package:
             raise PackageError(f"parts.{name}: file must be inside the package folder")
         if any((root / p["file"]).resolve() == (root / q.file).resolve() for q in parts.values()):
             raise PackageError(f"parts.{name}: another part has the same file")
-        part = Part(name, p["file"], p.get("sha256"), p.get("kind", "printed"), str(p.get("label", name)), p.get("spec"), p.get("model", "exact"))
+        part = Part(name, p["file"], p.get("sha256"), p.get("kind", "printed"), str(p.get("label", name)), p.get("spec"), p.get("model", "exact"),
+                    *(parse_dim(p[k], f"parts.{name}.{k}") if k in p else None for k in ("mass_g", "density_gcm3")))
         if part.model not in ("exact", "envelope", "schematic") or part.model != "exact" and part.kind == "printed":
             raise PackageError(f"parts.{name}: model must be exact, envelope or schematic, and a printed part is what its file says")
         part.problem = _load_shape(part, root / part.file)
@@ -776,6 +863,8 @@ def _parse(root: Path, data: dict) -> Package:
         pkg.fixed = joints.read_fixed(data.get("fixed", []), parts, pkg.joints)
     except joints.JointError as exc:
         raise PackageError(str(exc)) from exc
+    pkg.up, pkg.volts = _up(data["up"]) if "up" in data else None, _volts(data["volts"]) if "volts" in data else None
+    pkg.wires = _wires(data.get("wires", []), parts, pkg.joints)
     _check_sequence(pkg)
     pkg.plan = _plan(data["plan"], steps) if "plan" in data else None
     pkg.later = later.of_package(pkg)

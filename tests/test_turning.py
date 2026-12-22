@@ -369,7 +369,7 @@ def test_a_ring_that_does_not_close_is_said_to_be_described_wrong(tmp_path):
 # ---------------------------------------------------------------- the table, and what goes with it
 
 @pytest.mark.parametrize("change, words", [
-    (dict(schema="pac.motion/2"), "schema"), (dict(load={}), "不认识的字段 'load'"), (dict(rows=[]), "一行都没有"), (dict(rows=[{}]), "没写到哪里"),
+    (dict(schema="pac.motion/2"), "schema"), (dict(cargo={}), "不认识的字段 'cargo'"), (dict(rows=[]), "一行都没有"), (dict(rows=[{}]), "没写到哪里"),
     (dict(rows=[{"to": {"j": 1}}]), "写一样"), (dict(rows=[{"to": {"j": 1}, "seconds": 1, "speed": 1}]), "写一样"), (dict(rows=[{"to": {"j": 1}, "seconds": 0}]), "大于零"),
     (dict(rows=[{"to": {"j": 1}, "seconds": float("nan")}]), "大于零"), (dict(rows=[{"to": {"j": 1}, "seconds": 1, "hold": -1}]), "大于零"), (dict(rows=[{"to": {"k": 1}, "seconds": 1}]), "没有这个关节"),
     (dict(rows=[{"to": "高", "seconds": 1}]), "没有这个姿势"), (dict(rows=[{"to": {"j": 1}, "seconds": 1, "run": "x"}]), "不认识的字段 'run'"), (dict(start=3), "姿势的名字"),
