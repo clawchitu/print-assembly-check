@@ -2,6 +2,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { StatusMark } from '../ui/StatusMark';
 import { Busy } from './CheckCard';
+import { setupPath } from '../route';
 import { type Coming, type Parts, filesOf } from './useParts';
 
 const SAY: Record<Exclude<Coming['at'], 'bad'>, string> = { sending: '正在传', queued: '排着队', running: '正在读', ready: '读好了，等别的' };
@@ -33,7 +34,7 @@ function ComingList({ up }: { up: Parts }) {
 }
 
 /** 整页都能接：拖到哪都算，不会让浏览器把文件打开 */
-export function useDrop(up: Parts | null): boolean {
+export function useDrop(up: Pick<Parts, 'add' | 'none'> | null): boolean {
   const [over, setOver] = useState(false);
   const now = useRef(up);
   now.current = up;
@@ -79,6 +80,16 @@ export function Start({ up, over }: { up: Parts; over: boolean }) {
       {!up.coming.some((c) => c.at !== 'bad') && <p className="muted">手边没有零件？<button className="link" onClick={up.addSamples}>用样例零件试试</button></p>}
       {up.failed && <p role="alert">样例零件取不到，再点一次试试。</p>}
     </main>
+  );
+}
+
+/** 网站上，零件清单底下：自己的零件放不进来，直说要装什么。asked：人已经拖了文件进来 */
+export function OwnNeeds({ asked }: { asked: boolean }) {
+  return (
+    <div className="as-more" role={asked ? 'alert' : undefined}>
+      <p className="small">{asked && <b>没有放进来。</b>}拼自己的零件，要先在自己电脑上装检查程序。零件不用上传，只留在你的电脑上。</p>
+      <a className="btn" href={setupPath()} target="_blank" rel="noreferrer">怎么装</a>
+    </div>
   );
 }
 

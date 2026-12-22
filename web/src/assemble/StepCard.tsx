@@ -1,9 +1,11 @@
 import { type ReactNode, useRef, useState } from 'react';
+import { setupPath } from '../route';
 import { StatusMark } from '../ui/StatusMark';
 import { Basis, ByEye, CheckCard, type CheckCardProps, Question, Result, Waived, Waiting, whyNot } from './CheckCard';
 import { type Found, MOST, airOf, withAir } from './air';
 import type { OutStep } from './ask';
 import type { Link, State } from './checker';
+import { keyNow } from './service';
 import { type Feature, isRound } from './features';
 import { find, onTable, sameLine, thicker } from './mate';
 import { depthNow, setDepth, waysOf } from './near';
@@ -125,12 +127,12 @@ export function StepCard({ link, state, out, onAgain, onUndo, air = null, onTabl
     <div className="as-body">
       <p className="small muted">第 {step.n} 步</p>
       <Title table={table} held={step} nameOf={nameOf} />
-      {got && !why ? <Result got={got} n={step.n} />
+      {got && !why ? <><Result got={got} n={step.n} />{!keyNow() && <p className="small muted">这是事先查好的结果，不是现查的。</p>}</>
         : why ? (
           <>
             <p className="as-verdict"><StatusMark mark="unchecked" size={20} /><b>未查</b></p>
             <p>{why}</p>
-            {link !== 'off' && link !== 'key' && !got && <button className="btn" onClick={onAgain}>再查一次</button>}
+            {state?.at === 'unkept' ? <a className="btn" href={setupPath()} target="_blank" rel="noreferrer">怎么装</a> : link !== 'off' && link !== 'key' && !got && <button className="btn" onClick={onAgain}>再查一次</button>}
           </>
         ) : <Waiting s={state ?? { at: 'waiting' }} table={table} nameOf={nameOf} name={nameOf(step.id)} guess={out?.from.way === 'guess'} onStop={onStop} onStopAir={onStopAir} />}
       <AirSaid air={got && air} step={step} table={table} nameOf={nameOf} onTable={put} onTry={onTryAir} />

@@ -49,7 +49,7 @@ export function guessKind({ features, lines, box: { min, max } }: Features): 'st
   return lines.length > 0 && lines.every((l) => l.turned_part) && !features.some((f) => f.kind === 'hole') && long < 80 && long > 2 * wide ? 'standard' : 'printed';
 }
 const why = (e: unknown) =>
-  e instanceof ServiceError ? { gone: '连不上这台电脑上的检查程序', key: '口令过期了，从终端里新的地址再打开一次', refused: e.message.replace(/。$/, '') || '检查程序读不了它' }[e.kind] : '画不出来';
+  e instanceof ServiceError ? { gone: '连不上这台电脑上的检查程序', key: '口令过期了，从终端里新的地址再打开一次', unkept: '', refused: e.message.replace(/。$/, '') || '检查程序读不了它' }[e.kind] : '画不出来';
 
 /** 重名的往后数：「销（第 2 个）」 */
 export function freshName(name: string, taken: string[]): string {

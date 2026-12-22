@@ -431,6 +431,27 @@
   75% { transform: translateX(5px); }
 }
 
+.as-guide {
+  position: absolute;
+  left: 300px;
+  right: 440px;
+  bottom: 106px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: fit-content;
+  max-width: calc(100% - 740px);
+  margin: 0 auto;
+  padding: 10px 14px;
+}
+.as-guide p {
+  display: grid;
+}
+.as-guide .btn {
+  flex: none;
+}
+
 .as-bar {
   position: absolute;
   left: 24px;

@@ -9,7 +9,7 @@ import type { Link, State } from './checker';
 import { featureOf } from './features';
 import { headed } from './names';
 import { gapped, holeNames, outcomeOf, plainWords } from './outcome';
-import type { Checked, Hole, Missing } from './service';
+import { type Checked, type Hole, type Missing, keyNow } from './service';
 import type { Step, Table } from './table';
 import { pieceOf } from './table';
 import type { Margin } from './margin';
@@ -32,6 +32,8 @@ export function whyNot(link: Link, s: State | null, nameOf: NameOf = () => '一�
     return got.missing.length ? '前面的步还缺东西，先把那几步答完。' : '检查程序没给出结果。';
   }
   if (link === 'off') return '没连上这台电脑上的检查程序，所以没查。';
+  if (s?.at === 'unkept') return '这个摆法没有事先查过。网站上只有照着拼的那几步的结果。想随便摆都能查，要在自己电脑上装检查程序。';
+  if (link === 'gone' && !keyNow()) return '事先查好的结果取不到。检查一下网络，再试一次。';
   if (link === 'gone') return '连不上这台电脑上的检查程序了。拼好的都还在。';
   if (link === 'key') return '检查程序重开过，这一页的口令过期了。从终端里新的地址再打开一次。';
   if (s?.at === 'stopped') return '你叫停了，这一步没查。';
@@ -68,6 +70,7 @@ export function Waiting({ s, table, nameOf, name, guess, onStop, onStopAir }: { 
       </>
     );
   }
+  if (!keyNow()) return <p className="as-verdict"><Busy size={20} /><b>正在取事先查好的结果</b></p>;
   return (
     <>
       <p className="as-verdict"><Busy size={20} /><b>{s.at === 'busy' ? `正在查 ${name}` : '排着队，等前面的查完'}</b></p>

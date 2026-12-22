@@ -1,5 +1,5 @@
 // 拼装页：把零件拖到一起，孔对孔、面贴面吸上，一步一步记下来。
-// 从 pac serve 给的地址打开才能放自己的零件、才查得了；别处打开只有样例零件，每一步都是未查。网站上没有这个页面的入口。
+// 从 pac serve 给的地址打开才能放自己的零件、随便摆都查得了；网站上打开只有样例零件，照着拼的几步有事先查好的结果（kept.ts），别的摆法是未查。
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlignPanel } from '../assemble/AlignPanel';
 import { Busy, whyNot } from '../assemble/CheckCard';
@@ -28,9 +28,10 @@ import { openEdges } from '../three/loader';
 import { StatusMark } from '../ui/StatusMark';
 import { Switch } from '../ui/Switch';
 import { Icon } from '../ui/icons';
-import { go, homePath } from '../route';
+import { go, homePath, setupPath } from '../route';
 import { Notice } from './Notice';
-import { AddMore, Start, useDrop } from '../assemble/PartsIn';
+import { AddMore, OwnNeeds, Start, useDrop } from '../assemble/PartsIn';
+import { GUIDE, carries, nextOf, placeNext } from '../assemble/guide';
 import { keyNow } from '../assemble/service';
 import { type BenchPart, type Parts, loadMesh, useParts } from '../assemble/useParts';
 import './assemble.css';
@@ -43,7 +44,9 @@ export function Assemble() {
   const narrow = !matchMedia('(min-width: 760px)').matches && innerWidth < 760;
   const [own] = useState(() => keyNow() !== null);
   const up = useParts();
-  const over = useDrop(own && !narrow ? up : null);
+  /** 网站上想放自己的零件：不收，说清要装什么 */
+  const [wants, setWants] = useState(false);
+  const over = useDrop(narrow ? null : own ? up : { add: () => setWants(true), none: () => setWants(true) });
   useEffect(() => {
     document.title = '拼装｜装配台';
     if (!narrow && !own) up.addSamples();
@@ -52,7 +55,7 @@ export function Assemble() {
     };
   }, [narrow, own]);
   if (narrow) return <Notice title="拼装要在电脑上做"><p>手机上可以看做好的检查报告。</p></Notice>;
-  if (up.list.length) return <Bench list={up.list} up={own ? up : null} over={over} />;
+  if (up.list.length) return <Bench list={up.list} up={own ? up : null} over={over} wants={wants} />;
   if (own) return <Start up={up} over={over} />;
   if (up.failed) return <Notice title="零件取不到"><p>检查一下网络，再刷新这一页。</p></Notice>;
   return <p className="pad muted" role="status">正在取零件…</p>;
@@ -66,7 +69,7 @@ const isClosed = (g: PartGeometry) => {
   return closed.get(g)!;
 };
 /** list：该在台上的；up：能放自己的零件时才有 */
-function Bench({ list, up, over }: { list: BenchPart[]; up: Parts | null; over: boolean }) {
+function Bench({ list, up, over, wants }: { list: BenchPart[]; up: Parts | null; over: boolean; wants: boolean }) {
   // 真的在台上的：新来的等模型好了、手也松开了，才一起放上来
   const [parts, setParts] = useState(list);
   const nameOf = (id: string) => parts.find((p) => p.id === id)!.name;
@@ -143,6 +146,23 @@ function Bench({ list, up, over }: { list: BenchPart[]; up: Parts | null; over: 
     setSay(`第 ${n} 步贴死会撞，${nameOf(from.steps[f.step - 1].id)} 先留 ${mm2(f.mm)} mm 的空，是试出来的最小值，能撤销`);
     return true;
   });
+  // 样例才有得照着拼
+  const guide = parts.every((p) => p.sample) ? nextOf(table) : null;
+  const guided = parts.every((p) => p.sample) && steps.length > 0 && !guide;
+  /** 「帮我摆好」摆不上去的那张台面，改了就不算了 */
+  const [stuck, setStuck] = useState<{ on: Table; why: string } | null>(null);
+  const doNext = () => {
+    const t = guide && placeNext(table, guide);
+    if (!t) {
+      const why = guide && carries(table, guide) ? `${nameOf(guide.id)} 上已经装了别的，单独搬会散开。先撤销到装那一件以前` : '前面的件不在原来的地方，这一步摆不上去。先撤销几步，或者自己拖';
+      setStuck({ on: table, why });
+      return setSay(why);
+    }
+    put(t, `第 ${t.steps.length} 步：${guide.say}`);
+    setOpen(t.steps.length);
+    pick(null);
+    closeList();
+  };
   const nowOf = (n: number) => brief(checks.of(n));
   /** 点开的那一条，记它的号；没点过就是最重的那条不通过，null 是人收起来了 */
   const [chosen, setChosen] = useState<{ n: number; id: string | null } | null>(null);
@@ -299,7 +319,7 @@ function Bench({ list, up, over }: { list: BenchPart[]; up: Parts | null; over: 
           picked={aligning ? null : picked} onPick={pick} onLive={setLive} onDrop={drop} onUse={use} point={point ?? (shownNow ? asking : null)} marks={where.marks} faces={where.faces}
           aim={align} onAim={aimAt} onSpot={choose}
           onBusy={() => { setBusy((n) => n + 1); setSay('先把这一步记下来，或者松开'); }}
-          hint={try1 && here.split(',').includes(try1.id) && !steps.length && !held && !picked && geometry ? { id: try1.id, text: '　拖它去对孔' } : null}
+          hint={held || picked || !geometry ? null : !up && guide ? { id: guide.id, text: '　这一步拼它' } : up && try1 && here.split(',').includes(try1.id) && !steps.length ? { id: try1.id, text: '　拖它去对孔' } : null}
         />
       )}
       {!geometry && !lost && <p className="as-wait muted" role="status">正在取模型…</p>}
@@ -307,7 +327,7 @@ function Bench({ list, up, over }: { list: BenchPart[]; up: Parts | null; over: 
       <header className="card as-head">
         <div>
           <button className="icon-btn" aria-label="回入口" onClick={() => go(homePath())}><Icon name="back" size={20} /></button>
-          <p className="muted">{parts.every((p) => p.sample) ? '样例零件' : '自己的零件'}</p>
+          <p className="muted">{parts.every((p) => p.sample) ? `样例零件${up ? '' : '，结果是事先查好的'}` : '自己的零件'}</p>
         </div>
         <h1 className="as-state">{steps.length ? stateText(steps.map((s) => nowOf(s.n))) : '还没拼'}</h1>
       </header>
@@ -336,7 +356,7 @@ function Bench({ list, up, over }: { list: BenchPart[]; up: Parts | null; over: 
             );
           })}
         </ul>
-        {up && <AddMore up={up} />}
+        {up ? <AddMore up={up} /> : <OwnNeeds asked={wants} />}
       </aside>
 
       <aside className="card as-side" aria-label={held ? '这一步' : aligning ? '对位' : shown ? `第 ${shown.n} 步` : '怎么拼'}>
@@ -351,13 +371,27 @@ function Bench({ list, up, over }: { list: BenchPart[]; up: Parts | null; over: 
         />}
         {!aligning && !held && !shown && (
           <div className="as-body">
-            <p>{shownParts.length < 2 ? '再放一个零件进来，就能拼了。' : try1 && [try1.id, try1.base].every((id) => shownParts.some((p) => p.id === id)) ? <>先试试：把 <b>{nameOf(try1.id)}</b> 拖到 <b>{nameOf(try1.base)}</b> 的孔上。</> : '拖一个件靠近另一个件。'}孔对孔、面贴面会自动吸上。</p>
+            {!up && <p>点「帮我摆好」，一步一步拼起来，看每一步装不装得上。也可以自己拖。</p>}
+            {up && <p>{shownParts.length < 2 ? '再放一个零件进来，就能拼了。' : try1 && [try1.id, try1.base].every((id) => shownParts.some((p) => p.id === id)) ? <>先试试：把 <b>{nameOf(try1.id)}</b> 拖到 <b>{nameOf(try1.base)}</b> 的孔上。</> : '拖一个件靠近另一个件。'}孔对孔、面贴面会自动吸上。</p>}
+            {!up && <p className="small muted">结果是事先用同一个检查程序查好的，只对照着拼的摆法成立。自己另外摆的，写未查。</p>}
             <p className="small muted">{countText(shownParts.map((p) => p.features))}</p>
             <p className="small muted">按住空处是转，滚轮放大。不想拖，用左边每一行的「对位…」。</p>
           </div>
         )}
       </aside>
       {held && !live && <ConfirmBar key={busy} table={table} shake={busy > 0} onKeep={keep} onRelease={release} />}
+
+      {geometry && !live && !aligning && !held && (guide ? (
+        <div className="card as-guide" role="group" aria-label="照着拼">
+          <p><span className="muted">照着拼，第 {GUIDE.indexOf(guide) + 1} 步，共 {GUIDE.length} 步</span><b>{guide.say}</b>{stuck?.on === table && <span className="small">{stuck.why}</span>}</p>
+          <button className="btn solid" onClick={doNext}>帮我摆好</button>
+        </div>
+      ) : guided && (
+        <div className="card as-guide" role="group" aria-label="照着拼">
+          <p><span className="muted">{GUIDE.length} 步都拼完了</span><b>点下面的步骤，看每一步查出了什么</b></p>
+          {!up && <a className="btn" href={setupPath()} target="_blank" rel="noreferrer">拼自己的零件</a>}
+        </div>
+      ))}
 
       <footer className="card as-bar">
         <button className="btn" disabled={!!live || !history.past.length} onClick={back}><Icon name="undo" />撤销</button>

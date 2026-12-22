@@ -1,0 +1,35 @@
+"""The answers the web site shows for its sample were given by this engine (web/public/parts/walle_step14.checks.json)."""
+import json
+import threading
+from pathlib import Path
+
+import pytest
+
+from pac.serve import Server, Work
+from test_onestep import result
+from test_serve import ask, wait
+
+KEPT = Path(__file__).parent.parent / "web" / "public" / "parts" / "walle_step14.checks.json"
+
+
+@pytest.fixture(scope="module")
+def server(tmp_path_factory):
+    s = Server(Work(tmp_path_factory.mktemp("kept") / "work", readers=2))
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    for job in ask(s, "POST", "/api/samples/walle_step14")[1]["jobs"]:
+        assert wait(s, job)["status"] == "done"
+    yield s
+    s.shutdown()
+    s.server_close()
+
+
+def said(got):
+    return {"missing": got["missing"], "holes": got["holes"], "ways": got["other_ways"], "headline": got["report"]["headline"],
+            "items": [{k: i.get(k) for k in ("id", "status", "category", "summary", "reason")} for i in got["report"]["items"]]}
+
+
+def test_the_kept_answers_are_what_the_engine_says_now(server):
+    kept = [x for x in json.loads(KEPT.read_text())["all"] if "asked" in x]
+    assert {x["got"]["step"] for x in kept} == {"1", "2", "3", "4", "5"}
+    for x in kept:
+        assert said(result(server, x["asked"], x["got"]["step"])) == said(x["got"]), "the engine says something else now: run `npm run keep` in web/"

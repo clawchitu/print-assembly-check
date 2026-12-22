@@ -3,6 +3,7 @@ import { Bench } from './pages/Bench';
 import { Compare, OnlyOne } from './pages/Compare';
 import { Home } from './pages/Home';
 import { Notice } from './pages/Notice';
+import { Setup } from './pages/Setup';
 import { addRecent, readRecent } from './pages/recent';
 import { type Sample, loadSamples } from './pages/source';
 import { FAIL_TEXT, useCompare, useModel } from './pages/useModel';
@@ -22,10 +23,13 @@ export function App() {
   useEffect(() => {
     loadSamples().then(setSamples, () => setOffline(true));
   }, []);
+  const listed = useMemo(() => samples.filter((s) => !s.fixing), [samples]);
   if (route.page === 'report') return <Report key={route.id} id={route.id} issue={route.issue} samples={samples} />;
   if (route.page === 'compare') return <Pair key={`${route.left}..${route.right}`} left={route.left} right={route.right} issue={route.issue} />;
-  if (route.page === 'home') return <Home samples={samples} offline={offline} />;
+  // 资料还在更正的先不列出来
+  if (route.page === 'home') return <Home samples={listed} offline={offline} />;
   if (route.page === 'assemble') return <Suspense fallback={<p className="pad muted" role="status">正在打开…</p>}><Assemble /></Suspense>;
+  if (route.page === 'setup') return <Setup />;
   return <Notice title="打不开">{FAIL_TEXT.bad_link}</Notice>;
 }
 

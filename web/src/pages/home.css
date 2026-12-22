@@ -16,6 +16,20 @@
   font-size: var(--fs-title);
   font-weight: 600;
 }
+.to-assemble {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 24px;
+  padding: 16px 20px;
+}
+.to-assemble h2 {
+  margin: 0 0 4px;
+}
+.to-assemble .btn {
+  flex: none;
+}
 .open-by-id {
   margin-top: 24px;
   padding: 16px 20px 12px;
