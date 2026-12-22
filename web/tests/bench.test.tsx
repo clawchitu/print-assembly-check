@@ -5,6 +5,7 @@ import { headline } from '../src/model/verdict';
 import { Bench } from '../src/pages/Bench';
 import { settle } from '../src/ui/Sheet';
 import { StepRail } from '../src/ui/StepRail';
+import { arm, item } from './arm';
 import { conclude, designBundle, sampleBundle } from './fixtures';
 
 // 3D 换成一个记得住参数的空壳：这里测的是选哪步、哪条、播到哪
@@ -199,4 +200,15 @@ describe('第 1 轮', () => {
     fireEvent.click(d.querySelector('[data-step="3"]')!);
     expect(d.textContent).not.toContain('这份报告里没有');
   });
+});
+
+it('切面拉到最外再换到让得少的一条：切面不留在滑块外面', async () => {
+  const spot = (id: string, y: number) => item(id, '1b', '1', 'fail', { category: 'low_margin', subject: { part: 'screw' }, anchors: [{ at: [45, y, 5], text: '这里' }] });
+  show(arm([spot('1b.a', 1), spot('1b.b', 5)]), '1b.a');
+  const bar = () => screen.getByRole('slider', { name: '切面位置' }) as HTMLInputElement;
+  await waitFor(() => expect(seen.props.scene.out).toBeCloseTo(4));
+  fireEvent.change(bar(), { target: { value: '-16' } });
+  expect(seen.props.cutAt).toBe(-16);
+  fireEvent.click(screen.getByRole('button', { name: /余量小.*b/ }));
+  expect([seen.props.scene.out, seen.props.cutAt, bar().min]).toEqual([0, -12, '-12']);
 });

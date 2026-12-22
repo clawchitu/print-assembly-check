@@ -111,7 +111,9 @@ export function buildScene(m: Model, step: number, actionN: number, focus: Issue
     if (i.status !== 'fail') continue;
     for (const p of i.raw.where?.parts ?? []) roles.set(p, 'blocker');
   }
-  const contact = own.find((i) => i.check === 'path' && i.status === 'fail')?.raw.details?.first_contact;
+  // 先擦到的可能是个不准的模型，引擎不算它挡住：停在哪、哪个标红，都照真正挡住的那一对
+  const route = own.find((i) => i.check === 'path' && i.status === 'fail')?.raw.details;
+  const contact = route?.blocked_by ?? route?.first_contact;
   const main = raw.part;
   if (main && !whole) {
     roles.set(
@@ -160,10 +162,12 @@ export function buildScene(m: Model, step: number, actionN: number, focus: Issue
   }
   const holeParts = (ids: string[] = []) => ids.flatMap((id) => assembly.holes?.find((h) => String(h.id) === id)?.part ?? []);
   const frame = items.length ? items.flatMap((i) => partsOf(m, i)) : [...brings, ...holeParts(raw.through), ...holeParts(raw.for_holes), ...(raw.located_by ?? []), ...[raw.part, raw.to].filter((p) => p !== undefined)];
-  const labels = focus ? labelsOf(m, focus) : [];
+  // 停在半路的件，牌子跟着它走，不指它该到的那个空地方
+  const off = (p: string): Vec3 => (!whole && brings.includes(p) ? stuck : HOME);
+  const labels = focus ? labelsOf(m, focus, off) : [];
   const axis = axisOf(m, action, actions, whole ? items : []);
   const seen = [...new Set(frame)].filter((p) => present.includes(p));
-  const boxes = (seen.length ? seen : present).flatMap((p) => (meshes[p]?.box ? [meshes[p].box] : []));
+  const boxes = (seen.length ? seen : present).flatMap((p) => (meshes[p]?.box ? [meshes[p].box.map((v) => add(v, off(p))) as [Vec3, Vec3]] : []));
   const out = axis && labels.length && boxes.length ? cutOut(axis, labels.flatMap((l) => (l.to ? [l.at, l.to] : [l.at])), boxes) : 0;
   return { parts, labels, axis, out, missing, frame: seen };
 }
@@ -215,7 +219,7 @@ function twoLines(text: string): string[] {
 }
 
 /** 这一条问题在 3D 上标哪里。不通过的用引擎给的点；通过和未查的它不给，按说明里的孔标。 */
-export function labelsOf(m: Model, issue: Issue): Label[] {
+export function labelsOf(m: Model, issue: Issue, off: (part: string) => Vec3 = () => HOME): Label[] {
   const tone = issue.status === 'fail' ? 'bad' : 'ink';
   if (issue.raw.anchors?.length) {
     // 一条里有几层时，引擎只给出问题的那几处写对应哪个数
@@ -223,7 +227,7 @@ export function labelsOf(m: Model, issue: Issue): Label[] {
     return issue.raw.anchors.map((a) => ({ at: a.at, ...(a.to && { to: a.to }), lines: twoLines(forHumans(m.bundle, a.text)), tone: some && !a.measurement ? 'ink' : tone }));
   }
 
-  const plain = pointAt(m, issue);
+  const plain = pointAt(m, issue, off);
   // 没查的，引擎没给位置：只指着说的那个件，不拿说明里的孔当成查出来的地方
   if (issue.status === 'unchecked') return plain;
 
@@ -273,14 +277,14 @@ export function labelsOf(m: Model, issue: Issue): Label[] {
 }
 
 /** 牌子指着一个件：销和螺丝指头上，插头指插口，别的指中间 */
-function pointAt(m: Model, issue: Issue): Label[] {
+function pointAt(m: Model, issue: Issue, off: (part: string) => Vec3): Label[] {
   const step = m.actions.find((a) => a.raw.id === issue.raw.step)?.raw;
   const said = issue.status === 'unchecked' ? '没查，引擎没给位置' : issue.category ? CATEGORY_LABEL[issue.category] : '这一项通过';
   const tone = issue.status === 'fail' ? 'bad' : 'ink';
   if (step?.port && !seenWhole(issue)) return [{ at: step.port.point, lines: ['插口', said], tone }];
   const part = partsOf(m, issue).find((p) => m.bundle.meshes[p]?.box);
   const at = part && spotOn(m, part, step);
-  return at ? [{ at, lines: [partLabel(m.bundle, part), said], tone }] : [];
+  return at ? [{ at: add(at, off(part)), lines: [partLabel(m.bundle, part), said], tone }] : [];
 }
 
 function spotOn(m: Model, part: string, step?: RawStep): Vec3 | null {

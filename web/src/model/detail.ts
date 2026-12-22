@@ -1,6 +1,7 @@
 // 一条问题展开以后写什么：正文、办法、还不知道的、证据。
 // 只搬报告里的数和话；没有的不写，不替引擎下结论。
 import { type Issue, type Model, forHumans, partLabel, tidy } from './model';
+import { same } from './words';
 
 export interface Cell {
   text: string;
@@ -286,13 +287,24 @@ function holesTable(m: Model, d: any): Evidence | null {
 function pathTable(m: Model, d: any): Evidence | null {
   const c = d.first_contact;
   if (!c) return null;
+  // 先碰到的模型不准，引擎不拿它当挡住；真正挡住的在后面
+  const stop = d.blocked_by?.part && !same(d.blocked_by, c) ? d.blocked_by : null;
+  const after = cell(d.final_position_clear === true ? '到位的地方不碰' : d.final_position_clear === false ? '到位以后也重叠' : '没写');
+  if (stop) {
+    return {
+      title: '先碰到谁，被谁挡住',
+      head: ['碰到谁', '离装到位还差', '算不算挡住'],
+      rows: [[cell(partLabel(m.bundle, c.part)), cell(mm(c.remaining_mm)), cell('模型不准，不算')], [cell(partLabel(m.bundle, stop.part), 'bad'), cell(mm(stop.remaining_mm)), cell('挡住了', 'bad')]],
+      foot: d.final_position_clear === true || d.final_position_clear === false ? [after.text] : [],
+    };
+  }
   return {
     title: '第一次碰到东西的地方',
     head: ['碰到谁', '离装到位还差', '到位以后'],
     rows: [[
       cell(partLabel(m.bundle, c.part), 'bad'),
       cell(mm(c.remaining_mm)),
-      cell(d.final_position_clear === true ? '到位的地方不碰' : d.final_position_clear === false ? '到位以后也重叠' : '没写'),
+      after,
     ]],
     foot: [],
   };

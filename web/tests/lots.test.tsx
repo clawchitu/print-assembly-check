@@ -3,6 +3,7 @@ import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import samples from '../public/reports/samples.json';
 import { cutOut } from '../src/model/cut';
+import { evidenceOf } from '../src/model/detail';
 import { lotBase, lotsOf } from '../src/model/lots';
 import { buildModel } from '../src/model/model';
 import { buildScene, partsOf } from '../src/model/scene';
@@ -50,6 +51,17 @@ describe('一条说的是哪里', () => {
       expect(s.parts.filter((p) => p.about).map((p) => p.name).sort()).toEqual(['arm', 'palm']);
       expect(s.parts.every((p) => p.role === 'plain' && !p.isNew)).toBe(true);
     }
+  });
+  it('先擦到不准的模型、后面才真挡住的：停在真挡住的地方，标红引擎点名的那个件，牌子跟着停下的件', () => {
+    const m = buildModel(arm([
+      item('2a.path', '2a', '2', 'fail', { category: 'cannot_assemble', where: { parts: ['arm'] }, details: { first_contact: { part: 'board', of: 'screw', remaining_mm: 9 }, blocked_by: { part: 'arm', of: 'palm', remaining_mm: 7 }, final_position_clear: true } }),
+      item('2a.passage', '2a', '2', 'unchecked', { subject: { part: 'palm' } }),
+    ]));
+    const s = buildScene(m, 2, 1, m.issues[0]);
+    expect(s.parts.filter((p) => p.role === 'fail').map((p) => p.name)).toEqual(['palm']);
+    expect(part(s, 'palm').offset).toEqual([0, 7, 0]);
+    expect(evidenceOf(m, m.issues[0])!.rows.map((r) => r.map((c) => c.text))).toEqual([['转接板', '9.00 mm', '模型不准，不算'], ['手臂', '7.00 mm', '挡住了']]);
+    expect(buildScene(m, 2, 1, m.issues[1]).labels[0].at).toEqual([25, 12, 5]);
   });
   it('看到位后碰不碰时，画的是到位的样子，不停在半路', () => {
     const m = buildModel(arm([

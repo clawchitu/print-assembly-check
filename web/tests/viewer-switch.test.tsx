@@ -223,3 +223,12 @@ it('切面照场景算好的数往外让；镜头对着说的那几个件，「�
   await wait();
   expect(v.view.mmPerPx).toBeGreaterThan(near * 1.1);
 });
+
+it('没查的那条说的件落在切掉的那半里：影子也描虚线', async () => {
+  const scene = buildScene(sample('原样'), 14, 3, null);
+  const parts = scene.parts.map((p) => ({ ...p, about: p.name === 'palm' }));
+  render(<Viewer3D {...common} section scene={{ ...scene, parts }} viewKey="a" />);
+  await wait();
+  act(() => (v as any).draw());
+  for (const n of (v as any).nodes.values()) expect(n.ghost.line.material.uniforms.dash.value > 0).toBe(n.part.name === 'palm');
+});

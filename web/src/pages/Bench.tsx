@@ -44,6 +44,9 @@ export function Bench({ model, issueId, samples, issueFooter }: BenchProps) {
   useEffect(() => {
     if (missed !== null && missed !== now) setMissed(null);
   }, [missed, now]);
+  // 上一条让得多、拉得远，换到让得少的一条时不能停在滑块外面
+  const low = -12 - Math.ceil(p.scene.out);
+  const cutAt = Math.max(low, cut);
   const held = useOnce('held-step');
 
   // 地址跟着展开的问题走，复制出去别人打开就是这一条
@@ -114,7 +117,7 @@ export function Bench({ model, issueId, samples, issueFooter }: BenchProps) {
     <Stage3D
       scene={p.scene}
       section={section}
-      cutAt={cut}
+      cutAt={cutAt}
       explode={explode && !p.playback}
       insets={insets}
       playback={p.playback}
@@ -234,7 +237,7 @@ export function Bench({ model, issueId, samples, issueFooter }: BenchProps) {
             {section && checked && (
               <label className="cut small muted">
                 切面位置
-                <input type="range" min={-12 - Math.ceil(p.scene.out)} max={12} step={0.1} value={cut} aria-valuetext={`离销轴 ${(cut + p.scene.out).toFixed(1)} 毫米`} onChange={(e) => setCut(Math.abs(Number(e.target.value)) < 0.4 ? 0 : Number(e.target.value))} />
+                <input type="range" min={low} max={12} step={0.1} value={cutAt} aria-valuetext={`离销轴 ${(cutAt + p.scene.out).toFixed(1)} 毫米`} onChange={(e) => setCut(Math.abs(Number(e.target.value)) < 0.4 ? 0 : Number(e.target.value))} />
               </label>
             )}
             <Switch on={section} onChange={setSection}>剖面</Switch>

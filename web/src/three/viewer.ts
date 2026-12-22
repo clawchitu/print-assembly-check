@@ -240,6 +240,8 @@ export class Viewer {
     n.line.material.uniforms.color.value.set(r.edge ?? EDGE.color);
     n.edgeOpacity = r.edgeOpacity ?? EDGE.opacity;
     n.edgeWidth = r.edgeWidth ?? EDGE.width;
+    // 说的件落在切掉的那半里时，影子也描虚线
+    n.ghost.line.material.uniforms.color.value.set(n.part.about ? ABOUT.edge : EDGE.color);
     if (n.part.about) {
       n.line.material.uniforms.color.value.set(ABOUT.edge);
       n.edgeOpacity = ABOUT.edgeOpacity;
@@ -518,7 +520,8 @@ export class Viewer {
       const fade = n.part.about ? 1 : Math.max(0.12, Math.min(1, (px - 8) / 40));
       n.line.material.uniforms.dash.value = n.part.about ? ABOUT.dash * dpr : 0;
       set(n.line.material, n.edgeWidth, n.edgeOpacity * fade * (n.line.userData.alpha ?? 1));
-      if (this.plane) set(n.ghost.line.material, GHOST.edgeWidth, GHOST.edgeOpacity * fade);
+      n.ghost.line.material.uniforms.dash.value = n.line.material.uniforms.dash.value;
+      if (this.plane) set(n.ghost.line.material, GHOST.edgeWidth, (n.part.about ? GHOST.aboutOpacity : GHOST.edgeOpacity) * fade);
       if (n.slice) set(n.slice.material, SECTION.edgeWidth, SECTION.edgeOpacity * fade);
       n.cap.material.uniforms.spacing.value = SECTION.hatchSpacing * dpr;
       n.cap.material.uniforms.lineW.value = Math.max(1, 0.9 * dpr);
