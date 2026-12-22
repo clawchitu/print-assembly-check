@@ -178,7 +178,7 @@ export function toTimes(m: Motion, { joints, poses }: Known): string {
   const legs = legsOf(joints, poses, m);
   const cell = (s: string) => s.replace(/[,，;\t\n"]/g, ' ');
   const line = (t: number, a: Angles) => [Math.round(t * 1e6) / 1e6, ...own.map((j) => Math.round(a[j.id] * 1e6) / 1e6)].join(', ');
-  return [['时间', ...own.map((j) => cell(nameOf(j)))].join(', '), ...(legs.length ? [line(0, angleAt(legs, 0))] : []), ...legs.flatMap((l) => [line(l.t1, l.to), ...(l.t2 > l.t1 ? [line(l.t2, l.to)] : [])])].join('\n');
+  return [['时间', ...own.map((j) => cell(nameOf(j)))].join(', '), ...(legs.length ? [line(0, angleAt(legs, 0))] : []), ...legs.filter((l) => l.t2 > l.t0).flatMap((l) => [...(l.t1 > l.t0 ? [line(l.t1, l.to)] : []), ...(l.t2 > l.t1 ? [line(l.t2, l.to)] : [])])].join('\n');
 }
 
 /** 存成动作文件。姿势名换成那几个角度：文件里写不下姿势，别处不认得这个名字 */
@@ -198,6 +198,8 @@ export function fromFile(text: string, { joints, poses }: Known): Motion {
   }
   const d = raw as Partial<Motion> | null;
   if (typeof d !== 'object' || d?.schema !== 'pac.motion/1' || !Array.isArray(d.rows) || !d.rows.length) throw bad('这不是动作文件（pac.motion/1）');
+  const only = (x: object, known: string[], i: number) => { const k = Object.keys(x).find((n) => !known.includes(n)); if (k) throw bad(`有不认识的「${k}」。认识的有：${known.join('、')}`, i); };
+  only(d, ['schema', 'name', 'start', 'rows', 'load'], 0);
   if (d.rows.length > MOST_ROWS) throw bad(`最多 ${MOST_ROWS} 行，这里有 ${d.rows.length} 行`);
   const own = driven(joints);
   const to = (x: unknown, i: number): Row['to'] => {
@@ -206,12 +208,18 @@ export function fromFile(text: string, { joints, poses }: Known): Motion {
       return x;
     }
     if (typeof x !== 'object' || x === null || Array.isArray(x)) throw bad('没写到哪', i);
-    return Object.fromEntries(Object.entries(x).map(([k, v]) => {
-      const j = own.find((q) => q.id === k) ?? own.find((q) => nameOf(q) === k);
+    const out: Angles = {};
+    for (const [k, v] of Object.entries(x)) {
+      const byId = own.filter((q) => q.id === k);
+      const found = byId.length ? byId : own.filter((q) => nameOf(q) === k);
+      if (found.length > 1) throw bad(`有 ${found.length} 个关节都叫「${k}」，先改个名字`, i);
+      const [j] = found;
       if (!j) throw bad(`没有叫「${k}」的关节。有：${own.map(nameOf).join('、')}`, i);
       if (typeof v !== 'number' || !Number.isFinite(v) || Math.abs(v) > MOST_ANGLE) throw bad(`「${nameOf(j)}」的角度不对`, i);
-      return [j.id, v];
-    }));
+      if (Object.hasOwn(out, j.id)) throw bad(`「${nameOf(j)}」写了两遍`, i);
+      out[j.id] = v;
+    }
+    return out;
   };
   const time = (v: unknown, i: number, what: string, least: number) => {
     if (v === undefined) return undefined;
@@ -221,15 +229,23 @@ export function fromFile(text: string, { joints, poses }: Known): Motion {
   const rows = d.rows.map((r: Partial<Row> | null, k) => {
     const i = k + 1;
     if (typeof r !== 'object' || r === null) throw bad('这一行看不懂', i);
+    only(r, ['to', 'seconds', 'speed', 'hold'], i);
     const [seconds, speed, hold] = [time(r.seconds, i, '用几秒', SHORTEST), time(r.speed, i, '速度', 1e-9), time(r.hold, i, '停几秒', 0)];
     if ((seconds === undefined) === (speed === undefined)) throw bad('用几秒和速度，要写一样，只写一样', i);
     return { to: to(r.to, i), ...(seconds !== undefined ? { seconds } : { speed }), ...(hold && { hold }) };
   });
-  return { schema: 'pac.motion/1', name: typeof d.name === 'string' && d.name.trim() ? d.name.trim().slice(0, 60) : '动作 1', ...(d.start !== undefined && { start: to(d.start, 0) }), rows };
+  const { load } = d;
+  if (load !== undefined) {
+    const at: unknown = (load as Motion['load'] | null)?.at;
+    if (typeof load !== 'object' || load === null || load.grams === undefined || (load.on !== undefined && typeof load.on !== 'string') || (at !== undefined && !(Array.isArray(at) && at.length === 3 && at.every(Number.isFinite)))) throw bad('手上拿的（load）写得不对');
+    only(load, ['grams', 'on', 'at'], 0);
+  }
+  return { schema: 'pac.motion/1', name: typeof d.name === 'string' && d.name.trim() ? d.name.trim().slice(0, 60) : '动作 1', ...(d.start !== undefined && { start: to(d.start, 0) }), rows, ...(load && { load }) };
 }
 /** 看着像哪一种，就按哪一种读 */
 export function read(text: string, known: Known): Pick<Motion, 'start' | 'rows'> & { name?: string } {
+  // 空行留着：报错说的是文件里的第几行
   const s = text.trim();
   if (s.startsWith('{')) return fromFile(s, known);
-  return /^\ufeff?"?(时间|time|t)"?\s*[,，;\t]/i.test(s) ? fromTimes(s, known) : fromText(text, known);
+  return /^\ufeff?"?(时间|time|t)"?\s*[,，;\t]/i.test(s) ? fromTimes(text, known) : fromText(text, known);
 }

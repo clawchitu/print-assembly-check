@@ -434,6 +434,34 @@ describe('台面存成文件', () => {
     expect(ids.map((x) => x.name)).toEqual(['foot', 'nail', 'arm', 'pad']);
     expect(new Set(ids.map((x) => x.id)).size).toBe(4);
   }, 20000);
+  /** 存一份台面，改坏 bench.json，再打开 */
+  const tampered = async (change: (b: any) => void) => {
+    fake.o.move = () => report([item('clear', 'pass')]);
+    await open(['foot', 'nail', 'arm']);
+    await shoulder();
+    press('设好了');
+    row(30);
+    await until(() => expect(card()).toContain('跟着转的件是猜的'));
+    const bench = JSON.parse(await (await unzip(await save()))[0].text());
+    change(bench);
+    drop(new File([zip({ 'bench.json': JSON.stringify(bench), ...Object.fromEntries(bench.parts.map((p: any) => [`parts/${p.sha256}.step`, 'x'])) })], '坏的.zip'));
+  };
+  const aStep = (b: any, mates: any[]) => { b.steps = [{ id: b.parts[1].id, n: 1, mates, open: [], far: false, picked: false, off: 0 }]; };
+  it.each<[string, (b: any) => void]>([
+    ['没写是谁定的', (b) => { for (const j of b.own.joints) j.from = {}; }],
+    ['动作里有一行是 null', (b) => { b.own.motion.rows = [null]; }],
+    ['行里的姿势没有', (b) => { b.own.motion.rows = [{ to: '没有', seconds: 1 }]; }],
+    ['姿势是 null', (b) => { b.own.poses = { 歇手: null }; }],
+    ['步骤没写对在哪', (b) => aStep(b, [])],
+    ['步骤对着没有的件', (b) => aStep(b, [{ kind: 'coaxial', mine: 's1', to: { instance: '没有', feature: 'h1' }, flip: false }])],
+    ['步骤对着没有的孔', (b) => aStep(b, [{ kind: 'coaxial', mine: '没有', to: { instance: b.parts[0].id, feature: '没有' }, flip: false }])],
+  ])('%s：不收，台上还是原来的', async (name, change) => {
+    await tampered(change);
+    // 对着的孔有没有，要等零件读好才知道
+    if (name === '步骤对着没有的孔') await until(() => press('换掉'));
+    await until(() => expect(document.body.textContent).toContain('坏的.zip　用不了：里面的台面读不懂'.replace('.zip', name === '步骤对着没有的孔' ? '' : '.zip')));
+    expect(screen.getByPlaceholderText('肩 30°')).toBeTruthy();
+  }, 20000);
   it('读不懂的、缺零件文件的不收，台上还是原来的', async () => {
     await open(['foot', 'arm']);
     const f = await save();
@@ -452,7 +480,7 @@ describe('台面存成文件', () => {
     fake.o.files = { 'foot.step': fake.o.files!['foot.step'] };
     drop(zipped({ 'bench.json': JSON.stringify(bench) }));
     await until(() => press('换掉'));
-    await until(() => expect(document.body.textContent).toContain('用不了：里面缺零件文件'));
+    await until(() => expect(document.body.textContent).toContain('用不了：里面这几个零件没有，或者用不了：'));
     expect(document.querySelectorAll('.mv-pick .as-name')).toHaveLength(2);
     press('存成文件');
     await until(() => expect(document.body.textContent).toContain('没存成：有零件文件找不到了'));

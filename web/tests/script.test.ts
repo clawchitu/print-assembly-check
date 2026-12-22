@@ -101,8 +101,20 @@ describe('「时间, 角度」和文件', () => {
     ['{"schema":"pac.motion/1","rows":[{"to":{"肘":1}}]}', '用几秒和速度，要写一样，只写一样'],
     ['{"schema":"pac.motion/1","rows":[{"to":{"肘":1},"seconds":1,"hold":-1}]}', '停几秒不对'],
     ['{"schema":"pac.motion/1","rows":[null]}', '这一行看不懂'],
+    ['{"schema":"pac.motion/1","rows":[{"to":{"肘":1},"seconds":1,"wait":5}]}', '有不认识的「wait」。认识的有：to、seconds、speed、hold'],
+    ['{"schema":"pac.motion/1","begin":{"j1":90},"rows":[{"to":{"肘":1},"seconds":1}]}', '有不认识的「begin」。认识的有：schema、name、start、rows、load'],
+    ['{"schema":"pac.motion/1","rows":[{"to":{"j2":60,"肘":5},"seconds":1}]}', '「肘」写了两遍'],
+    ['{"schema":"pac.motion/1","load":{"on":"x"},"rows":[{"to":{"肘":1},"seconds":1}]}', '手上拿的（load）写得不对'],
   ])('文件写错了：%s', (text, message) => {
     expect(wrong(() => fromFile(text, known))[1]).toBe(message);
+  });
+  it('手上拿的读了再写还在；两个关节同名就不猜；自己存的表自己读得了；行号从文件开头数', () => {
+    const load = { grams: 500, on: 'arm', at: [0, 0, 0] as [number, number, number] };
+    const m: Motion = { schema: 'pac.motion/1', name: 'a', rows: [{ to: { j1: 5 }, seconds: 1 }], load };
+    expect(fromFile(toFile(m, known), known).load).toEqual(load);
+    expect(wrong(() => fromFile(toFile({ ...m, rows: [{ to: { 肘: 1 }, seconds: 1 }] }, known), { ...known, joints: [...joints, joint('j9', '肘')] }))).toEqual([1, '有 2 个关节都叫「肘」，先改个名字']);
+    expect(fromTimes(toTimes({ ...m, rows: [{ to: { j1: 0 }, speed: 10, hold: 1 }] }, known), known).rows).toHaveLength(1);
+    expect(wrong(() => read('\n\n时间,肘\n0,0\n0,1', known))[0]).toBe(5);
   });
   it('自己认得出是哪一种；别人的文件关节按名字对上', () => {
     expect(read('时间\t肘\n0\t0\n1\t2', known).rows).toEqual([{ to: { j2: 2 }, seconds: 1 }]);

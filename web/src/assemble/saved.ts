@@ -9,6 +9,7 @@ import type { Book } from './package';
 import type { Pose } from './pose';
 import { ServiceError, bundle, keyNow, readLibrary, readPart } from './service';
 import { type History, type Step, start } from './table';
+import { matesThere, usable } from './valid';
 import { type BenchPart, OWN, loadMesh, stopComing } from './useParts';
 
 const KEY = 'pac.bench';
@@ -59,22 +60,6 @@ export function startSaving(): () => void {
   return () => { clearTimeout(t); off(); removeEventListener('pagehide', write); };
 }
 
-const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
-const lists = (x: unknown, ...keys: string[]) => isObject(x) && keys.every((k) => Array.isArray(x[k]));
-/** 文件可能是别人改过的、旧版的、写了一半的：摆不出来的不收，免得打开就坏、刷新还坏 */
-export function usable(x: unknown): x is Saved {
-  if (!isObject(x) || x.schema !== 'pac.bench/1' || !Number.isSafeInteger(x.count) || !lists(x, 'parts', 'pieces', 'steps')) return false;
-  const s = x as unknown as Saved;
-  const ids = new Set(s.parts.map((p) => p?.id));
-  const known = (id: unknown) => ids.has(id as string);
-  return ids.size > 0 && ids.size === s.parts.length
-    && s.parts.every((p) => [p.id, p.name, p.kind, p.sha256].every((v) => typeof v === 'string'))
-    && s.pieces.every((p) => known(p?.id) && Array.isArray(p.pose) && p.pose.length === 12 && p.pose.every(Number.isFinite))
-    && s.steps.every((p) => lists(p, 'mates', 'open') && known(p.id))
-    && (s.book === undefined || isObject(s.book))
-    && (s.own === null || (lists(s.own, 'joints', 'fixed', 'lost', 'told', 'seen') && isObject(s.own.poses) && lists(s.own.motion, 'rows')
-      && s.own.joints.every((j) => lists(j, 'moves', 'limits') && isObject(j.on) && isObject(j.from) && typeof j.id === 'string' && typeof j.label === 'string')));
-}
 function read(): Saved | null {
   try {
     const got: unknown = JSON.parse(localStorage.getItem(KEY) ?? 'null');
@@ -110,6 +95,8 @@ export function clearBench() {
 export class LostParts extends Error {
   constructor(readonly names: string[]) { super(); }
 }
+/** 零件都在，可是步骤对着的地方件上没有 */
+export class BadBench extends Error {}
 /** 取回上次的台面 */
 export const openSaved = async () => keepAll(await unpack(read()!));
 /** 记下来的台面要的几样都备齐。少一个零件都不摆：缺件的台面查出来的不是原来那一套 */
@@ -138,6 +125,7 @@ export async function unpack(s: Saved): Promise<Kept> {
   if (bad.length) throw new LostParts(bad.map((x) => x.name));
   const parts = got.map((g) => (g as PromiseFulfilledResult<BenchPart>).value);
   const found = (id: string) => parts.find((p) => p.id === id)!.features;
+  if (!matesThere(s.steps, found)) throw new BadBench();
   const all: Kept = { count: { current: s.count }, parts };
   if (s.pieces.length) all.table = start({ pieces: s.pieces.map((p) => ({ ...p, features: found(p.id) })), held: null, steps: s.steps, ...(s.book && { book: s.book }) });
   if (s.own) all.own = start(s.own);

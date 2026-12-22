@@ -7,7 +7,7 @@ import { ScriptError, read, toFile, toTimes } from './script';
 
 /** 引擎一段最多查这么久 */
 const LONGEST = 600;
-const ITEMS = [{ id: 'in', name: '从文件读…', note: '动作文件，或者「时间, 各关节几度」的表' }, { id: 'file', name: '存成动作文件' }, { id: 'times', name: '存成「时间, 角度」的表' }];
+const ITEMS = [{ id: 'in', name: '从文件读…', note: '动作文件，或者「时间, 各关节几度」的表' }, { id: 'file', name: '存成动作文件' }, { id: 'times', name: '存成「时间, 角度」的表', note: '手上拿多重写不进去' }];
 
 export function MotionFiles({ motion, joints, poses, onLoad }: { motion: Motion; joints: Joint[]; poses: Record<string, Angles>; onLoad: (m: Motion) => void }) {
   const input = useRef<HTMLInputElement>(null);
@@ -16,7 +16,8 @@ export function MotionFiles({ motion, joints, poses, onLoad }: { motion: Motion;
   const take = async (f: File) => {
     try {
       const got = read(await f.text(), known);
-      const m: Motion = { schema: 'pac.motion/1', ...got, name: got.name ?? (f.name.replace(/\.\w+$/, '').trim().slice(0, 60) || motion.name) };
+      // 表和字里写不下手上拿多重：台上说过的还算数
+      const m: Motion = { schema: 'pac.motion/1', ...(motion.load && !('schema' in got) && { load: motion.load }), ...got, name: got.name ?? (f.name.replace(/\.\w+$/, '').trim().slice(0, 60) || motion.name) };
       if (secondsOf(legsOf(joints, poses, m)) > LONGEST) throw new ScriptError(0, `一段最多 ${LONGEST} 秒`);
       setWrong('');
       onLoad(m);

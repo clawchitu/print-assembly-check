@@ -37,9 +37,16 @@ function ComingList({ up }: { up: Parts }) {
   </>;
 }
 
+/** 平常的端口被占了，这次换了一个 */
+function useMoved(): boolean {
+  const [moved, set] = useState(false);
+  useEffect(() => { if (keyNow() !== null) void portMoved().then(set); }, []);
+  return moved;
+}
 /** 台面连同零件存成一个文件，换台电脑也打得开 */
 function SaveBench() {
   const [at, set] = useState<'' | 'busy' | 'gone' | 'bad'>('');
+  const moved = useMoved();
   const save = async () => {
     set('busy');
     try {
@@ -51,6 +58,7 @@ function SaveBench() {
   };
   return <>
     <button className="link small" disabled={at === 'busy'} onClick={() => void save()}>存成文件</button>
+    {moved && <span className="small">这次换了端口，下次打开找不到这张台面，走以前先存</span>}
     {(at === 'gone' || at === 'bad') && <span className="small bad-text" role="alert">没存成：{at === 'gone' ? '连不上这台电脑上的检查程序' : '有零件文件找不到了，要重新放进来'}</span>}
   </>;
 }
@@ -89,8 +97,7 @@ export function useDrop(up: Pick<Parts, 'add' | 'none'> | null): boolean {
 }
 
 export function Start({ up, over, say = '把要装在一起的零件放进来', note = '先放一两步要用的几个就行，拼的时候还能再加。', other }: { up: Parts; over: boolean; say?: string; note?: string; other?: ReactNode }) {
-  const [moved, setMoved] = useState(false);
-  useEffect(() => { if (keyNow() !== null) void portMoved().then(setMoved); }, []);
+  const moved = useMoved();
   return (
     <main className="as-start">
       <h1>{say}</h1>
