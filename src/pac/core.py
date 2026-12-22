@@ -33,6 +33,7 @@ FAILURES = {
     ("locating", "no_locator"): HARD,
     ("plug", "blocked"): CANNOT,
     ("held", "adrift"): CANNOT,
+    ("held", "falls_out"): CANNOT,
     ("mesh", "mesh_shallow"): LOW,
     ("float", "floats"): LOW,
     ("stackup", "range_too_close"): LOW,

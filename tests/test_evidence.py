@@ -47,6 +47,8 @@ def complete(i):
 MORE["mesh_shallow"] = lambda root: pair(root, coef=0.85)["gear.g.mesh"]
 MORE["floats"] = lambda root: pair(root, above=1.25)["gear.g.float"]
 MORE["range_too_close"] = lambda root: stack(root, (4.9, 6.5), lid=12.3)
+MORE["adrift"] = lambda root: check(build(root, {**PARTS, "x": box(15, 19, -2, 2, 2, 8)}, HOLES, after=[{"id": "10", "action": "place", "part": "x"}]), "10")["held"]
+MORE["falls_out"] = lambda root: check(build(root, PARTS, HOLES))["held"]
 MORE["passage_small"] = lambda root: put(root, {"fr": frame(0.3)}, block())["passage"]
 
 
@@ -209,7 +211,7 @@ def test_estimated_sizes_are_called_so(tmp_path):
 def test_every_number_the_engine_judges_by_has_a_source():
     """A new constant without a row, or a row without a reason, is not let through."""
     found = set()
-    for f in ("geom", "holes", "context", "fits", "locating", "removal", "checks", "rough", "overrun", "washers", "sizes", "head", "route", "motion", "gears", "stackups", "plug"):
+    for f in ("geom", "holes", "context", "fits", "locating", "removal", "checks", "rough", "overrun", "washers", "sizes", "head", "route", "motion", "gears", "stackups", "plug", "held", "cavity"):
         for node in ast.parse((SRC / f"{f}.py").read_text(encoding="utf-8")).body:
             if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, (int, float)):
                 found |= {f"{f}.{t.id}" for t in node.targets}

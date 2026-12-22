@@ -45,7 +45,7 @@ def test_plan_of_step_14(reports):
     assert row["conclusion"] in r["headline"] and {i["plan_step"] for i in r["items"]} == {"14"}
     assert r["package"]["version"]["name"].startswith("手掌 v3")
     v = r["verdict"]
-    assert v["first_line"] == ("共 28 步，查了 1 步（第 14 步），其余 27 步未查｜不通过 4（难装 3、拆不出 1）｜未查 3（其中视线、打印后松紧 2）｜通过 5｜"
+    assert v["first_line"] == ("共 28 步，查了 1 步（第 14 步），其余 27 步未查｜不通过 4（难装 3、拆不出 1）｜未查 3（其中视线、打印后松紧 2）｜通过 6｜"
                                "基准未确认，结果只供探索")
     assert (v["whole"], v["checked"], v["whole_zh"]) == (FAIL, FAIL, "不通过")
     assert v["why_not_pass"] == ["有 4 条不通过", "有 3 条未查", "其余 27 步未查", "有 7 个件只写了装完的状态，怎么装上的没查", "基准未确认"]

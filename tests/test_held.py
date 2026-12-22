@@ -1,6 +1,8 @@
-"""Whether every part stays: what holds nothing, or is not looked at, must never come out as "pass"."""
+"""Whether every part stays in: only a proof passes, only a way out fails."""
 import hashlib
 import json
+import shutil
+from pathlib import Path
 
 import build123d as bd
 import pytest
@@ -44,20 +46,144 @@ def screwed(root, *, screw=SCREW, low=LOW, top=TOP, holes=None, change=None):
     return {i.id: i for i in run_checks(load(root))}
 
 
-# --- what is kept by nothing -----------------------------------------------------------------------
-SEAT = {d: box(-8, 8, -8, 8, 0, 4) - cyl(d / 2, 2, 5) for d in (6.0, 6.4)}
+ALONG_Z = [0, 0, -1]
 
 
-@pytest.mark.parametrize("d", SEAT)
-def test_a_magnet_in_an_open_pocket_can_be_taken_out(tmp_path, d):
-    it = put(tmp_path / "p", {"base": SEAT[d], "magnet": cyl(3, 2, 4)})["magnet"]
-    assert it.status == UNCHECKED and "拿得出来" in it.summary
-    assert it.details["pulled"]["way_out"] == [{"dir": [0, 0, 1], "mm": None}]
+def bolted(root, parts, screws, holes, *, path=None, force=None):
+    """Parts put on a base, and headed screws or pins through them: {part: its item}. `screws`: {name: (shape, [x, y], through)}"""
+    root.mkdir(parents=True)
+    first, *others = parts
+    data = {"schema": "pac.assembly/2", "name": "held", "units": "mm", "parts": {}, "plan": [{"id": "1", "name": "装"}], "holes": holes, "standard_parts": {},
+            "steps": [{"id": "1a", "action": "state", "installed": [first]},
+                      *({"id": f"1{'bcdefg'[k]}", "action": "place", "part": n, "path": {"dir": ALONG_Z, "approach_mm": 30}} for k, n in enumerate(others)),
+                      *({"id": f"1{'rstuv'[k]}", "action": "insert", "part": n, "axis": {"point": [*xy, 10], "dir": ALONG_Z}, "approach_mm": 20, "through": through}
+                        for k, (n, (_, xy, through)) in enumerate(screws.items()))]}
+    for n, shape in parts.items() | {k: v[0] for k, v in screws.items()}.items():
+        bd.export_step(shape, str(root / f"{n}.step"))
+        data["parts"][n] = {"file": f"{n}.step", "sha256": hashlib.sha256((root / f"{n}.step").read_bytes()).hexdigest()}
+    for n, (shape, _, _) in screws.items():
+        size = min(shape.faces().filter_by(bd.GeomType.CYLINDER), key=lambda f: f.radius).radius * 2
+        data["parts"][n] |= {"spec": n}
+        data["standard_parts"][n] = {"diameter": {"value": round(size, 3), "source": "drawing"}, "length": {"value": round(shape.bounding_box().size.Z, 3), "source": "drawing"}}
+    (root / "assembly.json").write_text(json.dumps(data), encoding="utf-8")
+    items = {i.id: i for i in run_checks(load(root))}
+    return {s["part"]: items[f"{s['id']}.held"] for s in data["steps"] if f"{s['id']}.held" in items}
 
 
-def test_a_cap_whose_thread_was_not_drawn_can_be_taken_off(tmp_path):
-    it = put(tmp_path / "p", {"neck": cyl(8, 0, 20) - cyl(6, 1, 21), "cap": cyl(11, 10, 22) - cyl(8.2, 9, 20)})["cap"]
-    assert it.status == UNCHECKED and "拿得出来" in it.summary
+def at(hid, part, xy, top, bottom, d, fit):
+    return {"id": hid, "part": part, "label": hid, "from": [*xy, top], "to": [*xy, bottom], "diameter": {"value": d, "source": "model"}, "fit": fit}
+
+
+def bolt(x, y, z, r=1.5, head=2.75, deep=10):
+    """Its head sits at height z."""
+    return cyl(r, z - deep, z, x, y) + cyl(head, z, z + 3, x, y)
+
+
+def out(it, way="+Z"):
+    return it.status == FAIL and it.failure == "falls_out" and f"往 {way} " in it.summary
+
+
+# --- the five of the exam --------------------------------------------------------------------------
+def bent(exit_):
+    """A roofed slot with a corner; its far end is open, `exit_` wide and high."""
+    b = box(-10, 30, -10, 30, -3, 10) - box(0, 20, 0, 6.4, 0, 6.4) - box(13.6, 20, 0, 31, 0, 6.4)
+    return b if exit_ == 6.4 else b + (box(13.6, 20, 20, 30, 0, 6.4) - box(13.6, 13.6 + exit_, 19, 31, 0, exit_))
+
+
+def test_a_ball_that_may_roll_out_round_a_corner_does_not_pass(tmp_path):
+    ball = bd.Pos(3.2, 3.2, 3.0) * bd.Sphere(3)
+    it = put(tmp_path / "open", {"base": bent(6.4), "ball": ball})["ball"]
+    assert it.status == UNCHECKED and "Ø6.0" in it.summary and it.details["way_out_mm"] == pytest.approx(6.4, abs=0.2)
+    it = put(tmp_path / "narrow", {"base": bent(5.5), "ball": ball})["ball"]
+    assert it.status == PASS and "围死" in it.summary
+
+
+POCKET = box(-15, 15, -8, 8, 0, 10) - cyl(3.1, 6, 11) - cyl(1.25, -1, 11, -10) - cyl(1.25, -1, 11, 10)
+COVER = box(-15, 15, -8, 8, 10, 13) - cyl(1.7, 9, 14, -10) - cyl(1.7, 9, 14, 10)
+MAGNET = cyl(3, 6, 9.9)
+TWO = {"s1": (bolt(-10, 0, 13), [-10, 0], ["c1", "b1"]), "s2": (bolt(10, 0, 13), [10, 0], ["c2", "b2"])}
+TWO_HOLES = [at("c1", "cover", [-10, 0], 13, 10, 3.4, "loose"), at("b1", "base", [-10, 0], 10, 0, 2.5, "self_tap"),
+             at("c2", "cover", [10, 0], 13, 10, 3.4, "loose"), at("b2", "base", [10, 0], 10, 0, 2.5, "self_tap")]
+
+
+def test_a_magnet_under_a_screwed_cover(tmp_path):
+    r = bolted(tmp_path / "p", {"base": POCKET, "magnet": MAGNET, "cover": COVER}, TWO, TWO_HOLES)
+    assert r["cover"].status == PASS and "整圈挡住" in r["cover"].summary
+    assert r["magnet"].status == PASS and "围死" in r["magnet"].summary
+    assert out(put(tmp_path / "bare", {"base": POCKET, "magnet": MAGNET})["magnet"])
+
+
+def test_a_magnet_in_a_cover_that_nothing_holds_comes_off_with_it(tmp_path):
+    base = box(-15, 15, -8, 8, 0, 10) - cyl(1.25, -1, 11, -10) - cyl(1.25, -1, 11, 10)
+    cover = box(-15, 15, -8, 8, 10, 18) - cyl(1.7, 9, 19, -10) - cyl(1.7, 9, 19, 10) - cyl(3.1, 9, 14)
+    parts = {"base": base, "magnet": cyl(3, 10.05, 13.95), "cover": cover}
+    r = put(tmp_path / "loose", parts)
+    assert out(r["cover"]) and out(r["magnet"]) and "整组" in r["magnet"].summary and "cover" in r["magnet"].summary
+    screws = {n: (bolt(x, 0, 18, deep=15), [x, 0], [f"c{n[1]}", f"b{n[1]}"]) for n, x in (("s1", -10), ("s2", 10))}
+    r = bolted(tmp_path / "held", parts, screws, [{**h, **({"from": [*h["from"][:2], 18]} if h["part"] == "cover" else {})} for h in TWO_HOLES])
+    assert r["cover"].status == PASS and r["magnet"].status == PASS
+
+
+def test_a_plate_under_two_screws_is_kept_and_its_play_is_told(tmp_path):
+    base = box(-15, 15, -8, 8, 0, 10) - cyl(1.25, -1, 11, -10) - cyl(1.25, -1, 11, 10)
+    it = bolted(tmp_path / "p", {"base": base, "cover": COVER}, TWO, TWO_HOLES)["cover"]
+    assert it.status == PASS and "沿轴最多动 0.00 mm，横向每边最多 0.20 mm" in it.summary and "只有一颗" not in it.summary
+
+
+@pytest.mark.parametrize("head", [True, False])
+def test_a_link_on_a_pin(tmp_path, head):
+    base = box(-15, 15, -8, 8, 0, 10) - cyl(1.45, -1, 11)
+    link = box(-4, 20, -4, 4, 10.2, 13.2) - cyl(1.6, 9, 14)
+    pin = cyl(1.5, 0, 13.5) + (cyl(2.75, 13.5, 15) if head else cyl(1.5, 13, 15))
+    it = bolted(tmp_path / "p", {"base": base, "link": link}, {"pin": (pin, [0, 0], ["l", "b"])},
+                [at("l", "link", [0, 0], 13.2, 10.2, 3.2, "slip"), at("b", "base", [0, 0], 10, 0, 2.9, "tight")])["link"]
+    if head:
+        assert it.status == PASS and "沿轴最多动 0.50 mm" in it.summary and "能绕它转" in it.summary
+    else:
+        assert out(it)
+
+
+# --- what looks kept and is not --------------------------------------------------------------------
+def test_a_slot_open_to_the_side_is_not_kept_by_its_screw(tmp_path):
+    """The head sits on it, and the plate still slides out sideways."""
+    base = box(-15, 15, -15, 15, 0, 10) - cyl(1.25, -1, 11)
+    plate_ = box(-8, 8, -8, 8, 10, 13) - cyl(1.7, 9, 14) - box(-1.7, 1.7, 0, 9, 9, 14)
+    r = bolted(tmp_path / "p", {"base": base, "cover": plate_}, {"s": (bolt(0, 0, 13), [0, 0], ["c", "b"])},
+               [at("c", "cover", [0, 0], 13, 10, 3.4, "loose"), at("b", "base", [0, 0], 10, 0, 2.5, "self_tap")])
+    assert r["cover"].status == UNCHECKED
+
+
+def test_a_stop_on_one_side_only_does_not_keep_a_part_that_can_turn(tmp_path):
+    base = box(-30, 30, -15, 15, 0, 10) - cyl(1.45, -1, 11) + box(10, 14, -5, 5, 10, 20) + box(6, 14, -5, 5, 14, 20)
+    link = box(-4, 9, -4, 4, 10.2, 13.2) - cyl(1.6, 9, 14)
+    it = bolted(tmp_path / "p", {"base": base, "link": link}, {"pin": (cyl(1.5, 0, 14), [0, 0], ["l", "b"])},
+                [at("l", "link", [0, 0], 13.2, 10.2, 3.2, "slip"), at("b", "base", [0, 0], 10, 0, 2.9, "tight")], )["link"]
+    assert it.status == UNCHECKED
+
+
+def test_a_cover_that_can_turn_away_shuts_nothing_in(tmp_path):
+    one = {"s1": TWO["s1"]}
+    base, cover = POCKET + cyl(1.3, 0, 10, 10), COVER + cyl(1.8, 10, 13, 10)
+    r = bolted(tmp_path / "p", {"base": base, "magnet": MAGNET, "cover": cover}, one, TWO_HOLES[:2])
+    assert r["cover"].status == PASS and "只有一颗，能绕它转" in r["cover"].summary
+    assert r["magnet"].status == UNCHECKED
+
+
+def test_two_loose_parts_do_not_keep_each_other(tmp_path):
+    """Each blocks the other's only way; together they come off."""
+    hook = box(-4, 4, -2, 2, 0, 10) + box(-8, 8, -2, 2, 6, 8)
+    ring = box(-9, 9, -9, 9, 0, 6) - box(-4.1, 4.1, -2.1, 2.1, -1, 7)
+    r = put(tmp_path / "p", {"base": box(-20, 20, -20, 20, -5, 0), "hook": hook, "ring": ring})
+    assert {i.status for i in r.values()} == {FAIL}
+
+
+@pytest.mark.parametrize("d", [6.0, 6.4])
+def test_a_magnet_in_an_open_pocket_falls_out(tmp_path, d):
+    assert out(put(tmp_path / "p", {"base": box(-8, 8, -8, 8, 0, 4) - cyl(d / 2, 2, 5), "magnet": cyl(3, 2, 4)})["magnet"])
+
+
+def test_a_cap_whose_thread_was_not_drawn_comes_off(tmp_path):
+    assert out(put(tmp_path / "p", {"neck": cyl(8, 0, 20) - cyl(6, 1, 21), "cap": cyl(11, 10, 22) - cyl(8.2, 9, 20)})["cap"])
 
 
 def test_a_part_in_the_air_fails(tmp_path):
@@ -65,96 +191,56 @@ def test_a_part_in_the_air_fails(tmp_path):
     assert it.status == FAIL and it.failure == "adrift" and it.details["gap_mm"] == 5.0
 
 
-def test_a_part_in_the_air_all_boxed_in_fails_too(tmp_path):
-    shell = box(-20, 20, -20, 20, 0, 40) - box(-15, 15, -15, 15, 5, 35)
-    it = put(tmp_path / "p", {"shell": shell, "piece": box(-5, 5, -5, 5, 15, 25)})["piece"]
-    assert it.status == FAIL and it.failure == "adrift"
+@pytest.mark.parametrize("words", ["卡扣", "胶", "snap"])
+def test_words_neither_keep_a_part_nor_let_it_fail(tmp_path, words):
+    parts = {"base": box(-8, 8, -8, 8, 0, 4) - cyl(3.2, 2, 5), "magnet": cyl(3, 2, 4)}
+    it = put(tmp_path / "p", parts, change=lambda d: d["steps"][1].update(secured_by=words))["magnet"]
+    assert it.status == UNCHECKED and words in it.summary and "+Z" in it.summary
 
 
-def test_two_loose_parts_do_not_keep_each_other(tmp_path):
-    """Each blocks the other's only way; pulled together they come off."""
-    hook = box(-4, 4, -2, 2, 0, 10) + box(-8, 8, -2, 2, 6, 8)
-    ring = box(-9, 9, -9, 9, 0, 6) - box(-4.1, 4.1, -2.1, 2.1, -1, 7)
-    r = put(tmp_path / "p", {"base": box(-20, 20, -20, 20, -5, 0), "hook": hook, "ring": ring})
-    assert {i.status for i in r.values()} == {UNCHECKED}
-
-
-def test_a_part_that_comes_out_round_a_corner_is_not_kept(tmp_path):
-    """No straight way leads out of it: up a little, then aside."""
-    base = box(-10, 30, -10, 10, 0, 20) - box(-5, 5, -5, 5, 2, 12) - box(-5, 31, -5, 5, 8, 18.2)
-    it = put(tmp_path / "p", {"base": base, "piece": box(-4.9, 4.9, -4.9, 4.9, 2, 12)}, path=(0, 0, -1))["piece"]
-    assert it.status == UNCHECKED and "，再往" in it.summary and len(it.details["pulled"]["way_out"]) == 2
-
-
-def test_what_was_only_seen_roughly_cannot_block_the_way(tmp_path):
-    it = put(tmp_path / "p", BLOCKED, path=(0, 1, 0), model={"rail": {"model": "schematic", "kind": "bought"}})["tail"]
-    assert it.status == UNCHECKED
-
-
-# --- what is kept ----------------------------------------------------------------------------------
 TAIL = bd.extrude(bd.Plane.XZ * bd.Polygon((-3, 0), (3, 0), (5, 4), (-5, 4), align=None), -20)
 BLOCKED = {"rail": box(-10, 10, -2, 22, -2, 6) - TAIL, "tail": TAIL}
-RAIL = {"rail": box(-10, 10, -2, 20, -2, 4) - TAIL, "tail": TAIL}
 
 
-def test_a_dovetail_slides_out_the_way_it_came(tmp_path):
-    it = put(tmp_path / "p", RAIL, path=(0, -1, 0))["tail"]
-    assert it.status == UNCHECKED and it.details["pulled"]["way_out"] == [{"dir": [0, 1, 0], "mm": None}]
+def test_a_dovetail_slides_out_the_way_it_came_and_shut_at_both_ends_it_stays(tmp_path):
+    assert out(put(tmp_path / "open", {"rail": box(-10, 10, -2, 20, -2, 4) - TAIL, "tail": TAIL}, path=(0, -1, 0))["tail"], "+Y")
+    assert put(tmp_path / "shut", BLOCKED, path=(0, -1, 0))["tail"].status == PASS
 
 
-def test_shut_in_on_all_sides_is_blocked_and_says_what_was_tried(tmp_path):
-    it = put(tmp_path / "p", BLOCKED, path=(0, -1, 0))["tail"]
-    assert it.status == PASS and "都被挡住" in it.summary and "证明" not in it.summary and "转" in it.title
-    assert it.details["pulled"]["stopped_by"] == ["rail"] and it.details["pulled"]["ways"] >= 26
+def test_what_was_only_drawn_roughly_shuts_nothing_in(tmp_path):
+    assert put(tmp_path / "p", BLOCKED, path=(0, 1, 0), model={"rail": {"model": "schematic", "kind": "bought"}})["tail"].status == UNCHECKED
 
 
+# --- one screw, and what may be wrong with it ------------------------------------------------------
 def test_a_screw_keeps_what_its_head_sits_on(tmp_path):
     it = screwed(tmp_path / "p")["2.held"]
-    assert it.status == PASS and "头把它压在" in it.summary and it.evidence.measurements
+    assert it.status == PASS and "整圈挡住" in it.summary and "松没查" in it.summary and it.details["links"][0]["measurements"]
 
 
-# --- the same with what keeps it taken away --------------------------------------------------------
-def test_without_the_screw_the_cover_is_not_kept(tmp_path):
+def test_without_the_screw_the_cover_comes_off(tmp_path):
     def gone(data):
         data["steps"] = [s for s in data["steps"] if s["action"] != "insert"]
         data["holes"] = []
         del data["parts"]["pin"], data["standard_parts"], data["tools"]
-    it = screwed(tmp_path / "p", change=gone)["2.held"]
-    assert it.status == UNCHECKED and "拿得出来" in it.summary
+    assert out(screwed(tmp_path / "p", change=gone)["2.held"])
 
 
-def test_a_kept_part_moved_into_the_air_fails(tmp_path):
-    it = put(tmp_path / "p", {"rail": BLOCKED["rail"], "tail": bd.Pos(0, 0, 30) * TAIL}, path=(0, -1, 0))["tail"]
-    assert it.status == FAIL and it.failure == "adrift"
-
-
-def test_a_head_that_falls_through_keeps_nothing(tmp_path):
-    r = screwed(tmp_path / "p", top=plate(7, 10, 4.2), holes=[hole("a", "top", 10, 7, 4.2, "loose"), BITE])
-    assert r["2.held"].status == UNCHECKED
-
-
-def test_a_head_that_only_just_catches_keeps_nothing(tmp_path):
-    r = screwed(tmp_path / "p", top=plate(7, 10, 3.6), holes=[hole("a", "top", 10, 7, 3.6, "loose"), BITE])
-    assert r["2.held"].status == UNCHECKED
-
-
-def test_a_cover_with_play_under_the_head_is_not_called_pressed(tmp_path):
-    """It cannot come out from under the head, but it is loose, and that is said."""
-    it = screwed(tmp_path / "p", low=plate(0, 5, 1.7), holes=[hole("a", "top", 10, 7), hole("b", "low", 5, 0, 1.7, "self_tap")])["2.held"]
-    assert it.status == PASS and "压在" not in it.summary and "都被挡住" in it.summary and "能挪 2 mm" in it.summary
+@pytest.mark.parametrize("d", [4.2, 3.6])
+def test_a_head_that_falls_through_or_only_just_catches_keeps_nothing(tmp_path, d):
+    r = screwed(tmp_path / "p", top=plate(7, 10, d), holes=[hole("a", "top", 10, 7, d, "loose"), BITE])
+    assert r["2.held"].status != PASS
 
 
 def test_a_screw_that_was_not_shown_to_bite_keeps_nothing(tmp_path):
     r = screwed(tmp_path / "p", low=plate(0, 7, 2.2), holes=[hole("a", "top", 10, 7), hole("b", "low", 7, 0, 2.2, "self_tap")])
-    assert r["2.held"].status != PASS
+    assert r["2.held"].status == UNCHECKED
 
 
 @pytest.mark.parametrize("d, kept", [(1.9, True), (2.0, False)])
 def test_a_pin_keeps_only_when_it_is_tight_at_its_loosest(tmp_path, d, kept):
-    pin = cyl(1.0, 0, 10)
-    r = screwed(tmp_path / "p", screw=pin, low=plate(0, 7, d), top=plate(7, 10, d),
+    r = screwed(tmp_path / "p", screw=cyl(1.0, 0, 10), low=plate(0, 7, d), top=plate(7, 10, d),
                 holes=[hole("a", "top", 10, 7, d, "tight"), hole("b", "low", 7, 0, d, "tight")])
-    assert (r["2.held"].status == PASS) is kept
+    assert (r["2.held"].status == PASS) is kept and r["2.held"].status != FAIL
 
 
 def test_one_step_alone_does_not_count_screws_that_were_not_looked_at(tmp_path):
@@ -164,7 +250,60 @@ def test_one_step_alone_does_not_count_screws_that_were_not_looked_at(tmp_path):
     assert it.status == UNCHECKED and "这次没查" in it.summary
 
 
-@pytest.mark.parametrize("words", ["卡扣", "胶", "snap"])
-def test_words_do_not_keep_a_part(tmp_path, words):
-    it = put(tmp_path / "p", {"base": SEAT[6.4], "magnet": cyl(3, 2, 4)}, change=lambda d: d["steps"][1].update(secured_by=words))["magnet"]
-    assert it.status == UNCHECKED and words in it.summary
+# --- what every sample has to stand ----------------------------------------------------------------
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
+
+
+def broken(root, sample, change, step=None):
+    """A sample with something done to its description: {item id: item}"""
+    shutil.copytree(FIXTURES / sample, root)
+    f = root / "assembly.json"
+    data = json.loads(f.read_text(encoding="utf-8"))
+    change(data, root)
+    f.write_text(json.dumps(data), encoding="utf-8")
+    return {i.id: i for i in run_checks(load(root), step)}
+
+
+def lifted(part):
+    """The part drawn far above all others."""
+    def change(data, root):
+        p = data["parts"][part]
+        bd.export_step(bd.Pos(0, 0, 500) * bd.import_step(str(root / p["file"])), str(root / "lifted.step"))
+        p["file"], p["sha256"] = "lifted.step", hashlib.sha256((root / "lifted.step").read_bytes()).hexdigest()
+    return change
+
+
+def test_the_link_of_step_14_is_kept_by_its_pin_and_by_nothing_else(tmp_path):
+    assert broken(tmp_path / "whole", "walle_step14", lambda d, root: None, "14")["14a.held"].status == PASS
+
+    def unpinned(data, root):
+        data["steps"] = [s for s in data["steps"] if s["id"] != "14c"]
+        del data["parts"]["pin_al"]
+    r = broken(tmp_path / "unpinned", "walle_step14", unpinned, "14a")
+    assert r["14a.held"].status != PASS
+    r = broken(tmp_path / "lifted", "walle_step14", lifted("link_a_l"), "14")
+    assert r["14a.held"].status != PASS
+
+
+SAMPLES = {"cover": ({"base": POCKET, "magnet": MAGNET, "cover": COVER}, TWO, TWO_HOLES)}
+
+
+@pytest.mark.parametrize("gone", [["s1", "s2"], ["cover"], ["magnet"]])
+def test_taken_apart_or_moved_away_nothing_still_passes(tmp_path, gone):
+    parts, screws, holes = SAMPLES["cover"]
+    if gone == ["s1", "s2"]:
+        r = put(tmp_path / "p", parts)
+        assert out(r["cover"]) and out(r["magnet"])
+        return
+    r = bolted(tmp_path / "p", {n: bd.Pos(0, 0, 200) * s if n in gone else s for n, s in parts.items()}, screws, holes)
+    assert r[gone[0]].status != PASS
+
+
+def test_half_a_ring_drawn_twice_is_no_ring(tmp_path):
+    """The head has material on one side only, in two solids that lie in each other."""
+    half = cyl(2.75, 13, 16) & box(-4, 4, 0, 4, 12, 17)
+    screw = bd.Compound([cyl(1.5, 3, 16), half, half])
+    base = box(-15, 15, -15, 15, 0, 10) - cyl(1.25, -1, 11)
+    r = bolted(tmp_path / "p", {"base": base, "cover": box(-8, 8, -8, 8, 10, 13) - cyl(1.7, 9, 14)}, {"s": (screw, [0, 0], ["c", "b"])},
+               [at("c", "cover", [0, 0], 13, 10, 3.4, "loose"), at("b", "base", [0, 0], 10, 0, 2.5, "self_tap")])
+    assert r["cover"].status != PASS

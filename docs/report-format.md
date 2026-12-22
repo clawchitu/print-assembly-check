@@ -103,7 +103,7 @@
 | `reason` | 为什么未查；其他状态是 `null` |
 | `subject` | 查的是谁：`part` 和它要穿过、对准的 `holes` |
 | `depends_on` | 用到了说明里的哪些内容：`parts.`、`holes.`、`steps.`、`standard_parts.`、`tools.` 开头的引用，`limits` 是配合和余量的界限，`gears` 是齿轮那张表，`stackups` 是有件的位置靠估的尺寸，`before.<步骤>` 是这一步开始时装着哪些件，每件是固定、被销或螺丝带着，还是没固定（和步骤的先后有关） |
-| `details` | 各项检查自己的明细。留不留得住（`held`）有 `links[]`：从底座一路连到它的螺丝和销，`shown` 是查清了没有；往外拉过的有 `pulled`：`ways` 试了几个方向，`way_out[]` 找到的出路（先往哪边挪多远、再往哪边，`mm` 是 `null` 就是一直拉出去），`stopped_by` 挡住它、自己也留得住的件，`stopped_by_unsure` 挡着它、自己还没查清的件；悬在空中的有 `gap_mm`、`nearest`。找孔（`entry`）的 `layers[]` 有 `kind`：`hand` 手送的第一层、`moving` 会动的件、`fixed` 固定的件；`at_least` 是真时，偏多少没有找到上限。顶出（`removal`）的 `direct[]` 有 `from`：`far_end` 从另一头顶、`entry` 从入口那头顶。路边有包络或示意模型的件时，直插和顶出多一个 `rough_models[]`：`part`、`model`、`path_of` 谁走的路、`verdict`（`clear` 碰不到、`unsure` 说不准、`blocks` 一定挡）、`depth_mm` 正中进到模型里多深，超过 1 就不再往下量、`undrawn` 路上那个模型没画的孔（有才写） |
+| `details` | 各项检查自己的明细。留不留得住（`held`）有 `links[]`：从底座连到它的螺丝和销，`shown` 是证明了没有，`measurements`、`limits` 是用到的数；被围死的有 `shut_in`：`ball_mm` 件里放得下的球的直径、`play_mm` 沿 X、Y、Z 最多能动多少；往外拉过的有 `pulled`：`ways` 试了几个方向，`way_out` 找到的出路往哪个方向（没有是 `null`），`with` 一起出来的件，`stopped_by` 挡住它、自己也留得住的件，`stopped_by_loose` 挡着它、自己没证明留得住的件；`way_out_mm` 是大约多粗的球出得去；悬在空中的有 `gap_mm`、`nearest`。找孔（`entry`）的 `layers[]` 有 `kind`：`hand` 手送的第一层、`moving` 会动的件、`fixed` 固定的件；`at_least` 是真时，偏多少没有找到上限。顶出（`removal`）的 `direct[]` 有 `from`：`far_end` 从另一头顶、`entry` 从入口那头顶。路边有包络或示意模型的件时，直插和顶出多一个 `rough_models[]`：`part`、`model`、`path_of` 谁走的路、`verdict`（`clear` 碰不到、`unsure` 说不准、`blocks` 一定挡）、`depth_mm` 正中进到模型里多深，超过 1 就不再往下量、`undrawn` 路上那个模型没画的孔（有才写） |
 
 ### 量到的数、界限和点
 

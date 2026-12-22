@@ -25,7 +25,7 @@ def test_exit_code_does_not_depend_on_the_terminal_encoding(tmp_path, encoding):
                  [hole("a", "top", 10, 7), hole("b", "low", 3, 0)])
     p = subprocess.run([sys.executable, "-m", "pac.cli", "check", str(root), "--no-images"],
                        capture_output=True, env={**os.environ, "PYTHONIOENCODING": encoding})
-    assert p.returncode == 2 and p.stdout
+    assert p.returncode == 1 and p.stdout          # nothing keeps this pin in
 
 
 @pytest.mark.parametrize("args", [["check", "x", "--stp", "9"], ["check"], [], ["chek", "x"]])

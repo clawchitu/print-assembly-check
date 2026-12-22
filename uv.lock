@@ -787,6 +787,7 @@ dependencies = [
     { name = "build123d" },
     { name = "matplotlib" },
     { name = "mcp" },
+    { name = "scipy" },
 ]
 
 [package.dev-dependencies]
@@ -800,6 +801,7 @@ requires-dist = [
     { name = "build123d", specifier = "==0.14.0" },
     { name = "matplotlib", specifier = ">=3.8" },
     { name = "mcp", specifier = ">=2.3,<3" },
+    { name = "scipy", specifier = ">=1.10" },
 ]
 
 [package.metadata.requires-dev]

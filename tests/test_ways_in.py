@@ -44,7 +44,7 @@ def lid_with(width):
 
 
 def test_start_outside(tmp_path):
-    assert put(tmp_path / "wide", lid_with(10), SHEET) == (PASS, PASS)
+    assert put(tmp_path / "wide", lid_with(10), SHEET) == (PASS, FAIL)           # it goes in, and out again
     assert put(tmp_path / "from_outside", lid_with(4), SHEET, 12) == (FAIL, FAIL)
 
 
@@ -59,7 +59,7 @@ def rail(radius, x, z):
     return bd.Pos(x, 0, z) * bd.Rot(90, 0, 0) * bd.Rot(0, 0, 90) * bd.Cylinder(radius, 8)
 
 
-@pytest.mark.parametrize("x, z, want", [(2.4, 2.25, (PASS, PASS)), (1.18, 2.5, (FAIL, FAIL)), (1.18, 2.25, (FAIL, FAIL)), (1.2, 2.25, (PASS, FAIL)), (2.18, 2.25, (PASS, FAIL))])
+@pytest.mark.parametrize("x, z, want", [(2.4, 2.25, (PASS, FAIL)), (1.18, 2.5, (FAIL, FAIL)), (1.18, 2.25, (FAIL, FAIL)), (1.2, 2.25, (PASS, FAIL)), (2.18, 2.25, (PASS, FAIL))])
 def test_two_rods_that_pass_each_other(tmp_path, x, z, want):
     """Radii 0.8 and 0.4: at 1.18 they are 0.02 into each other for a moment, at 2.18 there is 0.98 between them."""
     assert (overlap(rail(0.8, x, z), rail(0.4, 0, 0), z) > 0) == (x < 1.2)

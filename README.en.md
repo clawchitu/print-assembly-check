@@ -68,7 +68,7 @@ One kind of action so far: **pressing a pin or a screw in along a straight axis*
 | Can it be pressed | how many press fits are pressed at once, and how long each one is |
 | Finding the holes | how far off each entry may be, against how far the pin and loose parts can really be off |
 | Pushing it back out | whether the tool gets in and is long enough, whether the pin gets out, what has to come off first |
-| Does it stay | every part put in: tied by a screw or a tight pin, or blocked whichever way it is pulled. Straight pulls with at most one bend, no turning |
+| Does it stay | passes only when a screw or a tight pin goes through it and it is stopped all round at both ends, or when it is shut in; fails when it can be pulled straight out |
 
 Every item is **pass / fail / unchecked**. Missing data, a file of another version or something that cannot be computed is
 always unchecked. **Unchecked is not a pass.**
@@ -78,7 +78,7 @@ always unchecked. **Unchecked is not a pass.**
 - Parts that are turned or tilted into place, snap fits, wires and plugs.
 - The way a part takes to its place: only whether it overlaps something once it is there.
 - Line of sight and the real fit after printing: not implemented yet, reported as unchecked for every step that presses in a pin or drives a screw.
-- What only glue, a snap, a magnet or its weight keeps in place: forces are not checked, always reported as unchecked.
+- What only glue, a snap, a magnet or its weight keeps in place: forces are not checked; say so with `secured_by` and it is reported as unchecked.
 - Pressing force: it does not guess. A pass for "can it be pressed" means that no two press fits are pressed at once and none
   is too tight, not that your hand is strong enough.
 - Room for a hand: not checked, and the report does not mention it.
