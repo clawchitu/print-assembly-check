@@ -3,6 +3,7 @@ import { type Mate, type Open, type OpenKind, type Piece, align, alignMore, find
 import type { Vec3 } from '../model/types';
 import { type Pose, cross, dot, len, unit } from './pose';
 import type { Feature } from './features';
+import type { Said } from './ask';
 
 /** 吸上了、还没记成一步的那个件 */
 export interface Held {
@@ -20,6 +21,8 @@ export interface Held {
 }
 export interface Step extends Omit<Held, 'before'> {
   n: number;
+  /** 引擎还要知道、人说过的 */
+  said?: Said;
 }
 export interface Table {
   pieces: Piece[];
@@ -86,6 +89,8 @@ export function record(t: Table): Table {
   const step: Step = { ...rest, n: t.steps.length + 1, open: rest.open.map((o) => (o.settled_by === null ? { ...o, settled_by: 'person' } : o)) };
   return { ...t, held: null, steps: [...t.steps, step] };
 }
+/** 改这一步里人说的 */
+export const say = (t: Table, n: number, said: Said): Table => ({ ...t, steps: t.steps.map((s) => (s.n === n ? { ...s, said: { ...s.said, ...said } } : s)) });
 export const stepOf = (t: Table, id: string) => t.steps.find((s) => s.id === id);
 
 /** 记过步的件连在一起，要挪一起挪 */

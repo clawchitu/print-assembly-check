@@ -1,0 +1,93 @@
+// 哪一步的样子变了就查哪一步。结果跟着样子走：撤销回去，原来的结果就在；样子一变，旧的就不算数。
+import type { Asked } from './ask';
+import { type Checked, type Look, ServiceError } from './service';
+
+export type State =
+  /** 排着队 */
+  | { at: 'waiting' }
+  /** look：结果没出来，但已经知道缺什么 */
+  | { at: 'busy'; since: number; look?: Look }
+  | { at: 'done'; got: Checked }
+  /** 没查成，why 是给人看的，可能是空的 */
+  | { at: 'failed'; why: string };
+/** off：没有口令；gone：连着的断了；key：口令过期了 */
+export type Link = 'off' | 'on' | 'gone' | 'key';
+
+export const sigOf = (a: Asked) => JSON.stringify(a);
+
+export class Checker {
+  link: Link;
+  #known = new Map<string, State>();
+  #want: { sig: string; asked: Asked }[] = [];
+  #now: { sig: string; stop: AbortController } | null = null;
+
+  constructor(
+    on: boolean,
+    private readonly run: (a: Asked, signal: AbortSignal, seen: (l: Look) => void) => Promise<Checked>,
+    private readonly changed: () => void,
+  ) {
+    this.link = on ? 'on' : 'off';
+  }
+
+  stateOf(a: Asked): State {
+    return this.#known.get(sigOf(a)) ?? { at: 'waiting' };
+  }
+
+  /** 台上现在这几步，要紧的在前。正在查的不在里面了就停下：一次只查一步，不为旧的占着 */
+  want(list: Asked[]) {
+    this.#want = list.map((asked) => ({ sig: sigOf(asked), asked }));
+    if (this.#now && !this.#want.some((w) => w.sig === this.#now!.sig)) this.#drop();
+    this.#next();
+  }
+
+  /** 没查成的、断了的，再来一次 */
+  again() {
+    for (const [sig, s] of this.#known) if (s.at === 'failed') this.#known.delete(sig);
+    if (this.link !== 'off') this.link = 'on';
+    this.changed();
+    this.#next();
+  }
+
+  stop() {
+    this.#want = [];
+    this.#drop();
+  }
+
+  #drop() {
+    if (!this.#now) return;
+    this.#now.stop.abort();
+    this.#known.delete(this.#now.sig);
+    this.#now = null;
+  }
+
+  async #next() {
+    if (this.link !== 'on' || this.#now) return;
+    const w = this.#want.find((x) => !this.#known.has(x.sig));
+    if (!w) return;
+    const mine = { sig: w.sig, stop: new AbortController() };
+    this.#now = mine;
+    const since = Date.now();
+    this.#known.set(w.sig, { at: 'busy', since });
+    this.changed();
+    let end: State | null = null;
+    let link: Link = 'on';
+    try {
+      end = { at: 'done', got: await this.run(w.asked, mine.stop.signal, (look) => {
+        if (this.#now !== mine) return;
+        this.#known.set(w.sig, { at: 'busy', since, look });
+        this.changed();
+      }) };
+    } catch (e) {
+      if (e instanceof ServiceError && e.kind !== 'refused') link = e.kind;
+      else end = { at: 'failed', why: e instanceof ServiceError ? e.message : '' };
+    }
+    // 已经换成查别的了，这个回来晚了
+    if (this.#now !== mine) return;
+    this.#now = null;
+    if (end) this.#known.set(w.sig, end);
+    else this.#known.delete(w.sig);
+    this.link = link;
+    this.changed();
+    this.#next();
+  }
+}
