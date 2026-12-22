@@ -2,6 +2,7 @@ import { type CSSProperties, Fragment, type KeyboardEvent, type PointerEvent, us
 import type { Vec3 } from '../model/types';
 import type { Viewer } from '../three/viewer';
 import type { StageProps } from './Stage';
+import type { Spot } from './align';
 import { type Feature, isRound } from './features';
 import { type Cam, type Depth, type Near, type Pt, SNAP, pivotOf, second, setDepth, slideBy, turnBy } from './near';
 import { add, cross, dot, flat, placed, scale, sub, unit } from './pose';
@@ -40,7 +41,7 @@ export function ticksOf(d: Depth, pxPerMm: number) {
 
 const mine = (a: Near, b: Near) => a.target.instance === b.target.instance && a.target.feature.id === b.target.feature.id;
 
-export function Overlay({ table, parts, geometry, viewer, cam, near, dragging, deep, hover, hint, point, marks, section, onLive, onDrop, onUse }: StageProps & { viewer: Viewer; cam: Cam; near: Near[]; dragging: boolean; deep: Depth | null; hover: string | null }) {
+export function Overlay({ table, parts, geometry, viewer, cam, near, dragging, deep, hover, hint, point, marks, faces, section, onLive, onDrop, onUse }: StageProps & { viewer: Viewer; cam: Cam; near: Near[]; dragging: boolean; deep: Depth | null; hover: string | null }) {
   const [asked, ask] = useState<string | null>(null);
   const turning = useRef<{ base: Table; from: number; x: number; last: Table } | null>(null);
   const label = (id: string) => parts.find((p) => p.name === id)!.label;
@@ -134,12 +135,18 @@ export function Overlay({ table, parts, geometry, viewer, cam, near, dragging, d
   const both = !!spot && isRound(spot) && spot.either_way && spot.ends[1].kind === 'open' && (point!.whole || (spot.kind === 'shaft' && point!.side === undefined));
   const spotAt = !spot ? [] : !isRound(spot) ? [spot.point] : both ? spot.ends.map((e) => e.mouth) : [spot.ends[point!.side ?? (spot.kind === 'hole' ? 0 : 1)].mouth];
   // 平面整块亮出来
-  const patch = useMemo(() => {
-    if (!point) return null;
-    const f = pieceOf(table, point.instance).features.features.find((x) => x.id === point.feature);
-    return f && !isRound(f) ? patchOf(geometry!.get(parts.find((p) => p.name === point.instance)!.mesh)!, f) : null;
-  }, [point, table, geometry, parts]);
-  const face = patch && patch.map((t) => line(t.map((v) => cam.project(placed(pieceOf(table, point!.instance).pose, v))), true)).join('');
+  const patchAt = (s: Spot | null) => {
+    const f = s && pieceOf(table, s.instance).features.features.find((x) => x.id === s.feature);
+    return f && !isRound(f) ? patchOf(geometry!.get(parts.find((p) => p.name === s!.instance)!.mesh)!, f) : null;
+  };
+  const patch = useMemo(() => patchAt(point), [point, table, geometry, parts]);
+  const lit = useMemo(() => faces.map(patchAt), [faces, table, geometry, parts]);
+  const drawn = (s: Spot, tris: NonNullable<typeof patch>) => tris.map((t) => line(t.map((v) => cam.project(placed(pieceOf(table, s.instance).pose, v))), true)).join('');
+  const face = patch && drawn(point!, patch);
+  const rim = (s: Spot) => {
+    const f = find(table.pieces, s);
+    return f && isRound(f) ? f.ends.map((e) => shape(f, e.mouth, cam)).join('') : '';
+  };
 
   return (
     <div className="as-over">
@@ -165,6 +172,7 @@ export function Overlay({ table, parts, geometry, viewer, cam, near, dragging, d
             })}
           </g>
         )}
+        {!dragging && faces.map((s, i) => <path key={i} className="face slight" d={lit[i] ? drawn(s, lit[i]!) : rim(s)} />)}
         {face && <path className="face" d={face} />}
         {spot && !face && spotAt.map((c, i) => (
           <g key={i} className="ring first">
@@ -176,7 +184,7 @@ export function Overlay({ table, parts, geometry, viewer, cam, near, dragging, d
 
       {!dragging && marks.map((m, i) => {
         const c = cam.project(m.at);
-        return <Fragment key={i}><span className="as-dot" style={at(c)} /><p className="as-tag as-where" style={at(shift(c, 14, -30 + 32 * i))}>{m.text}</p></Fragment>;
+        return <Fragment key={i}><span className={m.slight ? 'as-dot slight' : 'as-dot'} style={at(c)} /><p className="as-tag as-where" style={at(shift(c, 14, -30 + 32 * i))}>{m.text}</p></Fragment>;
       })}
       {first && (
         <p className="as-tag" style={at(shift(cam.project(first.target.at), 16, -34))}>

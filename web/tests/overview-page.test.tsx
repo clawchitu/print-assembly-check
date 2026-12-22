@@ -2,8 +2,11 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { buildModel } from '../src/model/model';
+import { labelsOf } from '../src/model/scene';
 import { Bench } from '../src/pages/Bench';
 import { useRoute } from '../src/route';
+import { StepTable } from '../src/ui/AllSteps';
+import { StepRail } from '../src/ui/StepRail';
 import { arm, item } from './arm';
 
 const seen = vi.hoisted(() => ({ props: null as any }));
@@ -92,4 +95,20 @@ it('点进去的那一步只有一个没查的原因、只有一条：那一条�
   fireEvent.click(row('拧螺丝'));
   expect(document.querySelector('.unchecked-head')!.getAttribute('aria-expanded')).toBe('true');
   expect(location.hash).toBe('#1b.pin');
+});
+
+it('余量小在步骤轨、总览、3D 牌子上都是轻一档的样子，装不上的不是', async () => {
+  const at = { anchors: [{ at: [0, 0, 0], text: '这一边只空 0.20 mm', part: 'screw' }] };
+  const both = buildModel(arm([
+    item('1b.passage', '1b', '1', 'fail', { category: 'low_margin', summary: '一边只空 0.20 mm', ...at } as any),
+    item('2a.path', '2a', '2', 'fail', { category: 'cannot_assemble', summary: '被手臂挡住', ...at } as any),
+  ]));
+  const red = (i: string) => labelsOf(both, both.issues.find((x) => x.id === i)!).map((l) => l.tone);
+  expect(red('1b.passage')).toContain('bad slight');
+  expect(red('2a.path')).toContain('bad');
+  expect(red('2a.path')).not.toContain('bad slight');
+  const { container } = render(<><StepTable model={both} step={null} onStep={() => {}} /><StepRail model={both} step={1} onStep={() => {}} /></>);
+  const looks = [...container.querySelectorAll('.bad-text, .cell .bad')].map((e) => [e.textContent, e.classList.contains('slight')]);
+  expect(looks).toEqual(expect.arrayContaining([['余量小', true], ['装不上', false]]));
+  expect(looks.filter(([t]) => t === '余量小').every(([, s]) => s)).toBe(true);
 });

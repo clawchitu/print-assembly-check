@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { type Model, MARK_LABEL } from '../model/model';
+import { type Model, MARK_LABEL, slightMark } from '../model/model';
 import { type Kind, KIND_LABEL, KIND_MARK, countKinds, overviewOf, worstFirst } from '../model/overview';
 import { Dialog } from './Dialog';
 import { StatusMark } from './StatusMark';
@@ -33,7 +33,7 @@ export function StepTable({ model, step, onStep }: { model: Model; step: number 
               <StatusMark mark={s.mark} />
               <span className="all-steps-n muted">{s.n}</span>
               <span className="all-steps-name">{s.name}</span>
-              <span className={kind === 'fail' ? 'small bad-text' : 'muted small'}>{kind === 'fail' ? MARK_LABEL[s.mark] : kind === 'rest' ? MARK_LABEL.unchecked : KIND_LABEL[kind]}</span>
+              <span className={kind === 'fail' ? `small bad-text${slightMark(s.mark)}` : 'muted small'}>{kind === 'fail' ? MARK_LABEL[s.mark] : kind === 'rest' ? MARK_LABEL.unchecked : KIND_LABEL[kind]}</span>
               <span className="all-steps-why small">{why}</span>
               {(share || tally.length > 1) && (
                 <span className="all-steps-sum small muted">

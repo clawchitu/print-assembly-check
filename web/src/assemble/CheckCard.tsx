@@ -12,7 +12,8 @@ import { holeNames, outcomeOf, plainWords } from './outcome';
 import type { Checked, Hole, Missing } from './service';
 import type { Step, Table } from './table';
 import { pieceOf } from './table';
-import { spotShort } from './words';
+import type { Margin } from './margin';
+import { mm2, spotShort } from './words';
 
 type NameOf = (id: string) => string;
 const FIT: Record<Fit | 'unknown', string> = { tight: '压紧不动', slip: '能转', loose: '宽松穿过', self_tap: '自攻螺丝拧进去', heat_set: '烫铜螺母', unknown: '不知道' };
@@ -63,6 +64,8 @@ export interface CheckCardProps {
   onOpenStep: (n: number) => void;
   /** 点开的那一条 */
   issue: string | null;
+  /** 点开的那一条要是「余量小」：哪两处之间、现在多少、要多少 */
+  margin: (Margin & { names: string[] }) | null;
   onIssue: (i: Issue | null) => void;
   /** 正在问的那个孔，3D 里圈出来 */
   onAsk: (at: { instance: string; feature: string } | null) => void;
@@ -70,9 +73,9 @@ export interface CheckCardProps {
 
 /** 查完了的一步，最上面一行 */
 export function Result({ got, n }: { got: Checked; n: number }) {
-  const { mark, model, text } = outcomeOf(got);
+  const { mark, model, text, waived } = outcomeOf(got);
   const left = model ? issuesOf(model, n).filter((i) => i.status === 'unchecked').length : 0;
-  return <p className="as-verdict"><StatusMark mark={mark} size={20} /><b>{mark === 'unchecked' && left ? `有 ${left} 项没查` : text}</b></p>;
+  return <p className="as-verdict"><StatusMark mark={mark} size={20} /><b>{mark === 'unchecked' && left ? `有 ${left} 项没查` : text}{waived.length > 0 && `，${waived.length} 处没判`}</b></p>;
 }
 /** 要问的、每一条结果 */
 export function CheckCard({ got, ...p }: CheckCardProps & { got: Checked }) {
@@ -84,11 +87,36 @@ export function CheckCard({ got, ...p }: CheckCardProps & { got: Checked }) {
       <OtherWays got={got} {...p} />
       {model && (
         <div className="as-issues">
-          <IssueList model={model} step={n} openId={p.issue} group={group} onOpen={(i) => { setGroup(null); p.onIssue(i); }} onGroup={(g) => { setGroup(g); p.onIssue(null); }} />
+          <IssueList model={model} step={n} openId={p.issue} group={group} onOpen={(i) => { setGroup(null); p.onIssue(i); }} onGroup={(g) => { setGroup(g); p.onIssue(null); }} footer={(i) => i.id === p.issue && p.margin && <Gap m={p.margin} {...p} />} />
           <div className="as-agreed"><Agreed model={model} size={16} /></div>
         </div>
       )}
     </>
+  );
+}
+
+/** 人说了不判的那几处，紧跟在结论下面：写明没判、量到多少，当场能改回来 */
+export function Waived({ got, table, step, nameOf, onSay }: { got: Checked | null } & Pick<CheckCardProps, 'table' | 'step' | 'nameOf' | 'onSay'>) {
+  const snug = (actionOf(table, step) === 'place' && step.said?.snug) || [];
+  return snug.map((id) => {
+    const gap = got && outcomeOf(got).waived.find((w) => w.part === id)?.gap;
+    return <p key={id} className="as-note small">和 {nameOf(id)} 之间的空没判（你说靠它定位）{typeof gap === 'number' && `，放到位时量到 ${mm2(gap)} mm`}。<button className="link" onClick={() => onSay({ snug: step.said!.snug!.filter((x) => x !== id) })}>改回要判</button></p>;
+  });
+}
+
+function Gap({ m, nameOf, table, step, onSay }: { m: NonNullable<CheckCardProps['margin']> } & Pick<CheckCardProps, 'table' | 'nameOf' | 'step' | 'onSay'>) {
+  const [to] = m.sides;
+  return (
+    <div className="as-gap">
+      <p><b>{m.names[0]}</b> 和 <b>{m.names[1]}</b> 之间</p>
+      <p>现在空 <b>{mm2(m.now)} mm</b>，要 {Number(m.need.toFixed(2))} mm 以上</p>
+      {actionOf(table, step) === 'place' && (
+        <>
+          <p className="small">{m.mated && '这两个面是你贴在一起的。'}要是你本来就想让它贴着 {nameOf(to.instance)}、靠它定位，可以不判和它之间的空。点了以后这两个件之间空得再小也不提醒；碰上了、放不进去照样会说。</p>
+          <button className="btn" onClick={() => onSay({ snug: [...(step.said?.snug ?? []), to.instance] })}>靠 {nameOf(to.instance)} 定位，和它之间的空不判</button>
+        </>
+      )}
+    </div>
   );
 }
 

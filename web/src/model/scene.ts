@@ -1,5 +1,5 @@
 // 选中一个动作、展开一条问题以后，3D 里摆哪些件、什么颜色、标哪里。
-import { type Action, type Issue, type Model, failText, forHumans, partLabel } from './model';
+import { type Action, type Issue, type Model, failText, forHumans, partLabel, slight } from './model';
 import { cutOut } from './cut';
 import { callAll, callIt, fastenerOf } from './fastener';
 import { entryLayer, fitText, playText } from './detail';
@@ -35,7 +35,7 @@ export interface ScenePart {
 export interface Label {
   at: Vec3;
   lines: string[];
-  tone: 'bad' | 'ink';
+  tone: 'bad' | 'bad slight' | 'ink';
   /** 有它就画成两点之间的尺寸线 */
   to?: Vec3;
 }
@@ -55,6 +55,8 @@ export interface SceneSpec {
 
 const add = (a: Vec3, b: Vec3, k = 1): Vec3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const mid = (a: Vec3, b: Vec3): Vec3 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+/** 牌子的颜色：不通过是红的，余量小轻一档 */
+const toneOf = (i: Issue): Label['tone'] => (i.status !== 'fail' ? 'ink' : slight(i) ? 'bad slight' : 'bad');
 const HOME: Vec3 = [0, 0, 0];
 
 /** 装进来的方向：销沿轴，别的件按说明写的「从哪边放」。都没写就是没有，不编 */
@@ -230,7 +232,7 @@ function twoLines(text: string): string[] {
 export function labelsOf(m: Model, issue: Issue, off: (part: string) => Vec3 = () => HOME): Label[] {
   const { assembly } = m.bundle;
   const kind = fastenerOf(assembly, m.actions.find((a) => a.raw.id === issue.raw.step)?.raw);
-  const tone = issue.status === 'fail' ? 'bad' : 'ink';
+  const tone = toneOf(issue);
   if (issue.raw.anchors?.length) {
     // 先换叫法再分行：分行会动名字里的空格和标点，就认不出来了
     // 一条里有几层时，引擎只给出问题的那几处写对应哪个数
@@ -240,7 +242,7 @@ export function labelsOf(m: Model, issue: Issue, off: (part: string) => Vec3 = (
   return callAll(assembly, kind, labelsRaw(m, issue, off));
 }
 function labelsRaw(m: Model, issue: Issue, off: (part: string) => Vec3): Label[] {
-  const tone = issue.status === 'fail' ? 'bad' : 'ink';
+  const tone = toneOf(issue);
 
   const plain = pointAt(m, issue, off);
   // 没查的，引擎没给位置：只指着说的那个件，不拿说明里的孔当成查出来的地方
@@ -295,7 +297,7 @@ function labelsRaw(m: Model, issue: Issue, off: (part: string) => Vec3): Label[]
 function pointAt(m: Model, issue: Issue, off: (part: string) => Vec3): Label[] {
   const step = m.actions.find((a) => a.raw.id === issue.raw.step)?.raw;
   const said = issue.status === 'unchecked' ? '没查，引擎没给位置' : issue.category ? failText(issue) : '这一项通过';
-  const tone = issue.status === 'fail' ? 'bad' : 'ink';
+  const tone = toneOf(issue);
   if (step?.port && !seenWhole(issue)) return [{ at: step.port.point, lines: ['插口', said], tone }];
   const part = partsOf(m, issue).find((p) => m.bundle.meshes[p]?.box);
   const at = part && spotOn(m, part, step);

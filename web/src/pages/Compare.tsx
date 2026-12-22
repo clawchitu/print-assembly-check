@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type Comparison, GROUPS, GROUP_LABEL, type Pair, type RawCompare, type Reason, compareCoverage, coverageShort, goneSteps, incomparable, otherStep, pairText, readCompare, sameStep, versionName } from '../model/compare';
-import { type Issue, type Mark, type Model, failText, markOf, spaced, worst, unseenActions } from '../model/model';
+import { type Issue, type Mark, type Model, failText, markOf, slight, spaced, worst, unseenActions } from '../model/model';
 import { buildScene } from '../model/scene';
 import { agreedShort, agreedText } from '../model/requirements';
 import { sameWords } from '../model/unchecked';
@@ -367,13 +367,13 @@ function PairRows({ pairs, left, right, open, onPick, footer }: RowsProps) {
                   {bad?.category && (
                     p.group === 'solved' || p.group === 'changed' ? <span className="muted">原来{failText(bad)}　</span>
                     : p.group === 'unchecked' ? null
-                    : <b className="issue-cat">{failText(bad)}</b>
+                    : <b className={`issue-cat${slight(bad)}`}>{failText(bad)}</b>
                   )}
                   <b className={p.group === 'unchecked' ? 'muted' : undefined}>{p.show.heading}</b>
                   {same.length > 1 && <span className="small muted">　{same.length} 条一样</span>}
                 </span>
                 {p.group === 'unchecked' && bad?.category && (
-                  <span className="pair-bad small"><StatusMark mark={markOf(bad)} size={14} />{spaced(bad === p.left ? versionName(left, 'left') : versionName(right, 'right'))}{failText(bad)}</span>
+                  <span className={`pair-bad small${slight(bad)}`}><StatusMark mark={markOf(bad)} size={14} />{spaced(bad === p.left ? versionName(left, 'left') : versionName(right, 'right'))}{failText(bad)}</span>
                 )}
                 {!(on && p.group !== 'unchecked' && p.group !== 'solved' && p.group !== 'always_pass') && <span className="small muted pair-text">{pairText(p, left, right)}</span>}
                 {p.note && <span className="small pair-note"><Icon name="warn" />{p.note}</span>}
