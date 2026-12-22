@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { alike, whichText } from '../model/alike';
 import { CATEGORY_LABEL, type Issue, type Model, issuesOf, markOf } from '../model/model';
 import { comparePath, go, homePath, reportPath } from '../route';
-import { ActionNote } from '../ui/ActionNote';
+import { ActionCaveat, ActionNote } from '../ui/ActionNote';
 import { ActionTabs } from '../ui/ActionTabs';
 import { AllSteps } from '../ui/AllSteps';
 import { IssueBody } from '../ui/IssueCard';
@@ -34,6 +34,8 @@ export function Bench({ model, issueId, samples, issueFooter }: BenchProps) {
   const [section, setSection] = useState(true);
   const [explode, setExplode] = useState(false);
   const [cut, setCut] = useState(0);
+  // 镜头平时对着这个动作碰到的几个件
+  const [wide, setWide] = useState(false);
   const [steps, setSteps] = useState(false);
   const [canPlay, setCanPlay] = useState(false);
   // 链接里的问题号找不到：记下顶替它的是哪条，换到别的就不再提
@@ -42,6 +44,9 @@ export function Bench({ model, issueId, samples, issueFooter }: BenchProps) {
   useEffect(() => {
     if (missed !== null && missed !== now) setMissed(null);
   }, [missed, now]);
+  // 上一条让得多、拉得远，换到让得少的一条时不能停在滑块外面
+  const low = -12 - Math.ceil(p.scene.out);
+  const cutAt = Math.max(low, cut);
   const held = useOnce('held-step');
 
   // 地址跟着展开的问题走，复制出去别人打开就是这一条
@@ -112,7 +117,7 @@ export function Bench({ model, issueId, samples, issueFooter }: BenchProps) {
     <Stage3D
       scene={p.scene}
       section={section}
-      cutAt={cut}
+      cutAt={cutAt}
       explode={explode && !p.playback}
       insets={insets}
       playback={p.playback}
@@ -120,9 +125,10 @@ export function Bench({ model, issueId, samples, issueFooter }: BenchProps) {
       onTouch={p.stop}
       viewKey={p.viewKey}
       closeUp={narrow ? 1.9 : 1}
+      wide={wide}
       fallback={picture && imageUrl(model.id, picture)}
       onState={setCanPlay}
-      label={`第 ${p.step} 步的 3D 画面${section ? '，沿销轴剖开' : ''}`}
+      label={`第 ${p.step} 步的 3D 画面${section ? (p.scene.out ? '，剖开到标出来的地方' : '，沿销轴剖开') : ''}`}
     />
   );
   const empty = !p.scene.parts.length && (
@@ -136,7 +142,12 @@ export function Bench({ model, issueId, samples, issueFooter }: BenchProps) {
     </p>
   );
   const all = steps && <AllSteps model={model} step={p.step} onStep={p.goStep} onClose={() => setSteps(false)} />;
-  const note = <ActionNote model={model} step={p.step} action={p.action} />;
+  const note = (
+    <>
+      <ActionNote model={model} step={p.step} action={p.action} />
+      <ActionCaveat model={model} step={p.step} action={p.action} />
+    </>
+  );
   const lost = missed !== null && missed === now && <p className="pad small" role="status">链接里的那条问题，这份报告里没有。{p.issue && '先给你看最要紧的一条。'}</p>;
   const list = <IssueList model={model} step={p.step} openId={p.issue?.id ?? null} onOpen={p.open} footer={issueFooter} />;
   const tabs = <ActionTabs actions={model.actions.filter((a) => a.step === p.step)} value={p.action} onPick={p.pickAction} />;
@@ -176,6 +187,7 @@ export function Bench({ model, issueId, samples, issueFooter }: BenchProps) {
                 <button className="btn" disabled={p.atStart} onClick={() => p.move(-1)}><Icon name="prev" />上一步</button>
                 <button className="btn" disabled={p.atEnd} onClick={() => p.move(1)}>下一步<Icon name="next" /></button>
                 <Switch on={explode} onChange={setExplode}>拆开看</Switch>
+                <Switch on={wide} onChange={setWide}>看整套</Switch>
               </div>
               {explode && <p className="pad small muted">拆开的距离只是为了看清，不是装入路线。</p>}
               {note}
@@ -225,11 +237,12 @@ export function Bench({ model, issueId, samples, issueFooter }: BenchProps) {
             {section && checked && (
               <label className="cut small muted">
                 切面位置
-                <input type="range" min={-12} max={12} step={0.1} value={cut} aria-valuetext={`离销轴 ${cut.toFixed(1)} 毫米`} onChange={(e) => setCut(Math.abs(Number(e.target.value)) < 0.4 ? 0 : Number(e.target.value))} />
+                <input type="range" min={low} max={12} step={0.1} value={cutAt} aria-valuetext={`离销轴 ${(cutAt + p.scene.out).toFixed(1)} 毫米`} onChange={(e) => setCut(Math.abs(Number(e.target.value)) < 0.4 ? 0 : Number(e.target.value))} />
               </label>
             )}
             <Switch on={section} onChange={setSection}>剖面</Switch>
             <Switch on={explode} onChange={setExplode}>拆开看</Switch>
+            <Switch on={wide} onChange={setWide}>看整套</Switch>
           </div>
         </div>
         <div className="bar-row rail-row">

@@ -2,6 +2,8 @@
 // 都当成可能缺，缺了按「未查」或「没写」处理，不猜。
 
 export type Vec3 = [number, number, number];
+/** 刚体变换，3 行 4 列按行写 */
+export type Pose = readonly [number, number, number, number, number, number, number, number, number, number, number, number];
 
 export interface RawItem {
   id: string;
@@ -23,6 +25,8 @@ export interface RawItem {
   /** 用到了说明里的哪些内容：holes.X、tools.X、limits、before.<动作> …… */
   depends_on?: string[];
   /** 不通过时：挡路的件、出问题的孔 */
+  /** 查的是谁：哪个件，和它要穿过、对准的孔 */
+  subject?: { part?: string | null; holes?: string[] } | null;
   where?: { parts?: string[]; holes?: string[] } | null;
   measurements?: { key: string; label: string; value?: number; range?: [number, number]; unit: string; source: string; at_least?: boolean }[];
   limits?: { key: string; label: string; op: string; value: number; unit: string; basis_zh?: string; looser_than_default?: boolean }[];
@@ -44,7 +48,14 @@ export interface RawReport {
   baseline?: { status: string; accepted_by?: string | null; accepted_at?: string | null; changes?: Change[] };
   fingerprints?: { baseline?: string | null };
   /** 说明里的每个动作，成组的一颗一个 */
-  actions?: Record<string, { action: string; repeat_of?: string | null }>;
+  actions?: Record<string, {
+    action: string;
+    repeat_of?: string | null;
+    /** 这个动作碰到的、位置靠估的尺寸定的件；动作只按画的位置查 */
+    as_drawn?: { id: string; label: string; value: number; range?: [number, number] | null }[];
+    /** 旁边的标准件里，说明写了尺寸、没和模型核对的 */
+    not_compared?: Record<string, string[]>;
+  }>;
   notes?: string[];
   images?: string[];
   /** known：装配包写没写完整计划。没写时 steps 里只有说明里有动作的那几步 */
@@ -74,6 +85,8 @@ export interface PlanRow {
 export interface RawAssembly {
   parts: Record<string, { label: string; kind: string; spec?: string; sha256?: string }>;
   standard_parts?: Record<string, { label?: string; length?: Quantity; diameter?: Quantity }>;
+  gears?: { id: string; a: { part: string }; b: { part: string } }[];
+  stackups?: { id: string; label: string; moves: string | string[]; relative_to: string }[];
   tools?: Record<string, { label?: string; diameter?: Quantity; reach?: Quantity }>;
   fit_rules?: Record<string, number>;
   holes?: { id: string; part: string; label: string; from: Vec3; to: Vec3; fit?: string; diameter?: Quantity; purpose?: string; repeat?: string }[];
@@ -96,6 +109,18 @@ export interface RawStep {
   installed?: string[];
   axis?: { point: Vec3; dir: Vec3 };
   approach_mm?: number;
+  /** 在哪一摊上做，不写是 main；并进来的是哪一摊 */
+  in?: string;
+  sub?: string;
+  /** 从哪边放进去 */
+  path?: { dir: Vec3; approach_mm: number };
+  located_by?: string[];
+  /** 拧它的工具 */
+  tool?: string;
+  /** 插插头：哪一种、插到哪个件、口在哪 */
+  plug?: string;
+  to?: string;
+  port?: { point: Vec3; dir: Vec3 };
   through?: string[];
   /** 跟着一起装上的件，比如垫片 */
   with?: string[];

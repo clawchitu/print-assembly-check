@@ -92,7 +92,9 @@ for a test assembly.
 
 A folder with the part STEP files (each in its assembled position) and `assembly.json` (sizes, holes, steps). The format is
 described in [docs/assembly-format.md](docs/assembly-format.md) (Chinese). Reports are described in
-[docs/report-format.md](docs/report-format.md) (Chinese). Results are only as good as this description.
+[docs/report-format.md](docs/report-format.md) (Chinese). `pac features <part.step>` lists the holes, shafts
+and flat faces of a part: [docs/features-format.md](docs/features-format.md) (Chinese). `pac serve` opens a page on this computer
+to drop STEP files on: [docs/serve.md](docs/serve.md) (Chinese). Results are only as good as this description.
 
 ## Contributing
 

@@ -173,6 +173,16 @@
 .unchecked-row > span {
   padding-top: 2px;
 }
+.caveat {
+  padding: 4px 16px 8px;
+}
+.caveat summary {
+  min-height: 32px;
+  cursor: pointer;
+}
+.caveat p {
+  padding-bottom: 6px;
+}
 .notes {
   padding: 8px 16px 0 40px;
 }

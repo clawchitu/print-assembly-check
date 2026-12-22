@@ -1,8 +1,10 @@
 // 选中一个动作、展开一条问题以后，3D 里摆哪些件、什么颜色、标哪里。
-import { type Issue, type Model, forHumans, partLabel } from './model';
+import { type Action, CATEGORY_LABEL, type Issue, type Model, forHumans, partLabel } from './model';
+import { cutOut } from './cut';
 import { entryLayer, fitText, playText } from './detail';
-import { type Finish, INTERIM_EXPLODE, INTERIM_FINISH } from './interim';
-import type { RawStep, Vec3 } from './types';
+import { type Finish, INTERIM_EXPLODE, interimFinish } from './interim';
+import { lotBase, lotsOf } from './lots';
+import type { Pose, RawStep, Vec3 } from './types';
 
 export type Role = 'plain' | 'new' | 'fail' | 'blocker' | 'ok';
 
@@ -13,9 +15,15 @@ export interface ScenePart {
   closed: boolean;
   finish: Finish;
   role: Role;
+  /** 展开的那条没查或通过的说的就是它：描一圈虚线，不上颜色 */
+  about: boolean;
   /** 相对装好位置的偏移 */
   offset: Vec3;
-  /** 播放时从哪里进来；null：引擎没给方向，原地淡入 */
+  /** 件自己转过、挪过时的姿态（拼装页）；报告里的件都画在装好的位置，没有这一项 */
+  pose?: Pose;
+  /** 剖面开着也不切它（拼装页里和这一处无关的件） */
+  whole?: boolean;
+  /** 播放时从哪里进来，和 offset 一样是相对的；null：引擎没给方向，原地淡入 */
   from: Vec3 | null;
   /** 这个动作新装的 */
   isNew: boolean;
@@ -36,48 +44,103 @@ export interface SceneSpec {
   labels: Label[];
   /** 这一步的销轴，切面过它 */
   axis: { point: Vec3; dir: Vec3 } | null;
+  /** 切面离开销轴、朝镜头让了多少毫米，让标出来的地方露得出来 */
+  out: number;
   /** 该画却没有模型的件 */
   missing: string[];
+  /** 镜头对着哪几个件；空的就是看全部 */
+  frame: string[];
 }
 
 const add = (a: Vec3, b: Vec3, k = 1): Vec3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const mid = (a: Vec3, b: Vec3): Vec3 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+const HOME: Vec3 = [0, 0, 0];
 
+/** 装进来的方向：销沿轴，别的件按说明写的「从哪边放」。都没写就是没有，不编 */
+const wayOf = (s: RawStep): { dir: Vec3; far: number } | null =>
+  s.axis ? { dir: s.axis.dir, far: s.approach_mm ?? 20 } : s.path ? { dir: s.path.dir, far: s.path.approach_mm } : null;
+
+/** 齿轮和估的尺寸，引擎是等整套装完再算的，不只看这个动作做完的样子 */
+const seenWhole = (i: Issue) => i.check === 'stackup' || i.check === 'float' || i.check === 'mesh';
+
+/** 数里提到、但和这一条说的地方无关的件：一写就是几十个 */
+const ASIDE = new Set(['installed_later', 'moves_along', 'holds_both', 'tied_to_neither', 'not_a_stop', 'located_by', 'rough_stops', 'in_front', 'around']);
+
+/** 这一条说的是哪几个件，最要紧的在前 */
+export function partsOf(m: Model, i: Issue): string[] {
+  const { parts, holes = [], gears = [], stackups = [] } = m.bundle.assembly;
+  const out = new Set<string>();
+  const put = (p: unknown) => typeof p === 'string' && Object.hasOwn(parts, p) && out.add(p);
+  const id = i.raw.id.split('.').slice(1);
+  const gear = i.check === 'mesh' || i.check === 'float' ? gears.find((g) => g.id === id.slice(0, -1).join('.')) : undefined;
+  const stack = i.check === 'stackup' ? stackups.find((s) => s.id === id.join('.')) : undefined;
+  // 这两种挂在某个动作名下，说的却不是那个动作装的件
+  if (gear) [gear.a.part, gear.b.part].forEach(put);
+  else if (!stack) put(i.raw.subject?.part);
+  for (const p of i.raw.where?.parts ?? []) put(p);
+  const look = (x: unknown): void => {
+    if (typeof x === 'string') put(x);
+    else if (Array.isArray(x)) x.forEach(look);
+    // 模型不准、但算出来没碰着的，只是顺带一提
+    else if (x && typeof x === 'object' && (x as { verdict?: string }).verdict !== 'clear') for (const [k, v] of Object.entries(x)) if (!ASIDE.has(k)) look(v);
+  };
+  look(i.raw.details);
+  if (stack) [stack.moves, stack.relative_to].flat().forEach(put);
+  if (!gear && !stack) for (const h of i.raw.subject?.holes ?? []) put(holes.find((x) => String(x.id) === h)?.part);
+  if (!out.size) {
+    const step = m.actions.find((a) => a.raw.id === i.raw.step)?.raw;
+    [step?.part, step?.to, step?.sub && lotBase(m.bundle.assembly, step.sub)].forEach(put);
+  }
+  return [...out];
+}
+
+/** focus：展开的那一条 */
 export function buildScene(m: Model, step: number, actionN: number, focus: Issue | null): SceneSpec {
   const { assembly, meshes } = m.bundle;
   const actions = m.actions.filter((a) => a.step === step);
   const action = actions.find((a) => a.n === actionN) ?? actions[0];
-  // 切面过当前动作的轴；这个动作没有轴，就用后面最近要压的那根
-  const axis = (action?.raw.axis ?? actions.find((a) => a.n > actionN && a.raw.axis)?.raw.axis ?? actions.findLast((a) => a.raw.axis)?.raw.axis) ?? null;
-  if (!action) return { parts: [], labels: [], axis: null, missing: [] };
+  if (!action) return { parts: [], labels: [], axis: null, out: 0, missing: [], frame: [] };
+  const raw = action.raw;
+  const items = focus ? [focus] : [];
+  const whole = items.some(seenWhole);
 
-  // 到这个动作为止装上了哪些件
-  const present: string[] = [];
-  for (const s of assembly.steps) {
-    const names = s.action === 'state' ? (s.installed ?? []) : s.part && s.action !== 'hold' ? [s.part, ...(s.with ?? [])] : [];
-    for (const n of names) if (!present.includes(n)) present.push(n);
-    if (s.id === action.raw.id) break;
-  }
+  // 分开装的几摊各画各的，和引擎查的时候一样
+  const lots = lotsOf(assembly);
+  const { there, brings } = lots.at.get(raw.id)!;
+  const present = whole ? lots.end : [...new Set([...there, ...brings])];
 
-  const own = m.issues.filter((i) => i.raw.step === action.raw.id);
+  const own = items.length && whole ? items : m.issues.filter((i) => i.raw.step === raw.id && !seenWhole(i));
   const roles = new Map<string, Role>();
   for (const i of own) {
     if (i.status !== 'fail') continue;
     for (const p of i.raw.where?.parts ?? []) roles.set(p, 'blocker');
   }
-  const main = action.raw.part;
-  if (main) {
+  // 先擦到的可能是个不准的模型，引擎不算它挡住：停在哪、哪个标红，都照真正挡住的那一对
+  const route = own.find((i) => i.check === 'path' && i.status === 'fail')?.raw.details;
+  const contact = route?.blocked_by ?? route?.first_contact;
+  const main = raw.part;
+  if (main && !whole) {
     roles.set(
       main,
       action.status === 'fail' ? 'fail'
-      : action.raw.action === 'place' ? 'new'
+      : raw.action === 'place' ? 'new'
       : action.status === 'pass' ? 'ok'
-      : action.raw.action === 'insert' ? 'new' : 'plain',
+      : raw.action === 'insert' ? 'new' : 'plain',
     );
   }
+  // 跟着螺丝的垫片、并进来的一摊：整摊都是新装的，出问题的只有引擎点名的那个件
+  if (!whole) for (const p of brings) if (p !== main) roles.set(p, contact?.of === p ? 'fail' : (roles.get(p) ?? 'new'));
 
-  const stepParts = new Set(actions.map((a) => a.raw.part));
-  const stuck = stuckOffset(own, action.raw, focus);
+  const about = new Set(items.filter((i) => i.status !== 'fail').flatMap((i) => partsOf(m, i)));
+  const stuck = whole ? HOME : stuckOffset(contact, raw, focus);
+  const way = wayOf(raw);
+  // 「拆开看」：这一步里装上的件，各自朝来的方向退回去
+  const back = new Map<string, Vec3>();
+  for (const a of actions) {
+    const w = wayOf(a.raw);
+    for (const p of lots.at.get(a.raw.id)!.brings) back.set(p, INTERIM_EXPLODE[p] ?? (w ? add(HOME, w.dir, -Math.min(w.far, 40)) : HOME));
+  }
+
   const missing: string[] = [];
   const parts: ScenePart[] = [];
   for (const name of present) {
@@ -86,32 +149,71 @@ export function buildScene(m: Model, step: number, actionN: number, focus: Issue
       missing.push(partLabel(m.bundle, name));
       continue;
     }
-    const isNew = name === main && action.raw.action !== 'hold';
-    const dir = action.raw.axis?.dir;
+    const isNew = !whole && brings.includes(name);
     parts.push({
       name,
       label: partLabel(m.bundle, name),
       mesh: mesh.file,
       closed: mesh.closed !== false,
-      finish: INTERIM_FINISH[name] ?? kindFinish(assembly.parts[name]?.kind),
+      finish: interimFinish(name) ?? kindFinish(assembly.parts[name]?.kind),
       role: roles.get(name) ?? 'plain',
-      offset: isNew ? stuck : [0, 0, 0],
-      from: isNew && dir ? add([0, 0, 0], dir, -(action.raw.approach_mm ?? 20)) : null,
+      about: about.has(name),
+      offset: isNew ? stuck : HOME,
+      from: isNew && way ? add(HOME, way.dir, -way.far) : null,
       isNew,
-      explode: stepParts.has(name) ? (INTERIM_EXPLODE[name] ?? [0, 0, 0]) : [0, 0, 0],
+      explode: back.get(name) ?? HOME,
     });
   }
-  return { parts, labels: focus ? labelsOf(m, focus) : [], axis, missing };
+  const holeParts = (ids: string[] = []) => ids.flatMap((id) => assembly.holes?.find((h) => String(h.id) === id)?.part ?? []);
+  const frame = items.length ? items.flatMap((i) => partsOf(m, i)) : [...brings, ...holeParts(raw.through), ...holeParts(raw.for_holes), ...(raw.located_by ?? []), ...[raw.part, raw.to].filter((p) => p !== undefined)];
+  // 停在半路的件，牌子跟着它走，不指它该到的那个空地方
+  const off = (p: string): Vec3 => (!whole && brings.includes(p) ? stuck : HOME);
+  const labels = focus ? labelsOf(m, focus, off) : [];
+  const axis = axisOf(m, action, actions, whole ? items : []);
+  const seen = [...new Set(frame)].filter((p) => present.includes(p));
+  const boxes = (seen.length ? seen : present).flatMap((p) => (meshes[p]?.box ? [meshes[p].box.map((v) => add(v, off(p))) as [Vec3, Vec3]] : []));
+  const out = axis && labels.length && boxes.length ? cutOut(axis, labels.flatMap((l) => (l.to ? [l.at, l.to] : [l.at])), boxes) : 0;
+  return { parts, labels, axis, out, missing, frame: seen };
+}
+
+/** 整套装完的样子，总览用 */
+export function wholeScene(m: Model): SceneSpec {
+  const { assembly, meshes } = m.bundle;
+  const end = lotsOf(assembly).end;
+  const parts = end.flatMap((name): ScenePart[] => {
+    const mesh = meshes[name];
+    if (!mesh) return [];
+    return [{ name, label: partLabel(m.bundle, name), mesh: mesh.file, closed: mesh.closed !== false, finish: interimFinish(name) ?? kindFinish(assembly.parts[name]?.kind), role: 'plain', about: false, offset: HOME, from: null, isNew: false, explode: HOME }];
+  });
+  return { parts, labels: [], axis: null, out: 0, missing: end.filter((p) => !meshes[p]).map((p) => partLabel(m.bundle, p)), frame: [] };
+}
+
+const centerOf = (m: Model, part?: string): Vec3 | null => {
+  const box = part === undefined ? undefined : m.bundle.meshes[part]?.box;
+  return box ? mid(box[0], box[1]) : null;
+};
+
+/** 切面过哪里：当前动作的轴，没有就用后面最近要压的那根。整步都没有轴的，过装进来的那个件的中间 */
+function axisOf(m: Model, action: Action, actions: Action[], whole: Issue[]): SceneSpec['axis'] {
+  const { raw } = action;
+  if (whole.length) {
+    const point = whole[0].raw.anchors?.[0]?.at ?? centerOf(m, partsOf(m, whole[0])[0]);
+    return point ? { point, dir: wayOf(raw)?.dir ?? [0, 0, 1] } : null;
+  }
+  const axis = raw.axis ?? (raw.port && { point: raw.port.point, dir: raw.port.dir }) ?? actions.find((a) => a.n > action.n && a.raw.axis)?.raw.axis ?? actions.findLast((a) => a.raw.axis)?.raw.axis;
+  if (axis) return axis;
+  const point = centerOf(m, raw.part ?? (raw.sub && lotBase(m.bundle.assembly, raw.sub)) ?? undefined);
+  return point && raw.path ? { point, dir: raw.path.dir } : null;
 }
 
 const kindFinish = (kind?: string): Finish => (kind === 'printed' ? 'printed' : kind === 'standard' ? 'steel' : 'bought');
 
-/** 半路被挡住的件停在被挡的地方，不能画成已经装到位。看拆卸和配合时除外：那几项说的就是装到位以后。 */
-function stuckOffset(own: Issue[], step: RawStep, focus: Issue | null): Vec3 {
-  const contact = own.find((i) => i.check === 'path' && i.status === 'fail')?.raw.details?.first_contact;
-  if (!contact || !step.axis || typeof contact.remaining_mm !== 'number') return [0, 0, 0];
-  if (focus && ['removal', 'press', 'fits'].includes(focus.check)) return [0, 0, 0];
-  return add([0, 0, 0], step.axis.dir, -contact.remaining_mm);
+/** 半路被挡住的件停在被挡的地方，不能画成已经装到位。看拆卸、配合、到位后碰不碰时除外：那几项说的就是装到位以后。 */
+function stuckOffset(contact: { remaining_mm?: unknown } | undefined, step: RawStep, focus: Issue | null): Vec3 {
+  const way = wayOf(step);
+  if (!contact || !way || typeof contact.remaining_mm !== 'number') return HOME;
+  if (focus && ['removal', 'press', 'fits', 'final_clear'].includes(focus.check)) return HOME;
+  return add(HOME, way.dir, -contact.remaining_mm);
 }
 
 /** 牌子上分两行：冒号前后，没有冒号就在第一个逗号断。数和单位不拆开 */
@@ -121,7 +223,7 @@ function twoLines(text: string): string[] {
 }
 
 /** 这一条问题在 3D 上标哪里。不通过的用引擎给的点；通过和未查的它不给，按说明里的孔标。 */
-export function labelsOf(m: Model, issue: Issue): Label[] {
+export function labelsOf(m: Model, issue: Issue, off: (part: string) => Vec3 = () => HOME): Label[] {
   const tone = issue.status === 'fail' ? 'bad' : 'ink';
   if (issue.raw.anchors?.length) {
     // 一条里有几层时，引擎只给出问题的那几处写对应哪个数
@@ -129,13 +231,17 @@ export function labelsOf(m: Model, issue: Issue): Label[] {
     return issue.raw.anchors.map((a) => ({ at: a.at, ...(a.to && { to: a.to }), lines: twoLines(forHumans(m.bundle, a.text)), tone: some && !a.measurement ? 'ink' : tone }));
   }
 
+  const plain = pointAt(m, issue, off);
+  // 没查的，引擎没给位置：只指着说的那个件，不拿说明里的孔当成查出来的地方
+  if (issue.status === 'unchecked') return plain;
+
   const d = issue.raw.details ?? {};
   const { assembly } = m.bundle;
   const hole = (id: string) => assembly.holes?.find((h) => h.id === id);
 
   if (issue.check === 'locating') {
     const h = hole(d.holes?.[0]?.hole);
-    if (!h || !d.play) return [];
+    if (!h || !d.play) return plain;
     const at = mid(h.from, h.to);
     const label = partLabel(m.bundle, h.part);
     return [
@@ -171,5 +277,25 @@ export function labelsOf(m: Model, issue: Issue): Label[] {
     });
   }
 
-  return [];
+  return plain;
+}
+
+/** 牌子指着一个件：销和螺丝指头上，插头指插口，别的指中间 */
+function pointAt(m: Model, issue: Issue, off: (part: string) => Vec3): Label[] {
+  const step = m.actions.find((a) => a.raw.id === issue.raw.step)?.raw;
+  const said = issue.status === 'unchecked' ? '没查，引擎没给位置' : issue.category ? CATEGORY_LABEL[issue.category] : '这一项通过';
+  const tone = issue.status === 'fail' ? 'bad' : 'ink';
+  if (step?.port && !seenWhole(issue)) return [{ at: step.port.point, lines: ['插口', said], tone }];
+  const part = partsOf(m, issue).find((p) => m.bundle.meshes[p]?.box);
+  const at = part && spotOn(m, part, step);
+  return at ? [{ at: add(at, off(part)), lines: [partLabel(m.bundle, part), said], tone }] : [];
+}
+
+function spotOn(m: Model, part: string, step?: RawStep): Vec3 | null {
+  const c = centerOf(m, part);
+  if (!c || !step?.axis || step.part !== part) return c;
+  const [lo, hi] = m.bundle.meshes[part].box!;
+  const { dir } = step.axis;
+  const half = dir.reduce((sum, d, i) => sum + (Math.abs(d) * (hi[i] - lo[i])) / 2, 0) / Math.hypot(...dir);
+  return add(c, dir, -half / Math.hypot(...dir));
 }

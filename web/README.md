@@ -26,7 +26,7 @@ npm run add-report -- <文件夹>                        # 只能按编号打开
 npm run add-report -- <文件夹> --name 试改C --note 说明  # 同时列进入口页的样例
 ```
 
-文件夹里要有 `report.json`、`assembly.json`；有 `meshes/<STEP 文件 sha256 前 12 位>.glb` 才有 3D。脚本会去掉报告里的本机路径，还有残留就报错不放行。
+文件夹里要有 `report.json`、`assembly.json`；有 `meshes/<STEP 文件 sha256 前 12 位>.glb` 才有 3D。引擎只写报告，后两样在仓库根目录用 `uv run python web/tools/export_meshes.py <装配包> <文件夹>` 补上。脚本会去掉报告里的本机路径，还有残留就报错不放行。
 
 只收 `pac.report/2`（格式见 [docs/report-format.md](../docs/report-format.md)）。编号就是报告里的 `report_id`，由引擎按内容算，脚本不改算进编号的任何内容。
 

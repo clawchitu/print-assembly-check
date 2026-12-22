@@ -145,7 +145,7 @@ function Preview({ model }: { model: Model }) {
   return (
     <figure className="home-preview">
       <div>
-        <Stage3D scene={scene} section={false} insets={{ top: 24, right: 24, bottom: 24, left: 24 }} viewKey="home" label={`${model.name} ${model.version} 第 ${step} 步的 3D 画面`} />
+        <Stage3D scene={scene} section={false} insets={{ top: 24, right: 24, bottom: 24, left: 24 }} viewKey="home" wide label={`${model.name} ${model.version} 第 ${step} 步的 3D 画面`} />
       </div>
       <figcaption className="muted">{model.version}　第 {step} 步{stuck ? '，销停在被挡住的地方' : '装完的样子'}</figcaption>
     </figure>
