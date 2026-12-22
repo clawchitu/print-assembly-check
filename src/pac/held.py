@@ -28,7 +28,6 @@ from .rough import MODEL_SLACK
 from .stackups import CLAMPS, GRIPS, PRESS
 
 SEAT = 0.2              # mm: so wide a ring has to meet, all round
-SEAT_AREA = 1.0         # mm²: a head presses on what it meets over so much
 RING = 3.0              # mm: so far out from a hole such a ring is looked for
 DEEP = 0.05             # mm: and it has to be so thick
 STILL_ON = 1.0          # mm: slid as far as it goes, a part has to be so far on its pin (all of it when it is thinner)
@@ -188,7 +187,7 @@ class Holding:
         if screw and not no and self.solid(pin):
             named = {h.part for h in holes} | set(step.raw.get("with") or [])
             for n in self._pressed_by(step) - named:       # a long slot, a clamp
-                self.links.append(Link(pin, n, step.id, "said", "", f"{self.label(n)} 只被 {self.label(pin)} 的头压着，说明里没写它穿过去；螺丝头压着才不滑，这个力没查", True))
+                self.links.append(Link(pin, n, step.id, "said", "", f"{self.label(n)} 只被 {self.label(pin)} 压着，说明里没写它穿过去；螺丝压着才不滑，这个力没查", True))
 
     def _vague(self, *names: str) -> str:
         if bad := _bad_parts(self.pkg, names):
@@ -197,26 +196,22 @@ class Holding:
         return f"{'、'.join(rough)} 的模型不准，挡不挡得住要对实物" if rough else ""
 
     def _pressed_by(self, step: Step) -> set[str]:
-        """What the head of a screw sits on, and what that sits on, down to what the screw bites into."""
+        """What a screw pushes on, and what that pushes on, down to what the screw bites into and what all stands on."""
         way = bd.Vector(*step.raw["axis"]["dir"]).normalized()
         bites = {self.pkg.holes[h].part for h in step.raw["through"] if self.pkg.holes[h].fit in GRIPS}
-        named = {self.pkg.holes[h].part for h in step.raw["through"]} | set(step.raw.get("with") or [])
         out, line = set(), [step.part]
         while line:
             n = line.pop()
             for m in self.there:
-                if m not in out and m != step.part and self.pkg.parts[m].usable and (n == step.part or m in named) and self._pressed(n, m, way):
+                if m not in out and m != step.part and self.pkg.parts[m].usable and self._presses(n, m, way):
                     out.add(m)
-                    line += [m] if m in named and m not in bites else []
+                    line += [m] if m not in bites and m not in self.base else []
         return out - bites
 
-    def _pressed(self, a: str, b: str, way: bd.Vector) -> float:
-        """Over how many mm² `a` meets `b` when it is pushed on a little; 0 when they are in each other as drawn."""
+    def _presses(self, a: str, b: str, way: bd.Vector) -> bool:
+        """Whether `a` meets `b` when it is pushed on a little; not when they are in each other as drawn."""
         at = self.body(a).shifted(*(way * PRESS))
-        if not at.near(self.body(b)) or geom.common_pieces(self.body(a), self.body(b)):
-            return 0.0
-        area = sum(abs(s.volume) for s in geom.common_pieces(at, self.body(b))) / PRESS
-        return area if area >= SEAT_AREA else 0.0
+        return at.near(self.body(b)) and bool(geom.common_pieces(at, self.body(b))) and not geom.common_pieces(self.body(a), self.body(b))
 
     def _full(self, body: geom.Body, r: float, z0: float, z1: float) -> bool:
         """Whether a ring from `r` on, SEAT wide, is all in the body between two heights."""
@@ -265,15 +260,16 @@ class Holding:
                 pin, key = at.step.part, (at.step.id, at.part)
                 if key in done:
                     continue
-                # {what may stop it: how far that can move along the pin itself}
-                stops = {pin: 0.0} | {k.b: 0.0 for k in self.links if k.step == at.step.id and k.kind == "grip" and not k.why}
-                stops |= {n: k.along for (s, n), k in done.items() if s == at.step.id}
+                # {what may stop it: how far that can move itself, along the pin and to a side}
+                stops = {pin: (0.0, 0.0)} | {k.b: (0.0, 0.0) for k in self.links if k.step == at.step.id and k.kind == "grip" and not k.why}
+                stops |= {n: (k.along, k.across) for (s, n), k in done.items() if s == at.step.id}
                 if pin in firm:
-                    stops |= {n: p for n, p in firm.items() if n not in stops}
+                    stops |= {n: (p, p) for n, p in firm.items() if n not in stops}
                 got = []
                 for up in (True, False):
+                    # two rings of radius r still cross each other when one is shifted by less than 2 r; half of that is allowed
                     sides = [(s[0] + move, s[1], n) for a in self.layers if a.step is at.step and a.part == at.part
-                             for n, move in stops.items() if n != at.part and self.solid(n) and (s := self._stop(a, n, up))]
+                             for n, (move, aside) in stops.items() if n != at.part and self.solid(n) and (s := self._stop(a, n, up)) and a.across + aside < s[1]]
                     got.append(min(sides, default=None))
                 if None in got:
                     continue
@@ -298,13 +294,14 @@ class Holding:
             clamped = screw and at.part in self._pressed_by(at.step)
             rough = [self.label(n) for n in dict.fromkeys(self.pkg.holes[h].part for h in at.step.raw["through"]) if n != at.part and not self.solid(n)]
             why = (f"{self.label(at.part)} 套在 {self.label(pin)} 上，挡着它的 {'、'.join(rough)} 模型不准，要对实物" if rough else
-                   f"{self.label(at.part)} 套在 {self.label(pin)} 上，两头没有都被整圈挡住（孔不是整圈封口、{'头' if screw else '挡着的面'}不比孔大，或者挡着它的件自己没固定）" + ("；螺丝头压着才不滑，这个力没查" if clamped else ""))
+                   f"{self.label(at.part)} 套在 {self.label(pin)} 上，两头没有都被整圈挡住（孔不是整圈封口、{'头' if screw else '挡着的面'}不比孔大，或者挡着它的件自己没固定）" + ("；螺丝压着才不滑，这个力没查" if clamped else ""))
             done[key] = Link(pin, at.part, at.step.id, "ring", f"{self.label(at.part)} 套在 {self.label(pin)} 上", why, clamped or bool(rough))
             self.links.append(done[key])
 
     def firm(self) -> dict[str, float]:
         """{part: how far any point of it can move at most}, of those that cannot even turn: the base, what is driven or
-        pressed into it, and what two parallel screws or pins tie to it."""
+        pressed into it, and what two parallel screws or pins that are so themselves go through. (A screw that is loose in the
+        base and bites into the part may tilt; how far the part then goes is not worked out.)"""
         firm, sure = dict.fromkeys(self.base, 0.0), [k for k in self.links if not k.why and k.kind in ("grip", "ring")]
         steps = {s.id: s for s in self.pkg.steps}
         more = True
@@ -315,10 +312,8 @@ class Holding:
                     firm[k.a], more = firm[k.b], True
             for n in dict.fromkeys(k.b for k in sure if k.b not in firm):
                 ties = []
-                for k in (k for k in sure if k.b == n):
-                    to = [firm[k.a]] if k.a in firm else [firm[m.b] + m.along + m.across for m in sure if m.a == k.a and m.b in firm]
-                    if to:
-                        ties.append((min(to), k, self._plane(steps[k.step])))
+                for k in (k for k in sure if k.b == n and k.a in firm):
+                    ties.append((firm[k.a], k, self._plane(steps[k.step])))
                 box = self.body(n).box if self.pkg.parts[n].usable else None
                 best = None
                 for i, (p, k, one) in enumerate(ties):
@@ -608,8 +603,8 @@ def _item(hold: Holding, step: Step, name: str, deps: list[str], said: dict[tupl
         parts = ["；".join(dict.fromkeys(k.how for k in rings or way[-1:] if k.how)) or f"{me} 和底座连着"]
         if rings:
             parts += [f"沿轴最多动 {min(k.along for k in rings):.2f} mm，横向每边最多 {min(k.across for k in rings):.2f} mm"]
-        if name not in hold.firm():
-            parts += [f"只有一颗，能绕它转" if rings else "能绕着转"]
+        if len({k.step for k in hold.links if not k.why and k.kind != "state" and name in (k.a, k.b)}) == 1 and step.action != "insert":
+            parts += ["只有一颗，能绕它转"]
         if any(k.kind != "state" and any(pkg.holes[h].fit in CLAMPS for s in pkg.steps if s.id == k.step for h in s.raw["through"]) for k in way):
             parts += ["螺丝以后会不会松没查"]
         return Item(iid, step.id, TITLE, PASS, "；".join(parts), details, deps)

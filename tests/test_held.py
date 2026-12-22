@@ -152,7 +152,7 @@ def test_a_slot_open_to_the_side_is_not_kept_by_its_screw(tmp_path):
                [at("c", "cover", [0, 0], 13, 10, 3.4, "loose"), at("b", "base", [0, 0], 10, 0, 2.5, "self_tap")])
     assert r["cover"].status == UNCHECKED           # already its hole is not found to be a hole
     r = bolted(tmp_path / "q", {"base": base, "cover": plate_}, {"s": (bolt(0, 0, 13), [0, 0], ["b"])}, [at("b", "base", [0, 0], 10, 0, 2.5, "self_tap")])
-    assert r["cover"].status == UNCHECKED and "螺丝头压着才不滑，这个力没查" in r["cover"].summary
+    assert r["cover"].status == UNCHECKED and "螺丝压着才不滑，这个力没查" in r["cover"].summary
 
 
 def test_a_loose_pin_fails_unless_something_is_said_to_keep_it(tmp_path):
@@ -321,3 +321,46 @@ def test_half_a_ring_drawn_twice_is_no_ring(tmp_path):
     r = bolted(tmp_path / "p", {"base": base, "cover": box(-8, 8, -8, 8, 10, 13) - cyl(1.7, 9, 14)}, {"s": (screw, [0, 0], ["c", "b"])},
                [at("c", "cover", [0, 0], 13, 10, 3.4, "loose"), at("b", "base", [0, 0], 10, 0, 2.5, "self_tap")])
     assert r["cover"].status != PASS
+
+
+# --- found when the check was looked over ----------------------------------------------------------
+def test_a_stop_that_can_swing_aside_does_not_count(tmp_path):
+    """The stub over the bush is at the end of a long arm; its two screws are 5 mm apart, so it can move aside by 4.5 mm."""
+    base = box(-10, 70, -15, 15, -10, 0) + box(-6, 11, -8, 8, 0, 10.1) - cyl(1.45, -11, 1, 60) - cyl(1.25, -5, 12) - cyl(1.25, -5, 12, 5)
+    bush = cyl(2.4, 0, 10, 60) - cyl(1.6, -1, 11, 60)
+    arm = box(-4, 9, -4, 4, 10.1, 13.1) + box(8, 60, -1.9, 1.9, 10.1, 13.1) + cyl(1.9, 10.1, 13.1, 60) - cyl(1.7, 9, 14) - cyl(1.7, 9, 14, 5)
+    screws = {"pin": (cyl(1.5, -8, 10, 60), [60, 0], ["l", "g"]), **{f"s{x}": (bolt(x, 0, 13.1, head=2.2), [x, 0], [f"c{x}", f"b{x}"]) for x in (0, 5)}}
+    holes = [at("l", "bush", [60, 0], 10, 0, 3.2, "slip"), at("g", "base", [60, 0], 0, -10, 2.9, "tight")]
+    for x in (0, 5):
+        holes += [at(f"c{x}", "arm", [x, 0], 13.1, 10.1, 3.4, "loose"), at(f"b{x}", "base", [x, 0], 10.1, -5, 2.5, "self_tap")]
+    r = bolted(tmp_path / "p", {"base": base, "bush": bush, "arm": arm}, screws, holes)
+    assert r["arm"].status == PASS and r["bush"].status == UNCHECKED
+
+
+def test_a_plate_on_screws_that_can_tilt_shuts_nothing_in(tmp_path):
+    """Two screws come through a thin base with 0.5 mm of play; the plate is 115 mm further on and swings by 10 mm."""
+    deep = 115
+    base = (box(-60, 60, -20, 20, 0, 3) + box(-70, -60, -20, 20, -deep - 25, 3) + box(60, 70, -20, 20, -deep - 25, 3)
+            + box(-70, 70, -20, 20, -deep - 25, -deep - 8) + box(-8, 8, -8, 8, -deep - 9, -deep - 6.05) - cyl(4.1, -deep - 14.1, -deep - 5))
+    plate_, nuts, screws, holes = box(-55, 55, -14, 4.3, -deep - 6, -deep), {}, {}, []
+    for i, x in (("1", -50), ("2", 50)):
+        base, plate_ = base - cyl(1.7, -1, 4, x), plate_ - cyl(1.25, -deep - 7, 1 - deep, x)
+        nuts[f"n{i}"] = cyl(2.75, -3.5, -0.5, x) - cyl(1.25, -4, 0, x)
+        screws[f"s{i}"] = (cyl(1.5, -deep - 6, 3, x) + cyl(2.75, 3, 6, x), [x, 0], [f"b{i}", f"m{i}", f"p{i}"])
+        holes += [at(f"b{i}", "base", [x, 0], 3, 0, 3.4, "loose"), at(f"m{i}", f"n{i}", [x, 0], -.5, -3.5, 2.5, "self_tap"), at(f"p{i}", "plate", [x, 0], -deep, -deep - 6, 2.5, "self_tap")]
+    r = bolted(tmp_path / "p", {"base": base, "magnet": cyl(4, -deep - 14.1, -deep - 6.1), "plate": plate_, **nuts}, screws, holes)
+    assert r["plate"].status == PASS and "只有一颗" not in r["plate"].summary and r["magnet"].status == UNCHECKED
+
+
+@pytest.mark.parametrize("between", [
+    {"m": box(-8, 8, -8, 8, 10, 16)}, {"m": box(-8, 8, -8, 8, 10, 13), "n": box(-8, 8, -8, 8, 13, 16)},
+    {"m": bd.Pos(0, 0, 13) * bd.Rot(90, 0, 0) * bd.Cylinder(3, 16)}])
+def test_what_a_screwed_cover_presses_on_is_not_said_to_fall_out(tmp_path, between):
+    base = box(-20, 20, -15, 15, 0, 10) - cyl(1.25, -1, 11, -15) - cyl(1.25, -1, 11, 15)
+    cover = box(-20, 20, -8, 8, 16, 19) - cyl(1.7, 15, 20, -15) - cyl(1.7, 15, 20, 15)
+    screws, holes = {}, []
+    for i, x in (("1", -15), ("2", 15)):
+        screws[f"s{i}"] = (bolt(x, 0, 19, deep=16), [x, 0], [f"c{i}", f"b{i}"])
+        holes += [at(f"c{i}", "cover", [x, 0], 19, 16, 3.4, "loose"), at(f"b{i}", "base", [x, 0], 10, 0, 2.5, "self_tap")]
+    r = bolted(tmp_path / "p", {"base": base, **between, "cover": cover}, screws, holes)
+    assert r["cover"].status == PASS and all(r[n].status == UNCHECKED and "这个力没查" in r[n].summary for n in between)
