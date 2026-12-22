@@ -531,227 +531,245 @@
    "kind": "standard",
    "label": "手腕舵盘中心螺丝",
    "spec": "m2x4_pan",
-   "sha256": "89e7b62ae9bfc763fca6886061b02e76f2695f883ac045d95237650df8033c61"
+   "sha256": "53a0d119c5fb41c935194125f592e0b3706e07855acdb3e2a16e2e2e29e2f5c2"
   },
   "palm": {
    "file": "palm.step",
    "kind": "printed",
    "label": "手掌",
-   "sha256": "ee57a6f5df77dfe6aa0b687c0650df45fd4f1d28b16b4f2bfe3bb53dc96105bb"
+   "sha256": "8f39383b474af3e57f787f7879eededaec95d72a6c1596dfdcdadc6abc194b8e"
   },
   "palm_plate": {
    "file": "palm_plate.step",
    "kind": "printed",
    "label": "手掌底板",
-   "sha256": "1127e609fcaec5c3018c17eec91ab09c704bae9e387090bba57a4c69ce02d271"
+   "sha256": "d9b79cf00ce7e2b3751fe1e9f974da66077895a77f6050f3e619d9b054716d2e"
   },
   "wrist_cap": {
    "file": "wrist_cap.step",
    "kind": "printed",
    "label": "手腕盖",
-   "sha256": "ae03db6a6f6ddc7dd1feacb71be51fbd8723ad8662a24ae17f196c111cb6181c"
+   "sha256": "835a960fdbf0e30eca0cd81b8dd8a9cf38368e4a4bd31b6bf201d351e932f250"
   },
   "link_a_r": {
    "file": "link_a_r.step",
    "kind": "printed",
    "label": "右内连杆",
-   "sha256": "06dab77f897700ebf0cc3542f5bce0a7337f448d07dfbafeb6f614a78fb2addc"
+   "sha256": "58aae4ae49f2dd977d7de5e2fdff2e3a04bb59952ec78bd03425899ef8a4ca5c"
   },
   "link_b_r": {
    "file": "link_b_r.step",
    "kind": "printed",
    "label": "右外连杆框",
-   "sha256": "d42fb06d05e3466611a6d155c9751e7a9bb3676fee77168749ddf2362f5b1c68"
+   "sha256": "fff8f470b1b7ad55d3d13dcae3c6155fdfd9f4c41488bc020aa2924fe213c1e5"
   },
   "jaw_r": {
    "file": "jaw_r.step",
    "kind": "printed",
    "label": "右夹板",
-   "sha256": "d0e1489763975b0f06e3699ee1feb2c9bcd839664dba3d44d4b5c2b87fafe38d"
+   "sha256": "ffdd9810e48789de8b920b22592a52423db5c7e7ac25ab1b5d47257d57fc28c7"
   },
   "pad_r": {
    "file": "pad_r.step",
    "kind": "bought",
    "label": "右硅胶垫",
-   "sha256": "89bb8685a0cf2f4c8f6075a36f9d424f4fde7a2ad8ad222e7d366073c45854e0"
+   "sha256": "87a5e046c186bf6e5f1611cdda7a97c7ad60a369e92b9bcfc175604de2057d1d"
   },
   "link_a_l": {
    "file": "link_a_l.step",
    "kind": "printed",
    "label": "左内连杆",
-   "sha256": "571c186d7bc295406040ff1e6d3281b5ae9770fe8ff3489a7aab09637c088c0c"
+   "sha256": "d21dc6179c118c7450373e8218ae1140ea48fe1fa890c6e86a1a3711cd198b66"
   },
   "link_b_l": {
    "file": "link_b_l.step",
    "kind": "printed",
    "label": "左外连杆框",
-   "sha256": "3ced0ffd6f79735a98cc9482fcaf52391d019cbf9f135a56e4ce0bd91ac2f47e"
+   "sha256": "f45a845376be1b9d4c7c41839f770bc7fa4a604565a71f72a211e28220a6b5bb"
   },
   "jaw_l": {
    "file": "jaw_l.step",
    "kind": "printed",
    "label": "左夹板",
-   "sha256": "35ba5a6ac5345d843a4937ccd154b3655de362dc27274212239a01287ebc4010"
+   "sha256": "e921f66d4cea1072f9a62fc642b2a6682f0ecd56c6d60fd137f89a8f2f0f6547"
   },
   "pad_l": {
    "file": "pad_l.step",
    "kind": "bought",
    "label": "左硅胶垫",
-   "sha256": "68dfb00a044ce81cacd7e52dd8f2d11518760afee1d2243f31c4fc24a5310ceb"
+   "sha256": "1432948c4f28758a7f50820a0a87dd7b9ff5d846a432cd22ea083bcd17dbb1d4"
   },
   "servo_gr": {
    "file": "servo_gr.step",
    "kind": "bought",
    "label": "夹爪舵机",
    "model": "envelope",
-   "sha256": "76727ccdf404ee6b6cc6c17a97bba193fa979667533f662f64334d8c6140a90a"
+   "sha256": "61dca8fa0cf7a117bca81979bb6791bfdb8634bbb05b313790cfa28c455c97b5"
   },
   "horn_gr": {
    "file": "horn_gr.step",
    "kind": "bought",
    "label": "夹爪单臂舵盘",
    "model": "envelope",
-   "sha256": "816f878d4d073503998ba4dcdaa585e7c28c6e7bc7ae067ea3188c348b7ba82c"
+   "sha256": "ff088ef1b962ee87c5e1f4f17f3f27eb1a8db9b8477f542e30cc9c2524ff0794"
   },
   "horn_gr_screw": {
    "file": "horn_gr_screw.step",
    "kind": "standard",
    "label": "夹爪舵盘中心螺丝",
    "spec": "m2x4_pan",
-   "sha256": "533b9db74a1af5f0c91b9b2e9ff067bbd3ce494c6a61db6ef43c3cdedb48ca8c"
+   "sha256": "8ca5cbb36106d58333b74a13a5be0221843f90b8538ec14874eb557fa60df386"
   },
   "gr_screws#1": {
    "file": "gr_screws_1.step",
    "kind": "standard",
    "label": "夹爪舵机 M2×8 自攻 1",
    "spec": "tap_2x8",
-   "sha256": "a600b9ba06c51ac966f1d5c522354b0390a114df0d26e4be6354daab78ce195b"
+   "sha256": "7fa07d8171d095c1e12e79f2d977a23125008001c504e0324b6b20bd861e3612"
   },
   "gr_screws#2": {
    "file": "gr_screws_2.step",
    "kind": "standard",
    "label": "夹爪舵机 M2×8 自攻 2",
    "spec": "tap_2x8",
-   "sha256": "ec77279874f1062b6ace766fad6f32c2489df64bdbbc34ffa01801760b208e96"
+   "sha256": "a98aacc35d51b9639c884933922b5a4c18f699bcf89b080cdd61320dd5837be5"
   },
   "la_screw_1": {
    "file": "la_screw_1.step",
    "kind": "standard",
    "label": "右内连杆螺丝",
    "spec": "horn_tap",
-   "sha256": "3456ffc12d2059f8aaa38f218dc90dbd12809cbb02bb68a5c7142c85a83bf504"
+   "sha256": "38ca4ad04e4a5bf974168a8286478bb6cde839204dd0bc5808313ba4ae045f0d"
   },
   "la_screw_2": {
    "file": "la_screw_2.step",
    "kind": "standard",
    "label": "右内连杆第二颗螺丝",
    "spec": "horn_tap",
-   "sha256": "01ab70996111046bacf9705256cf723fd05e090a6a6bd11940cc53ad7f1a6fbc"
+   "sha256": "06b20e256ed00c13cc19ddd419632b18cf1f446f262c69042640091b65b4b837"
   },
   "pin_al": {
    "file": "pin_al.step",
    "kind": "standard",
    "label": "左 A 销 Φ2×12",
    "spec": "pin_d2x12",
-   "sha256": "18f5f2ce06dc24a35d9e89afee405082f6800cc0f2dcd2e5e035f02e885ccd4b"
+   "sha256": "818a274c02052a788b26aa4036803270fbb91694694745b45db754475c769bbf"
   },
   "pin_b_top_r": {
    "file": "pin_b_top_r.step",
    "kind": "standard",
    "label": "右 B 上销 Φ2×12",
    "spec": "pin_d2x12",
-   "sha256": "42d7df6ea50e248b31e095c08786654bb920f8ec0c185039cb1b84e8c724cf1b"
+   "sha256": "0411986f0b95fbb5334fd2cb7bd3e751fce1c1553afaf9789e8cf54f422fbd38"
   },
   "pin_b_top_l": {
    "file": "pin_b_top_l.step",
    "kind": "standard",
    "label": "左 B 上销 Φ2×12",
    "spec": "pin_d2x12",
-   "sha256": "c66f7dbdf3a3f1e98f82feb7af44d43db247e2fb0017a23cabb91e8573ab0417"
+   "sha256": "bbaf461e0e66c8630b5eceb7a19fd097fab498d124497a9974353c9c69b0f294"
   },
   "pin_b_bot_r": {
    "file": "pin_b_bot_r.step",
    "kind": "standard",
    "label": "右 B 下销 Φ2×12",
    "spec": "pin_d2x12",
-   "sha256": "6f6393e921217873fbf62ddbeb7f62570e641d531322714e2d367f6f8bcb38ea"
+   "sha256": "5e4c173530c2e58045fd598fe68f68ad381e08a117847d512416a53b271084f4"
   },
   "pin_b_bot_l": {
    "file": "pin_b_bot_l.step",
    "kind": "standard",
    "label": "左 B 下销 Φ2×12",
    "spec": "pin_d2x12",
-   "sha256": "f1a37e48fd4226d3f72c9108aff0d23c1d348825ae2ac93a590cb27212c22376"
+   "sha256": "1627320919b98b2e9c7b0d5ad75f11d5188fc9c4d142ac719591441e88883dfd"
   },
   "pin_jaw_r_a": {
    "file": "pin_jaw_r_a.step",
    "kind": "standard",
    "label": "右夹板 A 销 Φ2×12",
    "spec": "pin_d2x12",
-   "sha256": "d212fa0946501d0eba6242fa2c94f98dcc5e20c6985e1802d3469cb18dfca07c"
+   "sha256": "5f97b87a613ea8e79c7640dc3ba00885d0fdefee69d27319043f1ee397cdfb37"
   },
   "pin_jaw_r_top": {
    "file": "pin_jaw_r_top.step",
    "kind": "standard",
    "label": "右夹板 B 上销 Φ2×12",
    "spec": "pin_d2x12",
-   "sha256": "75ee9ea0d7768eb90c0c88a2599dc9a5c8baa8d4abf8cbc48705f264ab1101bc"
+   "sha256": "13adde20a1c835480a483fcc6b2f1cefc0fcec6d9dec36e1caaa75775e103ce8"
   },
   "pin_jaw_r_bot": {
    "file": "pin_jaw_r_bot.step",
    "kind": "standard",
    "label": "右夹板 B 下销 Φ2×12",
    "spec": "pin_d2x12",
-   "sha256": "481ee9d1c4c75eb92fea1b8bb375ee0df6ca515acbc86ac63c4aabb20abe11d6"
+   "sha256": "3687893e9b767c5cd7e28696aa13ab603031454c6287dff14c9f08362792a386"
   },
   "pin_jaw_l_a": {
    "file": "pin_jaw_l_a.step",
    "kind": "standard",
    "label": "左夹板 A 销 Φ2×12",
    "spec": "pin_d2x12",
-   "sha256": "56be9fc2762245a4ae23dde9a8cb343c9a2335ad3faf002bfb6322a23cb574c4"
+   "sha256": "c0daf23504f92a7c60c890f531bbbc6bd289156596a37915d26fd2a10ac44c13"
   },
   "pin_jaw_l_top": {
    "file": "pin_jaw_l_top.step",
    "kind": "standard",
    "label": "左夹板 B 上销 Φ2×12",
    "spec": "pin_d2x12",
-   "sha256": "ef44ae976d08838d4c118e4a53933766d47daf039205e76876376ba7342247f9"
+   "sha256": "2f047f794280ade2bf63aeb66a7f5ea62beb7bfd3672756ee11ef0222e9ea932"
   },
   "pin_jaw_l_bot": {
    "file": "pin_jaw_l_bot.step",
    "kind": "standard",
    "label": "左夹板 B 下销 Φ2×12",
    "spec": "pin_d2x12",
-   "sha256": "6243d0d77291da6763418067228ca95953beba6682e2d60eca90412b01953757"
+   "sha256": "5a6850e864e462ec95726ebcac4a6fae634f440142c145262b421ac92483e781"
   },
   "wr_m2x6": {
    "file": "wr_m2x6.step",
    "kind": "standard",
    "label": "手腕舵盘臂螺丝",
    "spec": "horn_tap",
-   "sha256": "fdfdfeb4d3f91aab927beba70a07294817b7ed3127a9326723560fc08bb8830b"
+   "sha256": "17dea6256a4616c67a08946e44945cdb5baaefbd3aa6926ff4b7aa230097f356"
   },
   "plate_screws#1": {
    "file": "plate_screws_1.step",
    "kind": "standard",
    "label": "底板 M2×8 自攻 1",
    "spec": "tap_2x8",
-   "sha256": "6aca8b5648881b5865e87125c33c1640e17f4f759c6d8c9b43ac83726ec1c3a2"
+   "sha256": "195ff93daf97dca98714fed271d27d4da2646f500c2156875a279a3426acec3f"
   },
   "plate_screws#2": {
    "file": "plate_screws_2.step",
    "kind": "standard",
    "label": "底板 M2×8 自攻 2",
    "spec": "tap_2x8",
-   "sha256": "c07a96d5098ffcda6b0b73b8494832539879b597b8a24a2b00a2cf444b2d60d2"
+   "sha256": "76ea7eea0b051a2846b023d4b1316a1b0e595c4e9fdcd7515e76d3a66675f42a"
   },
   "plate_screws#3": {
    "file": "plate_screws_3.step",
    "kind": "standard",
    "label": "底板 M2×8 自攻 3",
    "spec": "tap_2x8",
-   "sha256": "589bd39c2db57696806a2d8b31ef4b07f30f82dc3de9073282209da1b8da0b86"
+   "sha256": "7534e43c524a255552b4d659863c57e2151e95de740ec74cdc985bd2beb8c100"
+  },
+  "la_washer_1": {
+   "file": "la_washer_1.step",
+   "kind": "printed",
+   "label": "右内连杆螺丝的打印垫圈",
+   "sha256": "7cee9d605003c95d225638e46226b6ec1129fef24c5ef8b81e78e1b7e62c84e1"
+  },
+  "la_washer_2": {
+   "file": "la_washer_2.step",
+   "kind": "printed",
+   "label": "右内连杆第二颗螺丝的打印垫圈",
+   "sha256": "a2abe2b6b41058b2c99fc32ca2ed606662e2baf73c845bf14ce685abfa0b04aa"
+  },
+  "wr_washer": {
+   "file": "wr_washer.step",
+   "kind": "printed",
+   "label": "手腕舵盘臂螺丝的打印垫圈",
+   "sha256": "e2c1da04b3924a2ee257a2009513ca9087fa9ed87b2a681f779c4593ecfe7b8b"
   }
  },
  "standard_parts": {
@@ -1071,7 +1089,7 @@
    }
   },
   "horn_tap": {
-   "label": "舵盘袋原装小自攻，头下垫打印垫圈",
+   "label": "舵盘袋原装小自攻",
    "diameter": {
     "value": 1.8,
     "source": "model"
@@ -1079,12 +1097,12 @@
    "length": {
     "value": 8.76,
     "source": "model",
-    "note": "连头和垫圈"
+    "note": "连头"
    },
    "head_diameter": {
     "value": 3.42,
     "source": "model",
-    "note": "螺丝头自己；下面的垫圈 Ø5 画在一起"
+    "note": "没量"
    },
    "head_height": {
     "value": 1.26,
@@ -3214,7 +3232,8 @@
     "forearm.wr"
    ],
    "repeat": "wr_screws",
-   "tool": "ph0"
+   "tool": "ph0",
+   "note": "实物拧进去了，12-13 通过电。耳朵孔和螺丝的 2.0 都是图上写的，没量过"
   },
   {
    "id": "10a",
@@ -3308,7 +3327,8 @@
     "palm.gr"
    ],
    "repeat": "gr_screws",
-   "tool": "ph0"
+   "tool": "ph0",
+   "note": "实物拧进去了，12-13 通过电。耳朵孔和螺丝的 2.0 都是图上写的，没量过"
   },
   {
    "id": "12a",
@@ -3393,7 +3413,10 @@
     "link_a_r.horn2",
     "horn_gr.h2"
    ],
-   "tool": "ph0"
+   "tool": "ph0",
+   "with": [
+    "la_washer_1"
+   ]
   },
   {
    "id": "13c",
@@ -3416,7 +3439,11 @@
    "through": [
     "horn_gr.h4"
    ],
-   "tool": "ph0"
+   "tool": "ph0",
+   "with": [
+    "la_washer_2"
+   ],
+   "note": "实物两颗都拧到位了，两片垫圈几乎没碰到；垫圈按图纸画 Ø5，实际外径没量"
   },
   {
    "id": "14a",
@@ -3466,15 +3493,15 @@
    "action": "place",
    "in": "hand",
    "part": "link_b_r",
-   "title": "右外连杆框从前面套到手掌上",
+   "title": "右外连杆框从前面斜着往里套到手掌上",
    "located_by": [
     "palm"
    ],
    "path": {
     "dir": [
+     -0.384615,
      0,
-     0,
-     1
+     0.923077
     ],
     "approach_mm": 40
    }
@@ -3520,15 +3547,15 @@
    "action": "place",
    "in": "hand",
    "part": "link_b_l",
-   "title": "左外连杆框从前面套到手掌上",
+   "title": "左外连杆框从前面斜着往里套到手掌上",
    "located_by": [
     "palm"
    ],
    "path": {
     "dir": [
+     0.384615,
      0,
-     0,
-     1
+     0.923077
     ],
     "approach_mm": 40
    }
@@ -3891,7 +3918,10 @@
    "through": [
     "horn_wr.arm"
    ],
-   "tool": "ph0"
+   "tool": "ph0",
+   "with": [
+    "wr_washer"
+   ]
   },
   {
    "id": "20b",
@@ -4159,6 +4189,7 @@
    "action": "connect",
    "in": "main",
    "title": "USB-C 线插到转接板",
+   "note": "实物也插不下：转接板没装到支架背面，改平放在桌上",
    "plug": "usb_c_plug",
    "to": "adapter",
    "port": {
@@ -4180,6 +4211,6 @@
  "notes": [
   "插线、回中、开合检查和夹到桌边（第 4、17、25、28 步）没有写成动作，都是未查。",
   "只写了教程里说明的放入方向；没说的（左内连杆、夹板、硅胶垫）不写，路线报未查。",
-  "螺丝和垫圈没有单独的件时画成一体；腰形孔不是圆孔，写在用途里，没有列进 through。"
+  "腰形孔不是圆孔，写在用途里，没有列进 through。"
  ]
 }

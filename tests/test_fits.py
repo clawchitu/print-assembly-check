@@ -18,6 +18,7 @@ def test_a_sound_assembly_passes(tmp_path):
     assert r["press"].details["tight_layers"] == []
 
 
+@pytest.mark.usefixtures("alone")
 def test_self_tapping_screw_may_bite_but_a_pin_may_not(tmp_path):
     parts = {"top": plate(7, 10), "low": plate(0, 3, 1.6)}
     r = check(build(tmp_path / "tap", parts, [HOLES[0], hole("b", "low", 3, 0, 1.6, "self_tap")]))
@@ -113,6 +114,7 @@ def test_entry_agrees_with_the_hold_step(tmp_path):
 
 
 @pytest.mark.parametrize("collar", [2.17, 2.2])
+@pytest.mark.usefixtures("alone")
 def test_thicker_part_of_the_pin_sets_the_fit_of_its_hole(tmp_path, collar):
     parts = {"top": plate(7, 10), "low": plate(0, 3, 2.0)}
     pin = cyl(1.0, -1, 7) + cyl(collar / 2, 7, 11)
@@ -273,6 +275,7 @@ def test_only_the_hole_that_fails_is_named(tmp_path):
     assert r.status == FAIL and "narrow" in r.summary and "wide" not in r.summary.split("；看不见")[0]
 
 
+@pytest.mark.usefixtures("alone")
 def test_pressed_length_is_that_of_the_thick_part_or_of_the_ring(tmp_path):
     parts = {"top": plate(7, 10), "low": plate(0, 3, 2.0)}
     collar = cyl(1.0, -1, 9.5) + cyl(1.085, 9.5, 11)

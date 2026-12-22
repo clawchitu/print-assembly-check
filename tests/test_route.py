@@ -9,10 +9,12 @@ from synth import box, build, cyl, hole, plate
 from test_gears import wheel
 
 from pac.compare import compare
-from pac.core import CANNOT, FAIL, LOW, PASS, UNCHECKED
+from pac.core import CANNOT, FAIL, LOW, MISMATCH, PASS, UNCHECKED
 from pac.engine import check_assembly, run_checks
+from pac.onestep import _way_in
 from pac.package import PackageError, load
 from pac.report import read_report
+from pac.route import Route
 
 BASE = {"top": plate(7, 10), "low": plate(0, 3)}
 HOLES = [hole("a", "top", 10, 7), hole("b", "low", 3, 0)]
@@ -79,17 +81,67 @@ def test_located_by_what_it_stands_on(tmp_path):
     assert r["path"].status == r["passage"].status == PASS and "顶在放入的方向上" in r["passage"].summary
 
 
+# walls all round and a floor, 1.5 off the block: there is no way but from above
+CUP = box(AT - 9, AT + 9, -9, 9, -3, 5) - box(AT - 6.5, AT + 6.5, -6.5, 6.5, -1.5, 6)
+
+
 def test_blocked_half_way(tmp_path):
-    r = put(tmp_path, {"bar": box(AT + 3, AT + 12, -2, 2, 14, 15)}, block())
+    r = put(tmp_path, {"bar": box(AT + 3, AT + 12, -2, 2, 14, 15), "cup": CUP}, block())
     i = r["path"]
     assert r["final_clear"].status == PASS and i.status == FAIL and i.category == CANNOT and i.evidence.parts == ["bar"]
     assert i.details["blocked_by"]["remaining_mm"] == pytest.approx(15, abs=0.02) and i.unknowns
     assert r["passage"].status == UNCHECKED
 
 
+def test_another_way_is_clear(tmp_path):
+    """The way that is written is shut, the part goes in from the side: it is the description that is wrong."""
+    side = CUP - box(AT - 7, AT + 7, -10, 0, -1.5, 6)
+    r = put(tmp_path / "a", {"bar": box(AT + 3, AT + 12, -2, 2, 14, 15), "cup": side}, block())
+    i = r["path"]
+    assert i.category == MISMATCH and i.failure == "direction_blocked" and i.details["clear_dir"] == [0, 1, 0] and "+Y" in i.summary
+    assert i.suggestions[0]["key"] == "change_direction" and i.suggestions[0]["verified"] and i.suggestions[0]["text"].endswith("改成往 +Y") and i.details["fields"] == ["steps.20.path.dir"]
+    assert i.evidence.parts == ["bar"] and r["passage"].status == UNCHECKED
+    r = put(tmp_path / "b", {"bar": box(AT + 3, AT + 12, -2, 2, 14, 15), "cup": side}, block(), path={"dir": [0, 1, 0], "approach_mm": 20})
+    assert r["path"].status == PASS           # and what it says does work
+    r = put(tmp_path / "c", {"bar": box(AT + 3, AT + 12, -2, 2, 14, 15), "cup": side, "sketch": box(AT - 3, AT + 3, -40, -34, 0, 6)}, block(), models={"sketch": "envelope"})
+    assert r["path"].category == CANNOT       # not when something is drawn roughly in that way
+
+
+def test_a_trial_spends_no_time_on_other_ways(tmp_path, monkeypatch):
+    """Only whether it gets in was asked. The rest takes longer than the trial, and the other trials would not get their turn."""
+    put(tmp_path, {"bar": box(AT + 3, AT + 12, -2, 2, 14, 15), "cup": CUP - box(AT - 7, AT + 7, -10, 0, -1.5, 6)}, block())
+    for name in ("other_way", "too_shallow"):
+        monkeypatch.setattr(Route, name, lambda *a: pytest.fail("asked for more"))
+    assert _way_in(load(tmp_path), {"20"}).status == FAIL
+
+
+def test_sketch_far_out_beside_the_other_way(tmp_path):
+    """It is past where the check is asked to start, and too close to tell: that way is not shown to be clear."""
+    side = CUP - box(AT - 7, AT + 7, -10, 0, -1.5, 6)
+    there = {"bar": box(AT + 3, AT + 12, -2, 2, 14, 15), "cup": side, "sketch": box(AT + 5.4, AT + 8, -34, -28, 0, 6)}
+    r = put(tmp_path, there, block(), models={"sketch": "schematic"})
+    assert r["path"].category == CANNOT and "clear_dir" not in r["path"].details
+
+
+def test_other_way_at_an_angle_can_be_copied(tmp_path):
+    """No room to spare in the slot: with fewer digits it would be shut."""
+    turn = bd.Pos(AT, 0, 0) * bd.Rot(0, 0, 25)
+    slot = turn * (box(-12, 12, -10, 10, -3, 11) - box(-5, 17, -3, 3, 0, 10))
+    there, me = {"slot": slot, "lid": turn * box(-3, 3, -3, 3, 15.5, 16.5)}, turn * box(-5, 5, -3, 3, 0, 10)
+    r = put(tmp_path / "a", there, me, path={"dir": [0, 0, -1], "approach_mm": 30})
+    way = r["path"].details["clear_dir"]
+    assert r["path"].category == MISMATCH and "path.dir" not in r["path"].suggestions[0]["text"]
+    assert put(tmp_path / "b", there, me, path={"dir": way, "approach_mm": 30})["path"].status == PASS
+
+
+def test_no_other_way_when_it_overlaps_at_home(tmp_path):
+    r = put(tmp_path, {"b": block(x=9), "bar": box(AT - 3, AT + 3, -2, 2, 14, 15)}, block())
+    assert r["path"].category == CANNOT and "clear_dir" not in r["path"].details
+
+
 def test_way_that_starts_inside(tmp_path):
     """It would start past the bar: the check goes out to where it is free of everything."""
-    r = put(tmp_path, {"bar": box(AT + 3, AT + 12, -2, 2, 18, 22)}, block())
+    r = put(tmp_path, {"bar": box(AT + 3, AT + 12, -2, 2, 18, 22), "cup": CUP}, block())
     assert r["path"].status == FAIL and r["path"].details["blocked_by"]["remaining_mm"] == pytest.approx(22, abs=0.02) and "20 mm 外开始" in r["path"].summary
 
 
@@ -167,6 +219,7 @@ def corner(over, along):
 
 @pytest.mark.parametrize("along", [10.25, 10.4, 10.5])
 @pytest.mark.parametrize("over, path, gap", [(0.2, FAIL, None), (0.12, FAIL, None), (-0.6, PASS, 0.6), (-1.05, PASS, None)])
+@pytest.mark.usefixtures("as_drawn")
 def test_corner_past_corner(tmp_path, over, path, gap, along):
     r = put(tmp_path, {"c": corner(over, along)}, rel(0, 10, -5, 5, 0, 10), path={"dir": [1, 0, -1], "approach_mm": 20})
     assert r["path"].status == path and r["passage"].status == (UNCHECKED if path == FAIL else FAIL if gap else PASS)

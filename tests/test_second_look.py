@@ -22,7 +22,7 @@ def test_screw_of_another_size(tmp_path, shaft, status):
     i = screwed(tmp_path, shaft)["fits"]
     assert i.status == status, i.summary
     if status == FAIL:
-        assert "不是一个规格" in i.summary and "公称 2.00" in i.summary
+        assert "不是一个规格" in i.summary and "公称 2.00" in i.summary and ("底孔的直径" in i.summary) == (shaft > 2) and ("咬不住" in i.summary) == (shaft < 2)
         off = next(m for m in i.evidence.measurements if m["key"] == "thread_off.b")
         assert off["value"] == pytest.approx(shaft - 2, abs=1e-6)
         assert any(x.get("measurement") == "thread_off.b" for x in i.evidence.limits)
@@ -41,6 +41,7 @@ def test_size_of_a_screw_that_is_only_known_within_a_range(tmp_path, value, rang
 
 
 @pytest.mark.parametrize("sizes, status", [([2.0, 2.02], PASS), ([2.0, 2.5], UNCHECKED), ([2.4, 2.6], FAIL), ([1.6, 1.8], FAIL), ([1.6, 2.6], UNCHECKED)])
+@pytest.mark.usefixtures("alone")
 def test_thread_whose_size_is_only_known_within_a_range(tmp_path, sizes, status):
     i = screwed(tmp_path, 2.0, sum(sizes) / 2, source="measured", said={"source": "estimated", "range": sizes})["fits"]
     assert i.status == status, i.summary
@@ -58,6 +59,7 @@ def test_thread_that_may_be_large_enough_does_not_block(tmp_path, sizes, core):
     assert r["fits"].status == UNCHECKED and r["path"].status != FAIL
 
 
+@pytest.mark.usefixtures("alone")
 def test_what_shows_that_a_screw_is_of_another_size(tmp_path):
     """Also when the model of the screw is of no use; and it is not called a tight fit."""
     for name, pin in (("a", None), ("b", cyl(1, -1, 10) + cyl(1.9, 10, 11.4))):
@@ -66,6 +68,7 @@ def test_what_shows_that_a_screw_is_of_another_size(tmp_path):
         assert not any("紧" in x["text"] or "TypeError" in x["text"] for x in i.evidence.anchors) and "TypeError" not in str(i.unknowns)
 
 
+@pytest.mark.usefixtures("alone")
 def test_wall_of_a_thread_gives_way_up_to_its_size(tmp_path):
     assert screwed(tmp_path / "a", 2.0)["path"].status == PASS
     assert screwed(tmp_path / "b", 2.2)["path"].status == FAIL
@@ -119,6 +122,7 @@ def test_wide_lower_hole_takes_both(tmp_path):
 
 
 @pytest.mark.parametrize("d, status", [(2.2, UNCHECKED), (2.5, PASS)])
+@pytest.mark.usefixtures("alone")
 def test_held_part_that_can_still_move(tmp_path, d, status):
     """The link moves 0.04 to each side between its walls, the pin 0.1 in the hole above it."""
     parts = {"top": plate(7, 10), "low": plate(0, 3, 2.6), "link": box(-2, 2, -2, 2, 4, 6) - cyl(d / 2, 3, 7),

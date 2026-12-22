@@ -17,11 +17,13 @@ HOLES = [hole("a", "top", 10, 7), hole("b", "low", 3, 0)]
 
 
 # --- path ------------------------------------------------------------------------------------------
+@pytest.mark.usefixtures("alone")
 def test_oversized_pin_in_a_tight_hole_is_not_a_press_fit(tmp_path):
     r = check(build(tmp_path, {"top": plate(7, 10, 1.0)}, [hole("a", "top", 10, 7, 1.0, "tight")]))
     assert r["path"].status == FAIL
 
 
+@pytest.mark.usefixtures("alone")
 def test_screw_head_is_checked_on_the_way_and_at_the_end(tmp_path):
     screw = cyl(1.0, -1, 11) + cyl(1.9, 10, 11)
     ring = {**GOOD, "ring": plate(14, 15, 2.6)}
@@ -337,6 +339,7 @@ def test_depth_is_from_the_entry_wherever_the_axis_point_is(tmp_path, z):
     assert abs(r.details["first_contact"]["tip_depth_mm"] - 7) < 0.02 and "入口下 7.0" in r.summary
 
 
+@pytest.mark.usefixtures("alone")
 def test_head_that_hits_names_the_layer_it_hits(tmp_path):
     screw = cyl(1.0, 1, 11) + cyl(1.9, 9.5, 11)
     fc = check(build(tmp_path, GOOD, HOLES, pin=screw))["path"].details["first_contact"]

@@ -11,6 +11,7 @@ from synth import box, build, check, cyl, hole, plate
 from test_categories import BOTH_TIGHT, CASES, HOLD, HOLES, PARTS, TIGHT
 from test_gears import pair
 from test_plug import plug, wall
+from test_second_look import screwed as other_size
 from test_route import block, frame, put
 from test_stackups import stack
 from variants import VARIANTS, _json, _load, _save, _write
@@ -49,6 +50,8 @@ MORE["floats"] = lambda root: pair(root, above=1.25)["gear.g.float"]
 MORE["range_too_close"] = lambda root: stack(root, (4.9, 6.5), lid=12.3)
 MORE["adrift"] = lambda root: check(build(root, {**PARTS, "x": box(15, 19, -2, 2, 2, 8)}, HOLES, after=[{"id": "10", "action": "place", "part": "x"}]), "10")["held"]
 MORE["falls_out"] = lambda root: check(build(root, PARTS, HOLES))["held"]
+MORE["direction_blocked"] = lambda root: put(root, {"bar": box(43, 52, -2, 2, 14, 15)}, block())["path"]
+MORE["size_mismatch"] = lambda root: other_size(root, 2.2)["fits"]
 MORE["passage_small"] = lambda root: put(root, {"fr": frame(0.3)}, block())["passage"]
 
 
@@ -57,6 +60,7 @@ def test_every_kind_of_failure_is_made_here():
 
 
 @pytest.mark.parametrize("kind", {**CASES, **MORE})
+@pytest.mark.usefixtures("alone")
 def test_every_failure_says_what_it_rests_on(tmp_path, kind):
     i = {**CASES, **MORE}[kind](tmp_path)
     assert (i.status, i.failure) == (FAIL, kind)
@@ -84,6 +88,7 @@ def broken(ev):
 
 
 @pytest.mark.parametrize("kind", {**CASES, **MORE})
+@pytest.mark.usefixtures("alone")
 def test_measured_number_breaks_its_limit(tmp_path, kind):
     """The page shows a number next to its limit: they have to contradict each other."""
     ev = {**CASES, **MORE}[kind](tmp_path).evidence
@@ -167,6 +172,7 @@ def test_contact_on_two_sides_is_shown_on_one_of_them(tmp_path):
     assert abs(i.evidence.anchors[0]["at"][0]) == pytest.approx(1.75, abs=0.1) and i.evidence.parts == ["posts"]
 
 
+@pytest.mark.usefixtures("alone")
 def test_point_of_contact_is_where_they_touch(tmp_path):
     pin = cyl(1, -1, 11) + cyl(2, 11, 13)
     size = {"value": 14, "source": "drawing"}
@@ -211,7 +217,7 @@ def test_estimated_sizes_are_called_so(tmp_path):
 def test_every_number_the_engine_judges_by_has_a_source():
     """A new constant without a row, or a row without a reason, is not let through."""
     found = set()
-    for f in ("geom", "holes", "context", "fits", "locating", "removal", "checks", "rough", "overrun", "washers", "sizes", "head", "route", "motion", "gears", "stackups", "plug", "held", "cavity"):
+    for f in ("geom", "holes", "context", "fits", "locating", "removal", "checks", "rough", "overrun", "washers", "sizes", "head", "route", "motion", "gears", "stackups", "plug", "held", "cavity", "odds", "shallow"):
         for node in ast.parse((SRC / f"{f}.py").read_text(encoding="utf-8")).body:
             if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, (int, float)):
                 found |= {f"{f}.{t.id}" for t in node.targets}

@@ -16,7 +16,7 @@ import pytest
 from OCP.BRepBuilderAPI import BRepBuilderAPI_NurbsConvert
 
 from laid_out import compare, laid_out, shape_of
-from pac import checking, geom, onestep, reading, serve
+from pac import checking, geom, onestep, reading, route, serve
 from pac.checking import Checks
 from pac.cli import main
 from pac.engine import run_checks
@@ -548,9 +548,22 @@ def test_when_time_runs_out_it_says_what_was_not_tried(table, known, parts, tmp_
         (tmp_path / "files" / f"{f['sha256']}.step").write_bytes(path.read_bytes())
     table["steps"][1] |= {"way": {"dir": [0, 0, 1]}, "from": {"way": "guess"}}
     monkeypatch.setattr(onestep, "OTHERS_LIMIT", -1)
+    monkeypatch.setattr(route, "OTHER_WAYS", 0)         # the engine finds none itself
     task = Table(table, known).task("2")
     path = next(i for i in onestep.check(tmp_path, task)["report"]["items"] if i["check"] == "path")
     assert path["status"] == "unchecked" and f"还有 {len(task['others'])} 个没来得及试" in path["reason"]
+
+
+def test_a_way_only_the_engine_finds_is_offered(table, known, parts, tmp_path, monkeypatch):
+    (tmp_path / "files").mkdir()
+    (tmp_path / "placed").mkdir()
+    for path, f in parts.values():
+        (tmp_path / "files" / f"{f['sha256']}.step").write_bytes(path.read_bytes())
+    table["steps"][1] |= {"way": {"dir": [0, 0, 1]}, "from": {"way": "guess"}}
+    monkeypatch.setattr(onestep, "OTHERS_LIMIT", -1)
+    r = onestep.check(tmp_path, Table(table, known).task("2"))
+    path = next(i for i in r["report"]["items"] if i["check"] == "path")
+    assert path["status"] == "unchecked" and "换成那个方向再查一次" in path["reason"] and len(r["other_ways"]) == 1
 
 
 def test_what_a_server_that_was_killed_left_behind_goes(tmp_path):

@@ -43,6 +43,7 @@ class HoleMatch:
     is_open: bool | None = None
     entry_chamfer: float = 0.0           # radial size of a conical entry at the top (insertion side), 0 = none
     mouth: float | None = None           # height where the opening ends: z1, or the wide end of the cone above it
+    foot: float | None = None            # the same at the far end
     faults: list[Fault] = field(default_factory=list)
     gap: str | None = None               # there is a hole, but not all the way round: nothing that takes it as round can be said
     drawn: bool = True                   # False: not in the model, everything here is as the description says
@@ -119,6 +120,7 @@ def match(hole_id: str, part_local: bd.Shape, decl_xy: tuple[float, float], decl
     m.entry_chamfer, top = _chamfer(part_local, x, y, d / 2, z1, +1)
     m.mouth = top
     _, bottom = _chamfer(part_local, x, y, d / 2, z0, -1)
+    m.foot = bottom
     # a declared end may sit on the part's face, i.e. at the far end of a chamfer
     short = bottom > z_lo + POSITION_TOL or top < z_hi - POSITION_TOL
     if short and (rest := [b for b in open_bores(part_local, m.offset + POSITION_TOL) if abs(b.diameter - d) <= 1e-4 and b.offset_from((x, y)) <= 1e-4

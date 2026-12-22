@@ -27,6 +27,7 @@ from .evidence import Evidence, anchor, computed_limit, engine_limit, measured
 from .package import Package, Step
 from .rough import MODEL_SLACK
 from .stackups import CLAMPS, GRIPS, PRESS
+from .text import toward
 
 STOP = 0.5              # mm³: what a pulled part runs into has to be in its way by so much
 PULLS = (0.5, 1.0, 2.0, 3.0, 5.0, 8.0, 13.0, 21.0, 34.0)       # mm: how far out it is first looked for something in the way
@@ -143,7 +144,7 @@ class Holding:
             self.open[pin] = why
         around = [h for h in holes if h.fit not in GRIPS and h.part not in bites]
         rough = [n for n in dict.fromkeys(h.part for h in holes) if not self.solid(n)]
-        pressed = self._pressed_by(step) if screw and not no and self.solid(pin) else set()
+        pressed = self._pressed_by(step) if (screw or no) and self.solid(pin) else set()
         for n in dict.fromkeys([h.part for h in around] + (step.raw.get("with") or [])):
             unsure = bool(no or self._vague(pin, n) or [m for m in rough if m != n]) or n in pressed or any(h.part == n and h.diameter.source == "estimated" for h in around)
             self.links.append(Link(pin, n, step.id, "ring", f"{self.label(n)} 套在 {self.label(pin)} 上", f"{self.label(n)} 套在 {self.label(pin)} 上，{LOOK}", unsure))
@@ -453,12 +454,6 @@ def check_held(pkg: Package, items: list[Item], steps: list[Step]) -> dict[str, 
     return {s.id: guarded(f"{s.id}.held", s.id, TITLE, deps, lambda: _item(hold, s, subjects(pkg, s)[0], deps, said)) for s in todo}
 
 
-def _toward(way) -> str:
-    x = [round(v, 3) + 0.0 for v in way]
-    named = {(1, 0, 0): "+X", (-1, 0, 0): "-X", (0, 1, 0): "+Y", (0, -1, 0): "-Y", (0, 0, 1): "+Z", (0, 0, -1): "-Z"}
-    return named.get(tuple(x), f"({', '.join(f'{v:g}' for v in x)}) 方向")
-
-
 def _item(hold: Holding, step: Step, name: str, deps: list[str], said: dict[tuple, str]) -> Item:
     pkg, iid, way, pull = hold.pkg, f"{step.id}.held", hold.way(name), hold.pulls.get(name)
     me = hold.label(name) if step.action != "join" else f"{step.raw['sub']} 这一摊（{hold.label(name)}）"
@@ -487,7 +482,7 @@ def _item(hold: Holding, step: Step, name: str, deps: list[str], said: dict[tupl
         return Item(iid, step.id, TITLE, UNCHECKED, f"未查：{why}", details | {"reason": why} | ({"waits_on": first} if first and first != iid else {}), deps)
     group = set(pull.group if pull and pull.way else hold._reached({name}))
     force = hold.force(group)
-    out = f"，不算这个力，往 {_toward(pull.way)} 拿得出来" if pull and pull.way else ""
+    out = f"，不算这个力，往 {toward(pull.way)} 拿得出来" if pull and pull.way else ""
     if force:
         return left(f"{me} 说明里写靠「{force}」留住，引擎不查这种力{out}。装的时候拽一拽、倒过来看掉不掉")
     if maybe := sorted(hold.open.keys() & group):
@@ -495,14 +490,14 @@ def _item(hold: Holding, step: Step, name: str, deps: list[str], said: dict[tupl
     if pull and pull.way and not hold.unsure(group):
         others = [hold.label(n) for n in pull.group if n != name]
         at = geom.inside_point(pkg.parts[name].shape.solids()[0])
-        spot = anchor(at, f"往 {_toward(pull.way)} 出来", name, to=at + bd.Vector(*pull.way) * pull.far)
+        spot = anchor(at, f"往 {toward(pull.way)} 出来", name, to=at + bd.Vector(*pull.way) * pull.far)
         if (room := hold.adrift.get(name)) and not others:
             return failed(iid, step.id, TITLE, "adrift", f"{me} 悬在空中：离最近的件（{hold.label(room[1])}）还有 {room[0]:.2f} mm，也没有螺丝或销连着它",
                           details | {"gap_mm": round(room[0], 3), "nearest": room[1]}, deps,
                           [advice("say_secured", "核对它画的位置；确实有东西托着的，把那个件也写进来", reprint=False)],
                           evidence=lambda: Evidence([name], [], [measured("gap", "离最近的件", room[0])], [engine_limit("held.ADRIFT", "<=", "gap")], [spot]))
         details["fields"] = (["schema"] if step.action == "insert" and pkg.data["schema"] == "pac.assembly/1" else []) + [f"steps.{step.id}.secured_by"]       # the older format has none for a pin
-        text = f"{me} 留不住：" + (f"和 {'、'.join(others[:4])}{' 等' if len(others) > 4 else ''} 一起，都没有连到底座，整组" if others else "没有螺丝或销留住它，") + f"往 {_toward(pull.way)} 直着就出来了，一路不碰"
+        text = f"{me} 留不住：" + (f"和 {'、'.join(others[:4])}{' 等' if len(others) > 4 else ''} 一起，都没有连到底座，整组" if others else "没有螺丝或销留住它，") + f"往 {toward(pull.way)} 直着就出来了，一路不碰"
         return failed(iid, step.id, TITLE, "falls_out", text, details, deps,
                       [advice("say_secured", "本来就靠卡扣、胶、磁铁或自重留住的，在这一步写明靠什么，由人确认", reprint=False), advice("add_retainer", "加螺丝、紧配的销，或者一个后装的挡件")],
                       evidence=lambda: Evidence(sorted(group), [], [measured("way_out", "直着走这么远就完全出来了", pull.far)],

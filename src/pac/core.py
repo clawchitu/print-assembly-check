@@ -11,20 +11,23 @@ PASS, FAIL, UNCHECKED = "pass", "fail", "unchecked"
 STATUS_ZH = {PASS: "通过", FAIL: "不通过", UNCHECKED: "未查"}
 
 # what a failure means for the one who assembles it, worst first
-CANNOT, LOOSE, HARD, STUCK, LOW = "cannot_assemble", "comes_loose", "hard_to_assemble", "cannot_remove", "low_margin"
-CATEGORY_ZH = {CANNOT: "装不上", LOOSE: "留不住", HARD: "难装", STUCK: "拆不出", LOW: "余量小"}
-# (check, kind of failure) -> category. As drawn it collides, does not go in or is not what the description says:
-# it cannot be assembled. It goes, but only by feel, with force in several places or an extra hand: hard.
+CANNOT, MISMATCH, LOOSE, HARD, STUCK, LOW = "cannot_assemble", "data_mismatch", "comes_loose", "hard_to_assemble", "cannot_remove", "low_margin"
+CATEGORY_ZH = {CANNOT: "装不上", MISMATCH: "资料对不上", LOOSE: "留不住", HARD: "难装", STUCK: "拆不出", LOW: "余量小"}
+# (check, kind of failure) -> category. As drawn it collides or does not go in: it cannot be assembled. The model is
+# not what the description says, or the way it says is shut and another is not: one of the two has to be put right first. It goes, but only by feel, with force in several places or an extra hand: hard.
 FAILURES = {
     ("final_clear", "overlap"): CANNOT,
-    ("pin", "pin_mismatch"): CANNOT,
-    ("holes", "hole_mismatch"): CANNOT,
+    ("pin", "pin_mismatch"): MISMATCH,
+    ("pin", "washer_misfit"): CANNOT,
+    ("holes", "hole_mismatch"): MISMATCH,
     ("path", "not_reached"): CANNOT,
     ("path", "blocked"): CANNOT,
+    ("path", "direction_blocked"): MISMATCH,
     ("passage", "passage_small"): LOW,
     ("fits", "hole_missing"): CANNOT,
     ("fits", "not_engaged"): CANNOT,
-    ("fits", "fit_mismatch"): CANNOT,
+    ("fits", "fit_mismatch"): MISMATCH,
+    ("fits", "size_mismatch"): MISMATCH,
     ("press", "clash"): CANNOT,
     ("press", "double_tight"): HARD,
     ("entry", "hole_missing"): CANNOT,
@@ -46,7 +49,7 @@ FAILURES = {
     ("removal", "blocked"): STUCK,
 }
 # the checks that can find that it does not go together: of what is left open, these are called by name
-DECIDES_ASSEMBLY = {check for (check, _), c in FAILURES.items() if c == CANNOT}
+DECIDES_ASSEMBLY = {check for (check, _), c in FAILURES.items() if c in (CANNOT, MISMATCH)}
 
 NOT_YET = {"sight": "视线", "print_fit": "打印后松紧"}       # checks that are always unchecked so far
 
@@ -119,6 +122,7 @@ def advice(key: str, text: str, reprint: bool = True, verified: bool = False) ->
     return {"kind": "change_model" if reprint else "no_reprint", "key": key, "text": text, "verified": verified}
 
 
+FIX_SIZE = advice("fix_size", "看手里的螺丝和这个孔各是什么规格：不一样就换螺丝，是说明写错的就改说明")
 FIX_DESCRIPTION = advice("fix_description", "核对说明和模型，看哪个是对的，把错的改过来")
 
 

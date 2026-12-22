@@ -16,6 +16,7 @@ def _collision_at(fixed, moving, z):
     assert volume > 0
 
 
+@pytest.mark.usefixtures("alone")
 def test_touch_is_not_penetration(tmp_path):
     r = check(build(tmp_path / "bore", {"p": plate(0, 10, 2)}, [hole("a", "p", 10, 0, 2)]))
     assert r["path"].status == PASS
@@ -43,6 +44,7 @@ def test_no_budget_is_not_clear(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize("shift,want", [(0, PASS), (1.1, FAIL)])
+@pytest.mark.usefixtures("as_drawn")
 def test_inclined_entry(tmp_path, shift, want):
     turn = bd.Rot(17, 31, 0)
     axis = (turn * bd.Pos(0, 0, -1)).position

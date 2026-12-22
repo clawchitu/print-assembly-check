@@ -7,7 +7,7 @@ import pytest
 from synth import box, build, cyl, hole, plate
 
 from pac import motion
-from pac.core import FAIL, LOW, PASS, UNCHECKED
+from pac.core import FAIL, LOW, MISMATCH, PASS, UNCHECKED
 from pac.engine import check_assembly, run_checks
 from pac.gears import _travel, contact_ratio
 from pac.geom import digest
@@ -172,6 +172,7 @@ def test_few_teeth_leave_the_involute(tmp_path):
 
 
 @pytest.mark.parametrize("seat, axis, status", [("tight", False, PASS), ("slip", False, FAIL), ("tight", True, UNCHECKED)])
+@pytest.mark.usefixtures("alone")
 def test_all_that_lets_the_axes_wander(tmp_path, seat, axis, status):
     def change(d):
         next(h for h in d["holes"] if h["id"] == "seat").update(fit=seat, diameter=2.2 if seat == "slip" else 2.0)
@@ -236,6 +237,7 @@ def put(root, d, n, shape):
 
 
 @pytest.mark.parametrize("written, seat, status", [("axis_hole", "slip", FAIL), ("axis", "slip", UNCHECKED), ("axis_hole", "tight", UNCHECKED), ("axis", "tight", PASS)])
+@pytest.mark.usefixtures("alone")
 def test_tight_wheel_on_a_pin(tmp_path, written, seat, status):
     def change(d):
         fits(d, {"fit": "tight", "diameter": 2.0}, {"fit": seat, "diameter": 2.4 if seat == "slip" else 2.0})
@@ -269,6 +271,7 @@ def test_own_shaft_in_a_hole(tmp_path, seat, status):
 
 
 @pytest.mark.parametrize("above, status", [(9, FAIL), (1.2, PASS)])
+@pytest.mark.usefixtures("alone")
 def test_wheel_that_takes_its_pin_along(tmp_path, above, status):
     """Tight on a pin with a head, and the pin is loose in the floor: its own head stops nothing."""
     def change(d):
@@ -357,6 +360,7 @@ def screw(root, d, n, x, z, top, bottom):
 
 
 @pytest.mark.parametrize("written, screwed, bore, status", [("axis_hole", False, 2.4, UNCHECKED), ("axis", False, 2.4, UNCHECKED), ("axis_hole", True, 2.4, UNCHECKED), ("axis", True, 2.4, PASS), ("axis_hole", False, 2.05, PASS)])
+@pytest.mark.usefixtures("alone")
 def test_collar_on_a_loose_shaft(tmp_path, written, screwed, bore, status):
     """Tight in a collar the shaft is held only when the collar is held, too."""
     x = X + 11.95
@@ -379,6 +383,7 @@ def test_collar_on_a_loose_shaft(tmp_path, written, screwed, bore, status):
 
 
 @pytest.mark.parametrize("above, model, status", [(1.3, "exact", PASS), (1.3, "envelope", UNCHECKED), (1.3, "schematic", UNCHECKED), (2.0, "exact", FAIL), (2.0, "envelope", FAIL), (2.0, "schematic", UNCHECKED)])
+@pytest.mark.usefixtures("alone")
 def test_flange_that_goes_along(tmp_path, above, model, status):
     """A flange 1 thick on the wheel: only as sure as its model is."""
     def change(d):
@@ -475,6 +480,7 @@ def plate_on_it(root, d, fit):
 
 
 @pytest.mark.parametrize("how", ["one_hole", "two_holes", "plate", "plate_on_the_pin"])
+@pytest.mark.usefixtures("alone")
 def test_wheel_that_nothing_stops(tmp_path, how):
     more = {"one_hole": lambda d: None, "two_holes": two_holes, "plate": lambda d: plate_on_it(tmp_path, d, None), "plate_on_the_pin": lambda d: plate_on_it(tmp_path, d, "slip")}[how]
     r = on_two_pins(tmp_path, more)
@@ -482,6 +488,7 @@ def test_wheel_that_nothing_stops(tmp_path, how):
 
 
 @pytest.mark.parametrize("how", ["two tight holes", "tight plate"])
+@pytest.mark.usefixtures("alone")
 def test_wheel_and_pin_go_together(tmp_path, how):
     """The pin is loose in the floor, tight in the wheel or in what is screwed to it: all of it goes up."""
     def more(d):
@@ -521,6 +528,7 @@ def test_wheel_that_is_said_to_be_fixed_is_named(tmp_path):
     assert "one 说明里写成固定的轴，按不窜算，没查" in pair(tmp_path)["gear.g.float"].summary
 
 
+@pytest.mark.usefixtures("alone")
 def test_loose_plate_does_not_hold_a_pin(tmp_path):
     """Tight in the wheel, loose in the floor, and loose in a plate that is screwed to the wheel."""
     def more(d):
@@ -538,3 +546,47 @@ def test_pin_only_in_the_wheel(tmp_path, through):
         pin_of(d)["through"] = through
     i = pair(tmp_path, apart=11.9, change=change)["gear.g.mesh"]
     assert i.status == UNCHECKED and "没写它还穿过哪个件" in i.reason
+
+
+@pytest.mark.parametrize("what", ["seat", "axle"])
+def test_wheel_waits_for_its_pin(tmp_path, what):
+    """How far a wheel sways rests on the pin it turns on and on all that this one goes through."""
+    def change(d):
+        if what == "seat":
+            next(h for h in d["holes"] if h["id"] == "seat")["fit"] = "loose"
+        else:
+            d["standard_parts"]["axle"]["diameter"]["value"] = 1.8
+            d["steps"][0]["installed"].remove("one")            # the wheels are judged at a later step
+            d["steps"].append({"id": "30", "action": "place", "part": "one"})
+    r = pair(tmp_path, apart=11.9, change=change)
+    on = "20.fits" if what == "seat" else "20.pin"
+    assert r[on].category == "data_mismatch" and r["gear.g.mesh"].status == UNCHECKED and r["gear.g.mesh"].details["waits_on"] == on
+
+
+@pytest.mark.parametrize("said", [2.0, 2.4])
+def test_gear_on_an_axis_waits_for_the_disputed_seat(tmp_path, said):
+    """Its pin may be loose in the floor: the model says so, or the description."""
+    def change(d):
+        fits(d, {"fit": "tight", "diameter": 2.0}, {"fit": "tight", "diameter": said})
+        d["gears"][0]["b"] = ON_AXIS
+        put(tmp_path, d, "floor", box(X - 20, X + 30, -15, 15, -4, 3.7) - cyl(1.2, -5, 5, X + 11.95, 0))
+    r = pair(tmp_path, apart=11.95, bore=2.0, change=change)
+    assert r["20.holes" if said == 2.0 else "20.fits"].category == MISMATCH
+    assert r["gear.g.mesh"].status == UNCHECKED and "waits_on" in r["gear.g.mesh"].details
+
+
+@pytest.mark.parametrize("fit, said", [("self_tap", 1.8), ("slip", 2.4)])
+def test_gear_on_an_axis_waits_for_a_screw_that_does_not_name_it(tmp_path, fit, said):
+    """It runs along the axis, through the lid and into the floor. As described it holds, as drawn it is loose there."""
+    x = X + 11.95
+
+    def change(d):
+        d["gears"][0]["b"] = ON_AXIS
+        d["holes"] = [h for h in d["holes"] if h["id"] != "turn"] + [hole("lidh", "lid", 12.3, 8.3, 3.0, "loose") | {"from": [x, 0, 12.3], "to": [x, 0, 8.3]}]
+        next(h for h in d["holes"] if h["id"] == "seat").update(fit=fit, diameter={"value": said, "source": "model"})
+        put(tmp_path, d, "floor", box(X - 20, X + 30, -15, 15, -4, 3.7) - cyl(1.2, -5, 5, x, 0))
+        put(tmp_path, d, "axle", cyl(1.0, -2, 12.3, x, 0) + cyl(2, 12.3, 14, x, 0))
+        d["standard_parts"]["axle"]["length"]["value"] = 16
+        d["steps"][-1]["through"] = ["lidh", "seat"]
+    i = pair(tmp_path, apart=11.95, bore=2.1, change=change)["gear.g.mesh"]
+    assert i.status == UNCHECKED and ("waits_on" in i.details) == (fit == "self_tap")

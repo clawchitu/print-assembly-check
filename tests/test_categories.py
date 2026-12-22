@@ -31,8 +31,8 @@ def test_every_failure_in_the_code_is_in_the_table_and_the_other_way_round():
                 continue
             if node.func.id == "Item":
                 assert "FAIL" not in {a.id for a in ast.walk(node) if isinstance(a, ast.Name)}, (f.name, node.lineno)
-            if node.func.id == "failed" and isinstance(node.args[3], ast.Constant):
-                named.add(node.args[3].value)
+            if node.func.id == "failed":
+                named |= {c.value for c in ast.walk(node.args[3]) if isinstance(c, ast.Constant)}
     named |= {"hole_missing", "fixed_offset", "loose_part"}         # picked from a list in _entry_item
     assert named == {kind for _, kind in FAILURES}
 
@@ -49,7 +49,7 @@ def test_failure_the_table_does_not_know_is_refused():
 @pytest.mark.parametrize("name, want", [
     ("original", {"14b.locating": ("hard_to_assemble", "no_locator"), "14c.press": ("hard_to_assemble", "double_tight"),
                   "14c.entry": ("hard_to_assemble", "loose_part"), "14c.removal": ("cannot_remove", "blocked_removable")}),
-    ("deck_offset", {"14c.holes": ("cannot_assemble", "hole_mismatch"), "14c.path": ("cannot_assemble", "blocked")}),
+    ("deck_offset", {"14c.holes": ("data_mismatch", "hole_mismatch"), "14c.path": ("cannot_assemble", "blocked")}),
     ("blocker_on_path", {"14c.path": ("cannot_assemble", "blocked")}),
 ])
 def test_categories_of_step_14(tmp_path, name, want):
@@ -81,12 +81,18 @@ def _head(root, **extra):
     return check(root)
 
 
+def _washer(root):
+    from test_screws import ring, with_washer
+    return with_washer(root, ring(d=1.8))["pin"]
+
+
 CASES = {
     "head_room_small": lambda t: _head(t, wall=box(2.2, 3, -3, 3, 10, 11))["head"],
     "tool_blocked": lambda t: _head(t, lid=box(-3, 3, -3, 3, 30, 31))["tool"],
     "overlap": lambda t: check(build(t, {**PARTS, "x": box(5, 9, -2, 2, 2, 8)}, HOLES, after=[{"id": "10", "action": "place", "part": "x"}]), "10")["final_clear"],
     "pin_mismatch": lambda t: check(build(t, PARTS, HOLES, length={"value": 8.0, "source": "drawing"}))["pin"],
     "clash": lambda t: check(build(t, {**PARTS, "low": plate(0, 3, 1.5)}, [HOLES[0], hole("b", "low", 3, 0, 1.5, "tight")]))["press"],
+    "washer_misfit": _washer,
     "fit_mismatch": lambda t: check(build(t, PARTS, [HOLES[0], hole("b", "low", 3, 0, fit="tight")]))["fits"],
     "not_reached": lambda t: check(build(t, PARTS, HOLES, pin=cyl(1.0, 4, 11)))["path"],
     "not_engaged": lambda t: check(build(t, PARTS, HOLES, pin=cyl(1.0, 4, 11)))["fits"],
@@ -100,6 +106,7 @@ CASES = {
 
 
 @pytest.mark.parametrize("kind", CASES)
+@pytest.mark.usefixtures("alone")
 def test_the_other_kinds(tmp_path, kind):
     i = CASES[kind](tmp_path)
     assert (i.status, i.failure) == (FAIL, kind)
@@ -139,6 +146,7 @@ def test_channel_names_the_nearest_part_and_the_short_tool(tmp_path):
     assert "1.00 mm 就是 near" in text and "far" not in text and "15 mm" in text
 
 
+@pytest.mark.usefixtures("alone")
 def test_no_channel_is_suggested_when_the_hole_itself_is_wrong(tmp_path):
     items = {i.id: i for i in run_checks(load(VARIANTS["deck_offset"](tmp_path / "p")))}
     assert items["14c.removal"].status == FAIL and not items["14c.removal"].suggestions

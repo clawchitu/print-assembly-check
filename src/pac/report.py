@@ -15,7 +15,7 @@ from itertools import groupby
 from pathlib import Path
 
 from . import __version__
-from .core import CATEGORY_ZH, DECIDES_ASSEMBLY, FAIL, NOT_YET, HARD, LOOSE, LOW, PASS, STATUS_ZH, STUCK, UNCHECKED, CANNOT, Item
+from .core import CATEGORY_ZH, DECIDES_ASSEMBLY, FAIL, NOT_YET, HARD, LOOSE, LOW, MISMATCH, PASS, STATUS_ZH, STUCK, UNCHECKED, CANNOT, Item
 from .later import RULE_KEYS, as_drawn, not_compared, used
 from .package import Package, Step, nth
 from .requirements import compare, dropped_steps, fingerprint, read, requirements
@@ -114,14 +114,25 @@ def _of_which(items: list[Item]) -> str:
     return f"（其中{_kinds(left)} {len(left)}）" if left else ""
 
 
+def _asked(step: Step, check: str) -> str:
+    return {"final_clear": "到位后碰不碰", "path": "插入路线" if step.action == "insert" else "放入路线", "holes": "孔的位置",
+            "pin": "销的尺寸", "fits": "配合松紧", "press": "压不压得动", "entry": "找孔", "plug": "插头"}[check]
+
+
+def _odds(pkg: Package, items: list[Item]) -> str:
+    """What does not agree, of the failures of that kind."""
+    said = {"direction_blocked": "放入方向", "hole_mismatch": "孔", "pin_mismatch": "销", "washers": "垫圈", "fit_mismatch": "配合松紧", "size_mismatch": "螺丝和螺纹的规格"}
+    what = list(dict.fromkeys(said["washers" if "only" in i.details else i.failure] for i in items if i.category == MISMATCH))
+    return "螺丝和螺纹不是一个规格，换螺丝或者改说明" if what == [said["size_mismatch"]] else f"说明和模型对不上（{'、'.join(what)}），先对齐资料"
+
+
 def _left_open(pkg: Package, left: list[Item], short: bool) -> str:
     """What was not checked, by the name of the first that decides whether it goes together at all."""
     first = next((i for i in left if i.check in DECIDES_ASSEMBLY), None)
     if first is None:
         return f"另有 {len(left)} 项没查"
     step = next(s for s in pkg.steps if s.id == first.step)
-    what = {"final_clear": "到位后碰不碰", "path": "插入路线" if step.action == "insert" else "放入路线", "holes": "孔的位置",
-            "pin": "销的尺寸", "fits": "配合松紧", "press": "压不压得动", "entry": "找孔", "plug": "插头"}[first.check]
+    what = _asked(step, first.check)
     name = "" if short or not step.part else _name(pkg, step.part)
     return f"{name}{what}" + (f"等 {len(left)} 项没查" if len(left) > 1 else "没查")
 
@@ -150,6 +161,8 @@ def conclusion(pkg: Package, items: list[Item], only: list[str] = ()) -> str:
     def say(short: bool) -> str:
         if CANNOT in bad:
             return _cannot(pkg, items, short) + (f"；另有 {len(left)} 项没查" if left else "")
+        if MISMATCH in bad:
+            return _odds(pkg, items) + (f"；另有 {len(left)} 项没查" if left else "")
         if bad:
             text = "，".join(zh for c, zh in ((LOOSE, "装上后留不住"), (HARD, "难装"), (STUCK, "装上后拆不出"), (LOW, "余量小")) if c in bad)
             return text + (f"；{_left_open(pkg, left, short)}" if left else "")
@@ -480,7 +493,7 @@ def _item_lines(it: dict, more: str = "") -> list[str]:
     mark = {"pass": "✅", "fail": "❌", "unchecked": "⬜"}[it["status"]]
     return [f"- {mark} {it['category_zh'] or it['status_zh']}｜{_md(it['title'])}{more}：{_md(it['summary'])}",
             *[f"  - {_way(s)}：{_md(s['text'])}" for s in it["suggestions"]], *[f"  - 还不知道：{_md(u)}" for u in it["unknowns"]],
-            *[f"  - 在 assembly.json 里填：{'、'.join(f'`{f}`' for f in fields)}" for fields in [it["details"].get("fields")] if fields]]
+            *[f"  - 在 assembly.json 里填：{'、'.join(f'`{f}`' for f in fields)}{'：' + str(way) if (way := it['details'].get('clear_dir')) else ''}" for fields in [it["details"].get("fields")] if fields]]
 
 
 def _alike(items: list[dict], check, shared: set[str]) -> list[list[dict]]:

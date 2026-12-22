@@ -27,6 +27,7 @@ from pathlib import Path
 
 POSE = (0.0, 0.0, 0.0, 30.0)
 OLD, NEW = "3ab82fc", "cf47a27"
+SLANT = (0.384615, 0.923077)                  # the outer link frames go on along the links, 22.6 degrees to the side: picture of step 15 in the build guide
 SKIP = ("table", "clamps_back")                 # not parts of the arm
 
 # ---------------------------------------------------------------- names
@@ -47,9 +48,11 @@ LABEL = {
     "pin_al": "左 A 销 Φ2×12", "pin_b_top_r": "右 B 上销 Φ2×12", "pin_b_top_l": "左 B 上销 Φ2×12", "pin_b_bot_r": "右 B 下销 Φ2×12",
     "pin_b_bot_l": "左 B 下销 Φ2×12", "pin_jaw_r_a": "右夹板 A 销 Φ2×12", "pin_jaw_r_top": "右夹板 B 上销 Φ2×12",
     "pin_jaw_r_bot": "右夹板 B 下销 Φ2×12", "pin_jaw_l_a": "左夹板 A 销 Φ2×12", "pin_jaw_l_top": "左夹板 B 上销 Φ2×12",
-    "pin_jaw_l_bot": "左夹板 B 下销 Φ2×12", "wr_m2x6": "手腕舵盘臂螺丝", "plate_screws": "底板 M2×8 自攻"}
+    "pin_jaw_l_bot": "左夹板 B 下销 Φ2×12", "wr_m2x6": "手腕舵盘臂螺丝", "plate_screws": "底板 M2×8 自攻",
+    "la_washer_1": "右内连杆螺丝的打印垫圈", "la_washer_2": "右内连杆第二颗螺丝的打印垫圈", "wr_washer": "手腕舵盘臂螺丝的打印垫圈"}
 DOWN = {"al", "b_top_r", "b_top_l", "jaw_r_a", "jaw_r_top", "jaw_l_a", "jaw_l_top"}        # pins pressed from the back of the hand; the others from below
-PRINTED = {"bracket", "shoulder_module", "shoulder_cap", "upper_arm", "pod", "elbow_cap", "forearm", "palm", "palm_plate", "wrist_cap",
+WASHERS = {"la_screw_1": "la_washer_1", "la_screw_2": "la_washer_2", "wr_m2x6": "wr_washer"}       # printed, one under each of these heads
+PRINTED = {*WASHERS.values(), "bracket", "shoulder_module", "shoulder_cap", "upper_arm", "pod", "elbow_cap", "forearm", "palm", "palm_plate", "wrist_cap",
            "link_a_r", "link_a_l", "link_b_r", "link_b_l", "jaw_r", "jaw_l"}
 # what walle draws only roughly: an outline that is larger than the real part, or a sketch of it
 MODEL = {"servo_sh": "envelope", "servo_el": "envelope", "servo_wr": "envelope", "servo_gr": "envelope", "horn_gr": "envelope",
@@ -96,8 +99,8 @@ def standard(new: bool) -> dict:
                        "bend_room": dim(10.0, "estimated", 8.0, 15.0, "线弯，没量")},
     }
     if new:
-        out["horn_tap"] = {"label": "舵盘袋原装小自攻，头下垫打印垫圈", "diameter": dim(1.8, "model"), "length": dim(8.76, "model", note="连头和垫圈"),
-                           "head_diameter": dim(3.42, "model", note="螺丝头自己；下面的垫圈 Ø5 画在一起"), "head_height": dim(1.26, "estimated", note="没量")}
+        out["horn_tap"] = {"label": "舵盘袋原装小自攻", "diameter": dim(1.8, "model"), "length": dim(8.76, "model", note="连头"),
+                           "head_diameter": dim(3.42, "model", note="没量"), "head_height": dim(1.26, "estimated", note="没量")}
         out["m4_washer_pair"] = {"label": "2 片 M4×9×0.8 垫片", "outer_diameter": dim(9.0, "drawing"), "inner_diameter": dim(4.3, "drawing"), "thickness": dim(1.6, "drawing")}
     else:
         out["m2x6_cap"] = cap("M2×6 内六角圆柱头", 2.0, 6, 3.8, 3.62, 2.0, 1.86)
@@ -145,6 +148,32 @@ class Model:
             self.parts.update(zip(names, solids, strict=True))
         self.parts["adapter"] = self._board()
         self._faces: dict = {}
+        if commit == NEW:
+            for n in ("horn_wr_screw", "horn_gr_screw"):
+                self._slimmer_head(n, 3.3)
+            for n, washer in WASHERS.items():
+                self._take_off_washer(n, washer)
+
+    def _tube(self, part: str, r: float, z0: float = -1.0, z1: float = 100.0):
+        """Round the axis of a fastener, between two depths from its head end."""
+        top, d, _ = self.fastener(part)
+        return self.bd.Plane(origin=top, z_dir=d) * self.bd.Pos(0, 0, (z0 + z1) / 2) * self.bd.Cylinder(r, z1 - z0)
+
+    def _slimmer_head(self, part: str, head: float) -> None:
+        """walle draws every head as 1.9 x the diameter; this one was measured."""
+        self.parts[part] = (self.parts[part] & self._tube(part, head / 2)).solid()
+        self._faces.pop(part, None)
+
+    def _take_off_washer(self, part: str, washer: str) -> None:
+        """walle draws the printed washer and the screw as one solid: make two of it."""
+        top, d, _ = self.fastener(part)
+        wide = max((c for c in self.cylinders(part) if not c[4]), key=lambda c: c[0])
+        shank = min((c for c in self.cylinders(part) if not c[4]), key=lambda c: c[0])[0]
+        z = [(v.center() - top).dot(d) for v in wide[3].vertices()]
+        ring = self._tube(part, wide[0] + 1, min(z), max(z)) - self._tube(part, shank, min(z) - 1, max(z) + 1)
+        whole = self.parts[part]
+        self.parts[part], self.parts[washer] = (whole - ring).solid(), (whole & ring).solid()
+        self._faces.pop(part, None)
 
     def _board(self):
         """The Bus Servo Adapter (A) as its product page shows it: round power socket, green terminal and USB-C on one long
@@ -326,8 +355,9 @@ def describe(m: Model, new: bool) -> dict:
     w.place("8a", "arm", "elbow_cap", "肘盖按进舵机舱外面的孔", (-1, 0, 0), ["pod"], secured_by="两个销压进孔里")
     # 9-10: wrist
     w.place("9a", "arm", "servo_wr", "手腕舵机放进小臂远端的槽，两个耳朵搭在台阶上", (0, -1, 0), ["forearm"])
+    ear = {"note": "实物拧进去了，12-13 通过电。耳朵孔和螺丝的 2.0 都是图上写的，没量过"} if new else {}
     w.fasten("9b", "arm", "wr_screws", "2 颗 M2×8 自攻拧紧手腕舵机", [
-        ("servo_wr", "ear", "舵机耳朵孔", "loose", dim(2.0, "drawing"), "", tapped), ("forearm", "wr", "小臂底孔", "self_tap", 1.7, "自攻")], "ph0")
+        ("servo_wr", "ear", "舵机耳朵孔", "loose", dim(2.0, "drawing"), "", tapped), ("forearm", "wr", "小臂底孔", "self_tap", 1.7, "自攻")], "ph0", **ear)
     w.place("10a", "arm", "horn_wr", "单臂舵盘套到手腕舵机上，臂朝外", (0, -1, 0), ["servo_wr"])
     w.fasten("10b", "arm", "horn_wr_screw", "拧手腕舵盘中心螺丝", [
         ("horn_wr", "center", "舵盘中心孔", "loose", 4.05, "模型是示意"), ("servo_wr", "spline", "输出轴里的螺纹", "thread", dim(2.0, "drawing", note="中心 M2 内螺纹"), "", tapped)], "ph0")
@@ -335,7 +365,7 @@ def describe(m: Model, new: bool) -> dict:
     w.add(id="11a", action="state", **{"in": "hand"}, title="手掌放好", installed=["palm"])
     w.place("11b", "hand", "servo_gr", "夹爪舵机从手掌底下放进去，耳朵顶到台阶", (0, 1, 0), ["palm"])
     w.fasten("11c", "hand", "gr_screws", "2 颗 M2×8 自攻从下往上拧", [
-        ("servo_gr", "ear", "舵机耳朵孔", "loose", dim(2.0, "drawing"), "", tapped), ("palm", "gr", "手掌底孔", "self_tap", 1.7, "自攻")], "ph0")
+        ("servo_gr", "ear", "舵机耳朵孔", "loose", dim(2.0, "drawing"), "", tapped), ("palm", "gr", "手掌底孔", "self_tap", 1.7, "自攻")], "ph0", **ear)
     w.place("12a", "hand", "horn_gr", "单臂舵盘套到夹爪舵机上，往外偏 20 度左右", (0, -1, 0), ["servo_gr"])
     w.fasten("12b", "hand", "horn_gr_screw", "拧夹爪舵盘中心螺丝", [
         ("horn_gr", "center", "舵盘中心孔", "loose", 2.2 if new else 4.05, "模型是示意"),
@@ -343,9 +373,10 @@ def describe(m: Model, new: bool) -> dict:
     if new:
         w.place("13a", "hand", "link_a_r", "右内连杆从上面放下去，底面的槽扣住舵盘臂", (0, -1, 0), ["horn_gr", "palm"])
         w.fasten("13b", "hand", "la_screw_1", "第一颗舵盘螺丝穿连杆的圆孔拧进舵盘孔 2", [
-            ("link_a_r", "horn2", "右内连杆圆孔", "loose", 2.4, ""), ("horn_gr", "h2", "舵盘孔 2", "self_tap", est(1.0, "孔径没量，模型是示意"), "自攻", {"as": 1.0})], "ph0")
+            ("link_a_r", "horn2", "右内连杆圆孔", "loose", 2.4, ""), ("horn_gr", "h2", "舵盘孔 2", "self_tap", est(1.0, "孔径没量，模型是示意"), "自攻", {"as": 1.0})], "ph0", **{"with": ["la_washer_1"]})
         w.fasten("13c", "hand", "la_screw_2", "第二颗舵盘螺丝穿连杆的腰形孔拧进舵盘孔 4", [
-            ("horn_gr", "h4", "舵盘孔 4", "self_tap", est(1.0, "孔径没量，模型是示意"), "自攻，先穿过连杆的腰形孔", {"as": 1.0})], "ph0")
+            ("horn_gr", "h4", "舵盘孔 4", "self_tap", est(1.0, "孔径没量，模型是示意"), "自攻，先穿过连杆的腰形孔", {"as": 1.0})], "ph0", **{"with": ["la_washer_2"]},
+            note="实物两颗都拧到位了，两片垫圈几乎没碰到；垫圈按图纸画 Ø5，实际外径没量")
     else:
         w.place("13a", "hand", "link_a_r", "右内连杆从前面插进顶板和护板之间，长缝对着舵盘臂", (0, 0, 1), ["horn_gr", "palm"])
         w.fasten("13b", "hand", "la_screw_1", "M2×6 从上面穿过长缝拧进舵盘臂上的孔", [
@@ -357,7 +388,7 @@ def describe(m: Model, new: bool) -> dict:
         pin("palm", "A_l.deck", "顶板", "tight", "左 A 销下端压紧")], aligned_by="14b", removal_tool="hex_1p5")
     for k, (side, zh) in enumerate((("r", "右"), ("l", "左"))):
         a, b, c = "abc" if k == 0 else "def"
-        w.place(f"15{a}", "hand", f"link_b_{side}", f"{zh}外连杆框从前面套到手掌上", (0, 0, 1), ["palm"])
+        w.place(f"15{a}", "hand", f"link_b_{side}", f"{zh}外连杆框从前面斜着往里套到手掌上", (SLANT[0] * (-1 if side == "r" else 1), 0, SLANT[1]), ["palm"])
         w.add(id=f"15{b}", action="hold", **{"in": "hand"}, part=f"link_b_{side}", title=f"扶住{zh}外连杆框，保持孔对位", for_holes=[f"link_b_{side}.B_top"])
         w.fasten(f"15{c}", "hand", f"pin_b_top_{side}", f"{zh}边压 1 根 Φ2×12 销，从护板往下", [
             pin("palm", f"B_{side}.guard", "护板", "tight"), pin(f"link_b_{side}", "B_top", f"{zh}外连杆框上杆", "slip"),
@@ -385,7 +416,7 @@ def describe(m: Model, new: bool) -> dict:
         w.fasten("19" + "cd"[k], "arm", f"pin_b_bot_{side}", f"{zh}边从底板下面往上压 1 根 Φ2×12 销，穿过外连杆框下面那根杆", [
             pin("palm_plate", f"B_{side}", "底板", "tight"), pin(f"link_b_{side}", "B_bot", f"{zh}外连杆框下杆", "slip")], removal_tool="hex_1p5")
     w.fasten("20a", "arm", "wr_m2x6", "1 颗舵盘螺丝从上片的长缝拧进手腕舵盘臂" if new else "1 颗 M2×6 从上片的长缝拧进手腕舵盘", [
-        ("horn_wr", "arm", "手腕舵盘臂上的孔", "self_tap", est(1.0, "孔径没量，模型里没画"), "自攻，先穿过上片的长缝", tapped)], "ph0" if new else "hex_1p5")
+        ("horn_wr", "arm", "手腕舵盘臂上的孔", "self_tap", est(1.0, "孔径没量，模型里没画"), "自攻，先穿过上片的长缝", tapped)], "ph0" if new else "hex_1p5", **({"with": ["wr_washer"]} if new else {}))
     w.place("20b", "arm", "wrist_cap", "手腕盖按上", (0, -1, 0), ["palm"], secured_by="压进孔里")
     # 21-22: shoulder
     w.add(id="21a", action="state", **{"in": "shoulder"}, title="肩模块放好", installed=["shoulder_module"])
@@ -418,7 +449,7 @@ def describe(m: Model, new: bool) -> dict:
     w.fasten("27b", "main", "adapter_screws", "4 颗 M2.5×6 拧住转接板", [
         ("adapter", "hole", "板上的孔", "loose", 2.6, ""), ("bracket", "post", "小柱子底孔", "self_tap", 2.1, "自攻")], "hex_2")
     point, direction = m.usb
-    w.add(id="27c", action="connect", **{"in": "main"}, title="USB-C 线插到转接板", plug="usb_c_plug", to="adapter",
+    w.add(id="27c", action="connect", **{"in": "main"}, title="USB-C 线插到转接板", **({"note": "实物也插不下：转接板没装到支架背面，改平放在桌上"} if new else {}), plug="usb_c_plug", to="adapter",
           port={"point": [round(x, 4) for x in point], "dir": direction, "source": "drawing", "note": "口在长边、朝板外：微雪商品页首图；位置按图量，误差约 1 mm"})
 
     P = m.parts
@@ -458,7 +489,7 @@ def describe(m: Model, new: bool) -> dict:
         "steps": w.steps,
         "notes": ["插线、回中、开合检查和夹到桌边（第 4、17、25、28 步）没有写成动作，都是未查。" if new else "插线、回中、开合检查和夹到桌边（第 4、17、23、28 步）没有写成动作，都是未查。",
                   "只写了教程里说明的放入方向；没说的（左内连杆、夹板、硅胶垫）不写，路线报未查。",
-                  "螺丝和垫圈没有单独的件时画成一体；腰形孔不是圆孔，写在用途里，没有列进 through。"],
+                  "腰形孔不是圆孔，写在用途里，没有列进 through。"],
     }
 
 

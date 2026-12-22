@@ -108,6 +108,7 @@ def test_a_free_form_hole_in_a_slanted_plate_goes_all_the_way_round(tilt):
     assert [f["round_deg"] for f in find(free(s))["features"] if f["kind"] == "hole"] == [pytest.approx(360)]
 
 
+@pytest.mark.usefixtures("alone")
 def test_a_gap_in_one_hole_does_not_hide_what_is_wrong_with_another(tmp_path):
     cut = plate(0, 3) - box(0, 11, -0.6, 0.6, 1, 2)
     loose = check(build(tmp_path / "loose", {"a": plate(5, 8, 2.6), "b": cut}, [hole("a", "a", 8, 5, 2.6, "tight"), hole("b", "b", 3, 0)]))

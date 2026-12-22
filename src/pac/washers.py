@@ -7,6 +7,10 @@ from .evidence import Fault
 from .holes import POSITION_TOL
 from .package import Dim
 
+# these say that it does not go round the screw, or not on top of the hole; the others, that it is drawn in another place
+WHATEVER_HEAD = ("washer_too_narrow", "washer_too_small")          # these do not ask how wide or high the head is
+WONT_FIT = ("washer_overlap", "washer_too_narrow", "washer_too_wide", "washer_too_small")
+
 
 def washer_faults(ctx: StepContext, screw: Dim) -> list[Fault]:
     out = []
