@@ -27,7 +27,7 @@ def laid(server, tmp_path_factory):  # noqa: F811
         job = put(server, f"{n}.step", (d / f"{n}.step").read_bytes())
         assert wait(server, job)["status"] == "done"
         files[n] = job["sha256"]
-    for i in (M3, items()["pa3x8"], items()["iso4032-m3"]):
+    for i in (M3, items()["iso4762-m3x10"], items()["pa3x8"], items()["iso4032-m3"]):
         status, job = ask(server, "POST", f"/api/library/{i.id}")
         assert status == 202 and job["sha256"] == i.sha256 and wait(server, job)["status"] == "done"
     holes = {n: next(f["id"] for f in ask(server, "GET", f"/api/parts/{sha}")[1]["features"]["features"] if f["kind"] == "hole") for n, sha in files.items()}
@@ -105,6 +105,10 @@ def test_one_more_on_the_table_leaves_the_answers_as_they_are(server, laid):  # 
     t = copy.deepcopy(laid)
     t["instances"].append({"id": "more", "file": more.sha256, "pose": at(40, 0, 0), "library": more.id})
     assert keys(t) == keys(laid)
+    t["steps"].append({"id": "4", "action": "place", "part": "more", "way": {"dir": [0, 0, -1]}})
+    assert {k: v for k, v in keys(t).items() if k != "4"} == keys(laid) and "4" in keys(t)
+    t["instances"][2] = {"id": more.id, "file": t["instances"][0]["file"], "pose": at(80, 0, 0)}
+    assert "换个 id" in said(server, {"table": t}, "/api/tables", status=400)["error"]
 
 
 def test_a_part_that_is_not_from_the_library_cannot_borrow_its_sizes(server, laid):  # noqa: F811

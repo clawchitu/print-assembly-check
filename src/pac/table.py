@@ -211,7 +211,7 @@ class Table:
                 raise TableError(f"{where} 的 size 和 spec 只能写一个")
             bought = Table._library(r, where) if "library" in r else {}
             if not bought and (it := next((i for i in items().values() if i.sha256 == r["file"] and i.model != "exact"), None)):
-                raise TableError(f"{where} 的文件是库里的 {it.label}，画得是示意：写上 library: \"{it.id}\"，没量过的才说得清")
+                raise TableError(f"{where} 的文件是库里的 {it.label}，画得是示意：写上 library: \"{it.id}\"，它没量过，写上编号才会照未查报")
             for h in r.get("holes") or []:
                 _known(_obj(h, f"{where} 的 holes"), {"id", "from", "to", "diameter", "fit", "label"}, f"{where} 的 holes")
                 if not isinstance(h.get("id"), str) or not REF.fullmatch(f"{r['id']}/{h['id']}"):
@@ -452,6 +452,8 @@ class Table:
             raise TableError(f"standard_parts 里的 {twice[0]} 是库里的件，由库说，不要写")
         if borrowed := sorted(n for n, i in self.instances.items() if "library" not in i and i.get("spec") in ours):
             raise TableError(f"{borrowed[0]} 的 spec 是库里的件：是同一个件就写 library，不是就换个名字")
+        if same := sorted(ours & {n for n, i in self.instances.items() if "library" not in i and "spec" not in i}):
+            raise TableError(f"{same[0]} 和台面上库里的件重名：件换个 id")
 
     def _standard(self, names) -> dict:
         """standard_parts: what the page says, and those of these parts that are from the library."""
@@ -556,7 +558,7 @@ class Table:
                 row["spec"] = inst["spec"]
             elif n in shafts or "size" in inst:
                 if n in specs:
-                    raise TableError(f"standard_parts 里的 {n} 和件重名：" + ("件换个 id" if n in items() else "件上写 spec"))
+                    raise TableError(f"standard_parts 里的 {n} 和件重名，件上写 spec")
                 row["spec"], specs[n] = n, {"label": row["label"]} | self._size(n, shafts.get(n)) | inst.get("size", {})
                 inputs += [{"ref": f"instances.{n}.size.{k}", "value": v, "from": "default" if k not in inst.get("size", {}) else
                             inst["from"].get(f"size.{k}") or inst["from"].get("size") or "unsaid"} for k, v in specs[n].items() if k not in ("label", "note")]
