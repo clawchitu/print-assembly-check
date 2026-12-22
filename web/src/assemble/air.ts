@@ -51,9 +51,11 @@ export function withAir(t: Table, n: number, air: Omit<Air, 'at'>): Table | null
 /** 到第 n 步为止，留的空里有几处是猜的，写法和引擎的一样 */
 export const airGuesses = (t: Table, n: number) => lotOf(t, n).steps.filter((s) => s.n <= n && s.air?.by === 'guess').map((s) => `steps.${s.n}.air`);
 
-const homeOf = (got: Checked) => got.report?.items.find((x) => x.step === got.step && x.id.endsWith('.final_clear'));
+/** 扶着件压的步，报告里拆成 3a、3b，plan_step 才是这一步的号 */
+const mineIn = (got: Checked) => got.report?.items.filter((x) => (x.plan_step ?? x.step) === got.step) ?? [];
+const homeOf = (got: Checked) => mineIn(got).find((x) => x.id.endsWith('.final_clear'));
 /** 到位后重叠，或者路上过不去 */
-export const blocked = (got: Checked) => !!got.report?.items.some((x) => x.step === got.step && /\.(final_clear|path)$/.test(x.id) && x.status === 'fail');
+export const blocked = (got: Checked) => mineIn(got).some((x) => /\.(final_clear|path)$/.test(x.id) && x.status === 'fail');
 /** 到位后和哪几个件重叠；没有就是空的 */
 export function clashOf(got: Checked): string[] {
   const i = homeOf(got);
@@ -75,8 +77,8 @@ export interface Trying {
   of: number;
   mm: number;
 }
-/** 一种一种试，头一个不撞的就是它。退的是前面那步时，那一步自己也不能撞上别的；fine：本来放得进去的那几步，也不能因为退开变得放不进 */
-export async function findAir(t: Table, n: number, clash: string[], ask: (t: Table, n: number) => Asked, check: (a: Asked) => Promise<Checked>, tell: (x: Trying) => void = () => {}, fine: number[] = []): Promise<Found | null> {
+/** 一种一种试，头一个不撞的就是它。退的是前面那步时，那一步自己也不能撞上别的；它后面本来放得进去的那几步，也不能因为退开变得放不进 */
+export async function findAir(t: Table, n: number, clash: string[], ask: (t: Table, n: number) => Asked, check: (a: Asked) => Promise<Checked>, tell: (x: Trying) => void = () => {}): Promise<Found | null> {
   const steps = airSteps(t, n, clash);
   let no = 0;
   for (const mm of TRY) {
@@ -90,8 +92,9 @@ export async function findAir(t: Table, n: number, clash: string[], ask: (t: Tab
         clear = homeOf(await check(ask(table, k)))?.status === 'pass';
         if (!clear) break;
       }
-      for (const k of clear ? fine.filter((x) => x > s.n && x !== n) : []) {
-        clear = !blocked(await check(ask(table, k)));
+      for (const k of clear ? t.steps.map((x) => x.n).filter((x) => x > s.n && x !== n) : []) {
+        // 退开以前就放不进的，不怪退开；查过的引擎马上就回
+        clear = !blocked(await check(ask(table, k))) || blocked(await check(ask(t, k)));
         if (!clear) break;
       }
       if (clear) return { step: s.n, mm };
