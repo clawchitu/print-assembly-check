@@ -31,18 +31,18 @@ WORDS = {
 }
 
 
-def _engine() -> str:
+def engine(names: list[str]) -> str:
     """The version, and what the code and the kernel say that a result depends on: between two releases they change too."""
     here = Path(__file__).parent
     said = hashlib.sha256()
-    for name in ("features.py", "geom.py", "holes.py", "reading.py"):
+    for name in names:
         said.update((here / name).read_bytes())
     said.update(repr(sorted({(d.name, d.version) for n in ("build123d", "cadquery-ocp", "cadquery-ocp-novtk")
                              for d in distributions(name=n)})).encode())
     return f"{__version__}+{said.hexdigest()[:8]}"
 
 
-ENGINE = _engine()
+ENGINE = engine(["features.py", "geom.py", "holes.py", "reading.py"])
 
 
 def refers_to_files(data: bytes) -> bool:
@@ -118,19 +118,36 @@ def mesh(shape) -> tuple[bytes, dict]:
     return glb, {"triangles": len(index), "faces": [[int(a), int(n)] for a, n in zip(first, count)]}
 
 
-def _serve(pipe) -> None:
+class Stopped(Exception):
+    """Nobody waits for the answer any more."""
+
+
+def _do(what: str, *args):
+    if what == "part":
+        return read(*args)
+    from . import onestep
+    try:
+        return getattr(onestep, what)(*args)            # check, bundle
+    except Exception as exc:  # noqa: BLE001 - a ValueError: what the page wrote does not go together. Another one is ours
+        from .text import reason
+        return (ValueError if isinstance(exc, ValueError) else RuntimeError)(reason(exc))
+
+
+def _serve(pipe, for_checks: bool = False) -> None:
     import os
     import signal
     signal.signal(signal.SIGINT, signal.SIG_IGN)        # Ctrl-C is for the one who started us; it ends us too
     os.dup2(2, 1)                                       # the kernel prints what it thinks of a file
     try:
         from . import features  # noqa: F401 - takes seconds: now, not when the first file is waiting
+        if for_checks:
+            from . import engine, onestep, report  # noqa: F401
         pipe.send("ready")
         while True:
-            step, sha, limit = pipe.recv()
+            what, args, limit = pipe.recv()
             if hasattr(signal, "alarm"):
                 signal.alarm(math.ceil(limit) + 5)      # when nobody is left to stop us; it works inside the kernel too
-            pipe.send(read(Path(step), sha))
+            pipe.send(_do(what, *args))
             if hasattr(signal, "alarm"):
                 signal.alarm(0)
     except (EOFError, BrokenPipeError):
@@ -138,29 +155,37 @@ def _serve(pipe) -> None:
 
 
 class Reader:
-    """A process that reads files one after the other, and is replaced when it hangs or dies. For one thread at a time."""
+    """A process that reads files one after the other, or checks steps, and is replaced when it hangs or dies. For one thread at a time."""
 
-    def __init__(self):
+    def __init__(self, for_checks: bool = False):
+        self.for_checks = for_checks
         self.process = None
         self.pipe = None
 
     def start(self) -> None:
         here, there = mp.get_context("spawn").Pipe()
-        self.process = mp.get_context("spawn").Process(target=_serve, args=(there,), daemon=True)
+        self.process = mp.get_context("spawn").Process(target=_serve, args=(there, self.for_checks), daemon=True)
         self.process.start()
         there.close()                                   # so that its end of the pipe closes with it
         self.pipe = here
 
     def read(self, step: Path, sha: str, limit: float) -> tuple[dict, bytes | None]:
-        """TimeoutError: it took longer than `limit` seconds. ChildProcessError: the kernel crashed."""
+        return self.ask("part", (step, sha), limit)
+
+    def ask(self, what: str, args: tuple, limit: float, stop=lambda: False):
+        """TimeoutError: it took longer than `limit` seconds. ChildProcessError: the kernel crashed. Stopped: `stop` said so."""
         if self.process is None or not self.process.is_alive():
             self.start()
         try:
             until = time.monotonic() + limit
-            self.pipe.send((str(step), sha, limit))
+            self.pipe.send((what, args, limit))
             while True:
-                if not self.pipe.poll(max(0.0, until - time.monotonic())):
-                    raise TimeoutError
+                while not self.pipe.poll(max(0.0, min(0.1, until - time.monotonic()))):
+                    if stop():
+                        self.stop()
+                        raise Stopped
+                    if time.monotonic() >= until:
+                        raise TimeoutError
                 if (got := self.pipe.recv()) != "ready":
                     return got
         except (EOFError, OSError) as exc:

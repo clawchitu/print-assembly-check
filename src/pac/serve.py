@@ -24,26 +24,37 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from .checking import Checks
 from .features import SCHEMA as FEATURES
 from .reading import SCHEMA as PART
 from .reading import ENGINE, Reader
 from .store import home, write
-from .text import one_line
+from .table import PartsMissing, Table, TableError
+from .text import deeper, no_twins, one_line
 
 HOST = "127.0.0.1"
 MAX_BYTES = 100 * 1024 * 1024       # of one file; estimated: the largest part of the arm has 0.5 MB
+MAX_TABLE = 5 * 1024 * 1024         # bytes of a table
 MAX_WAITING = 200                   # files that wait to be read
 READERS = 3                         # files that are read at the same time; each takes about 400 MB
 LIMIT = 120.0                       # seconds for one file
 IDLE = 30.0                         # seconds without a byte before a connection is given up
 LEFT_OVER = 24 * 3600               # seconds after which half a file is nobody's any more
 PAGE = Path(__file__).with_name("serve_page.html")
+ROOT = Path(__file__).parents[2]    # of the repository, when it runs from there
+SITE = ROOT / "web" / "dist"        # the pages of web/, when somebody built them (npm run build)
+KINDS = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8",
+         ".glb": "model/gltf-binary", ".png": "image/png", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".md": "text/plain; charset=utf-8"}
+OURS = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'"
+THEIRS = ("default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; "
+          "connect-src 'self' blob: data:; worker-src 'self' blob:")
+SAMPLES = {"walle_step14": ROOT / "fixtures" / "walle_step14"}
 
 
 class Refused(Exception):
-    def __init__(self, status: int, text: str):
+    def __init__(self, status: int, text: str, **more):
         super().__init__(text)
-        self.status = status
+        self.status, self.more = status, more
 
 
 class Work:
@@ -71,6 +82,7 @@ class Work:
         self.waiting: queue.Queue = queue.Queue()
         self.readers = [Reader() for _ in range(readers)]
         self.closed = False
+        self.checks = Checks(folder)
         self.threads = [threading.Thread(target=self._run, args=(r,), daemon=True) for r in self.readers]
         for t in self.threads:
             t.start()
@@ -151,8 +163,22 @@ class Work:
                 job |= {"status": "failed" if error else "done", "error": error, "seconds": round(time.monotonic() - job["started"], 1)}
         reader.stop()
 
+    def table(self, raw) -> Table:
+        """What the page has laid out, with what was found out about its files."""
+        return Table(raw, {f: self.part(f) for f in Table.files(raw) if re.fullmatch("[0-9a-f]{64}", f)})
+
+    def sample(self, name: str) -> dict | None:
+        """The jobs that read the parts of a sample, and its table."""
+        try:
+            table = json.loads((SAMPLES[name] / "table.json").read_bytes())
+            files = {p.name: p.read_bytes() for p in SAMPLES[name].glob("*.step")}
+        except (KeyError, OSError):
+            return None
+        return {"jobs": [self.add(n, lambda piece, data=data: piece(data)) for n, data in sorted(files.items())], "table": table}
+
     def close(self) -> None:
         self.closed = True
+        self.checks.close()
         for _ in self.threads:
             self.waiting.put(None)
         for r in self.readers:
@@ -165,8 +191,11 @@ class Server(ThreadingHTTPServer):
     daemon_threads = True
     request_queue_size = 128        # a page asks about all its files at once; the usual 5 turns some of them away
 
-    def __init__(self, work: Work, port: int = 0):
+    def __init__(self, work: Work, port: int = 0, site: Path | None = None):
         self.work, self.key = work, secrets.token_urlsafe(32)
+        # looked up by name, never put together from what a request says; read again each time, somebody may build anew
+        self.site = {"/" + p.relative_to(site).as_posix(): p for p in site.rglob("*") if p.is_file() and not p.is_symlink() and p.suffix in KINDS} if site else {}
+        self.start = "/upload" if "/index.html" in self.site else "/"
         super().__init__((HOST, port), Handler)
 
     @property
@@ -175,7 +204,7 @@ class Server(ThreadingHTTPServer):
 
     @property
     def address(self) -> str:
-        return f"http://{HOST}:{self.port}/#key={self.key}"
+        return f"http://{HOST}:{self.port}{self.start}#key={self.key}"
 
     def handle_error(self, request, client_address) -> None:
         pass                        # the browser went away in the middle of something
@@ -205,7 +234,7 @@ class Handler(BaseHTTPRequestHandler):
             what(url)
         except Refused as exc:
             self.close_connection = True        # what else was sent is not read
-            self._send(exc.status, {"error": str(exc)})
+            self._send(exc.status, {"error": str(exc)} | exc.more)
         except OSError as exc:
             self.close_connection = True
             self._send(500, {"error": f"读写不了：{exc.strerror or type(exc).__name__}"})
@@ -217,21 +246,34 @@ class Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         if origin is not None and origin.lower() not in {f"http://{h}" for h in here}:
             raise Refused(403, "别的网页不能用这个服务")
-        if self.command == "GET" and url.path == "/":
-            return                              # the empty page: it has the key from the address and gets everything with it
+        if self.command == "GET" and self._page(url.path):
+            return                              # an empty page: it has the key from the address and gets everything with it
         said = self.headers.get("X-Pac-Key", "")
         if not hmac.compare_digest(said.encode("utf-8", "replace"), self.server.key.encode()):
             raise Refused(401, "口令不对：用终端里那个完整的地址打开")
 
+    def _page(self, path: str) -> Path | None:
+        """The file for an address that anybody may see: nothing of the user is in there."""
+        site = self.server.site
+        if path == self.server.start:
+            return PAGE
+        if not site or path.startswith("/api/") or path == "/api":
+            return None
+        return site.get(path) or (site["/index.html"] if Path(path).suffix not in KINDS else None)         # the pages know their own addresses
+
     def _get(self, url) -> None:
         work, path = self.server.work, url.path
-        if path == "/":
-            return self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+        if page := self._page(path):
+            return self._send(200, page.read_bytes(), KINDS[page.suffix], OURS if page == PAGE else THEIRS)
         if path == "/api/state":
             return self._send(200, {"engine": ENGINE, "part_schema": PART, "features_schema": FEATURES, "max_bytes": MAX_BYTES})
         if m := re.fullmatch(r"/api/jobs/([0-9a-f]{16})", path):
-            if job := work.job(m[1]):
+            if job := work.job(m[1]) or work.checks.job(m[1]):
                 return self._send(200, job)
+        if (m := re.fullmatch(r"/api/checks/([0-9a-f]{64})", path)) and (found := work.checks.result(m[1])):
+            return self._send(200, found)
+        if (m := re.fullmatch(r"/api/packages/([0-9a-f]{64})\.zip", path)) and (data := work.checks.zip(m[1])):
+            return self._send(200, data, "application/zip")
         if m := re.fullmatch(r"/api/parts/([0-9a-f]{64})(/mesh\.glb)?", path):
             if part := work.part(m[1]):
                 if not m[2]:
@@ -240,20 +282,65 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, glb, "model/gltf-binary")
         raise Refused(404, "没有这个")
 
+    def _length(self, most: int) -> int:
+        length = self.headers.get("Content-Length", "")
+        if "Transfer-Encoding" in self.headers or not re.fullmatch(r"\d{1,12}", length):
+            raise Refused(411, "没说文件有多大")
+        if not 0 < int(length) <= most:
+            raise Refused(413, f"内容是空的，或者超过 {most // 1024 // 1024} MB")
+        return int(length)
+
+    def _json(self, keys: set[str]) -> dict:
+        data = self.rfile.read(self._length(MAX_TABLE))
+
+        def no(x):
+            raise ValueError(x)
+        try:
+            out = json.loads(data.decode("utf-8"), object_pairs_hook=no_twins, parse_constant=no)
+            json.dumps(out, ensure_ascii=False).encode("utf-8")         # half a character could not be written down
+        except (ValueError, RecursionError) as exc:
+            raise Refused(400, "内容不是能用的 JSON") from exc
+        if not isinstance(out, dict) or deeper(out, 40) or not {"table"} <= set(out) <= keys:
+            raise Refused(400, f"内容要是一个对象，里面有 {'、'.join(sorted(keys))}")
+        return out
+
+    def _ask(self, url) -> None:
+        work = self.server.work
+        whole, look = url.path == "/api/packages", url.path == "/api/tables"
+        said = self._json({"table"} if whole or look else {"table", "step", "lane"})
+        step, lane = said.get("step"), said.get("lane")
+        if not whole and not look and (not isinstance(step, str) or not 0 < len(step) <= 64) or lane is not None and (not isinstance(lane, str) or len(lane) > 100):
+            raise Refused(400, "step 要写查第几步；lane 可以不写，写了要是 100 个字以内的文字")
+        try:
+            if look:
+                return self._send(200, {"steps": work.checks.look(work.table(said["table"]))})
+            job = work.checks.ask(work.table(said["table"]), step, lane)
+        except PartsMissing as exc:
+            raise Refused(409, str(exc), parts=exc.files) from exc
+        except TableError as exc:
+            raise Refused(400, str(exc)) from exc
+        if job is None:
+            raise Refused(429, "排队的太多了，等一会儿再查")
+        self._send(202, job)
+
     def _post(self, url) -> None:
+        work = self.server.work
+        if url.path in ("/api/checks", "/api/packages", "/api/tables"):
+            return self._ask(url)
+        if m := re.fullmatch(r"/api/jobs/([0-9a-f]{16})/cancel", url.path):
+            if job := work.checks.cancel(m[1]):
+                return self._send(200, job)
+        if (m := re.fullmatch(r"/api/samples/([a-z0-9_]{1,40})", url.path)) and (sample := work.sample(m[1])):
+            return self._send(202, sample)
         if url.path != "/api/parts":
             raise Refused(404, "没有这个")
         name = one_line((parse_qs(url.query).get("name") or [""])[0])[:200]
         if not name.lower().endswith((".step", ".stp")):
             raise Refused(415, "只收 STEP 文件（.step、.stp）")
-        length = self.headers.get("Content-Length", "")
-        if "Transfer-Encoding" in self.headers or not re.fullmatch(r"\d{1,12}", length):
-            raise Refused(411, "没说文件有多大")
-        if not 0 < int(length) <= MAX_BYTES:
-            raise Refused(413, f"文件是空的，或者超过 {MAX_BYTES // 1024 // 1024} MB")
+        length = self._length(MAX_BYTES)
 
         def take(piece) -> None:
-            left = int(length)
+            left = length
             while left:
                 data = self.rfile.read(min(left, 1024 * 1024))
                 if not data:
@@ -262,12 +349,12 @@ class Handler(BaseHTTPRequestHandler):
                 piece(data)
         self._send(202, self.server.work.add(name, take))
 
-    def _send(self, status: int, body: dict | bytes, kind: str = "application/json; charset=utf-8") -> None:
+    def _send(self, status: int, body: dict | bytes, kind: str = "application/json; charset=utf-8", may: str = OURS) -> None:
         data = body if isinstance(body, bytes) else json.dumps({k: v for k, v in body.items() if k != "started"}, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         for k, v in {"Content-Type": kind, "Content-Length": str(len(data)), "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
                      "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY", "Cross-Origin-Resource-Policy": "same-origin",
-                     "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"}.items():
+                     "Content-Security-Policy": f"{may}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"}.items():
             self.send_header(k, v)
         if self.close_connection:
             self.send_header("Connection", "close")
@@ -279,7 +366,7 @@ def run(folder: str | None = None, port: int = 0, open_page: bool = True) -> int
     where = Path(folder).expanduser() if folder else home() / "serve"
     work = Work(where)
     try:
-        server = Server(work, port)
+        server = Server(work, port, SITE if (SITE / "index.html").is_file() else None)
     except OSError as exc:
         work.close()
         raise ValueError(f"{port} 这个端口用不了：{exc.strerror}") from exc

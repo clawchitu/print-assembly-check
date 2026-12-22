@@ -6,7 +6,7 @@ uv run pac serve            # 打开浏览器里的页面；--no-open 只给地�
 
 把 STEP 拖进页面，每个件几秒内出现：能转着看，能用的列出有几个孔、轴、平面（见 [features-format.md](features-format.md)），用不了的写原因。文件不出这台电脑。
 
-页面现在只看零件。拼装页（拖、吸附）用下面同一套接口。
+页面现在只看零件。拼装页（拖、吸附）用下面同一套接口；松手就查一步的接口见 [serve-check.md](serve-check.md)。
 
 ## 谁连得上
 

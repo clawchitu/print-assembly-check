@@ -297,7 +297,8 @@ class StepContext:
     def seat(self) -> float:
         """Height of the underside of the head: the topmost cylinder and what is as wide right under it, a washer drawn
         along with it. The top of the pin when it has no head. A shoulder further down, or a thin tip, is none."""
-        segments = sorted(self.segments, key=lambda s: s.z1, reverse=True)
+        # a washer and the shank under it may end at one height but for the last digit: the washer first, or it is overlooked
+        segments = sorted(self.segments, key=lambda s: (round(s.z1, 4), s.lo), reverse=True)
         spec = self.pkg.parts[self.moving].spec
         d = self.pkg.spec_dim(self.pkg.standard, spec, "diameter", f"standard_parts.{spec}")
         top = segments[0]
