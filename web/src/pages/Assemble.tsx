@@ -1,0 +1,226 @@
+// 拼装页：把零件拖到一起，孔对孔、面贴面吸上，一步一步记下来。
+// 现在只有样例零件，也还没接引擎：记下的每一步都是未查。网站上没有这个页面的入口。
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Stage } from '../assemble/Stage';
+import { ConfirmBar, HeldCard, StepCard } from '../assemble/StepCard';
+import type { Features } from '../assemble/features';
+import { firstTry, spread } from '../assemble/layout';
+import { type History, type Table, commit, letGo, record, redo, start, stepOf, tableOf, undo } from '../assemble/table';
+import { drawThumbs } from '../assemble/thumbs';
+import { countText } from '../assemble/words';
+import type { Finish } from '../model/interim';
+import type { ScenePart } from '../model/scene';
+import type { PartGeometry } from '../three/loader';
+import { loadPart, openEdges } from '../three/loader';
+import { StatusMark } from '../ui/StatusMark';
+import { Switch } from '../ui/Switch';
+import { Icon } from '../ui/icons';
+import { go, homePath } from '../route';
+import { Notice } from './Notice';
+import { type SamplePart, loadParts, meshUrl } from './source';
+import './assemble.css';
+
+const INSETS = { top: 40, right: 420, bottom: 110, left: 280 };
+const FINISH: Record<string, Finish> = { printed: 'printed', bought: 'bought', standard: 'steel' };
+const HOME: [number, number, number] = [0, 0, 0];
+
+export function Assemble() {
+  const narrow = !matchMedia('(min-width: 760px)').matches && innerWidth < 760;
+  const [parts, setParts] = useState<SamplePart[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    document.title = '拼装｜装配台';
+    if (!narrow) loadParts().then(setParts, () => setFailed(true));
+    return () => {
+      document.title = '装配台';
+    };
+  }, [narrow]);
+  if (narrow) return <Notice title="拼装要在电脑上做"><p>手机上可以看做好的检查报告。</p></Notice>;
+  if (failed) return <Notice title="零件取不到"><p>检查一下网络，再刷新这一页。</p></Notice>;
+  if (!parts) return <p className="pad muted" role="status">正在取零件…</p>;
+  return <Bench parts={parts} />;
+}
+
+function Bench({ parts: list }: { parts: SamplePart[] }) {
+  const parts = useMemo(() => list.map((p, i) => ({ id: `i${i + 1}`, ...p, features: p.features as Features })), [list]);
+  const nameOf = (id: string) => parts.find((p) => p.id === id)!.name;
+  const try1 = useMemo(() => firstTry(parts), [parts]);
+  const [history, setHistory] = useState<History>(() => start(tableOf(spread(parts, try1?.id))));
+  /** 拖到一半的样子 */
+  const [live, setLive] = useState<Table | null>(null);
+  const table = live ?? history.now;
+  const { held, steps } = table;
+
+  // ───────── 模型 ─────────
+  const [geometry, setGeometry] = useState<Map<string, PartGeometry> | null>(null);
+  const [lost, setLost] = useState(false);
+  const [thumbs, setThumbs] = useState<Record<string, string> | null>(null);
+  const [scene, setScene] = useState<ScenePart[]>([]);
+  useEffect(() => {
+    let on = true;
+    Promise.all(parts.map(async (p) => [p.mesh, await loadPart(meshUrl(p.mesh))] as const)).then(async (all) => {
+      if (!on) return;
+      const got = new Map(all);
+      const ready = parts.map((p): ScenePart => ({
+        name: p.id, label: p.name, mesh: p.mesh, closed: openEdges(got.get(p.mesh)!.idx) === 0, finish: FINISH[p.kind] ?? 'printed',
+        role: 'plain', about: false, offset: HOME, from: null, isNew: false, explode: HOME,
+      }));
+      setScene(ready);
+      setGeometry(got);
+      const pics = await drawThumbs(ready.map((part) => ({ part, g: got.get(part.mesh)! })));
+      if (on) setThumbs(pics);
+    }, () => on && setLost(true));
+    return () => {
+      on = false;
+    };
+  }, [parts]);
+
+  // ───────── 做一件事 ─────────
+  const [picked, pick] = useState<string | null>(null);
+  const [say, setSay] = useState('');
+  const [busy, setBusy] = useState(0);
+  /** 选着看的那一步，默认是刚记的 */
+  const [open, setOpen] = useState<number | null>(null);
+  const put = (t: Table, words = '') => {
+    setLive(null);
+    setBusy(0);
+    setHistory((h) => commit(h, t));
+    if (words) setSay(words);
+  };
+  const told = (t: Table) => `吸上了：${nameOf(t.held!.id)} 对上 ${nameOf(t.held!.mates[0].to.instance)}`;
+  const drop = (t: Table) => put(t, t.held && (!history.now.held || t.held.mates.length !== history.now.held.mates.length) ? told(t) : '');
+  const keep = () => {
+    if (!table.held) return;
+    const n = steps.length + 1;
+    put(record(table), `第 ${n} 步记下了，还没查`);
+    setOpen(n);
+    pick(null);
+  };
+  const release = () => {
+    if (!table.held) return;
+    put(letGo(table), '松开了，回到原来的地方');
+  };
+  const back = () => {
+    setLive(null);
+    setHistory(undo);
+    setSay('撤销了');
+    setOpen(null);
+  };
+  const again = () => {
+    setLive(null);
+    setHistory(redo);
+    setSay('重做了');
+    setOpen(null);
+  };
+
+  // 手里还拖着的时候不收这几个键：松手时会把它们改的盖掉
+  const act = { keep, release, back, again, busy: !!live };
+  const keys = useRef(act);
+  keys.current = act;
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const k = keys.current;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (k.busy) return;
+        return e.shiftKey ? k.again() : k.back();
+      }
+      if (k.busy || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+      // 焦点在别的按钮上时，回车是按那个按钮
+      if (e.key === 'Enter' && !(e.target as Element).closest?.('button, a, input')) k.keep();
+      if (e.key === 'Escape') k.release();
+    };
+    addEventListener('keydown', key);
+    return () => removeEventListener('keydown', key);
+  }, []);
+
+  // ───────── 剖面 ─────────
+  // 吸到孔上自动沿轴线切开；人当场关掉就听人的，松开或记下以后回到原来的开关
+  const [section, setSection] = useState(false);
+  const [refused, refuse] = useState(false);
+  const inHole = held?.mates[0].kind === 'coaxial';
+  useEffect(() => refuse(false), [inHole]);
+  const cut = inHole ? !refused : section;
+
+  const status = (id: string) => {
+    const s = stepOf(table, id);
+    if (held?.id === id) return <span className="now">{live ? '吸上了，松手停在这' : '吸上了'}</span>;
+    if (s) return <span className="unchecked"><StatusMark mark="unchecked" size={14} />第 {s.n} 步　未查</span>;
+    const base = steps.find((q) => q.mates.some((m) => m.to.instance === id));
+    return <span className="muted">{base ? '别的件装在它上面' : '在台上'}</span>;
+  };
+  const shown = steps.find((s) => s.n === (open ?? steps.length));
+  return (
+    // 用鼠标点过的按钮不留着焦点：接着按回车是「记下」，不是再点它一次
+    <main className="assemble" onClick={(e) => e.detail > 0 && (document.activeElement as HTMLElement | null)?.blur()}>
+      {lost ? (
+        <Notice title="零件模型取不到"><p>检查一下网络，再刷新这一页。</p></Notice>
+      ) : (
+        <Stage
+          table={table} parts={scene} geometry={geometry} insets={INSETS} section={cut}
+          picked={picked} onPick={pick} onLive={setLive} onDrop={drop}
+          onBusy={() => { setBusy((n) => n + 1); setSay('先把这一步记下来，或者松开'); }}
+          hint={try1 && !steps.length && !held && !picked && geometry ? { id: try1.id, text: '　拖它去对孔' } : null}
+        />
+      )}
+      {!geometry && !lost && <p className="as-wait muted" role="status">正在取模型…</p>}
+
+      <header className="card as-head">
+        <div>
+          <button className="icon-btn" aria-label="回入口" onClick={() => go(homePath())}><Icon name="back" size={20} /></button>
+          <h1>样例零件</h1>
+        </div>
+        <p className="as-state">{steps.length ? `拼了 ${steps.length} 步，都没查` : '还没拼'}</p>
+      </header>
+
+      <aside className="card as-parts" aria-label="零件">
+        <h2>零件</h2>
+        <ul>
+          {parts.map((p) => {
+            return (
+              <li key={p.id} className={picked === p.id || held?.id === p.id ? 'on' : undefined}>
+                {thumbs?.[p.id] ? <img src={thumbs[p.id]} width="36" height="36" alt="" /> : <span className="no-pic" aria-hidden="true" />}
+                <div>
+                  <p title={p.name}>{p.name}</p>
+                  <p className="small">{status(p.id)}</p>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </aside>
+
+      <aside className="card as-side" aria-label={held ? '这一步' : shown ? `第 ${shown.n} 步` : '怎么拼'}>
+        {held && <HeldCard table={table} nameOf={nameOf} onChange={(t) => !live && put(t)} />}
+        {!held && shown && <StepCard table={table} step={shown} nameOf={nameOf} onUndo={history.now === table && shown.n === steps.length && history.past.at(-1)?.steps.length === shown.n - 1 ? back : undefined} />}
+        {!held && !shown && (
+          <div className="as-body">
+            <p>{try1 ? <>先试试：把 <b>{nameOf(try1.id)}</b> 拖到 <b>{nameOf(try1.base)}</b> 的孔上。</> : '拖一个件靠近另一个件。'}孔对孔、面贴面会自动吸上。</p>
+            <p className="small muted">{countText(parts.map((p) => p.features))}</p>
+            <p className="small muted">按住空处是转，滚轮放大。</p>
+          </div>
+        )}
+      </aside>
+      {held && !live && <ConfirmBar key={busy} table={table} shake={busy > 0} onKeep={keep} onRelease={release} />}
+
+      <footer className="card as-bar">
+        <button className="btn" disabled={!!live || !history.past.length} onClick={back}><Icon name="undo" />撤销</button>
+        <button className="btn" disabled={!!live || !history.next.length} onClick={again}><Icon name="redo" />重做</button>
+        <ol className="as-rail" aria-label="拼了哪几步">
+          {steps.map((s) => (
+            <li key={s.n}>
+              <button className={!held && shown === s ? 'on' : undefined} aria-current={!held && shown === s ? 'step' : undefined} onClick={() => setOpen(s.n)}>
+                <StatusMark mark="unchecked" />
+                <span>{s.n}　{nameOf(s.id)}</span>
+                <span className="sr-only">，未查</span>
+              </button>
+            </li>
+          ))}
+          <li className="next small">{held ? '这一步还没记' : '拖下一个件'}</li>
+        </ol>
+        <Switch on={cut} onChange={(v) => (inHole ? refuse(!v) : setSection(v))}>剖面</Switch>
+      </footer>
+      <p className="sr-only" role="status" aria-live="polite">{say}</p>
+    </main>
+  );
+}
