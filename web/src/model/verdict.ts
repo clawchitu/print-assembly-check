@@ -1,15 +1,19 @@
 // 一句话结论和按类拆开的数。
-import { type Mark, type Model, issuesOf, markOf, severity } from './model';
+import { type Mark, type Model, failText, issuesOf, markOf, severity } from './model';
 
 export interface Tally {
   mark: Mark;
   n: number;
+  /** 页面不认识的那一类，引擎怎么叫它 */
+  label?: string;
 }
 
 export function tally(m: Model, step: number): Tally[] {
   const n = new Map<Mark, number>();
-  for (const i of issuesOf(m, step)) n.set(markOf(i), (n.get(markOf(i)) ?? 0) + 1);
-  return [...n].map(([mark, k]) => ({ mark, n: k })).sort((a, b) => severity(a.mark) - severity(b.mark));
+  const all = issuesOf(m, step);
+  for (const i of all) n.set(markOf(i), (n.get(markOf(i)) ?? 0) + 1);
+  const odd = [...new Set(all.filter((i) => i.category === 'other').map(failText))];
+  return [...n].map(([mark, k]): Tally => ({ mark, n: k, ...(mark === 'other' && odd.length === 1 && { label: odd[0] }) })).sort((a, b) => severity(a.mark) - severity(b.mark));
 }
 
 /** 整套按步数：每一步算最重的那一类，加起来等于总步数 */

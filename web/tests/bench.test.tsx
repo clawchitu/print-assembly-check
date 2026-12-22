@@ -46,7 +46,7 @@ describe('只查了一个动作', () => {
     expect(c.querySelector('[data-step="14"]')!.getAttribute('aria-label')).toMatch(/未查$/);
     expect(c.querySelector('.rail-sum')!.textContent).not.toContain('通过');
     expect(c.querySelector('.verdict')!.textContent).toContain('已查的都通过（只查了动作 2）');
-    expect(c.querySelector('.action-note')!.textContent).toContain('还没查全：动作 1、3 没查');
+    expect(c.querySelector('.action-note')!.textContent).toContain('还有没查的：动作 1、3 没查');
   });
   it('有不通过时也写', () => expect(headline(buildModel(only('原样', '14b')), 14)).toBe('难装（只查了动作 2）'));
 });
@@ -170,7 +170,7 @@ describe('第 1 轮', () => {
   it('动作通过时，这一步没查的也要说', () => {
     const c = show(structuredClone(sampleBundle('试改 A')));
     fireEvent.click([...c.querySelectorAll('[role="tab"]')].find((t) => t.textContent!.includes('动作 2'))!);
-    expect(c.querySelector('.action-note')!.textContent).toMatch(/仍是不通过.+还没查全.+未查/);
+    expect(c.querySelector('.action-note')!.textContent).toMatch(/仍是不通过.+还有没查的.+未查/);
   });
   it('同一步两根销，只有第一根有图：看第二根时不给图', async () => {
     const b: any = structuredClone(sampleBundle('原样'));

@@ -15,6 +15,8 @@ export interface RawItem {
   summary: string;
   details?: Record<string, any>;
   category?: string | null;
+  /** 引擎给的叫法，页面还不认识的类别照它写 */
+  category_zh?: string | null;
   /** 没查的原因；查过的是 null */
   reason?: string | null;
   suggestions?: { kind: string; text: string; verified?: boolean }[];
@@ -102,6 +104,8 @@ export interface Quantity {
 }
 
 export interface RawStep {
+  /** 靠哪一步对位 */
+  aligned_by?: string | string[] | null;
   id: string;
   action: string;
   part?: string;
@@ -138,5 +142,5 @@ export interface Bundle {
   assembly: RawAssembly;
   meshes: MeshMap;
   /** 样例表里的版本名；按编号打开的没有 */
-  version?: { name: string; note?: string };
+  version?: { name: string; note?: string; fixing?: string };
 }

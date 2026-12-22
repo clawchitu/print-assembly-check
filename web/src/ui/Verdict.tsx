@@ -1,5 +1,5 @@
 import { type Mark, type Model, MARK_LABEL, severity, uncheckedSteps } from '../model/model';
-import { agreedText, changeText } from '../model/requirements';
+import { agreedShort, agreedText, changeText } from '../model/requirements';
 import { KIND_LABEL, KIND_MARK, countKinds, hasOverview, overviewOf } from '../model/overview';
 import { type Tally, headline, tally } from '../model/verdict';
 import { StatusMark } from './StatusMark';
@@ -11,7 +11,7 @@ export function Tallies({ list, unit = '', size = 20 }: { list: Tally[]; unit?: 
       {list.map((t) => (
         <span key={t.mark} className={t.mark === 'unchecked' ? 'tally muted' : 'tally'}>
           <StatusMark mark={t.mark} size={size} />
-          {MARK_LABEL[t.mark]} {t.n}
+          {t.label ?? MARK_LABEL[t.mark]} {t.n}
           {unit}
         </span>
       ))}
@@ -19,11 +19,17 @@ export function Tallies({ list, unit = '', size = 20 }: { list: Tally[]; unit?: 
   );
 }
 
+/** 资料有错的样例：写在结论前面，别让人照着去改零件 */
+export function Fixing({ text, size = 20 }: { text: string; size?: number }) {
+  return text ? <p className="verdict-fixing" role="note"><StatusMark mark="unchecked" size={size} />{text}</p> : null;
+}
+
 /** 一句结论 + 按类拆开的数 + 其余几步没查。两段一样大：没查的和查出来的一样要紧。 */
 /** alone：地方小，别的步骤怎么样不写，总览里有 */
 export function Verdict({ model, step, size = 20, showStep = true, alone = false }: { model: Model; step: number; size?: number; showStep?: boolean; alone?: boolean }) {
   return (
     <div className="verdict">
+      <Fixing text={model.fixing} size={size} />
       <p className="verdict-line">
         {showStep && <b>第 {step} 步</b>}
         <span>{headline(model, step)}</span>
@@ -64,6 +70,7 @@ export function Whole({ model, except, size = 20 }: { model: Model; except?: num
 export function WholeVerdict({ model, size = 20 }: { model: Model; size?: number }) {
   return (
     <div className="verdict">
+      <Fixing text={model.fixing} size={size} />
       <Whole model={model} size={size} />
       <Caveats model={model} />
     </div>
@@ -105,10 +112,15 @@ export function OtherSteps({ model, step, size = 20 }: { model: Model; step: num
   );
 }
 
-/** 要求确认过没有。没锁定的和没查的一样要紧，带同一个记号，不写成灰字 */
+/** 要求确认过没有。没锁定的和没查的一样要紧，带同一个记号，不写成灰字。平时只有一行短的，点开看全文 */
 export function Agreed({ model, size = 20 }: { model: Model; size?: number }) {
   const locked = model.agreed.state === 'locked';
-  return <p className={locked ? 'verdict-base muted' : 'verdict-base'}>{!locked && <StatusMark mark="unchecked" size={size} />}<span>{agreedText(model)}</span></p>;
+  return (
+    <details className={locked ? 'verdict-base muted' : 'verdict-base'}>
+      <summary>{!locked && <StatusMark mark="unchecked" size={size} />}{agreedShort(model)}</summary>
+      <p>{agreedText(model)}。</p>
+    </details>
+  );
 }
 
 export function Coverage({ model, step, size = 20 }: { model: Model; step: number; size?: number }) {

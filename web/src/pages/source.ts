@@ -7,6 +7,8 @@ export interface Sample {
   id: string;
   name: string;
   note?: string;
+  /** 资料有错、正在更正的样例，写给看的人的那句话 */
+  fixing?: string;
 }
 export type LoadFail = 'bad_id' | 'not_found' | 'broken' | 'offline';
 export class LoadError extends Error {

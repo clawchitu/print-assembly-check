@@ -203,6 +203,11 @@ export function askedOf(m: Model, refs: string[]): string[] {
   return [...(bought.length ? [`- 买来的件和标准件，形状和尺寸不能改：${bought.join('、')}`] : []), ...rest];
 }
 
+/** 一行放得下的短说法，全文是 agreedText */
+export function agreedShort(m: Model): string {
+  const { state, changes } = m.agreed;
+  return { locked: '要求已锁定', changed: `要求改了 ${changes.length} 处，没重新确认`, invalid: '要求的确认记录坏了', none: '要求没人确认' }[state];
+}
 /** 要求有没有人确认过，页面上怎么说。没确认、变过、记录坏了，都不能让人以为整套通过了 */
 export function agreedText(m: Model): string {
   const { state, by, at, changes } = m.agreed;

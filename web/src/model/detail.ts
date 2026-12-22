@@ -1,5 +1,6 @@
 // 一条问题展开以后写什么：正文、办法、还不知道的、证据。
 // 只搬报告里的数和话；没有的不写，不替引擎下结论。
+import { callAll, fastenerOf } from './fastener';
 import { type Issue, type Model, forHumans, partLabel, tidy } from './model';
 import { same } from './words';
 
@@ -69,7 +70,8 @@ export function entryLayer(m: Model, l: any): { seen: boolean; moving: boolean; 
 export const sameStepItem = (m: Model, issue: Issue, check: string) =>
   m.issues.find((i) => i.raw.step === issue.raw.step && i.check === check);
 
-export function detailOf(m: Model, issue: Issue): Detail {
+export const detailOf = (m: Model, issue: Issue): Detail => callAll(m.bundle.assembly, fastenerOf(m.bundle.assembly, m.actions.find((a) => a.raw.id === issue.raw.step)?.raw), detailOfRaw(m, issue));
+function detailOfRaw(m: Model, issue: Issue): Detail {
   const d = issue.raw.details ?? {};
   const out: Detail = { body: [{ text: issue.summary }], short: '', remedies: [], noRemedy: [], unknown: issue.unknowns.join('；'), evidence: evidenceOf(m, issue) };
   if (issue.status === 'unchecked') {
@@ -139,7 +141,8 @@ const stripParen = (s: string) => String(s ?? '').replace(/（.*?）/g, '');
 // ───────── 证据 ─────────
 
 /** 数、判的时候用的界限和界限的来历。界限凭什么是这个数，和数本身一样要紧 */
-export function evidenceOf(m: Model, issue: Issue): Evidence | null {
+export const evidenceOf = (m: Model, issue: Issue): Evidence | null => callAll(m.bundle.assembly, fastenerOf(m.bundle.assembly, m.actions.find((a) => a.raw.id === issue.raw.step)?.raw), evidenceOfRaw(m, issue));
+function evidenceOfRaw(m: Model, issue: Issue): Evidence | null {
   const e = tableOf(m, issue) ?? numbersTable(m, issue);
   const limits = (issue.raw.limits ?? []).map((l) => {
     const why = [l.basis_zh && forHumans(m.bundle, l.basis_zh), l.looser_than_default && '比引擎默认的松'].filter(Boolean).join('，');

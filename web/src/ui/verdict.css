@@ -23,10 +23,17 @@
   gap: 6px;
   white-space: nowrap;
 }
+.verdict-fixing {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-weight: 700;
+}
+.verdict-fixing,
 .verdict-rest,
 .verdict-names,
 .verdict-changes,
-.verdict-base,
 .verdict-whole {
   flex-basis: 100%;
 }
@@ -44,13 +51,24 @@
   overflow: auto;
   font-weight: 400;
 }
-.verdict-base {
-  display: flex;
+.verdict-base summary {
+  display: inline-flex;
+  align-items: center;
   gap: 6px;
+  cursor: pointer;
+  text-decoration: underline dotted var(--muted);
+  text-underline-offset: 4px;
 }
-.verdict-base svg {
-  flex: none;
-  margin-top: 0.15em;
+.verdict-base summary::-webkit-details-marker {
+  display: none;
+}
+.verdict-base p {
+  margin: 2px 0 4px;
+  font-size: var(--fs-small);
+  font-weight: 400;
+}
+.verdict-base[open] {
+  flex-basis: 100%;
 }
 .verdict-problem {
   flex-basis: 100%;

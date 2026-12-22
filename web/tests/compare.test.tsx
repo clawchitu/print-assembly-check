@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { type Comparison, type Group, compareCoverage, pairText, readCompare } from '../src/model/compare';
+import { type Comparison, type Group, compareCoverage, coverageShort, pairText, readCompare } from '../src/model/compare';
 import { type Model, buildModel } from '../src/model/model';
 import { Compare } from '../src/pages/Compare';
 import { idFrom } from '../src/pages/Home';
@@ -117,6 +117,9 @@ describe('对比文件和报告对不上，不照着显示', () => {
 describe('对比页', () => {
   it('一边没查的，写清哪边没查、另一边怎么样', () => {
     expect(pairText(pair(pub('原样', '试改 B'), '14c.press'), A, B)).toMatch(/^原样不通过；试改 B 没查：/);
+  });
+  it('顶上只写一个数，哪几步点开看', () => {
+    expect(coverageShort(A, B)).toMatch(/^2[78] 步没查/);
   });
   it('查的步骤说得清', () => expect(compareCoverage(A, B)).toBe('两版都只查了第 14 步，其余 27 步未查'));
 

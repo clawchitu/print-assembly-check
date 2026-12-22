@@ -2,11 +2,12 @@
 import { interimPackageName } from './interim';
 import { writeOut } from './repeat';
 import { lotBase } from './lots';
+import { callIt, fastenerOf } from './fastener';
 import { laterText, plainWords } from './words';
 import type { Bundle, Change, PlanRow, RawAssembly, RawItem, RawStep } from './types';
 
-/** 引擎的四类，和它没归类的 */
-export type Category = 'cannot_assemble' | 'hard' | 'cannot_remove' | 'low_margin' | 'other';
+/** 引擎的五类，和页面还不认识的 */
+export type Category = 'cannot_assemble' | 'loose' | 'hard' | 'cannot_remove' | 'low_margin' | 'other';
 
 export type Status = 'pass' | 'fail' | 'unchecked';
 
@@ -77,6 +78,8 @@ export interface Model {
   version: string;
   versionNote: string;
   versionKnown: boolean;
+  /** 资料有错、正在更正的样例，写给看的人的那句话 */
+  fixing: string;
   issues: Issue[];
   actions: Action[];
   steps: Step[];
@@ -94,20 +97,23 @@ export interface Model {
 
 export const CATEGORY_LABEL: Record<Category, string> = {
   cannot_assemble: '装不上',
+  loose: '留不住',
   hard: '难装',
   cannot_remove: '拆不出',
   low_margin: '余量小',
   other: '不通过',
 };
+/** 这一条是哪一类不通过。页面不认识的类别照引擎的叫法 */
+export const failText = (i: Issue | null | undefined): string => (!i?.category ? '' : (i.category === 'other' && i.raw.category_zh) || CATEGORY_LABEL[i.category]);
 export const MARK_LABEL: Record<Mark, string> = { ...CATEGORY_LABEL, fail: '不通过', unchecked: '未查', pass: '通过' };
 
-const ORDER: Mark[] = ['cannot_assemble', 'other', 'fail', 'hard', 'cannot_remove', 'low_margin', 'unchecked', 'pass'];
+const ORDER: Mark[] = ['cannot_assemble', 'other', 'fail', 'loose', 'hard', 'cannot_remove', 'low_margin', 'unchecked', 'pass'];
 export const severity = (m: Mark) => ORDER.indexOf(m);
 export const markOf = (i: Issue): Mark => i.category ?? i.status;
 export const worst = (marks: Mark[]): Mark =>
   marks.reduce<Mark>((a, b) => (severity(b) < severity(a) ? b : a), marks.length ? 'pass' : 'unchecked');
 
-const CATEGORIES = new Map<unknown, Category>([['cannot_assemble', 'cannot_assemble'], ['hard_to_assemble', 'hard'], ['cannot_remove', 'cannot_remove'], ['low_margin', 'low_margin']]);
+const CATEGORIES = new Map<unknown, Category>([['cannot_assemble', 'cannot_assemble'], ['comes_loose', 'loose'], ['hard_to_assemble', 'hard'], ['cannot_remove', 'cannot_remove'], ['low_margin', 'low_margin']]);
 /** 哪种检查：问题号的最后一段。估的尺寸是 `stackup.<说明里起的名>`，最后一段是名字不是检查 */
 const checkOf = (id: string) => (id.startsWith('stackup.') ? 'stackup' : (id.split('.').pop() ?? id));
 
@@ -310,8 +316,11 @@ export function buildModel(given: Bundle): Model {
   }
 
   const issues = report.items.map((item): Issue => {
+    const kind = fastenerOf(assembly, actionSteps.find((s) => s.id === item.step));
+    const say = (text: string) => callIt(assembly, kind, forHumans(bundle, text, names));
+    const title = callIt(assembly, kind, item.title);
     const status = toStatus(item.status);
-    const [heading, ...rest] = item.title.split('：');
+    const [heading, ...rest] = title.split('：');
     const known = item.status === 'pass' || item.status === 'fail' || item.status === 'unchecked';
     return {
       id: item.id,
@@ -320,18 +329,18 @@ export function buildModel(given: Bundle): Model {
       category: status === 'fail' ? (CATEGORIES.get(item.category) ?? 'other') : null,
       step: stepOf(item.step, item.plan_step),
       action: places.get(item.step)?.n ?? 0,
-      title: item.title,
+      title,
       heading,
       sub: rest.join('：'),
-      summary: forHumans(bundle, item.summary, names),
+      summary: say(item.summary),
       reason:
         status !== 'unchecked' ? ''
         : !known ? '引擎给了一个这个页面不认识的结果，按未查算'
-        : forHumans(bundle, item.reason || item.summary.replace(/^未查：/, ''), names) || '引擎没写原因',
+        : say(item.reason || item.summary.replace(/^未查：/, '')) || '引擎没写原因',
       suggestions: item.suggestions
         ?.filter((s) => s.kind === 'no_reprint' || s.kind === 'change_model')
-        .map((s) => ({ kind: s.kind as Suggestion['kind'], text: forHumans(bundle, s.text, names), verified: s.verified })),
-      unknowns: (item.unknowns ?? []).map((t) => forHumans(bundle, t, names)),
+        .map((s) => ({ kind: s.kind as Suggestion['kind'], text: say(s.text), verified: s.verified })),
+      unknowns: (item.unknowns ?? []).map((t) => say(t)),
       raw: item,
     };
   });
@@ -347,6 +356,17 @@ export function buildModel(given: Bundle): Model {
     };
   });
 
+  // 结论里也这么叫
+  const sayIn = (r: PlanRow, text: string) => {
+    const own = actionSteps.filter((s) => s.action === 'insert' && (r.actions ?? []).includes(s.id));
+    const kinds = new Set(own.map((s) => fastenerOf(assembly, s)));
+    if (kinds.size === 1) return callIt(assembly, [...kinds][0], text);
+    // 几种都有的，只换得出是谁的那一句：「底板自攻 1 销的尺寸」
+    return own.reduce((t, s) => {
+      const name = partLabel(bundle, s.part!);
+      return fastenerOf(assembly, s) ? t.replaceAll(`${name}销`, `${name}${fastenerOf(assembly, s)}`).replaceAll(`${name} 销`, `${name} ${fastenerOf(assembly, s)}`) : t;
+    }, text);
+  };
   const withItems = new Set(issues.map((i) => i.step));
   const plan = (report.plan?.steps ?? []).map((r) => ({
     n: numbers.get(r.id)!,
@@ -354,7 +374,7 @@ export function buildModel(given: Bundle): Model {
     name: isDropped(report, r) ? '确认过的步骤，说明里没有了' : nameOf(r, report.plan?.known) || '没写名称',
     desc: r.desc ?? '',
     // 有结果、但条条都没查的，结论里已经说了没查什么
-    conclusion: quoted(bundle, r.conclusion, names) + (r.reason && !withItems.has(numbers.get(r.id)!) ? `：${forHumans(bundle, r.reason.replace(/^这次只查了第 .+ 步，没选这一步$/, '这次没选这一步').replace('基准里有，这次的说明里没有', '确认过的要求里有这一步，这次的说明里没有'), names)}` : ''),
+    conclusion: sayIn(r, quoted(bundle, r.conclusion, names)) + (r.reason && !withItems.has(numbers.get(r.id)!) ? `：${forHumans(bundle, r.reason.replace(/^这次只查了第 .+ 步，没选这一步$/, '这次没选这一步').replace('基准里有，这次的说明里没有', '确认过的要求里有这一步，这次的说明里没有'), names)}` : ''),
   }));
   // 查过的步骤不管总表里有没有都要在，不然它的不通过就从页面上消失了。编号不是数字开头的归到 0
   const known = new Set(plan.map((s) => s.n));
@@ -376,6 +396,7 @@ export function buildModel(given: Bundle): Model {
     version: version?.name ?? '没写版本名',
     versionNote: version?.note ?? '',
     versionKnown: !!version?.name,
+    fixing: bundle.version?.fixing ?? '',
     issues,
     actions,
     steps,

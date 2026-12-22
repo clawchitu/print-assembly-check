@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { type Model, MARK_LABEL } from '../model/model';
-import { type Kind, KIND_LABEL, KIND_MARK, countKinds, overviewOf } from '../model/overview';
+import { type Kind, KIND_LABEL, KIND_MARK, countKinds, overviewOf, worstFirst } from '../model/overview';
 import { Dialog } from './Dialog';
 import { StatusMark } from './StatusMark';
 import { Tallies } from './Verdict';
@@ -13,7 +13,7 @@ export function StepTable({ model, step, onStep }: { model: Model; step: number 
   const [only, setOnly] = useState<Kind | null>(null);
   const rows = useMemo(() => overviewOf(model), [model]);
   const counts = useMemo(() => countKinds(rows), [rows]);
-  const list = rows.filter((r) => !only || r.kind === only);
+  const list = useMemo(() => worstFirst(rows), [rows]).filter((r) => !only || r.kind === only);
   const open = rows.filter((r) => KIND_MARK[r.kind] === 'unchecked').length;
   return (
     <>
@@ -25,7 +25,7 @@ export function StepTable({ model, step, onStep }: { model: Model; step: number 
           </button>
         ))}
       </div>
-      {only && KIND_MARK[only] !== 'unchecked' && open > 0 && <p className="all-steps-note small muted">另有 {open} 步没查或没查全，不代表没问题。</p>}
+      {only && KIND_MARK[only] !== 'unchecked' && open > 0 && <p className="all-steps-note small muted">另有 {open} 步没查或只查了一部分，不代表没问题。</p>}
       <ol className="all-steps">
         {list.map(({ step: s, kind, why, share, tally }) => (
           <li key={s.n}>

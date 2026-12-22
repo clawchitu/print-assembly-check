@@ -22,14 +22,42 @@
   font-size: var(--fs-title);
   font-weight: 600;
 }
+.compare-bar .verdict-fixing {
+  flex: none;
+}
 .compare-cover {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+  position: relative;
   min-width: 0;
-  /* 放不下就折行：「不算通过」不能被截掉或盖住 */
   white-space: normal;
   line-height: 1.35;
+}
+.compare-cover summary {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  cursor: pointer;
+  text-decoration: underline dotted var(--muted);
+  text-underline-offset: 4px;
+}
+.compare-cover summary::-webkit-details-marker {
+  display: none;
+}
+/* 桌面上盖在 3D 上面，不把下面的往下推 */
+.compare-bar .compare-cover > div {
+  position: absolute;
+  z-index: 6;
+  top: calc(100% + 10px);
+  left: 0;
+  width: min(560px, 60vw);
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.compare-cover p + p {
+  margin-top: 6px;
 }
 .compare-cover b {
   font-weight: 600;

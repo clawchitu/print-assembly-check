@@ -52,7 +52,7 @@ describe('对比', () => {
       for (const i of b.report.items) i.status = 'pass';
     });
     const { container } = render(<Compare compare={stubCompare(one(), one())} left={one()} right={one()} issueId={null} />);
-    expect(container.querySelector('.compare-cover')!.textContent).toBe('装配要求（怎么配合、怎么固定、分几步）还没人确认，结果只供参考，不算通过');
+    expect(container.querySelector('.compare-cover')!.textContent).toBe('要求没人确认装配要求（怎么配合、怎么固定、分几步）还没人确认，结果只供参考，不算通过。');
   });
   it('两份报告写的是同一个版本名，就按左右叫', () => {
     const by = () => edit((b) => { delete b.version; });
