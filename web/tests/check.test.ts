@@ -7,9 +7,10 @@ import type { Features, Round } from '../src/assemble/features';
 import { onTable } from '../src/assemble/mate';
 import { big, setDepth, snapTo } from '../src/assemble/near';
 import { HERE, dot, moved, placed, spun, turned } from '../src/assemble/pose';
-import { type Checked, ServiceError, check, hasKey, keyNow, look, takeKey } from '../src/assemble/service';
+import { type Checked, ServiceError, check, checkMove, hasKey, keyNow, look, takeKey } from '../src/assemble/service';
 import { type Table, letGo, pieceOf, record, say, setPose, snapMore, tableOf } from '../src/assemble/table';
 import type { Vec3 } from '../src/model/types';
+import { FakeService } from './fake-service';
 
 const parts = sample.parts.map((p, i) => ({ id: `i${i + 1}`, name: p.name, kind: p.kind, features: p.features as unknown as Features }));
 const idOf = (name: string) => parts.find((p) => p.name === name)!.id;
@@ -396,4 +397,29 @@ it('螺丝对进沉孔、穿过底下的小孔：是压进去，不当成放上�
   expect(throughOf(t, t.steps[0]).map((h) => h.feature)).toContain('h5');
   const a = askFor(t, 1, parts, new Sent());
   expect(a.lacks ?? a.table.steps[1].action).not.toBe('place');
+});
+
+describe('查一段动作', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const asked = { table: { schema: 'pac.table/1' as const, name: '动起来' }, motion: { schema: 'pac.motion/1' as const, name: '动作 1', rows: [] } };
+  const serve = (report: unknown) => {
+    history.replaceState(null, '', '/#key=k');
+    takeKey();
+    const fake = new FakeService({ move: () => report });
+    vi.stubGlobal('fetch', async (url: string, init: any = {}) => {
+      const { status, body } = fake.handle(init.method ?? 'GET', url, init.headers['X-Pac-Key'], init.body ?? '');
+      return new Response(JSON.stringify(body), { status });
+    });
+    return fake;
+  };
+  it('交台面和动作，取回整份报告', async () => {
+    const report = { schema: 'pac.motion-report/1', name: '动作 1', seconds: 0, complete: true, items: [] };
+    const fake = serve(report);
+    expect(await checkMove(asked, 'move-1', new AbortController().signal)).toEqual(report);
+    expect(fake.moved).toEqual([{ ...asked, lane: 'move-1' }]);
+  });
+  it('看不懂的报告不拿来用', async () => {
+    serve({ schema: 'pac.motion-report/9', items: [] });
+    await expect(checkMove(asked, 'move-1', new AbortController().signal)).rejects.toMatchObject({ kind: 'refused' });
+  });
 });

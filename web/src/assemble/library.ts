@@ -11,6 +11,9 @@ export interface Size {
   /** 备注和出处 */
   note: string;
 }
+/** 舵机的数，写法和装配包里的一样，照抄着交给引擎 */
+interface Figure { value: number; source: string; range?: [number, number]; note?: string }
+export interface Servo { travel_deg?: Figure; speed_dps?: Record<string, Figure> }
 export interface Item {
   id: string;
   label: string;
@@ -21,6 +24,7 @@ export interface Item {
   model: string;
   sha256: string;
   sizes: Size[];
+  servo?: Servo;
   features: Features;
   mesh: string;
 }
@@ -50,6 +54,9 @@ export function loadLibrary(): Promise<Group[]> {
     });
   return file;
 }
+
+/** 有数的舵机：编号 → 名字和数 */
+export const servosOf = (groups: Group[]) => groups.flatMap((g) => g.items.flatMap((i) => (i.servo ? [{ id: i.id, name: i.label, servo: i.servo }] : [])));
 
 export const FAMILY: Record<Family, string> = { screw: '螺丝', tapping: '自攻螺丝', pin: '销', insert: '热熔铜螺母', nut: '螺母', bearing: '轴承', servo: '舵机', horn: '舵盘' };
 /** 人会怎么叫它 */

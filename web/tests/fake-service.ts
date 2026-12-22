@@ -17,12 +17,16 @@ export interface FakeOptions {
   other?: number[];
   /** 每条结果一律是这个 */
   all?: 'pass' | null;
+  /** 查一段动作，回什么报告 */
+  move?: (asked: any) => unknown;
   /** 传上来的文件叫什么 → 读出来是什么；字符串是用不了的原因 */
   files?: Record<string, { sha256: string; features: unknown; mesh: Uint8Array } | string>;
 }
 export class FakeService {
   o: FakeOptions;
   asked: any[] = [];
+  /** 交来的动作 */
+  moved: any[] = [];
   cancelled: string[] = [];
   sent = 0;
   sampled = 0;
@@ -65,6 +69,16 @@ export class FakeService {
       this.#jobs.set(id, { body, at: Date.now(), stop: false });
       return { status: 202, body: { id, status: 'queued', key: id } };
     }
+    if (method === 'POST' && url === '/api/motions') {
+      const body = JSON.parse(text);
+      for (const j of this.#jobs.values()) if (j.body.lane === body.lane) j.stop = true;
+      this.moved.push(body);
+      const id = `m${this.moved.length}`;
+      this.#jobs.set(id, { body, at: Date.now(), stop: false });
+      return { status: 202, body: { id, status: 'queued', key: id } };
+    }
+    const move = /^\/api\/motions\/(\w+)$/.exec(url);
+    if (move) return { status: 200, body: { schema: 'pac.move/1', key: move[1], engine: 'fake', report: this.o.move?.(this.#jobs.get(move[1])!.body) ?? null } };
     const job = /^\/api\/jobs\/(\w+)(\/cancel)?$/.exec(url);
     if (job) {
       const j = this.#jobs.get(job[1]);

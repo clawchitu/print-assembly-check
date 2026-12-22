@@ -30,6 +30,8 @@ import { onScreenBox, spread } from '../src/assemble/layout';
 import { HERE, moved, spun } from '../src/assemble/pose';
 import { type Table, arrive, canTake, commit, record, snap, start, tableOf, takeAway, undo } from '../src/assemble/table';
 import { freshName, guessKind } from '../src/assemble/useParts';
+import { go } from '../src/route';
+import { keptNow } from '../src/ui/useKept';
 import { FakeService } from './fake-service';
 
 let fake: FakeService;
@@ -189,3 +191,16 @@ it('重做「拿走」时那个件正选着：页面还在，当没选', async (
   expect(list()).toEqual(['手掌']);
   expect(document.querySelector('.as-side')!.textContent).toContain('再放一个零件进来');
 }, 30000);
+
+it('去别的页再回来，台上的零件和摆的位置都还在；走开时还在传的，回来也有', async () => {
+  await open();
+  choose([step('手掌.step')]);
+  await until(() => expect(list()).toEqual(['手掌']));
+  const before = keptNow('table');
+  choose([step('pin 2x12.STP')]);
+  act(() => go('/setup'));
+  await until(() => expect(document.querySelector('.as-parts')).toBeNull());
+  expect(keptNow('table')).toBe(before);
+  act(() => go('/assemble'));
+  await until(() => expect(list()).toEqual(['手掌', 'pin 2x12']));
+});
