@@ -29,7 +29,7 @@ import sample from '../public/parts/walle_step14.json';
 import { onScreenBox, spread } from '../src/assemble/layout';
 import { HERE, moved, spun } from '../src/assemble/pose';
 import { type Table, arrive, canTake, commit, record, snap, start, tableOf, takeAway, undo } from '../src/assemble/table';
-import { freshName } from '../src/assemble/useParts';
+import { freshName, guessKind } from '../src/assemble/useParts';
 import { FakeService } from './fake-service';
 
 let fake: FakeService;
@@ -162,4 +162,13 @@ describe('台面', () => {
     expect(freshName('销', ['手掌'])).toBe('销');
     expect(freshName('销（第 2 个）', ['销', '销（第 2 个）'])).toBe('销（第 3 个）');
   });
+});
+
+it('细长、没有孔的小圆件才猜成买来的；圆盖子、带孔的先当打印的', () => {
+  const like = (max: number[], more: object = {}) => guessKind({ features: [{ kind: 'shaft' }], lines: [{ turned_part: true }], box: { min: [0, 0, 0], max }, ...more } as any);
+  expect(like([2, 2, 12])).toBe('standard');
+  expect(like([14, 14, 5])).toBe('printed');
+  expect(like([2, 2, 120])).toBe('printed');
+  expect(like([4, 4, 12], { features: [{ kind: 'shaft' }, { kind: 'hole' }] })).toBe('printed');
+  expect(like([4, 4, 12], { lines: [{ turned_part: true }, { turned_part: false }] })).toBe('printed');
 });

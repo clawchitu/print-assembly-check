@@ -41,8 +41,11 @@ export interface Parts {
 /** 一次传几个 */
 const LANES = 4;
 const KINDS = /\.(step|stp)$/i;
-/** 车出来的小件多半是销、轴这类标准件，别的先当打印的。只影响建议里说不说改模型 */
-const guessKind = ({ lines, box: { min, max } }: Features) => (lines.length > 0 && lines.every((l) => l.turned_part) && Math.max(...max.map((v, i) => v - min[i])) < 80 ? 'standard' : 'printed');
+/** 细长、没有孔、车出来的小件多半是销、螺丝，别的先当打印的（盖子也是圆的，可是不细长）。只影响建议里说不说改模型 */
+export function guessKind({ features, lines, box: { min, max } }: Features): 'standard' | 'printed' {
+  const [long, wide] = max.map((v, i) => v - min[i]).sort((a, b) => b - a);
+  return lines.length > 0 && lines.every((l) => l.turned_part) && !features.some((f) => f.kind === 'hole') && long < 80 && long > 2 * wide ? 'standard' : 'printed';
+}
 const why = (e: unknown) =>
   e instanceof ServiceError ? { gone: '连不上这台电脑上的检查程序', key: '口令过期了，从终端里新的地址再打开一次', refused: e.message.replace(/。$/, '') || '检查程序读不了它' }[e.kind] : '画不出来';
 

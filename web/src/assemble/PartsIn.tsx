@@ -75,7 +75,8 @@ export function Start({ up, over }: { up: Parts; over: boolean }) {
         <p className="small muted">文件只留在这台电脑上。先放一两步要用的几个就行，拼的时候还能再加。</p>
       </div>
       <ComingList up={up} />
-      <p className="muted">手边没有零件？<button className="link" onClick={up.addSamples}>用样例零件试试</button></p>
+      {/* 正在读的时候不给换成样例：读好了要混在一起 */}
+      {!up.coming.some((c) => c.at !== 'bad') && <p className="muted">手边没有零件？<button className="link" onClick={up.addSamples}>用样例零件试试</button></p>}
       {up.failed && <p role="alert">样例零件取不到，再点一次试试。</p>}
     </main>
   );

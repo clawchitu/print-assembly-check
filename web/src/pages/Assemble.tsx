@@ -309,7 +309,7 @@ function Bench({ list, up, over }: { list: BenchPart[]; up: Parts | null; over: 
                   {up && picked === p.id && !held && !aligning && (
                     <p className="as-acts small">
                       <button className="link" aria-label={`再来一个：${p.name}`} onClick={() => up.again(p.id)}>再来一个</button>
-                      {!p.sample && p.kind !== 'standard' && <button className="link" title="买来的不会建议改它的模型" onClick={() => up.setKind(p.id, p.kind === 'printed' ? 'bought' : 'printed')}>{p.kind === 'printed' ? '是买来的' : '是打印的'}</button>}
+                      {!p.sample && <button className="link" title="买来的不会建议改它的模型" onClick={() => up.setKind(p.id, p.kind === 'printed' ? 'bought' : 'printed')}>{p.kind === 'printed' ? '是买来的' : '是打印的'}</button>}
                       {canTake(table, p.id) && shownParts.length > 1 && <button className="link" aria-label={`拿走：${p.name}`} onClick={() => { put(takeAway(table, p.id), `拿走了 ${p.name}，能撤销`); pick(null); }}>拿走</button>}
                     </p>
                   )}
