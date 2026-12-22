@@ -151,14 +151,15 @@ describe('设关节', () => {
     press('设好了');
     await until(() => expect(card()).toContain('全程不碰'));
   });
-  it('只留点的那个：写明连着它一起动的不会跟着转', async () => {
+  it('只留点的那个：放回去的一个个问，没说完不查；它自己有转轴就去设一个', async () => {
     await open();
     await shoulder();
-    expect(document.querySelector('.mv-only')).toBeNull();
     press('不对，我来点');
     expect(head()).toBe('点一个件，加进来或者拿出去');
     press('只留我点的那个');
-    expect(document.querySelector('.mv-only')!.textContent).toBe('连着它一起动的别的件，这一版不会跟着转，查的只算这 1 个');
+    expect(document.querySelector('.mv-lost')!.textContent).toContain('这 4 个不知道跟谁走');
+    press('fore 自己有转轴');
+    expect(document.querySelector('.mv-pick .on')!.textContent).toContain('fore');
   });
   it('撤销回到没设以前，重做又有', async () => {
     await open();
@@ -542,4 +543,58 @@ describe('台面存成文件', () => {
     await beat();
     expect(document.body.textContent).not.toContain('端口');
   });
+});
+
+it('设成跟着别的关节转：左栏收起来，拖领头的；反过来；改回自己转', async () => {
+  fake.o.move = () => report([item('clear', 'pass')]);
+  await open(['foot', 'nail', 'arm', 'fore']);
+  await shoulder();
+  press('设好了');
+  press('加一个关节');
+  press('fore');
+  fireEvent.click([...document.querySelectorAll('.mv-spots button')][0]);
+  await until(() => expect(screen.getByLabelText('关节的名字')).toBeTruthy());
+  press('自己转');
+  fireEvent.click(screen.getByRole('menuitemradio', { name: '跟着肩' }));
+  const ratio = () => (screen.getByLabelText('它转几度') as HTMLInputElement).value;
+  const was = ratio();
+  expect(['1', '−1']).toContain(was);
+  expect(document.querySelector('.mv-ratio')!.textContent).toContain('猜');
+  expect(screen.getByLabelText('肩转到几度')).toBeTruthy();
+  expect(document.querySelector('.mv-both')!.textContent).toMatch(/^拖肩：肩 0°　关节 2 0°$/);
+  press('换方向');
+  expect(ratio()).toBe(was === '1' ? '−1' : '1');
+  expect(document.querySelector('.mv-ratio')!.textContent).not.toContain('猜');
+  press('设好了');
+  expect(document.querySelectorAll('.mv-joints .slide')).toHaveLength(1);
+  row(30);
+  await until(() => expect(fake.moved.at(-1)?.table.joints[1]).toMatchObject({ follows: { joint: 'j1', ratio: was === '1' ? -1 : 1 } }));
+  press('肩带着 1 个');
+  press('改关节 2这个关节');
+  // 肩那边：有人跟着它，不能再去跟别人
+  press('肩');
+  expect(document.querySelector('.mv-setup')!.textContent).toContain('关节 2跟着它，它只能自己转');
+  press('关节 2');
+  press('跟着肩');
+  fireEvent.click(screen.getByRole('menuitemradio', { name: '自己转' }));
+  press('设好了');
+  expect(document.querySelectorAll('.mv-joints .slide')).toHaveLength(2);
+});
+
+it('动作里单独写了它的角度，设成跟着转时说哪几行去掉了，能撤销', async () => {
+  await open(['foot', 'nail', 'arm', 'fore']);
+  await shoulder();
+  press('设好了');
+  press('加一个关节');
+  press('fore');
+  fireEvent.click(document.querySelector('.mv-spots button')!);
+  press('设好了');
+  turnTo('关节 2', 20);
+  row(30);
+  press('改关节 2这个关节');
+  press('自己转');
+  fireEvent.click(screen.getByRole('menuitemradio', { name: '跟着肩' }));
+  expect(head()).toBe('第 1 行里关节 2的角度去掉了，要拿回来就撤销');
+  press('撤销');
+  expect(keptNow<{ now: { motion: unknown } }>('own')!.now.motion).toMatchObject({ rows: [{ to: { j1: 30, j2: 20 } }] });
 });

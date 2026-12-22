@@ -12,8 +12,6 @@
 .mv-joints .slide { display: grid; gap: 0; padding: 8px; }
 .mv-joints .slide p { display: flex; align-items: baseline; justify-content: space-between; }
 .mv-joints .slide b { font-size: var(--fs-title); }
-.mv-foot { padding: 8px 16px; }
-.mv-foot p { display: flex; justify-content: space-between; }
 .mv input[type='range'] { appearance: none; width: 100%; height: 24px; margin: 0; background: linear-gradient(var(--track), var(--track)) center / 100% 4px no-repeat; cursor: pointer; }
 .mv input[type='range']::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); }
 .mv input[type='range']::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--accent); }
@@ -108,12 +106,13 @@
 .mv-table h2 { font-size: var(--fs-title); }
 .mv-lost li { display: flex; align-items: center; gap: 6px; }
 .mv-lost span { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+.mv-led { margin-top: 4px; }
+.mv-ratio { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.mv-ratio input { width: 56px; }
 .mv-edit { margin-left: 8px; color: var(--accent); opacity: 0; }
 .slide:hover .mv-edit, .slide:focus-within .mv-edit { opacity: 1; }
 @media (hover: none) { .mv-edit { opacity: 1; } }
 .mv-pick h2 { position: sticky; top: 0; z-index: 1; background: var(--surface); }
-.mv-only { display: flex; gap: 6px; width: 100%; }
-.mv-only > svg { flex: none; margin-top: 3px; }
 .mv-pick li { flex-wrap: wrap; }
 .mv-joints.mv-pick li > :last-child { margin-left: 0; }
 .mv-check { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; overflow-wrap: anywhere; }
@@ -124,7 +123,8 @@
 .mv-pivot { position: absolute; left: 0; top: 0; width: 22px; height: 22px; border: 2px solid var(--accent); border-radius: 50%; background: color-mix(in srgb, var(--surface) 70%, transparent); cursor: pointer; }
 .mv-pivot::after { content: ''; position: absolute; inset: 6px; border-radius: 50%; background: var(--accent); }
 .mv-pivot:hover, .mv-pivot.lit, .mv-pivot:focus-visible { background: var(--accent); }
-.mv-dial { display: flex; flex: 1; align-items: center; gap: 12px; }
+.mv-dial { display: flex; flex-wrap: wrap; flex: 1; align-items: center; gap: 12px; }
+.mv-both { width: 100%; margin: 0; text-align: center; }
 .mv-dial > div { position: relative; flex: 1; }
 .mv-dial i { position: absolute; top: 10px; height: 4px; background: var(--track); pointer-events: none; }
 .mv-dial i.open { background: repeating-linear-gradient(90deg, var(--track) 0 4px, transparent 4px 8px); }

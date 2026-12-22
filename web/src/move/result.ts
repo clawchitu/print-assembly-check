@@ -72,7 +72,7 @@ export interface Told {
   how: string;
   /** 只差一个数、查过整段不碰的那一段，点一下就换成它 */
   better: Motion | null;
-  /** 顶上没说到的别的不行，和少算了什么 */
+  /** 顶上没说到的别的不行 */
   bad: { mark: Mark; text: string }[];
   open: string;
   segs: Seg[];

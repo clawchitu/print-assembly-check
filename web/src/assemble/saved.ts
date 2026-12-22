@@ -107,6 +107,15 @@ export class LostParts extends Error {
 }
 /** 零件都在，可是步骤对着的地方件上没有 */
 export class BadBench extends Error {}
+/** 早先存的：四连杆只留了点的那个，别的件跟谁走当时没问。没说过的都补问 */
+function asked(own: Own, all: string[]): Own {
+  // 跟着转多少没写是谁定的：不能当人看过
+  own = { ...own, joints: own.joints.map((j) => (j.follows && !j.from.follows ? { ...j, from: { ...j.from, follows: 'guess' } } : j)) };
+  if (!own.joints.some((j) => 'only' in j)) return own;
+  const pivots = own.joints.map((j) => j.on.instance);
+  const lost = all.filter((id) => !pivots.includes(id) && !own.told.includes(id) && !own.fixed.includes(id));
+  return { ...own, joints: own.joints.map((j) => { const { only: _, ...rest } = j as typeof j & { only?: true }; return rest; }), lost };
+}
 /** 取回上次的台面 */
 export const openSaved = async () => keepAll(await unpack(read()));
 /** 记下来的台面要的几样都备齐。少一个零件都不摆：缺件的台面查出来的不是原来那一套 */
@@ -138,6 +147,6 @@ export async function unpack(s: Saved): Promise<Kept> {
   if (!matesThere(s.steps, found)) throw new BadBench();
   const all: Kept = { count: { current: s.count }, parts };
   if (s.pieces.length) all.table = start({ pieces: s.pieces.map((p) => ({ ...p, features: found(p.id) })), held: null, steps: s.steps, ...(s.book && { book: s.book }) });
-  if (s.own) all.own = start(s.own);
+  if (s.own) all.own = start(asked(s.own, s.pieces.map((p) => p.id)));
   return all;
 }

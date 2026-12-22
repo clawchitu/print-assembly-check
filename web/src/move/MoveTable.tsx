@@ -83,7 +83,8 @@ export function MoveTable({ data, motion, onChange, checked, onOwn, own: mine }:
   const [chosen, choose1] = useState<number | null>(null);
   const [taken, setTaken] = useState('');
   const [opened, setOpened] = useState(false);
-  const [more, setMore] = useState(false);
+  /** 哪个关节带着的正展开 */
+  const [more, setMore] = useState<string | null>(null);
   /** 正拖着的那一行、停在哪一行上 */
   const [dragged, setDragged] = useState<number | null>(null);
   const [over, setOver] = useState<number | null>(null);
@@ -224,7 +225,6 @@ export function MoveTable({ data, motion, onChange, checked, onOwn, own: mine }:
   const insets = useMemo(() => (narrow ? { top: h.height + 16, right: 8, bottom: low, left: 8 } : INSETS), [narrow, h.height, low]);
   const clock = `${onHit ? sec(t, true) : t.toFixed(1)} / ${total.toFixed(1)} 秒`;
   const bad = onHit ? hit!.joints : [];
-  const hand = joints.filter((j) => j.follows);
   const stage = (
     <MoveStage
       data={data} at={at} role={role} asking={setting?.asking} labels={labels} look={look} insets={insets}
@@ -294,6 +294,7 @@ export function MoveTable({ data, motion, onChange, checked, onOwn, own: mine }:
       </main>
     );
   }
+  const edit = (j: Joint) => mine && <button className="mv-edit small" aria-label={`改${nameOf(j)}这个关节`} onClick={() => mine.onJoint(j.id)}>改</button>;
   return (
     <main className="assemble mv" style={{ '--below': `${h.height + 28}px` } as CSSProperties}>
       {stage}
@@ -305,21 +306,18 @@ export function MoveTable({ data, motion, onChange, checked, onOwn, own: mine }:
           {own.map((j) => {
             const [lo, hi] = j.limits ?? [-180, 180];
             const v = angles[j.id];
+            const led = joints.filter((x) => x.follows?.joint === j.id);
             return (
               <li key={j.id} className={bad.includes(j.id) ? 'slide bad' : picked === j.id ? 'slide on' : 'slide'}>
-                <p><span>{nameOf(j)}{mine && <button className="mv-edit small" aria-label={`改${nameOf(j)}这个关节`} onClick={() => mine.onJoint(j.id)}>改</button>}</span><b>{deg(v)}</b></p>
+                <p><span>{nameOf(j)}{edit(j)}</span><b>{deg(v)}</b></p>
                 <input type="range" min={lo} max={hi} step="any" value={v} aria-label={nameOf(j)} aria-valuetext={deg(v)} onChange={(e) => turn(j.id, Math.max(lo, Math.min(hi, Math.round(Number(e.target.value)))))} />
                 <p className="small muted"><span>{deg(lo)}</span><span>{deg(hi)}</span></p>
+                {led.length > 0 && <button className="link small mv-led" aria-expanded={more === j.id} aria-label={`${nameOf(j)}带着 ${led.length} 个`} onClick={() => setMore(more === j.id ? null : j.id)}>带着 {led.length} 个 {more === j.id ? '︿' : '›'}</button>}
+                {more === j.id && led.map((x) => <p key={x.id} className="small muted"><span>{nameOf(x)}{edit(x)}</span><span>{deg(angles[x.id])}</span></p>)}
               </li>
             );
           })}
         </ul>
-        {hand.length > 0 && (
-          <div className="mv-foot small muted">
-            <button aria-expanded={more} onClick={() => setMore(!more)}>跟着{nameOf(joints.find((j) => j.id === hand[0].follows!.joint)!)}转的 {hand.length} 个 {more ? '︿' : '›'}</button>
-            {more && hand.map((j) => <p key={j.id}><span>{nameOf(j)}</span><span>{deg(angles[j.id])}</span></p>)}
-          </div>
-        )}
         {mine?.foot}
       </aside>
 

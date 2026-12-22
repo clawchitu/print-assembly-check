@@ -11,8 +11,8 @@ import { start, type Table } from './table';
 import type { BenchPart } from './useParts';
 
 /** 一对齿轮的一个：绕哪根轴。写 axis 是说轴不晃；写 axis_hole 是套在销上转，会晃，旁边的 axis 是打开时照那个孔补的，只给「动起来」用 */
-interface Wheel { part: string; axis?: { point: Vec3; dir: Vec3 }; axis_hole?: string; [k: string]: unknown }
-interface Gear { id?: string; a: Wheel; b: Wheel; [k: string]: unknown }
+interface Wheel { part: string; axis?: { point: Vec3; dir: Vec3 }; axis_hole?: string; teeth?: number; [k: string]: unknown }
+export interface Gear { id?: string; a: Wheel; b: Wheel; [k: string]: unknown }
 /** 包里关于整套的：照抄着交给引擎 */
 export interface Book {
   name: string;
@@ -127,7 +127,7 @@ export function benchOf(pack: Pack, motion: Motion | null, read: { id: string; f
     const { axis, moves: said, limits } = j.from ?? {};
     return [{
       id: j.id, label: j.label || j.id, on: { instance: moves[0], axis: j.axis }, base: j.base, moves, limits: j.limits ?? [null, null], ...(j.servo && { servo: j.servo }), ...(j.drawn && { drawn: j.drawn }), ...(j.follows && { follows: j.follows }),
-      from: { axis: axis ?? 'person', moves: said ?? 'person', ...(limits && { limits }) },
+      from: { axis: axis ?? 'person', moves: said ?? 'person', ...(limits && { limits }), ...(j.follows && { follows: 'person' }) },
     }];
   });
   const own: Own = { ...EMPTY, joints, fixed: (pack.fixed ?? []).filter(on), seen: read.map((r) => r.id), poses: pack.poses ?? {}, motion: motion ?? EMPTY.motion };
