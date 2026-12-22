@@ -146,7 +146,7 @@ async function finish(job: Job, signal: AbortSignal, tell?: (s: Job['status']) =
   return job;
 }
 
-/** 样例的九个件，叫它先读好。它不是从仓库里跑的就没有 */
+/** 样例的九个件，叫它先读好。别的装法没有的，它回 404 */
 export async function readSamples(signal: AbortSignal): Promise<void> {
   const { jobs } = await post<{ jobs: Job[] }>('/api/samples/walle_step14');
   await Promise.all(jobs.map((j) => finish(j, signal)));

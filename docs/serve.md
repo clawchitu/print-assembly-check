@@ -6,7 +6,7 @@ uv run pac serve            # 打开浏览器里的页面；--no-open 只给地�
 
 把 STEP 拖进页面，每个件几秒内出现：能转着看，能用的列出有几个孔、轴、平面（见 [features-format.md](features-format.md)），用不了的写原因。文件不出这台电脑。
 
-这个页面只看零件。打过网页包的（`cd web && npm ci && npm run build`），打开的是拼装页，能拖、能吸附，用下面同一套接口；松手就查一步的接口见 [serve-check.md](serve-check.md)。
+这个页面只看零件。打过网页包的（`cd web && npm ci && npm run build`），打开的是拼装页，能拖、能吸附，用下面同一套接口。打好网页以后 `uv build --wheel`，网页和样例就一起装进安装包：别人有 uv 就能一行打开，不用 Git 和 Node——`uvx --python 3.12 --from <安装包的文件或网址> pac serve`。松手就查一步的接口见 [serve-check.md](serve-check.md)。
 
 ## 谁连得上
 

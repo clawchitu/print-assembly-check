@@ -33,11 +33,11 @@ jobs:
           PAC_TEST_PART: ${{ matrix.part }}
 
   test:           # the one check the branch rule asks for: all parts passed
-    needs: part
+    needs: [part, start]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - run: test "${{ needs.part.result }}" = success
+      - run: test "${{ needs.part.result }} ${{ needs.start.result }}" = "success success"
 
   web:
     runs-on: ubuntu-latest
@@ -58,3 +58,46 @@ jobs:
         run: npm test
       - name: Type check and build
         run: npm run build
+      - uses: astral-sh/setup-uv@v6
+      - name: Wheel, with the pages in it
+        run: |
+          uv build --wheel --out-dir dist
+          unzip -p dist/*.whl pac/site/licenses.md | grep "^## three"
+          unzip -p dist/*.whl pac/site/THIRD_PARTY_NOTICES.md | grep "(c) .* Arseny Kapoulkine"
+        working-directory: .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheel
+          path: dist/*.whl
+          if-no-files-found: error
+
+  start:          # one line in a terminal opens it, where most people are: no git, no Node, a home folder with a space and Chinese in it
+    needs: web
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}      # shown red, but it holds nobody up
+    strategy:
+      fail-fast: false
+      matrix:         # GitHub is short of Macs: a job may wait for half an hour and never start. So they run on main, not on every PR
+        os: ${{ fromJSON(github.event_name == 'push' && '["windows-latest", "macos-latest"]' || '["windows-latest"]') }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: wheel
+          path: wheel
+      - name: Paste the line of the page, and check a step
+        run: |
+          home="$RUNNER_TEMP/小 布"
+          mkdir -p "$home/tmp"
+          if [ "$RUNNER_OS" = Windows ]; then
+            home=$(cygpath -w "$home")
+            export USERPROFILE="$home" LOCALAPPDATA="$home\\AppData\\Local" APPDATA="$home\\AppData\\Roaming" TEMP="$home\\tmp" TMP="$home\\tmp"
+            python tools/try_serve.py windows wheel
+          else
+            export HOME="$home" TMPDIR="$home/tmp"
+            python3 tools/try_serve.py mac wheel
+          fi
