@@ -5,6 +5,12 @@ import type { State } from './checker';
 import type { Checked, Hole } from './service';
 import { dia } from './words';
 
+/** 引擎说「有缺口，没法按整圆判」的孔：改说明、重新答都消不掉，要人自己看。「件/哪个孔」 */
+export function gapped(got: Checked): string[] {
+  const all = got.report?.items.flatMap((i) => (i.id.endsWith('.holes') && (i.plan_step ?? i.step) === got.step ? (i.details as { holes?: { hole?: unknown; problems?: unknown }[] } | null)?.holes ?? [] : [])) ?? [];
+  return all.filter((h) => Array.isArray(h.problems) && h.problems.some((p) => /没法按整圆判/.test(String(p)))).map((h) => String(h.hole).replace(/~.*/, ''));
+}
+
 export interface Outcome {
   mark: Mark;
   /** null：这一步没有报告 */
@@ -59,7 +65,7 @@ function humanly({ report, assembly, holes }: Checked): Pick<Checked, 'report' |
   const ids = new RegExp(`（(${Object.keys(assembly!.parts).map(esc).join('|')})）`, 'g');
   const bare = new RegExp(`(?<![\\w/.-])(${Object.keys(assembly!.parts).filter((k) => /^(?:i|own-)\d+$/.test(k)).map(esc).join('|') || '(?!)'})(?![\\w/.-])`, 'g');
   const say = (s: string) => (find ? s.replace(find, (k) => put.get(k)!) : s).replace(/（-?[\d.]+(?:, ?-?[\d.]+){2}）\s*方向/g, '另一个方向').replace(/[+−-][XYZ] ?方向/g, '另一个方向')
-    .replace(/在说明里写进 located_by（[^（）]*）/g, '点下面「和它之间的空不判」').replace(ids, (_, id: string) => `（${label(id)}）`).replace(bare, label);
+    .replace(/要在 through 里补上，不然/, '还没点名，').replace(/在说明里写进 located_by（[^（）]*）/g, '点下面「和它之间的空不判」').replace(ids, (_, id: string) => `（${label(id)}）`).replace(bare, label);
   // 只换给人看的字段，编号、件号留着：页面要靠它们对
   const TEXT = new Set(['title', 'summary', 'reason', 'text', 'conclusion', 'unknowns', 'label', 'headline', 'message']);
   const walk = (x: any, text = false): any =>
@@ -92,8 +98,8 @@ function read(got: Checked): Outcome {
   }
   const n = Number(got.step);
   const step = model.steps.find((s) => s.n === n);
-  // 还缺东西的、有孔等人点名的，查出来的都过了也不能写通过
-  const mark = worst([step?.mark ?? 'unchecked', ...(got.missing.some((m) => m.step === got.step) || got.holes.some((h) => h.named === false) ? (['unchecked'] as const) : [])]);
+  // 还缺东西的，查出来的都过了也不能写通过
+  const mark = worst([step?.mark ?? 'unchecked', ...(got.missing.some((m) => m.step === got.step) ? (['unchecked'] as const) : [])]);
   const first = issuesOf(model, n)[0];
   return { mark, model, text: first && markOf(first) === mark && first.status === 'fail' ? failText(first) : mark === 'unchecked' && step?.checked ? '查了一部分' : MARK_LABEL[mark], guessed: got.guessed.length, waived: got.report.items.filter((i) => i.step === got.step).flatMap((i) => waivedIn(i.details)) };
 }

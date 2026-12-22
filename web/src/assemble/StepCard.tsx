@@ -1,6 +1,6 @@
 import { type ReactNode, useRef, useState } from 'react';
 import { StatusMark } from '../ui/StatusMark';
-import { Basis, CheckCard, type CheckCardProps, Question, Result, Waived, Waiting, whyNot } from './CheckCard';
+import { Basis, ByEye, CheckCard, type CheckCardProps, Question, Result, Waived, Waiting, whyNot } from './CheckCard';
 import { type Found, MOST, airOf, withAir } from './air';
 import type { OutStep } from './ask';
 import type { Link, State } from './checker';
@@ -134,6 +134,7 @@ export function StepCard({ link, state, out, onAgain, onUndo, air = null, onTabl
       <AirSaid air={got && air} step={step} table={table} nameOf={nameOf} onTable={put} onTry={onTryAir} />
       <AirRow step={step} table={table} nameOf={nameOf} onTable={put} />
       <Waived got={got} {...p} />
+      {got && <ByEye got={got} {...p} />}
       {out && <Basis got={got} out={out} holes={holes} {...p} />}
       {seen && <Question need={seen.missing} holes={holes} {...p} />}
       {got && <CheckCard got={got} {...p} />}
