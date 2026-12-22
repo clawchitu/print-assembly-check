@@ -30,6 +30,9 @@ def results(tmp_path_factory):
     return get
 
 
+LONG = ("test_exam.py", "test_kept.py")          # some of these take as long as hundreds of others: they look at a whole arm
+
+
 def pytest_collection_modifyitems(config, items):
     """PAC_TEST_PART=2/6: only the second sixth of the tests. CI runs all of them, each on its own machine."""
     part = os.environ.get("PAC_TEST_PART")
@@ -38,6 +41,7 @@ def pytest_collection_modifyitems(config, items):
         assert 1 <= k <= n
         config.hook.pytest_deselected(items=[i for at, i in enumerate(items) if at % n != k - 1])
         items[:] = [i for at, i in enumerate(items) if at % n == k - 1]
+        items.sort(key=lambda i: i.path.name not in LONG)           # the rest runs beside them; at the end there is nothing left to
 
 
 @pytest.fixture

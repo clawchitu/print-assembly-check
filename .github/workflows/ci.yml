@@ -28,7 +28,7 @@ jobs:
       - name: Install
         run: uv sync --locked
       - name: Tests (contrast questions included)
-        run: uv run pytest -q -n auto
+        run: uv run pytest -q -n auto --dist worksteal --durations 12
         env:
           PAC_TEST_PART: ${{ matrix.part }}
 
