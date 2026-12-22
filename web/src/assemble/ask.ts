@@ -15,6 +15,8 @@ export interface Said {
   /** 往哪边走，底座的坐标：整摊挪了也不变 */
   dir?: Vec3;
   hold?: string[];
+  /** 靠哪几个件定位、有意贴着的：和它们之间的空不判 */
+  snug?: string[];
   /** 「件/哪个孔」→ 松紧。unknown：问过，人不知道 */
   fits?: Record<string, Fit | 'unknown'>;
 }
@@ -36,6 +38,7 @@ export interface OutStep {
   shaft?: string;
   way?: { dir: Vec3 };
   hold?: string[];
+  located_by?: string[];
   fits?: Record<string, Fit>;
   from: Record<string, From>;
 }
@@ -202,7 +205,7 @@ export function askFor(t: Table, n: number, parts: Known[], sent: Sent, guessed:
         // 标的是实际交出去的那个值是谁定的
         const from: Record<string, From> = { action: s.said?.action === action ? 'person' : 'guess', way: saidWay(t, s) ? 'person' : 'guess' };
         const out: OutStep = { id: String(s.n), action, part: s.id, way: { dir: sent.same(`${bases[0]}|dir`, back(wayOf(t, s))) }, from };
-        if (action === 'place') return out;
+        if (action === 'place') return s.said?.snug?.length ? { ...out, located_by: s.said.snug, from: { ...from, located_by: 'person' } } : out;
         const guess = guessed[fitsKey(t, s)];
         // 换了方向，不再穿过的孔就不交
         const through = throughOf(t, s).map(refOf);

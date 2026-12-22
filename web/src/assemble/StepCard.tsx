@@ -1,9 +1,12 @@
 import type { ReactNode } from 'react';
 import { StatusMark } from '../ui/StatusMark';
+import { Basis, CheckCard, type CheckCardProps, Question, Result, Waived, Waiting, whyNot } from './CheckCard';
+import type { OutStep } from './ask';
+import type { Link, State } from './checker';
 import { type Feature, isRound } from './features';
 import { find, onTable, sameLine, thicker } from './mate';
 import { depthNow, setDepth, waysOf } from './near';
-import { type Held, type Step, type Table, byPerson, openCount, pieceOf, snap } from './table';
+import { type Held, type Table, byPerson, openCount, pieceOf, snap } from './table';
 import { STOP, dia, mm2, spotShort } from './words';
 
 type NameOf = (id: string) => string;
@@ -44,7 +47,7 @@ function Line({ done, name, children }: { done: boolean; name: string; children:
 }
 
 /** 吸上了、还没记：定了哪几样，没定的现在是什么样、怎么调 */
-export function HeldCard({ table, nameOf, onChange, onMore }: { table: Table; nameOf: NameOf; onChange: (t: Table) => void; onMore: () => void }) {
+export function HeldCard({ table, nameOf, onChange, onMore, now: seen }: { table: Table; nameOf: NameOf; onChange: (t: Table) => void; onMore: () => void; now?: ReactNode }) {
   const h = table.held!;
   const { mine, other } = pair(table, h);
   const deep = depthNow(table);
@@ -62,6 +65,7 @@ export function HeldCard({ table, nameOf, onChange, onMore }: { table: Table; na
   return (
     <div className="as-body">
       <Title table={table} held={h} nameOf={nameOf} />
+      {seen}
       <ul className="as-open">
         <Line done name={round ? '轴线' : '贴平'}>定了</Line>
         {h.open.map((o) => {
@@ -93,15 +97,37 @@ export function HeldCard({ table, nameOf, onChange, onMore }: { table: Table; na
   );
 }
 
-/** 记下的一步。还没接引擎，只能是未查 */
-export function StepCard({ table, step, nameOf, onUndo }: { table: Table; step: Step; nameOf: NameOf; onUndo?: () => void }) {
+export interface StepCardProps extends CheckCardProps {
+  link: Link;
+  state: State | null;
+  out: OutStep | null;
+  onAgain: () => void;
+  onUndo?: () => void;
+}
+/** 记下的一步和它的结果 */
+export function StepCard({ link, state, out, onAgain, onUndo, ...p }: StepCardProps) {
+  const { table, step, nameOf } = p;
   const n = byPerson(step);
+  const why = whyNot(link, state, nameOf);
+  const seen = state?.at === 'done' ? state.got : state?.at === 'busy' ? state.look : undefined;
+  const holes = seen?.holes ?? [];
+  const got = state?.at === 'done' ? state.got : null;
   return (
     <div className="as-body">
       <p className="small muted">第 {step.n} 步</p>
       <Title table={table} held={step} nameOf={nameOf} />
-      <p className="as-verdict"><StatusMark mark="unchecked" size={20} /><b>未查</b></p>
-      <p>拼装页还没接上检查，这一步装不装得上还不知道。</p>
+      {got && !why ? <Result got={got} n={step.n} />
+        : why ? (
+          <>
+            <p className="as-verdict"><StatusMark mark="unchecked" size={20} /><b>未查</b></p>
+            <p>{why}</p>
+            {link !== 'off' && link !== 'key' && !got && <button className="btn" onClick={onAgain}>再查一次</button>}
+          </>
+        ) : <Waiting s={state ?? { at: 'waiting' }} />}
+      <Waived got={got} {...p} />
+      {out && <Basis got={got} out={out} holes={holes} {...p} />}
+      {seen && <Question need={seen.missing} holes={holes} {...p} />}
+      {got && <CheckCard got={got} {...p} />}
       {n > 0 && <p className="as-note small">有 {n} 样是你摆的。查出来的结果只对现在摆的样子成立。</p>}
       {onUndo && <button className="btn" onClick={onUndo}>撤销这一步</button>}
     </div>

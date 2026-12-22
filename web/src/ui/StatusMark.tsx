@@ -2,7 +2,7 @@ import type { Mark } from '../model/model';
 
 /**
  * 状态记号，全站只有这一处。形状各不一样，不靠颜色分：
- * 实心叉 = 装不上，空心叉 = 留不住 / 难装 / 拆不出，圈里一点 = 余量小，虚线空心圈 = 未查，实心勾 = 通过。
+ * 实心叉 = 装不上，空心叉 = 留不住 / 难装 / 拆不出，三角里一个叹号 = 余量小，虚线空心圈 = 未查，实心勾 = 通过。
  * 旁边一定要有字，所以记号本身对读屏隐藏。
  */
 export function StatusMark({ mark, size = 16 }: { mark: Mark; size?: number }) {
@@ -43,8 +43,9 @@ function shape(mark: Mark) {
     case 'low_margin':
       return (
         <>
-          <circle cx="10" cy="10" r="8.1" fill="var(--surface)" stroke="var(--bad)" strokeWidth="1.8" />
-          <circle cx="10" cy="10" r="2.6" fill="var(--bad)" />
+          <path d="M10 2.6l8 14.2H2z" fill="var(--surface)" stroke="var(--slight)" strokeWidth="1.7" strokeLinejoin="round" />
+          <path d="M10 8v4" stroke="var(--slight)" strokeWidth="1.8" />
+          <circle cx="10" cy="14.4" r="1" fill="var(--slight)" />
         </>
       );
     // 剩下的都画成未查，宁可少说也不多说

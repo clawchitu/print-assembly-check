@@ -70,3 +70,11 @@ export function namesOf(p: Piece, g: PartGeometry, some: Feature[]): Map<string,
 }
 /** 贴着外边的面：人先认得这些 */
 export const isOuter = (name: string) => DIRS.some((d) => name.startsWith(d.face) && !name.startsWith(d.face + d.into));
+
+/** 件往哪边走：「从上往下」。斜着的写最像的那一边 */
+export function headed(v: Vec3): string {
+  const n = unit(v);
+  const to = DIRS.reduce((a, b) => (dot(b.dir, n) > dot(a.dir, n) ? b : a));
+  const from = DIRS.find((d) => dot(d.dir, to.dir) < -0.5)!;
+  return `${dot(to.dir, n) < 0.98 ? '斜着，大致' : ''}从${from.to}往${to.to}`;
+}

@@ -1,0 +1,236 @@
+// 一步查得怎么样：正在查、结果、哪几样是猜的、还差哪一样要问。一次只问一样；没答就是未查，不替人编。
+import { type ReactNode, useEffect, useReducer, useState } from 'react';
+import { type Issue, issuesOf } from '../model/model';
+import { IssueList } from '../ui/IssueList';
+import { StatusMark } from '../ui/StatusMark';
+import { Agreed } from '../ui/Verdict';
+import { type Fit, type OutStep, type Said, actionOf, backward, canInsert, holdable, lotOf, wayOf } from './ask';
+import type { Link, State } from './checker';
+import { featureOf } from './features';
+import { headed } from './names';
+import { holeNames, outcomeOf, plainWords } from './outcome';
+import type { Checked, Hole, Missing } from './service';
+import type { Step, Table } from './table';
+import { pieceOf } from './table';
+import type { Margin } from './margin';
+import { mm2, spotShort } from './words';
+
+type NameOf = (id: string) => string;
+const FIT: Record<Fit | 'unknown', string> = { tight: '压紧不动', slip: '能转', loose: '宽松穿过', self_tap: '自攻螺丝拧进去', heat_set: '烫铜螺母', unknown: '不知道' };
+const LONG = 10;
+
+export function Busy({ size = 16 }: { size?: number }) {
+  return <svg className="as-busy" viewBox="0 0 20 20" width={size} height={size} fill="none" aria-hidden="true"><circle cx="10" cy="10" r="8" stroke="var(--track)" strokeWidth="2" /><path d="M10 2a8 8 0 0 1 8 8" stroke="var(--accent)" strokeWidth="2" strokeLinecap="round" /></svg>;
+}
+
+/** 没有结果时写一句为什么。null：有结果 */
+export function whyNot(link: Link, s: State | null, nameOf: NameOf = () => '一个件'): string | null {
+  // 断了以后，查过的照样算数
+  if (s?.at === 'done') {
+    const { got } = s;
+    if (outcomeOf(got).model || got.missing.some((m) => m.step === got.step)) return null;
+    return got.missing.length ? '前面的步还缺东西，先把那几步答完。' : '检查程序没给出结果。';
+  }
+  if (link === 'off') return '没连上这台电脑上的检查程序，所以没查。';
+  if (link === 'gone') return '连不上这台电脑上的检查程序了。拼好的都还在。';
+  if (link === 'key') return '检查程序重开过，这一页的口令过期了。从终端里新的地址再打开一次。';
+  if (s?.at === 'failed') {
+    const why = plainWords(s.why.replace(/。$/, ''), nameOf);
+    return `这一步没查成${why ? `：${why}` : ''}。`;
+  }
+  return null;
+}
+
+export function Waiting({ s }: { s: State }) {
+  const [, tick] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    const t = setInterval(tick, 1000);
+    return () => clearInterval(t);
+  }, []);
+  const secs = s.at === 'busy' ? Math.floor((Date.now() - s.since) / 1000) : 0;
+  return (
+    <>
+      <p className="as-verdict"><Busy size={20} /><b>{s.at === 'busy' ? '正在查这一步' : '排着队，等前面的查完'}</b></p>
+      <p className="small muted">{secs >= LONG ? `比平时久，已经 ${secs} 秒。` : ''}可以接着拼，查完会标在这一步上。</p>
+    </>
+  );
+}
+
+export interface CheckCardProps {
+  table: Table;
+  step: Step;
+  nameOf: NameOf;
+  onSay: (said: Said) => void;
+  onOpenStep: (n: number) => void;
+  /** 点开的那一条 */
+  issue: string | null;
+  /** 点开的那一条要是「余量小」：哪两处之间、现在多少、要多少 */
+  margin: (Margin & { names: string[] }) | null;
+  onIssue: (i: Issue | null) => void;
+  /** 正在问的那个孔，3D 里圈出来 */
+  onAsk: (at: { instance: string; feature: string } | null) => void;
+}
+
+/** 查完了的一步，最上面一行 */
+export function Result({ got, n }: { got: Checked; n: number }) {
+  const { mark, model, text, waived } = outcomeOf(got);
+  const left = model ? issuesOf(model, n).filter((i) => i.status === 'unchecked').length : 0;
+  return <p className="as-verdict"><StatusMark mark={mark} size={20} /><b>{mark === 'unchecked' && left ? `有 ${left} 项没查` : text}{waived.length > 0 && `，${waived.length} 处没判`}</b></p>;
+}
+/** 要问的、每一条结果 */
+export function CheckCard({ got, ...p }: CheckCardProps & { got: Checked }) {
+  const { model } = outcomeOf(got);
+  const n = p.step.n;
+  const [group, setGroup] = useState<Issue[] | null>(null);
+  return (
+    <>
+      <OtherWays got={got} {...p} />
+      {model && (
+        <div className="as-issues">
+          <IssueList model={model} step={n} openId={p.issue} group={group} onOpen={(i) => { setGroup(null); p.onIssue(i); }} onGroup={(g) => { setGroup(g); p.onIssue(null); }} footer={(i) => i.id === p.issue && p.margin && <Gap m={p.margin} {...p} />} />
+          <div className="as-agreed"><Agreed model={model} size={16} /></div>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** 人说了不判的那几处，紧跟在结论下面：写明没判、量到多少，当场能改回来 */
+export function Waived({ got, table, step, nameOf, onSay }: { got: Checked | null } & Pick<CheckCardProps, 'table' | 'step' | 'nameOf' | 'onSay'>) {
+  const snug = (actionOf(table, step) === 'place' && step.said?.snug) || [];
+  return snug.map((id) => {
+    const gap = got && outcomeOf(got).waived.find((w) => w.part === id)?.gap;
+    return <p key={id} className="as-note small">和 {nameOf(id)} 之间的空没判（你说靠它定位）{typeof gap === 'number' && `，放到位时量到 ${mm2(gap)} mm`}。<button className="link" onClick={() => onSay({ snug: step.said!.snug!.filter((x) => x !== id) })}>改回要判</button></p>;
+  });
+}
+
+function Gap({ m, nameOf, table, step, onSay }: { m: NonNullable<CheckCardProps['margin']> } & Pick<CheckCardProps, 'table' | 'nameOf' | 'step' | 'onSay'>) {
+  const [to] = m.sides;
+  return (
+    <div className="as-gap">
+      <p><b>{m.names[0]}</b> 和 <b>{m.names[1]}</b> 之间</p>
+      <p>现在空 <b>{mm2(m.now)} mm</b>，要 {Number(m.need.toFixed(2))} mm 以上</p>
+      {actionOf(table, step) === 'place' && (
+        <>
+          <p className="small">{m.mated && '这两个面是你贴在一起的。'}要是你本来就想让它贴着 {nameOf(to.instance)}、靠它定位，可以不判和它之间的空。点了以后这两个件之间空得再小也不提醒；碰上了、放不进去照样会说。</p>
+          <button className="btn" onClick={() => onSay({ snug: [...(step.said?.snug ?? []), to.instance] })}>靠 {nameOf(to.instance)} 定位，和它之间的空不判</button>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** 孔叫什么：引擎说了穿过哪几个就照它的先后，没说到的只写粗细 */
+const namer = (t: Table, holes: Hole[], nameOf: NameOf) => {
+  const known = holeNames(holes, nameOf);
+  return (k: string) => {
+    const at = spotIn(k);
+    const f = featureOf(pieceOf(t, at.instance).features, at.feature);
+    return known.get(k) ?? `${nameOf(at.instance)} 的${f ? spotShort(f) : '一处'}`;
+  };
+};
+/** 「件/哪一处」。件的编号里没有斜杠 */
+const spotIn = (k: string) => ({ instance: k.slice(0, k.indexOf('/')), feature: k.slice(k.indexOf('/') + 1) });
+/** 螺丝和铜螺母把它们的两种放前面 */
+const choices = (name: string): Fit[] => (/铜螺母/.test(name) ? ['heat_set', 'tight', 'slip', 'loose', 'self_tap'] : /螺丝|螺钉|自攻/.test(name) ? ['self_tap', 'loose', 'slip', 'tight', 'heat_set'] : ['tight', 'slip', 'loose', 'self_tap', 'heat_set']);
+
+/** 猜的方向走不通，别的方向走得通：换上再查，点了就算人选的 */
+function OtherWays({ got, table, step, onSay }: { got: Checked } & Pick<CheckCardProps, 'table' | 'step' | 'onSay'>) {
+  if (!got.other_ways?.length) return null;
+  return (
+    <ul className="as-ways">
+      {got.other_ways.map((w, i) => (
+        <li key={i}><span>{headed(wayOf(table, { ...step, said: { dir: w.dir } }))}，走得通</span><button className="btn" onClick={() => onSay({ dir: w.dir })}>改成从这边进</button></li>
+      ))}
+    </ul>
+  );
+}
+
+/** 只问缺的。台面一交上去就知道缺什么，不等碰撞查完 */
+export function Question({ need: all, holes, table, step, nameOf, onSay, onAsk }: { need: Missing[]; holes: Hole[] } & Pick<CheckCardProps, 'table' | 'step' | 'nameOf' | 'onSay' | 'onAsk'>) {
+  const need = all.filter((m) => m.step === String(step.n));
+  const said = step.said?.fits ?? {};
+  const holeName = namer(table, holes, nameOf);
+  const known = (m: (typeof need)[number]) => m.need === 'fit' && !!m.instance && !!m.feature && table.pieces.some((p) => p.id === m.instance);
+  const key = (m: (typeof need)[number]) => `${m.instance}/${m.feature}`;
+  const fits = need.filter(known);
+  const now = fits.find((m) => !said[key(m)]);
+  const skipped = fits.filter((m) => said[key(m)] === 'unknown');
+  const rest = need.filter((m) => !known(m));
+  const at = now ? key(now) : '';
+  useEffect(() => {
+    onAsk(at ? spotIn(at) : null);
+    return () => onAsk(null);
+  }, [at]);
+  const say = (k: string, v: Fit | 'unknown') => onSay({ fits: { ...said, [k]: v } });
+  if (!need.length) return null;
+  const name = nameOf(step.id);
+  return (
+    <div className="as-ask-one">
+      {now && (
+        <fieldset>
+          <legend><b>{name}</b> 在 <b>{holeName(at)}</b> 里，要哪一种？</legend>
+          <div>{choices(name).map((f) => <button key={f} className="btn" onClick={() => say(at, f)}>{FIT[f]}</button>)}<button className="btn" onClick={() => say(at, 'unknown')}>{FIT.unknown}</button></div>
+          <p className="small muted">画得多大看得出来，想要紧还是松只有你知道。没答的，靠它的几项就是未查。{fits.filter((m) => !said[key(m)]).length > 1 && `后面还有 ${fits.filter((m) => !said[key(m)]).length - 1} 个孔要问。`}</p>
+        </fieldset>
+      )}
+      {skipped.map((m) => (
+        <p key={key(m)} className="as-row small"><StatusMark mark="unchecked" /><span>{holeName(key(m))}：不知道要紧还是松，靠它的没查</span><button className="link" onClick={() => { const { [key(m)]: _, ...more } = said; onSay({ fits: more }); }}>现在答</button></p>
+      ))}
+      {rest.map((m) => <p key={m.text} className="as-row small"><StatusMark mark="unchecked" /><span>{m.text}</span></p>)}
+    </div>
+  );
+}
+
+/** 这一步是按什么查的：哪几样是猜的、哪几样是人定的，当场能改。正在重查时也在，改到一半不会没了 */
+export function Basis({ got, out, holes, table, step, nameOf, onSay, onOpenStep }: { got: Checked | null; out: OutStep; holes: Hole[] } & Pick<CheckCardProps, 'table' | 'step' | 'nameOf' | 'onSay' | 'onOpenStep'>) {
+  const [editing, edit] = useState<string | null>(null);
+  const said = step.said ?? {};
+  const holeName = namer(table, holes, nameOf);
+  const insert = actionOf(table, step) === 'insert';
+  const mine = `steps.${step.n}.`;
+  const change = (k: string) => <button className="link" onClick={() => edit(k)}>改</button>;
+  const rows: { key: string; guess: boolean; text: string; fix: ReactNode }[] = [
+    { key: 'action', guess: !said.action, text: insert ? '压进去、拧进去' : '放上去', fix: canInsert(table, step) && <button className="link" onClick={() => onSay({ action: insert ? 'place' : 'insert' })}>改成{insert ? '放上去' : '压进去'}</button> },
+    { key: 'way', guess: !said.dir, text: headed(wayOf(table, step)), fix: <button className="link" onClick={() => onSay({ dir: backward(table, step) })}>改成反方向</button> },
+  ];
+  if (insert) {
+    const hold = out.hold ?? [];
+    const all = holdable(table, step);
+    if (all.length) {
+      rows.push({
+        key: 'hold', guess: !said.hold, text: hold.length ? `压的时候扶着 ${hold.map(nameOf).join('、')}` : '压的时候不扶别的件',
+        fix: editing === 'hold' ? <span className="as-hold">{all.map((id) => <label key={id}><input type="checkbox" checked={hold.includes(id)} onChange={(e) => onSay({ hold: e.target.checked ? [...hold, id] : hold.filter((x) => x !== id) })} />{nameOf(id)}</label>)}</span> : change('hold'),
+      });
+    }
+    for (const [k, fit] of Object.entries(out.fits ?? {})) {
+      const guess = out.from[`fits.${k}`] === 'guess';
+      if (!table.pieces.some((q) => q.id === spotIn(k).instance)) continue;
+      rows.push({
+        key: `fits.${k}`, guess, text: `在 ${holeName(k)} 里${FIT[fit]}`,
+        fix: editing === k ? <span className="as-hold">{[...choices(nameOf(step.id)), 'unknown' as const].map((f) => <button key={f} className="btn" onClick={() => { edit(null); onSay({ fits: { ...said.fits, [k]: f } }); }}>{FIT[f]}</button>)}</span> : change(k),
+      });
+    }
+  }
+  // 数以引擎说的为准：前面的步猜的也算在这一步的结果里
+  const listed = got ? got.guessed.map((r) => r.replace(/\.way\.\w+$/, '.way')) : rows.filter((r) => r.guess).map((r) => mine + r.key);
+  const own = rows.filter((r) => listed.includes(mine + r.key)).length;
+  const before = new Map<number, number>();
+  for (const ref of listed) {
+    const n = Number(/^steps\.(\d+)\./.exec(ref)?.[1]);
+    if (n > 0 && n < step.n) before.set(n, (before.get(n) ?? 0) + 1);
+  }
+  const base = listed.includes('steps.0.installed');
+  const odd = listed.length - own - Number(base) - [...before.values()].reduce((a, b) => a + b, 0);
+  return (
+    <details className="as-guess">
+      <summary>{listed.length ? `有 ${listed.length} 处是猜的，猜对了结果才算数` : '这一步是按什么查的'}</summary>
+      <ul>
+        {base && <li><span>底座是 {lotOf(table, step.n).bases.map(nameOf).join('、')}</span><i>猜的</i></li>}
+        {rows.map((r) => <li key={r.key}><span>{r.text}</span><i>{listed.includes(mine + r.key) ? '猜的' : r.guess ? '' : '你定的'}</i>{r.fix}</li>)}
+        {[...before].map(([n, k]) => <li key={n}><span>第 {n} 步里有 {k} 处</span><i>猜的</i><button className="link" onClick={() => onOpenStep(n)}>去看</button></li>)}
+        {odd > 0 && <li><span>还有 {odd} 处，这一页说不出是哪一样</span><i>猜的</i></li>}
+      </ul>
+    </details>
+  );
+}

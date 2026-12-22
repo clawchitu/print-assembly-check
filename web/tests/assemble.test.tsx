@@ -125,7 +125,7 @@ it('一次拖动加一次点击：销进孔，记成一步；没接引擎，只�
   expect(document.activeElement).toBe(document.body);
   fireEvent.keyDown(document.body, { key: 'Enter' });
   expect(c.querySelector('.as-state')!.textContent).toBe('拼了 1 步，都没查');
-  expect(side().textContent).toMatch(/第 1 步.*未查.*装不装得上还不知道.*有 1 样是你摆的。查出来的结果只对现在摆的样子成立/);
+  expect(side().textContent).toMatch(/第 1 步.*未查.*没连上这台电脑上的检查程序，所以没查.*有 1 样是你摆的。查出来的结果只对现在摆的样子成立/);
   expect(row('左 A 销 Φ2×12').textContent).toContain('第 1 步　未查');
   // 全页没有一处写成通过
   expect(document.body.textContent).not.toContain('通过');
@@ -443,7 +443,7 @@ it('第二处没对准，记下以后卡上照样写差多少', () => {
   const [pin, palm] = ['左 A 销', '手掌'].map((n) => list.find((p) => p.name.includes(n))!.id);
   const t = tableOf(spread(list, pin));
   const mates = [{ kind: 'coaxial' as const, mine: 's1', to: { instance: palm, feature: 'h2' }, flip: false }];
-  const r = render(<StepCard table={t} step={{ n: 1, id: pin, mates, open: [], off: 0.25, far: false, picked: false } as any} nameOf={(x) => x} />);
+  const r = render(<StepCard table={t} step={{ n: 1, id: pin, mates, open: [], off: 0.25, far: false, picked: false } as any} nameOf={(x) => x} link="off" state={null} out={null} margin={null} issue={null} onAgain={() => {}} onSay={() => {}} onOpenStep={() => {}} onIssue={() => {}} onAsk={() => {}} />);
   expect(r.container.textContent).toContain('第二处还差 0.25 mm 没对准');
 });
 

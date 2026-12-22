@@ -109,6 +109,9 @@ export const MARK_LABEL: Record<Mark, string> = { ...CATEGORY_LABEL, fail: '不�
 
 const ORDER: Mark[] = ['cannot_assemble', 'other', 'fail', 'loose', 'hard', 'cannot_remove', 'low_margin', 'unchecked', 'pass'];
 export const severity = (m: Mark) => ORDER.indexOf(m);
+/** 比别的不通过轻一档：装得上，只是紧巴 */
+export const slightMark = (m: Mark | null | undefined) => (m === 'low_margin' ? ' slight' : '');
+export const slight = (i: Issue | null | undefined) => slightMark(i?.category);
 export const markOf = (i: Issue): Mark => i.category ?? i.status;
 export const worst = (marks: Mark[]): Mark =>
   marks.reduce<Mark>((a, b) => (severity(b) < severity(a) ? b : a), marks.length ? 'pass' : 'unchecked');

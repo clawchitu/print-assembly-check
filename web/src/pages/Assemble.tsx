@@ -1,7 +1,9 @@
 // 拼装页：把零件拖到一起，孔对孔、面贴面吸上，一步一步记下来。
-// 现在只有样例零件，也还没接引擎：记下的每一步都是未查。网站上没有这个页面的入口。
+// 现在只有样例零件。从 pac serve 给的地址打开才查得了，不然每一步都是未查。网站上没有这个页面的入口。
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlignPanel } from '../assemble/AlignPanel';
+import { Busy, whyNot } from '../assemble/CheckCard';
+import type { State } from '../assemble/checker';
 import { Stage } from '../assemble/Stage';
 import { ConfirmBar, HeldCard, StepCard } from '../assemble/StepCard';
 import type { Features } from '../assemble/features';
@@ -9,10 +11,17 @@ import { type Spot, alignOf } from '../assemble/align';
 import { find } from '../assemble/mate';
 import { firstTry, spread } from '../assemble/layout';
 import { type Near, snapTo } from '../assemble/near';
-import { type History, type Table, commit, groupOf, letGo, pieceOf, record, redo, start, stepOf, tableOf, undo } from '../assemble/table';
+import { type History, type Table, commit, groupOf, letGo, pieceOf, record, redo, say as sayIn, start, stepOf, tableOf, undo } from '../assemble/table';
+import { type Said, lotOf } from '../assemble/ask';
+import { brief, doubtsOf, fullText, outcomeOf } from '../assemble/outcome';
+import { useChecks } from '../assemble/useChecks';
 import { drawThumbs } from '../assemble/thumbs';
-import { countText } from '../assemble/words';
+import { placed } from '../assemble/pose';
+import { type Side, marginOf } from '../assemble/margin';
+import { namesOf } from '../assemble/names';
+import { countText, mm2 } from '../assemble/words';
 import type { Finish } from '../model/interim';
+import { type Issue, MARK_LABEL, issuesOf } from '../model/model';
 import type { ScenePart } from '../model/scene';
 import type { PartGeometry } from '../three/loader';
 import { loadPart, openEdges } from '../three/loader';
@@ -89,6 +98,13 @@ function Bench({ parts: list }: { parts: SamplePart[] }) {
   const [busy, setBusy] = useState(0);
   /** 选着看的那一步，默认是刚记的 */
   const [open, setOpen] = useState<number | null>(null);
+  // 松了手的样子才查，拖到一半的不查
+  const checks = useChecks(history.now, parts, history.now.held ? history.now.steps.length + 1 : (open ?? history.now.steps.length));
+  const nowOf = (n: number) => brief(checks.of(n));
+  /** 点开的那一条，记它的号；没点过就是最重的那条不通过，null 是人收起来了 */
+  const [chosen, setChosen] = useState<{ n: number; id: string | null } | null>(null);
+  /** 正在问松紧的那个孔 */
+  const [asking, setAsking] = useState<{ instance: string; feature: string } | null>(null);
   const put = (t: Table, words = '') => {
     setLive(null);
     setBusy(0);
@@ -110,7 +126,7 @@ function Bench({ parts: list }: { parts: SamplePart[] }) {
   const keep = () => {
     if (!table.held) return;
     const n = steps.length + 1;
-    put(record(table), `第 ${n} 步记下了，还没查`);
+    put(record(table), checks.link === 'on' ? `第 ${n} 步记下了` : `第 ${n} 步记下了，没查`);
     setOpen(n);
     pick(null);
     closeList();
@@ -188,11 +204,44 @@ function Bench({ parts: list }: { parts: SamplePart[] }) {
   const status = (id: string) => {
     const s = stepOf(table, id);
     if (held?.id === id) return <span className="now">{live ? '吸上了，松手停在这' : '吸上了'}</span>;
-    if (s) return <span className="unchecked"><StatusMark mark="unchecked" size={14} />第 {s.n} 步　未查</span>;
+    if (s) return <span className="unchecked"><Mark now={nowOf(s.n)} size={14} />第 {s.n} 步　{fullText(nowOf(s.n))}</span>;
     const base = steps.find((q) => q.mates.some((m) => m.to.instance === id));
     return <span className="muted">{base ? '别的件装在它上面' : '在台上'}</span>;
   };
   const shown = steps.find((s) => s.n === (open ?? steps.length));
+  const shownNow = !held && !aligning ? shown : undefined;
+  const result = shownNow ? checks.of(shownNow.n) : null;
+  const model = result?.at === 'done' ? outcomeOf(result.got).model : null;
+  const mineNow = shownNow && model ? issuesOf(model, shownNow.n) : [];
+  const issue: Issue | null = chosen && chosen.n === shownNow?.n ? (mineNow.find((i) => i.id === chosen.id) ?? null) : (mineNow.find((i) => i.status === 'fail') ?? null);
+  const setIssue = (i: Issue | null) => shownNow && setChosen({ n: shownNow.n, id: i?.id ?? null });
+  // 引擎说的位置是相对底座的，换回台上
+  const where = useMemo(() => {
+    if (!shownNow || !issue) return { marks: [], faces: [], margin: null };
+    const { pose } = pieceOf(table, lotOf(table, shownNow.n).bases[0]);
+    const meshOf = (id: string) => geometry?.get(parts.find((p) => p.id === id)!.mesh);
+    const m = marginOf(table, shownNow, pose, issue, meshOf);
+    const faces = (m?.sides ?? []).flatMap((s) => (s.feature ? [{ instance: s.instance, feature: s.feature }] : []));
+    const label = (s: Side) => {
+      const q = pieceOf(table, s.instance);
+      const f = q.features.features.find((x) => x.id === s.feature);
+      return `${nameOf(s.instance)} 的${f ? namesOf(q, meshOf(s.instance)!, [f]).get(f.id)! : '一处'}`;
+    };
+    return {
+      marks: (issue.raw.anchors ?? []).map((a) => ({ at: placed(pose, a.at), text: m ? `空 ${mm2(m.now)}，要 ${Number(m.need.toFixed(2))} mm` : a.text, slight: issue.category === 'low_margin' })),
+      faces,
+      margin: m && { ...m, names: m.sides.map(label) },
+    };
+  }, [table, shownNow, issue, geometry, parts]);
+  // 查完了念一声：不管人在看哪一步
+  const spoken = useRef('');
+  const done = steps.map((s) => (checks.of(s.n)?.at === 'done' ? `第 ${s.n} 步查完了，${fullText(nowOf(s.n))}` : ''));
+  useEffect(() => {
+    const was = spoken.current.split('\n');
+    const fresh = done.filter((d, i) => d && d !== was[i]);
+    spoken.current = done.join('\n');
+    if (fresh.length) setSay(fresh.join('；'));
+  }, [done.join('\n')]);
   return (
     // 用鼠标点过的按钮不留着焦点：接着按回车是「记下」，不是再点它一次
     <main className="assemble" onClick={(e) => e.detail > 0 && (document.activeElement as HTMLElement | null)?.blur()}>
@@ -201,7 +250,7 @@ function Bench({ parts: list }: { parts: SamplePart[] }) {
       ) : (
         <Stage
           table={table} parts={scene} geometry={geometry} insets={INSETS} section={cut}
-          picked={aligning ? null : picked} onPick={pick} onLive={setLive} onDrop={drop} onUse={use} point={point}
+          picked={aligning ? null : picked} onPick={pick} onLive={setLive} onDrop={drop} onUse={use} point={point ?? (shownNow ? asking : null)} marks={where.marks} faces={where.faces}
           aim={align} onAim={aimAt} onSpot={choose}
           onBusy={() => { setBusy((n) => n + 1); setSay('先把这一步记下来，或者松开'); }}
           hint={try1 && !steps.length && !held && !picked && geometry ? { id: try1.id, text: '　拖它去对孔' } : null}
@@ -214,7 +263,7 @@ function Bench({ parts: list }: { parts: SamplePart[] }) {
           <button className="icon-btn" aria-label="回入口" onClick={() => go(homePath())}><Icon name="back" size={20} /></button>
           <p className="muted">样例零件</p>
         </div>
-        <h1 className="as-state">{steps.length ? `拼了 ${steps.length} 步，都没查` : '还没拼'}</h1>
+        <h1 className="as-state">{steps.length ? stateText(steps.map((s) => nowOf(s.n))) : '还没拼'}</h1>
       </header>
 
       <aside className="card as-parts" aria-label="零件">
@@ -240,8 +289,12 @@ function Bench({ parts: list }: { parts: SamplePart[] }) {
         {aligning && align && (
           <AlignPanel a={align} id={aligning} more={held?.id === aligning} point={point} nameOf={nameOf} onPoint={aimAt} onPick={choose} onBack={() => setMine(null)} onClose={closeList} />
         )}
-        {!aligning && held && <HeldCard table={table} nameOf={nameOf} onChange={(t) => !live && put(t)} onMore={() => setAligning(held.id)} />}
-        {!aligning && !held && shown && <StepCard table={table} step={shown} nameOf={nameOf} onUndo={history.now === table && shown.n === steps.length && history.past.at(-1)?.steps.length === shown.n - 1 ? back : undefined} />}
+        {!aligning && held && <HeldCard table={table} nameOf={nameOf} onChange={(t) => !live && put(t)} onMore={() => setAligning(held.id)} now={!live && checks.link === 'on' && <HeldNow now={nowOf(steps.length + 1)} why={heldWhy(checks.of(steps.length + 1), nameOf)} />} />}
+        {!aligning && !held && shown && <StepCard
+          key={shown.n} table={table} step={shown} nameOf={nameOf} link={checks.link} state={checks.of(shown.n)} out={checks.stepOf(shown.n)} onAgain={checks.again}
+          onSay={(said: Said) => put(sayIn(table, shown.n, said))} onOpenStep={setOpen} issue={issue?.id ?? null} margin={where.margin} onIssue={setIssue} onAsk={setAsking}
+          onUndo={history.now === table && shown.n === steps.length && history.past.at(-1)?.steps.length === shown.n - 1 ? back : undefined}
+        />}
         {!aligning && !held && !shown && (
           <div className="as-body">
             <p>{try1 ? <>先试试：把 <b>{nameOf(try1.id)}</b> 拖到 <b>{nameOf(try1.base)}</b> 的孔上。</> : '拖一个件靠近另一个件。'}孔对孔、面贴面会自动吸上。</p>
@@ -259,9 +312,10 @@ function Bench({ parts: list }: { parts: SamplePart[] }) {
           {steps.map((s) => (
             <li key={s.n}>
               <button className={!held && shown === s ? 'on' : undefined} aria-current={!held && shown === s ? 'step' : undefined} onClick={() => { setOpen(s.n); closeList(); }}>
-                <StatusMark mark="unchecked" />
+                <Mark now={nowOf(s.n)} />
                 <span>{s.n}　{nameOf(s.id)}</span>
-                <span className="sr-only">，未查</span>
+                {doubtsOf(nowOf(s.n)) && <span className="small muted" aria-hidden="true">有{doubtsOf(nowOf(s.n))}</span>}
+                <span className="sr-only">，{fullText(nowOf(s.n))}</span>
               </button>
             </li>
           ))}
@@ -272,4 +326,24 @@ function Bench({ parts: list }: { parts: SamplePart[] }) {
       <p className="sr-only" role="status" aria-live="polite">{say}</p>
     </main>
   );
+}
+
+type Now = ReturnType<typeof brief>;
+const Mark = ({ now, size = 16 }: { now: Now; size?: number }) => (now.mark === 'busy' ? <Busy size={size} /> : <StatusMark mark={now.mark} size={size} />);
+
+/** 「拼了 3 步：通过 1，未查 2」。都没查时直说都没查 */
+export function stateText(all: Now[]): string {
+  if (all.every((a) => a.text === MARK_LABEL.unchecked)) return `拼了 ${all.length} 步，都没查`;
+  const n = new Map<string, number>();
+  for (const a of all) n.set(a.text, (n.get(a.text) ?? 0) + 1);
+  const doubts = ['没判的', '猜的'].filter((d) => all.some((a) => doubtsOf(a).includes(d))).join('、');
+  return `拼了 ${all.length} 步：${[...n].map(([t, k]) => `${t} ${k}`).join('，')}${doubts && `（有${doubts}）`}`;
+}
+
+const heldWhy = (s: State | null, nameOf: (id: string) => string): string | null =>
+  (s?.at === 'done' && s.got.missing.find((m) => m.step === s.got.step && m.need === 'depth')?.text) || whyNot('on', s, nameOf);
+
+/** 还没记的这一步，照现在摆的样子查得怎么样 */
+function HeldNow({ now, why }: { now: Now; why: string | null }) {
+  return <p className="as-verdict small"><Mark now={now} /><span>照现在这样放：{fullText(now)}{why && `。${why}`}</span></p>;
 }

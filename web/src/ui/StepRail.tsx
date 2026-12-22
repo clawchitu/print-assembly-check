@@ -1,6 +1,6 @@
 import { type PointerEvent, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { type Mark, type Model, type Step, MARK_LABEL, severity } from '../model/model';
+import { type Mark, type Model, type Step, MARK_LABEL, severity, slightMark } from '../model/model';
 import { Tallies } from './Verdict';
 import { hasOverview } from '../model/overview';
 import { tallySteps } from '../model/verdict';
@@ -123,7 +123,7 @@ export function StepRail({ model, step, onStep, onHold, compact }: {
                 {on ? (
                   <span className="cell-text">
                     <span className="small muted">
-                      第 {s.n} 步 <b className={s.mark === 'unchecked' || s.mark === 'pass' ? undefined : 'bad'}>{MARK_LABEL[s.mark]}</b>
+                      第 {s.n} 步 <b className={s.mark === 'unchecked' || s.mark === 'pass' ? undefined : `bad${slightMark(s.mark)}`}>{MARK_LABEL[s.mark]}</b>
                     </span>
                     <b>{s.name}</b>
                   </span>

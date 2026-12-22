@@ -1,7 +1,7 @@
 import { type ReactNode, useId, useState } from 'react';
 import { type Evidence, type Remedy, detailOf } from '../model/detail';
 import { whichText } from '../model/alike';
-import { failText, type Issue, type Model, markOf } from '../model/model';
+import { failText, type Issue, type Model, markOf, slight } from '../model/model';
 import { Icon } from './icons';
 import { StatusMark } from './StatusMark';
 import './issue.css';
@@ -36,7 +36,7 @@ export interface IssueCardProps {
 export function IssueCard({ model, issue, open, onToggle, same = [issue], onPick, footer, brief, noReason }: IssueCardProps) {
   const id = useId();
   return (
-    <section className={issue.status === 'fail' ? 'issue bad' : 'issue'} data-issue={issue.id}>
+    <section className={issue.status === 'fail' ? `issue bad${slight(issue)}` : 'issue'} data-issue={issue.id}>
       <h3>
         <button className="issue-head" aria-expanded={open} aria-controls={id} onClick={onToggle}>
           <StatusMark mark={markOf(issue)} />

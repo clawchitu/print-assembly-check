@@ -1,0 +1,77 @@
+// 「余量小」说的是哪两个面。引擎的结果是真的（tests/check/real.json），件摆在查它时的位置。
+import fs from 'node:fs';
+import path from 'node:path';
+import { beforeAll, expect, it } from 'vitest';
+import sample from '../public/parts/walle_step14.json';
+import { Sent, askFor } from '../src/assemble/ask';
+import type { Features, Round } from '../src/assemble/features';
+import { marginOf } from '../src/assemble/margin';
+import { brief, fullText, outcomeOf } from '../src/assemble/outcome';
+import { stateText } from '../src/pages/Assemble';
+import { align, onTable } from '../src/assemble/mate';
+import { HERE, moved, spun } from '../src/assemble/pose';
+import type { Checked } from '../src/assemble/service';
+import { type Step, pieceOf, record, say, setPose, snap, tableOf } from '../src/assemble/table';
+import { type PartGeometry, parsePart } from '../src/three/loader';
+import real from './check/real.json';
+
+const parts = sample.parts.map((p, i) => ({ id: `i${i + 1}`, name: p.name, kind: p.kind, mesh: p.mesh, features: p.features as unknown as Features }));
+const got = real.small as unknown as Checked;
+const pose = got.assembly && moved(HERE, [0, 0, -0.2]);
+const step: Step = { n: 1, id: 'i8', mates: [{ kind: 'flush', mine: 'p1', to: { instance: 'i1', feature: 'p9' }, flip: false }], open: [], far: false, picked: false, off: 0 };
+const table = { ...setPose(tableOf(parts.map((p) => ({ id: p.id, features: p.features, pose: HERE }))), 'i8', pose!), steps: [step] };
+const issue = outcomeOf(got).model!.issues.find((i) => i.category === 'low_margin')!;
+const geo = new Map<string, PartGeometry>();
+beforeAll(async () => {
+  for (const id of ['i1', 'i2', 'i3', 'i4', 'i7', 'i8', 'i9']) geo.set(id, await parsePart(new Uint8Array(fs.readFileSync(path.join(import.meta.dirname, '../public/meshes', parts.find((p) => p.id === id)!.mesh))).buffer));
+});
+
+it('认出两边各是哪个面、现在多少、要多少，还知道是人贴在一起的', () => {
+  expect(marginOf(table, step, HERE, issue, (id) => geo.get(id))).toEqual({
+    sides: [{ instance: 'i1', feature: 'p9' }, { instance: 'i8', feature: 'p1' }], now: 0.004, need: 1, mated: true,
+  });
+});
+it('整摊转过、挪过，认到的还是那两个面', () => {
+  const by = (p: typeof HERE) => moved(spun(p, [3, 4, 5], [0.6, 0, 0.8], 0.7), [10, -3, 2]);
+  const t = { ...table, pieces: table.pieces.map((p) => ({ ...p, pose: by(p.pose) })) };
+  expect(marginOf(t, step, by(HERE), issue, (id) => geo.get(id))!.sides.map((s) => s.feature)).toEqual(['p9', 'p1']);
+});
+it('不是人贴的就不说是人贴的；没有量到数、别的类别，不瞎说', () => {
+  const g = (id: string) => geo.get(id);
+  expect(marginOf(table, { ...step, mates: [] }, HERE, issue, g)!.mated).toBe(false);
+  expect(marginOf(table, step, HERE, { ...issue, category: 'hard' }, g)).toBeNull();
+  expect(marginOf(table, step, HERE, { ...issue, raw: { ...issue.raw, measurements: [] } }, g)).toBeNull();
+});
+it('人说了靠它定位才交，写明是人说的', () => {
+  const of = (t: typeof table) => askFor(t, 1, parts, new Sent()).table.steps[1];
+  expect(of(table).located_by).toBeUndefined();
+  expect(of(say(table, 1, { snug: ['i1'] }))).toMatchObject({ located_by: ['i1'], from: { located_by: 'person' } });
+});
+it('没判的那一处不写成查过：结论、清单、顶上都带着「没判」', () => {
+  const free = structuredClone(got);
+  const item = free.report!.items.find((i) => i.id.endsWith('.passage'))!;
+  Object.assign(item, { status: 'pass', category: null, reason: null, details: { located_by: [{ part: 'i1', gap_mm: 0.003 }] } });
+  const now = brief({ at: 'done', got: free });
+  expect(now).toMatchObject({ mark: 'pass', waived: [{ part: 'i1', gap: 0.003 }] });
+  expect(fullText(now)).toMatch(/^通过，1 处没判/);
+  expect(stateText([now])).toMatch(/^拼了 1 步：通过 1（有没判的/);
+  expect(JSON.stringify(outcomeOf(free).model!.issues.map((i) => i.title))).toContain('之间的没判');
+});
+
+// 下面几条的点、方向、空多少，都是引擎对这个摆法真给的。点常落在孔口、轴端的棱边上，那里还有平面
+it.each([
+  { name: '舵盘套上舵机轴', me: 'i3', mine: 'h6', to: 'i2', feature: 's1', depth: 3.2, at: [4.306, 21.184, 13.35], direction: [0.9659, -0.2588, 0], now: 0.051, want: ['s1', 'h6'] },
+  { name: '左内连杆套上销', me: 'i8', mine: 'h1', to: 'i9', feature: 's1', depth: 4.4, at: [-5.096, 22.578, 17.6], direction: [-0.9228, -0.3853, 0], now: 0.1, want: ['s1', 'h1'] },
+  { name: '轴端是倒角的认不出，就只说认得出的那一边', me: 'i3', mine: 'h5', to: 'i4', feature: 's2', depth: 1, at: [6.59, 22.2, 13.483], direction: [-0.9659, -0.2588, 0], now: 0.499, want: [null, 'h5'] },
+])('棱边上的点不认成旁边的平面：$name', ({ me, mine, to, feature, depth, at, direction, now, want }) => {
+  const t0 = tableOf(parts.map((p) => ({ id: p.id, features: p.features, pose: HERE })));
+  const of = (id: string, f: string) => pieceOf(t0, id).features.features.find((x) => x.id === f) as Round;
+  const t = record(setPose(snap(t0, me, { kind: 'coaxial', mine, to: { instance: to, feature }, flip: false }, false, false), me, align(HERE, of(me, mine), onTable(HERE, of(to, feature)), false, depth)));
+  const low = (left: number, point: number[]) => ({ ...issue, raw: {
+    ...issue.raw, subject: { part: me }, anchors: [{ at: point, text: '', part: to, measurement: 'side_gap' }],
+    measurements: [{ ...issue.raw.measurements![0], value: now }], details: { direction, beside: [{ part: to, of: me, gap_mm: now, remaining_mm: left, kind: 'gap' }] },
+  } }) as unknown as typeof issue;
+  const said = (i: typeof issue) => marginOf(t, t.steps[0], HERE, i, (id) => geo.get(id))!.sides.map((s) => s.feature);
+  expect(said(low(0, at))).toEqual(want);
+  expect(said({ ...low(0, at), raw: { ...low(0, at).raw, details: {} } })).toEqual([null, null]);
+});

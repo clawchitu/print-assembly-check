@@ -67,6 +67,11 @@ describe('交出去的台面', () => {
     expect(p.fits).toBeUndefined();
     expect(p.shaft).toBeUndefined();
   });
+  it('人选的方向和轴不顺，改成压进去时用猜的，也标猜的', () => {
+    const s = askFor(say(t, 1, { action: 'insert', dir: [1, 0, 0] }), 1, parts, new Sent()).table.steps[1];
+    expect(dot(s.way!.dir, palmHole.axis.dir)).toBeCloseTo(1, 12);
+    expect(s.from).toMatchObject({ action: 'person', way: 'guess' });
+  });
   it('先贴面、再对孔的也是压进去，松紧照样要问', () => {
     const at = { ...t.steps[0].mates[0] };
     const face = (id: string) => ({ instance: id, feature: parts.find((p) => p.id === id)!.features.features.find((f) => f.kind === 'plane')!.id });
@@ -166,6 +171,8 @@ describe('引擎不认的孔', () => {
     const a = askFor(t, 2, parts, new Sent());
     expect(a.lacks).toMatchObject([{ step: '2', need: 'fit', instance: link, feature: 'h3' }]);
     expect(a.table.steps.at(-1)).toMatchObject({ action: 'place' });
+    // 当成放着是网页定的，人说的是压进去
+    expect(askFor(say(t, 2, { action: 'insert' }), 2, parts, new Sent()).table.steps.at(-1)!.from.action).toBe('guess');
     const b = askFor(say(t, 2, { fits: { [`${link}/h3`]: 'loose' } }), 2, parts, new Sent());
     expect(b.lacks).toBeUndefined();
     expect(b.table.steps.at(-1)).toMatchObject({ action: 'insert', fits: { [`${link}/h3`]: 'loose' } });
