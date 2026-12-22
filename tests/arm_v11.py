@@ -24,6 +24,7 @@ def variant(root, change=None, robot=False):
             del data["parts"][n]
         data["parts"] |= more["parts"]
         data["joints"] += more["joints"]
+        data["fixed"] = more["fixed"]
         data["steps"][0]["installed"] = list(data["parts"])
     if change:
         change(data)

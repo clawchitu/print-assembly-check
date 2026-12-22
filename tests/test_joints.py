@@ -39,6 +39,10 @@ def test_the_poses_file_is_what_the_engine_says():
     for name, p in now["poses"].items():
         for link, m in p["links"].items():
             assert np.abs(np.array(m) - kept["poses"][name]["links"][link]).max() < 1e-9, (name, link)
+    assert kept["motion"]["table"] == now["motion"]["table"] and len(kept["motion"]["moments"]) == len(now["motion"]["moments"])
+    for a, b in zip(kept["motion"]["moments"], now["motion"]["moments"]):
+        assert a["t"] == b["t"] and all(abs(a["angles"][k] - v) < 1e-9 for k, v in b["angles"].items())
+        assert all(np.abs(np.array(a["links"][k]) - m).max() < 1e-9 for k, m in b["links"].items())
 
 
 def test_the_links_of_the_gripper_stay_together():
@@ -123,6 +127,14 @@ def test_a_wrong_pose_is_refused_and_says_why(raw, words):
         read_poses(raw, js)
 
 
+def test_parts_that_are_said_to_stand_still(tmp_path):
+    pkg = load(two_boxes(tmp_path / "a", joints=[one()], fixed=["x"]))
+    assert pkg.fixed == ["x"] and requirements.requirements(pkg)["fixed"] == ["x"]
+    for n, (raw, words) in enumerate([("x", "一列"), (["w"], "没有这个件"), (["y"], "又写成跟着关节 j 转")]):
+        with pytest.raises(PackageError, match=words):
+            load(two_boxes(tmp_path / f"b{n}", joints=[one()], fixed=raw))
+
+
 def two_boxes(root, schema="pac.assembly/2", **more):
     import hashlib
     root.mkdir()
@@ -143,6 +155,11 @@ def test_joints_are_read_with_the_package_and_belong_to_what_is_agreed_on(tmp_pa
     assert requirements.requirements(load(two_boxes(tmp_path / "f", joints=[one(limits=[0, 91])])))["joints.j"] != requirements.requirements(pkg)["joints.j"]
     plain = load(two_boxes(tmp_path / "b"))
     assert plain.joints == [] and plain.poses == {} and requirements.requirements(plain) == requirements.requirements(load(two_boxes(tmp_path / "g", joints=[])))
+    turned = [read([one(moves=m)], "xyz", []) for m in (["y", "z"], ["z", "y"])]
+    asked = []
+    for pkg.joints in turned:
+        asked.append(requirements.requirements(pkg)["joints.j"])
+    assert asked[0] == asked[1]             # nor the order in which they are listed
     with pytest.raises(PackageError, match="两边是同一个件"):
         load(two_boxes(tmp_path / "c", joints=[one(moves=["x"])]))
     with pytest.raises(PackageError, match="joints"):

@@ -82,7 +82,8 @@ always unchecked. **Unchecked is not a pass.**
 - Pressing force: it does not guess. A pass for "can it be pressed" means that no two press fits are pressed at once and none
   is too tight, not that your hand is strong enough.
 - Room for a hand: not checked, and the report does not mention it.
-- Strength, wear, collisions in motion.
+- Strength, wear. In motion: wires, whether a servo is strong enough, teeth against teeth. Whether parts with joints stay clear of each other while
+  they move can be checked: `pac motion check`.
 - Loose parts are only shifted, not turned about another point.
 
 Known small gaps are listed in [docs/TODO.md](docs/TODO.md) (Chinese). This is a filter before printing, not a replacement

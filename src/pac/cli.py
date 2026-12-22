@@ -8,12 +8,14 @@
     pac reports [--prune 30d]                       the reports kept on this computer
     pac features <part.step>                        the holes, shafts and flat faces of a part, as JSON
     pac pose <package_dir> <pose> [--out FILE.step] the parts as they stand in a pose: its name, or "elbow=60,wrist=-10"
+    pac motion check <package_dir> <motion.json>    does the motion stay clear, all the way (docs/motion-format.md)
+    pac motion check <package_dir> --sweep          every joint by itself, to both ends of its limits
     pac serve                                       a page on this computer to drop STEP files on
 
 <report> is a report id, the first 8 or more digits of one, a report.json or the folder it is in.
 
 `pac compare` exits with 0 when there is nothing to stop for, 1 when somebody has to look first, 3 when the two
-cannot be compared. All others but `pac check` exit with 0, or with 3 or 4 as below. `pac check`: 0 all pass, 1 something failed, 2 nothing failed but something is unchecked, 3 bad input or
+cannot be compared. All others but `pac check` and `pac motion check` exit with 0, or with 3 or 4 as below. These two: 0 all pass, 1 something failed, 2 nothing failed but something is unchecked, 3 bad input or
 arguments, 4 the program itself went wrong. With 3 and 4 nothing was checked.
 """
 from __future__ import annotations
@@ -67,6 +69,13 @@ def main(argv: list[str] | None = None) -> int:
     o.add_argument("package_dir")
     o.add_argument("pose", help='the name of a pose of the package, or angles like "elbow=60,wrist=-10"')
     o.add_argument("--out", default=None, metavar="FILE.step", help="write the parts there as one STEP file; without it only where they are is printed, as JSON")
+    t = sub.add_parser("motion", help="what moves: whether it stays clear (docs/motion-format.md)")
+    t.add_argument("what", choices=["check"])
+    t.add_argument("package_dir")
+    t.add_argument("motion", nargs="?", default=None, help="a file with the motion (pac.motion/1)")
+    t.add_argument("--sweep", action="store_true", help="instead of a motion: every joint by itself, to both ends of its limits")
+    t.add_argument("--json", action="store_true", help="everything that was found, as JSON")
+    t.add_argument("--patience", type=float, default=None, metavar="SECONDS", help="what is not looked at by then stays unchecked (default 120, with --sweep 600)")
     v = sub.add_parser("serve", help="a page on this computer to drop STEP files on (docs/serve.md)")
     v.add_argument("--dir", default=None, help="the folder it keeps the files in (default ~/.pac/serve)")
     v.add_argument("--port", type=int, default=0, help="default: any that is free")
@@ -75,7 +84,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if a.cmd != "check":
             try:
-                return {"baseline": _baseline, "compare": _compare, "features": _features, "pose": _pose, "serve": _serve}.get(a.cmd, _kept)(a)
+                return {"baseline": _baseline, "compare": _compare, "features": _features, "pose": _pose, "motion": _motion, "serve": _serve}.get(a.cmd, _kept)(a)
             except OSError as exc:
                 raise ValueError(f"读写不了：{exc.strerror or exc}") from exc
         from .engine import check_assembly      # here, so that a kernel that does not load exits with 4 too
@@ -114,6 +123,20 @@ def _features(a) -> int:
         found = features(a.step_file)
     print(json.dumps(found, indent=1, ensure_ascii=False))
     return 0
+
+
+def _motion(a) -> int:
+    from . import moves
+    from .package import load
+    if (a.motion is None) != a.sweep:
+        raise ValueError("给一个动作表，或者写 --sweep，两样里写一样")
+    if a.patience is not None and not a.patience > 0:
+        raise ValueError("--patience 要大于零")
+    with _kernel_to_stderr():
+        pkg = load(a.package_dir)
+        r = moves.sweep(pkg, a.patience or moves.SWEEP_PATIENCE) if a.sweep else moves.check(pkg, a.motion, a.patience or moves.PATIENCE)
+    print(json.dumps(r, ensure_ascii=False, indent=1) if a.json else r["summary_zh"])
+    return {"pass": 0, "fail": 1, "unchecked": 2}[r["overall"]]
 
 
 def _pose(a) -> int:

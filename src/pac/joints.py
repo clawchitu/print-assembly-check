@@ -159,6 +159,18 @@ def read_poses(raw: Any, joints: list[Joint]) -> dict[str, dict[str, float]]:
     return {name: {j: float(v) for j, v in pose.items()} for name, pose in raw.items()}
 
 
+def read_fixed(raw: Any, parts: Iterable[str], joints: list[Joint]) -> list[str]:
+    """Parts that somebody says stand still."""
+    if not isinstance(raw, list) or not all(isinstance(n, str) for n in raw):
+        raise JointError("fixed 要写成一列不动的件")
+    for n in raw:
+        if n not in set(parts):
+            raise JointError(f"fixed 里有 {n!r}，可是没有这个件")
+        if on := [j.id for j in joints if n in j.moves]:
+            raise JointError(f"{n} 写成了不动，又写成跟着关节 {on[0]} 转")
+    return list(raw)
+
+
 def check_angles(pose: dict, joints: list[Joint], what: str) -> None:
     named = {j.id: j for j in joints}
     for j, v in pose.items():
