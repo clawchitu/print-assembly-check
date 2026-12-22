@@ -16,7 +16,7 @@ import math
 from collections import deque
 from dataclasses import dataclass, field
 from heapq import heappop, heappush
-from itertools import product
+from itertools import combinations, product
 from typing import NamedTuple
 
 import build123d as bd
@@ -24,6 +24,7 @@ import build123d as bd
 from . import cavity, geom, motion
 from .core import FAIL, PASS, UNCHECKED, Item, _bad_parts, advice, failed, guarded, unchecked
 from .evidence import Evidence, anchor, computed_limit, engine_limit, measured
+from .holes import POSITION_TOL
 from .package import Package, Step
 from .rough import MODEL_SLACK
 from .stackups import CLAMPS, GRIPS, PRESS
@@ -54,7 +55,7 @@ class Link:
     limits: list[dict] = field(default_factory=list)
     along: float = 0.0              # mm: how far it can slide at most
     across: float = 0.0             # mm: and how far it can shift to a side
-    radius: float = 0.0             # mm: of the ring that stops it
+    radius: float = 0.0             # mm: of the ring that stops it all round, however it is shifted; 0: not all round
 
 
 @dataclass
@@ -64,9 +65,11 @@ class Layer:
     part: str
     label: str
     widest: float                   # mm: the diameter it may have at most
-    across: float
+    thin: float                     # mm: the radius the pin has at least
+    off: float                      # mm: how far it is drawn off the axis
     z0: float
     z1: float
+    across: float = 0.0             # mm: how far it can go sideways from where it is drawn
 
 
 @dataclass
@@ -90,15 +93,44 @@ class Motion(NamedTuple):
     turn: float
 
 
-def turned(play: float, apart: float, high: float, tilt: float) -> float:
-    """The most a part on two parallel pins can turn. `play`: how far it can go sideways at the two holes together; `apart`:
-    how far the pins are from each other, seen along them; `high`: how much higher one hole may be than the other; `tilt`: how
-    far it can lean over. Leaning moves the higher hole sideways, and turning about the pins makes up for that: a part with
-    one hole high above the other turns about the line through both.
+def _goes(m: Motion, points: list[tuple]) -> float:
+    return m.shift + m.turn * max(math.dist(m.at, p) for p in points) if points and m.turn else m.shift if points else math.inf
 
-    A turn this large is no longer in proportion to the play, so a little is added; one that gets out of hand is no hold."""
-    turn = (play + tilt * high) / apart + tilt
-    return turn * (1 + turn * turn) if turn < TURNS else math.inf
+
+class Tie(NamedTuple):
+    """How a part hangs on one screw or pin."""
+    way: tuple[float, float, float]     # along the pin
+    where: list[tuple]                  # corners of a box in which all of the part's hole is, around the pin
+    side: float                         # mm: how far the hole can go sideways, against the base
+    along: float                        # mm: and along the pin
+    lean: float                         # radians: how far the part can lean over, against the base
+    middle: tuple[float, float, float]  # a point on the pin
+
+
+def steadied(ties: list[Tie], box: list[tuple], middle: tuple) -> Motion | None:
+    """How far a part can move at most that hangs on some pins, two of them parallel: the least of what each such pair leaves.
+    None: no pair keeps it. One pin leaves it free to turn; pins at an angle to each other are not worked out.
+
+    Leaning moves the higher of two holes sideways, and turning about the pins makes up for that: a part with one hole high
+    above the other turns about the line through both. A turn this large is no longer in proportion to the play, so a
+    little is added; one that gets out of hand (`TURNS`) is no hold."""
+    best = None
+    for one, two in combinations(ties, 2):
+        a, b = bd.Vector(*one.way), bd.Vector(*two.way)
+        apart = bd.Vector(*two.middle) - bd.Vector(*one.middle)
+        apart = (apart - a * apart.dot(a)).length
+        if abs(a.dot(b)) < 1 - 1e-6 or apart < APART:
+            continue
+        high = max(abs((bd.Vector(*x) - bd.Vector(*y)).dot(a)) for x in one.where for y in two.where)
+        lean = min(one.lean, two.lean)
+        turn = (one.side + two.side + lean * high) / apart + lean
+        if turn > TURNS:
+            continue
+        turn *= 1 + turn * turn
+        shift = min(math.hypot(t.side, t.along) + turn * max(math.dist(middle, x) for x in t.where) for t in (one, two))
+        got = Motion(middle, shift, turn)
+        best = got if best is None or _goes(got, box) < _goes(best, box) else best
+    return best
 
 
 class Holding:
@@ -196,14 +228,16 @@ class Holding:
                 self.links.append(Link(pin, h.part, step.id, "ring", f"{self.label(h.part)} 套在 {self.label(pin)} 上", why, True))
             else:
                 L = layers[h.id]
-                self.layers.append(Layer(step, h.part, h.label, max(h.diameter.hi, h.diameter.value), L["clearance_mm"][1] / 2, *L["z"]))
+                widest = max(h.diameter.hi, h.diameter.value, L["diameter_max"])
+                self.layers.append(Layer(step, h.part, h.label, widest, (L["diameter_max"] - L["clearance_mm"][1]) / 2, L["offset_mm"], *L["z"]))
         for n in step.raw.get("with") or []:
             if why := no or self._vague(pin, n):
                 self.links.append(Link(pin, n, step.id, "ring", f"{self.label(n)} 套在 {self.label(pin)} 上", why, True))
                 continue
             for b in geom.bores(geom.to_local(self._plane(step), pkg.parts[n].shape)):
                 if b.parallel and b.offset < b.diameter / 2:
-                    self.layers.append(Layer(step, n, self.label(n), b.diameter + 2 * b.offset, b.diameter / 2, b.z0, b.z1))
+                    self.layers.append(Layer(step, n, self.label(n), b.diameter + 2 * b.offset, min(((L["diameter_max"] - L["clearance_mm"][1]) / 2 for L in layers.values()), default=0.0),
+                                             b.offset, b.z0, b.z1))
         if screw and not no and self.solid(pin):
             named = {h.part for h in holes} | set(step.raw.get("with") or [])
             for n in self._pressed_by(step) - named:       # a long slot, a clamp
@@ -233,9 +267,10 @@ class Holding:
         at = self.body(a).shifted(*(way * PRESS))
         return at.near(self.body(b)) and bool(geom.common_pieces(at, self.body(b))) and not geom.common_pieces(self.body(a), self.body(b))
 
-    def _full(self, body: geom.Body, r: float, z0: float, z1: float) -> bool:
-        """Whether a ring from `r` on, SEAT wide, is all in the body between two heights."""
-        ring = geom.cylinder_z(r + SEAT, z0, z1) - geom.cylinder_z(r, z0 - 1, z1 + 1)
+    def _full(self, body: geom.Body, r: float, z0: float, z1: float, wide: float = SEAT, at: tuple[float, float] = (0.0, 0.0)) -> bool:
+        """Whether a ring from `r` on (from the middle on, when that is 0 or less), so wide, is all in the body between two heights."""
+        ring = geom.cylinder_z(r + wide, z0, z1)
+        ring = bd.Pos(*at) * (ring - geom.cylinder_z(r, z0 - 1, z1 + 1) if r > 0 else ring)
         # solid by solid: where two solids of a part overlap, half a ring would count twice
         return any(sum(abs(s.volume) for s in geom.common_pieces(geom.Body([one], one[1]), ring, keep_small=True)) >= (1 - 1e-4) * ring.volume for one in body.solids)
 
@@ -271,6 +306,33 @@ class Holding:
             self._stops[key] = best
         return self._stops[key]
 
+    def _sideways(self, at: Layer, up: float, down: float) -> float:
+        """How far a hole can go sideways from where it is drawn, wherever it is slid to. What counts is the shank where the
+        hole always is, or, when it slides further than it is long, all it can come to: a neck there lets it go further."""
+        shape = geom.to_local(self._plane(at.step), self.pkg.parts[at.step.part].shape)
+        rod, (low, high) = self.local(at.step, at.step.part), (at.z0 + up, at.z1 - down)
+        if high - low < DEEP:
+            low, high = at.z0 - down, at.z1 + up
+        low, high = max(low, rod.box[0][2]), min(high, rod.box[1][2])
+        shank = max((b for b in geom.shafts(shape) if b.parallel and b.offset <= POSITION_TOL), key=lambda b: min(b.z1, high) - max(b.z0, low), default=None)
+        r, off = (min(at.thin, shank.diameter / 2), shank.offset) if shank else (0.0, 0.0)
+        if r <= 0 or high - low < 1e-3 or not self._full(rod, 0.0, low, high, r - 1e-3, (shank.x, shank.y)):
+            r = 0.0
+        return max(at.widest / 2 - r, 0.0) + at.off + off
+
+    def _lever(self, at: Layer, name: str, up: bool, far: float, aside: float) -> float:
+        """The radius at which the part meets its stop all round even when they are so far beside each other: there its lean
+        is held. 0: only in places, then it may lean much further."""
+        me, it = self.local(at.step, at.part), self.local(at.step, name)
+        here, there = (at.z1 - DEEP, at.z1 + far + 1e-4) if up else (at.z0, at.z0 - far - DEEP)
+        for r in self._mouth(at, up):
+            if not self._full(it, r, there, there + DEEP - 1e-4):
+                continue
+            wide = SEAT + 2 * aside
+            if aside < SEAT / 2 or self._full(it, r - aside, there, there + DEEP - 1e-4, wide) or self._full(me, r - aside, here, here + DEEP, wide):
+                return r
+        return 0.0
+
     def _slide(self) -> None:
         """Find what goes no further along its pin than it may, over and over: a washer that is stopped stops the next one."""
         done: dict[tuple[str, str], Link] = {}
@@ -282,19 +344,28 @@ class Holding:
                     continue
                 # {what may stop it: how far that can move itself, along the pin and to a side}
                 stops = {pin: (0.0, 0.0)} | {k.b: (0.0, 0.0) for k in self.links if k.step == at.step.id and k.kind == "grip" and not k.why}
-                stops |= {n: (k.along, k.across) for (s, n), k in done.items() if s == at.step.id}
+                for (s, n), k in done.items():
+                    if s == at.step.id and k.radius:            # it leans too: its rim goes further than its middle
+                        box, lean = self.local(at.step, n).box, k.along / k.radius
+                        stops[n] = k.along + lean * max(math.hypot(x, y) for x in (box[0][0], box[1][0]) for y in (box[0][1], box[1][1])), k.across + lean * (box[1][2] - box[0][2])
                 if pin in firm:
                     # both can move against the base: this one, and the pin with what it sits in
                     stops |= {n: (p + firm[pin], p + firm[pin]) for n, p in firm.items() if n not in stops}
-                got = []
+                got, most = [], [a for a in self.layers if a.step is at.step and a.part == at.part]
                 for up in (True, False):
                     # two rings of radius r still cross each other when one is shifted by less than 2 r; half of that is allowed
-                    sides = [(s[0] + move, s[1], n) for a in self.layers if a.step is at.step and a.part == at.part
+                    sides = [(s[0] + move, s[1], n, s[0], a.across + aside, a) for a in most
                              for n, (move, aside) in stops.items() if n != at.part and self.solid(n) and (s := self._stop(a, n, up)) and a.across + aside < s[1]]
-                    got.append(min(sides, default=None))
+                    got.append(min(sides, key=lambda x: x[:3], default=None))
                 if None in got:
                     continue
-                (u, ru, nu), (d, rd, nd) = got
+                (u, _, nu, *above), (d, _, nd, *below) = got
+                if any(self._sideways(a, u, d) > a.across + 1e-9 for a in most):
+                    for a in most:
+                        a.across = max(a.across, self._sideways(a, u, d))
+                    more = True         # look again: with so much play a stop may not do
+                    continue
+                arm = min(self._lever(x[2], n, up, x[0], x[1]) for x, n, up in ((above, nu, True), (below, nd, False)))
                 rod = self.local(at.step, pin).box
                 on = min(min(at.z1 + m, rod[1][2]) - max(at.z0 + m, rod[0][2]) for m in (u, -d))
                 need = min(STILL_ON, at.z1 - at.z0)
@@ -303,7 +374,7 @@ class Holding:
                 how = f"{self.label(at.part)} 套在 {self.label(pin)} 上，一头被 {self.label(nu)}{'的头' if nu == pin else ''}、另一头被 {self.label(nd)} 整圈挡住"
                 seen = [measured("along", f"{self.label(at.part)} 沿 {self.label(pin)} 最多能滑", u + d), measured("still_on", "滑到头还套着", on)]
                 done[key] = Link(pin, at.part, at.step.id, "ring", how, "", False, seen, [engine_limit("held.STILL_ON", ">=", "still_on") if need == STILL_ON else
-                                 computed_limit("still_on", "滑到头还套着", ">=", need, "整个孔都还在销上", of="still_on")], u + d, at.across, min(ru, rd))
+                                 computed_limit("still_on", "滑到头还套着", ">=", need, "整个孔都还在销上", of="still_on")], u + d, at.across, arm)
                 self.links.append(done[key])
                 more = True
             if not more:
@@ -332,8 +403,6 @@ class Holding:
             low, high = zip(*(self.body(n).box for n in names))
             return list(product(*zip(map(max, *low, low[0]), map(min, *high, high[0]))))
 
-        def goes(m: Motion, points: list[tuple]) -> float:
-            return m.shift + m.turn * max(math.dist(m.at, p) for p in points) if points and m.turn else m.shift if points else math.inf
         firm, more = dict.fromkeys(self.base, Motion((0.0, 0.0, 0.0), 0.0, 0.0)), True
         while more:
             more = False
@@ -343,27 +412,16 @@ class Holding:
             for n in dict.fromkeys(k.b for k in sure if k.b not in firm):
                 if not (box := corners(n)):
                     continue
-                middle, best = tuple((x + y) / 2 for x, y in zip(box[0], box[-1])), None
+                middle = tuple((x + y) / 2 for x, y in zip(box[0], box[-1]))
                 ties = []
-                for k in (k for k in sure if k.b == n and k.a in firm):         # the part is on the pin somewhere in here
+                for k in (k for k in sure if k.b == n and k.a in firm and k.radius):         # the part is on the pin somewhere in here
                     if both := corners(n, k.a):
-                        ties.append((goes(firm[k.a], both) + k.across, max(math.dist(middle, x) for x in both), k, self._plane(steps[k.step])))
-                for i, (p, off, k, one) in enumerate(ties):
-                    for q, away, m, two in ties[i + 1:]:
-                        gap = (two.origin - one.origin)
-                        gap = (gap - one.z_dir * gap.dot(one.z_dir)).length
-                        if abs(one.z_dir.dot(two.z_dir)) < 1 - 1e-6 or gap < APART:
-                            continue
-                        tip = max(k.along, m.along)
-                        high = max(abs((bd.Vector(*x) - bd.Vector(*y)).dot(one.z_dir)) for x in corners(n, k.a) for y in corners(n, m.a))
-                        turn = turned(p + q, gap, high, tip / max(min(k.radius, m.radius), SEAT) + max(firm[k.a].turn, firm[m.a].turn))
-                        if turn == math.inf:
-                            continue
-                        got = Motion(middle, max(p, q) + tip + turn * min(off, away), turn)
-                        best = got if best is None or goes(got, box) < goes(best, box) else best
+                        pin, at = _goes(firm[k.a], both), self._plane(steps[k.step])
+                        ties.append(Tie(tuple(at.z_dir), both, pin + k.across, pin + k.along, k.along / k.radius + firm[k.a].turn, tuple(at.origin)))
+                best = steadied(ties, box, middle)
                 if best is not None:
                     firm[n], more = best, True
-        return {n: goes(m, corners(n)) for n, m in firm.items()}
+        return {n: _goes(m, corners(n)) for n, m in firm.items()}
 
     def _reached(self, start: set[str]) -> set[str]:
         sure: dict[str, set[str]] = {}

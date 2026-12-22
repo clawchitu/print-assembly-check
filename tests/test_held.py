@@ -1,6 +1,8 @@
 """Whether every part stays in: only a proof passes, only a way out fails."""
 import hashlib
+import itertools
 import json
+import math
 import shutil
 from pathlib import Path
 
@@ -13,7 +15,7 @@ from synth import box, build, cyl, hole, plate
 from pac import cavity
 from pac.core import FAIL, PASS, UNCHECKED
 from pac.engine import run_checks
-from pac.held import Holding, turned
+from pac.held import Holding, Tie, _goes, steadied
 from pac.package import load
 
 
@@ -53,7 +55,7 @@ def screwed(root, *, screw=SCREW, low=LOW, top=TOP, holes=None, change=None):
 ALONG_Z = [0, 0, -1]
 
 
-def bolted(root, parts, screws, holes, *, path=None, force=None):
+def bolted(root, parts, screws, holes, *, change=None):
     """Parts put on a base, and headed screws or pins through them: {part: its item}. `screws`: {name: (shape, [x, y], through)}"""
     root.mkdir(parents=True)
     first, *others = parts
@@ -69,6 +71,8 @@ def bolted(root, parts, screws, holes, *, path=None, force=None):
         size = min(shape.faces().filter_by(bd.GeomType.CYLINDER), key=lambda f: f.radius).radius * 2
         data["parts"][n] |= {"spec": n}
         data["standard_parts"][n] = {"diameter": {"value": round(size, 3), "source": "drawing"}, "length": {"value": round(shape.bounding_box().size.Z, 3), "source": "drawing"}}
+    if change:
+        change(data)
     (root / "assembly.json").write_text(json.dumps(data), encoding="utf-8")
     items = {i.id: i for i in run_checks(load(root))}
     return {s["part"]: items[f"{s['id']}.held"] for s in data["steps"] if f"{s['id']}.held" in items}
@@ -473,31 +477,190 @@ def test_an_arm_held_at_two_heights_turns_about_the_line_through_both_holes(tmp_
     assert r["ball"].status != PASS, r["ball"].summary
 
 
-@pytest.mark.parametrize("seed", range(6))
-def test_no_motion_that_two_screws_allow_turns_further_than_is_said(seed):
-    """Every small motion of a rigid part (3 shifts, 3 turns) that keeps both of its holes on their screws and both heads'
-    rings between what is above and below: the largest turn there is, found by linear programming, for holes and gaps at random."""
-    rng = np.random.default_rng(seed)
-    around = np.linspace(0, 2 * np.pi, 16, endpoint=False)
-    for _ in range(25):
-        apart, high, thick = rng.uniform(2, 60), rng.choice([0, rng.uniform(0, 100)]), rng.uniform(1, 8)
-        plays, along, radii = rng.uniform(0, 0.05, 2), rng.uniform(0, 0.03), rng.uniform(1, 5, 2)
-        rows, most = [], []
-        for x, low, play, radius in ((0.0, 0.0, plays[0], radii[0]), (apart, high, plays[1], radii[1])):
-            for a in around:
-                for z in (low, low + thick):                      # the hole stays around the pin, at both of its ends
-                    rows.append(moved((x, 0, z), (np.cos(a), np.sin(a), 0)))
-                    most.append(play * np.cos(np.pi / len(around)))
-                for up in (1, -1):                      # and its rim under the head
-                    rows.append(moved((x + radius * np.cos(a), radius * np.sin(a), low), (0, 0, up)))
-                    most.append(along)
-        said = turned(sum(plays), apart, high + thick, along / min(radii))
-        for v in rng.normal(size=(6, 3)):
-            v /= np.linalg.norm(v)
-            got = linprog([0, 0, 0, *-v], A_ub=rows, b_ub=most, bounds=[(None, None)] * 6)
-            assert got.status == 0 and -got.fun <= said + 1e-9
+AROUND = np.linspace(0, 2 * np.pi, 12, endpoint=False)
+
+
+def across(way):
+    u = np.cross(way, [1, 0, 0] if abs(way[0]) < 0.7 else [0, 1, 0])
+    u /= np.linalg.norm(u)
+    return u, np.cross(way, u)
 
 
 def moved(point, way):
     """How far a point goes that way, for a unit of each of the 3 shifts and the 3 turns."""
     return [*way, *np.cross(point, way)]
+
+
+def farthest(pins, points):
+    """The furthest that any small motion of a rigid part takes one of the points, and it turns, while its holes stay around
+    their pins and their rims between the stops: found by linear programming, without a formula. The unknowns are the 3
+    shifts and 3 turns of the part and of every pin (a pin may sit in something that moves itself)."""
+    rows, most, size = [], [], 6 * (1 + len(pins))
+
+    def allow(mine, pin, much):
+        row = np.zeros(size)
+        row[:6] = mine
+        if pin is not None:
+            row[6 * (pin + 1):6 * (pin + 2)] = [-x for x in mine] if any(mine) else 0
+        rows.append(row)
+        most.append(much)
+    shrink = np.cos(np.pi / len(AROUND))          # a polygon inside the circle: every motion found is one that can be
+    for k, p in enumerate(pins):
+        u, v = across(p["way"])
+        for a in AROUND:
+            out = np.cos(a) * u + np.sin(a) * v
+            for z in (0, p["deep"]):
+                allow(moved(p["at"] + z * p["way"], out), k, p["play"] * shrink - out @ p.get("off", np.zeros(3)))
+            for up, r, room in ((1, p["radius"], p["along"]), (-1, *p.get("below", (p["radius"], p["along"])))):
+                allow(moved(p["at"] + r * out, up * p["way"]), k, room)
+        for w in (*np.eye(3), *-np.eye(3)):          # what the pin sits in
+            for z in (0, p["deep"]):
+                row = np.zeros(size)
+                row[6 * (k + 1):6 * (k + 2)] = moved(p["at"] + z * p["way"], w)
+                rows.append(row)
+                most.append(p["shift"] / np.sqrt(3))
+            row = np.zeros(size)
+            row[6 * (k + 1) + 3:6 * (k + 2)] = w
+            rows.append(row)
+            most.append(p["turn"] / np.sqrt(3))
+
+    def largest(aim):
+        got = linprog([*(-x for x in aim), *[0] * (size - 6)], A_ub=np.array(rows), b_ub=most, bounds=[(None, None)] * size)
+        return math.inf if got.status == 3 else -got.fun
+    ways = [*np.eye(3), *(x / np.linalg.norm(x) for x in np.array(list(itertools.product((1, -1), repeat=3))[:4], dtype=float))]
+    return max(largest(moved(p, w)) for p in points for w in ways), max(largest([0, 0, 0, *w]) for w in ways)
+
+
+KINDS = {"two": 2, "two heights": 2, "deep and thin": 2, "on something loose": 2, "three": 3, "three, one askew": 3, "close together": 2}
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_no_motion_goes_further_than_is_said(kind):
+    """For parts on screws at random, turned any way: what is said is never less than what linear programming finds."""
+    rng = np.random.default_rng(sorted(KINDS).index(kind))
+    told = 0
+    for _ in range(40):
+        frame = bd.Plane(origin=tuple(rng.uniform(-30, 30, 3)), x_dir=tuple(rng.normal(size=3)), z_dir=tuple(rng.normal(size=3)))
+        turn = np.array([tuple(frame.x_dir), tuple(frame.y_dir), tuple(frame.z_dir)]).T
+        pins = []
+        for k in range(KINDS[kind]):
+            high = rng.uniform(5, 100) if kind != "two" and k else 0.0
+            spot = np.array([(rng.uniform(1.2, 3) if kind == "close together" else rng.uniform(4, 60)) * k, rng.uniform(-10, 10) * (k == 2), high])
+            way = np.array([0, 0, 1.0]) if not (kind == "three, one askew" and k == 2) else np.array([0.6, 0, 0.8])
+            loose = kind == "on something loose"
+            pins.append({"at": turn @ spot, "way": turn @ way, "deep": rng.choice([0.5, 30]) if kind == "deep and thin" else rng.uniform(1, 8), "play": rng.uniform(0, 0.05),
+                         "along": rng.uniform(0, 0.03), "radius": rng.uniform(1, 5), "shift": rng.uniform(0, 0.05) * loose, "turn": rng.uniform(0, 0.002) * loose})
+        ends = [[tuple(p["at"]), tuple(p["at"] + p["deep"] * p["way"])] for p in pins]
+        ties = [Tie(tuple(p["way"]), e, p["shift"] + p["play"], p["shift"] + p["along"], p["along"] / p["radius"] + p["turn"], tuple(p["at"])) for p, e in zip(pins, ends)]
+        middle = pins[0]["at"] if rng.random() < 0.5 else rng.uniform(-60, 60, 3)
+        box = [tuple(middle + x) for x in rng.uniform(-1, 1, (3, 3)) * rng.choice([0.1, 5, 120])]
+        said = steadied(ties, box, tuple(middle))
+        if said is None:
+            continue
+        told += 1
+        far, turns = farthest(pins, [np.array(x) for x in box])
+        assert far <= _goes(said, box) + 1e-7 and turns <= said.turn + 1e-9, kind
+    assert told >= 20
+
+
+@pytest.mark.parametrize("ways", [[(0, 0, 1)], [(0, 0, 1), (0, 0.6, 0.8)], [(0, 0, 1), (1, 0, 0)], [(0, 0, 1), (0, 0, 1)]])
+def test_what_no_formula_covers_is_not_called_steady(ways):
+    """One pin, pins at an angle to each other, and two on one line."""
+    ties = [Tie(w, [(0, 0, 9.0 * k)], 0.01, 0.01, 0.001, (0, 0, 9.0 * k)) for k, w in enumerate(ways)]
+    assert steadied(ties, [(0, 0, 0)], (0, 0, 0)) is None
+
+
+def two_arms(root, *, radius, fr, thick, apart, off=0.0, neck=None, wide=5.0, change=None):
+    """Two arms, each on two screws, meet over a ball in a pit: ({part: its item}, {side: arm}, all that does not move, the ball).
+    The holes are 0.055 wider than the screws all round, and `off` to a side; `neck`: (radius, height) under the heads."""
+    base = box(-30, 30, fr - 15, apart + 9, -2 * radius - 8, 0) - cyl(radius + 0.1, -2 * radius - 0.3, 1, 0, fr)
+    ball, arms, screws, holes = bd.Pos(0, fr, -radius - 0.1) * bd.Sphere(radius), {}, {}, []
+    for side in (-1, 1):
+        x, name = side * (wide / 2 + 4.5), "lr"[side > 0]
+        arm = box(*sorted((side * wide / 2, side * (wide / 2 + 9))), fr - 10, apart + 6, 0, thick)
+        for j, y in enumerate((0, apart)):
+            arm -= cyl(1.555, -1, 4, x + side * off * (2 * j - 1), y)
+            base -= cyl(1.25, -9, 1, x, y)
+            top = thick + (neck[1] if neck else 0.0)
+            pin = cyl(1.5, -7, thick, x, y) + cyl(2.75, top, top + 3, x, y) + (cyl(neck[0], thick, top, x, y) if neck else [])
+            screws[f"s{name}{j}"] = (pin, [x, y], [f"c{name}{j}", f"b{name}{j}"])
+            holes += [at(f"c{name}{j}", name, [x, y], thick, 0, 3.11, "slip"), at(f"b{name}{j}", "base", [x, y], 0, -9, 2.5, "self_tap")]
+        arms[side] = arm
+    r = bolted(root, {"base": base, "ball": ball, "l": arms[-1], "r": arms[1]}, screws, holes, change=change)
+    return r, arms, [base, *(s[0] for s in screws.values())], ball
+
+
+def comes_out(arms, still, ball, swing, high):
+    """Shown with the solids themselves: the arms go to `swing(side, 1)` without touching, then the ball is lifted out."""
+    def meet(a, b):
+        c = a & b
+        return c is not None and sum(s.volume for s in c.solids()) > 1e-6
+    way = [swing(side, k / 4) for side in arms for k in range(5)]
+    away = [swing(side, 1) for side in arms]
+    return not any(meet(m, x) for m in way for x in [*still, ball]) and not any(meet(bd.Pos(0, 0, z) * ball, x) for z in range(0, high, 2) for x in [*still, *away])
+
+
+def test_a_hole_drawn_beside_its_screw_can_go_further_to_the_other_side(tmp_path):
+    r, arms, still, ball = two_arms(tmp_path / "p", radius=6.0, fr=-100, thick=3, apart=6, off=0.045, wide=7.0)
+    turn = math.degrees(math.atan(2 * 0.098 / 6))
+    assert comes_out(arms, still, ball, lambda side, k: arms[side].rotate(bd.Axis((side * 8, 3, 0), (0, 0, 1)), side * turn * k), 16)
+    assert r["ball"].status != PASS, r["ball"].summary
+
+
+@pytest.mark.parametrize("neck, free", [(0.6, True), (1.5, False)])
+def test_a_thin_arm_that_slides_onto_the_neck_of_its_screws_can_turn(tmp_path, neck, free):
+    def shank(d):
+        for n, row in d["standard_parts"].items():
+            row["diameter"]["value"] = 3.0
+    r, arms, still, ball = two_arms(tmp_path / "p", radius=9.0, fr=-23, thick=0.2, apart=5, neck=(neck, 0.21), change=shank)
+    turn = math.degrees(2 * (1.555 - neck - 0.02) / 5)
+
+    def swing(side, k):         # up onto the neck, then to the side
+        return bd.Pos(0, 0, min(2 * k, 1) * 0.205) * arms[side].rotate(bd.Axis((side * 7, 2.5, 0), (0, 0, 1)), side * turn * max(2 * k - 1, 0))
+    assert comes_out(arms, still, ball, swing, 22) == free and (r["ball"].status == PASS) != free
+
+
+def test_narrow_rims_beside_each_other_do_not_keep_a_part_from_leaning(tmp_path):
+    """Rings of 0.24 around a hole with 1.5 of play: they cross in two places only, and the arm leans over these."""
+    def ring(z0, z1, y):
+        return cyl(5.24, z0, z1, 0, y) - cyl(5, z0 - 1, z1 + 1, 0, y)
+    base, arm, screws, holes = box(-10, 10, -10, 110, -12, -3), box(-60, 60, -7, 107, 0.7, 0.9), {}, []
+    for j, y in enumerate((0, 100)):
+        base = base + ring(-3, 0, y) - cyl(3.35, -13, 0, 0, y)
+        arm = arm + cyl(5.24, 0, 1.6, 0, y) - cyl(5, -1, 3, 0, y)
+        screws[f"s{j}"] = (cyl(3.5, -9, 5.6, 0, y) + ring(1.8, 4.6, y) + cyl(5.24, 4.6, 5.6, 0, y), [0, y], [f"c{j}", f"b{j}"])
+        holes += [at(f"c{j}", "arm", [0, y], 1.6, 0, 10, "loose"), at(f"b{j}", "base", [0, y], -3, -12, 6.7, "self_tap")]
+    bolted(tmp_path / "p", {"base": base, "arm": arm}, screws, holes)
+    pkg = load(tmp_path / "p")
+    hold = Holding(pkg, run_checks(pkg))
+    assert "arm" in hold.held and "arm" not in hold.firm()
+
+
+@pytest.mark.parametrize("kind", ["screws", "pins", "three", "two heights", "thin and long"])
+def test_what_is_said_of_a_real_part_is_never_less_than_it_can_move(tmp_path, kind):
+    """The same, from the solids on: gaps, holes beside their pins and heads as they are drawn, not as the engine read them."""
+    rng = np.random.default_rng(len(kind))
+    spots = {"three": [(0, 0), (20, 3), (9, 15)], "thin and long": [(0, 0), (7, 0)]}.get(kind, [(0, 0), (18, 5)])
+    heights = [0, 40 if kind == "two heights" else 0, 0]
+    thick, screws, holes, pins = 1.0 if kind == "thin and long" else 4.0, {}, [], []
+    base = box(-15, 35, -15, 30, -14, -10)
+    arm = box(-6, 26, -6, 21, 0, thick) if kind != "two heights" else box(-6, 6, -6, 6, 0, thick) + box(-6, 6, 5, 13, 0, thick) + box(-6, 26, 10, 13, 0, 40 + thick) + box(12, 26, -2, 13, 40, 40 + thick)
+    if kind == "thin and long":
+        arm += box(26, 90, -6, 0, 0, thick)
+    for j, ((x, y), h) in enumerate(zip(spots, heights)):
+        gap, lift, (dx, dy) = rng.uniform(0.03, 0.15), rng.uniform(0, 0.08), rng.uniform(-0.03, 0.03, 2)
+        base += cyl(4.5, -10.5, h, x, y)
+        base -= cyl(1.4 if kind == "pins" else 1.25, h - 9, h + 1, x, y)
+        arm -= cyl(1.5 + gap, h - 1, h + thick + 1, x + dx, y + dy)
+        top = h + thick + lift
+        screws[f"s{j}"] = (cyl(1.5, h - 8, top, x, y) + cyl(3, top, top + 2, x, y), [x, y], [f"c{j}", f"b{j}"])
+        holes += [at(f"c{j}", "arm", [x, y], h + thick, h, 3 + 2 * gap, "slip"), at(f"b{j}", "base", [x, y], h, h - 9, 2.8 if kind == "pins" else 2.5, "tight" if kind == "pins" else "self_tap")]
+        pins.append({"at": np.array([x, y, h], dtype=float), "way": np.array([0, 0, 1.0]), "deep": thick, "play": gap, "along": lift, "radius": 3.0, "below": (4.5, 0.0), "off": np.array([dx, dy, 0]), "shift": 0.0, "turn": 0.0})
+
+    def wide(d):
+        d["fit_rules"] = {"tight_max_interference": 0.3}
+    bolted(tmp_path / "p", {"base": base, "arm": arm}, screws, holes, change=wide)
+    pkg = load(tmp_path / "p")
+    hold = Holding(pkg, run_checks(pkg))
+    far, _ = farthest(pins, [np.array(x) for x in itertools.product(*zip(*hold.body("arm").box))])
+    assert far <= hold.firm()["arm"] < 30 * far
