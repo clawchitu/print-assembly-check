@@ -51,6 +51,8 @@ npm run add-compare -- compare.json
 
 放自己的零件要靠这台电脑上的 `pac serve`：把 STEP 文件或文件夹拖进来，它量好特征、做好网格再还给页面（`src/assemble/useParts.ts`），文件不出这台电脑。没连着它就只有样例第 14 步的零件，想放自己的，页面会指到 `/setup`：怎么在自己电脑上装。
 
+零件清单底下的「标准件…」能搜、能挑螺丝、销、螺母、轴承和两种舵机，点按钮或把图拖到台上。每个数写着从哪来，没量过的直说。交给引擎时只说库里的编号，尺寸和准不准由引擎的库说。网站上也能放，只是没有事先查好的结果，写未查。
+
 网站上没有检查程序，样例照着拼的 5 步（`src/assemble/guide.ts`）用的是事先查好的结果，存在 `public/parts/walle_step14.checks.json`，页面上写明是事先查好的。摆得和存的不一样就是未查，不拿相近的顶上（`src/assemble/kept.ts`）。重出一份：`npm run keep`（要 uv，几分钟）。引擎改了、结论和存的不一样，`tests/test_kept.py` 会报。
 
 松手就查要靠这台电脑上的 `pac serve`，从它给的地址打开（`docs/serve-check.md`）。别处打开的，比如公开的网站，一个请求也不发，每一步都写未查。
@@ -61,13 +63,14 @@ npm run add-compare -- compare.json
 - 装在一起的几个件只能一起挪，还不能整摊再去对别的件。
 - 交给引擎的台面在 `src/assemble/ask.ts`：一次只交要查的这一步所在的那一摊，坐标相对底座，整摊挪不用重查。底座、放还是压、从哪边进、扶着谁没人说过就是猜的，写明「猜的」，能改；松紧和扶着谁由引擎先看一眼台面来猜，松紧猜不出的一次问一个孔，没答的不交，那几项就是未查。
 - 一次只查一步，样子变了旧的就停（`src/assemble/checker.ts`）。结果跟着样子走，撤销回到查过的样子不用再查。
+- 标准件 `public/library/` 由 `tools/export_library.py` 从 `src/pac/library` 写出来，再 `npm run add-library` 压缩放好，用法在文件头上。库改了要重出一份，忘了的话 `tests/test_web_library.py` 会报。
 - 样例零件 `public/parts/walle_step14.json` 由 `tools/export_parts.py` 写出来，用法在文件头上。
 
 ## 部署
 
 纯静态，放到任何静态托管都行，不要后端、数据库和环境变量。
 
-1. `npm ci && npm run build`，得到 `dist/`。上传整个文件夹：`index.html`、`assets/`、`meshes/`、`parts/`、`reports/`。
+1. `npm ci && npm run build`，得到 `dist/`。上传整个文件夹：`index.html`、`assets/`、`library/`、`meshes/`、`parts/`、`reports/`。
 2. 找不到的路径回退到 `index.html`，状态码 200。报告的地址是 `/r/<编号>`、`/r/<编号>#<问题号>`、`/r/<编号>..<编号>`，磁盘上没有这些文件。
 3. 缓存：`assets/`、`meshes/` 的文件名跟着内容走，可以缓存一年（`immutable`）；`index.html` 和 `reports/` 每次都要问一下有没有新的（`no-cache`）。
 4. 开压缩（gzip 或 brotli）。`.glb` 已经压过，不用再压。类型给 `model/gltf-binary`，没有的话 `application/octet-stream` 也行。
@@ -101,6 +104,7 @@ location / { add_header Cache-Control "no-cache"; try_files $uri /index.html; }
 | `src/pages/` | 页面和取数据 |
 | `public/reports/`、`public/meshes/` | 公开样例 |
 | `public/parts/` | 拼装页的样例零件和量好的特征 |
+| `public/library/` | 标准件：尺寸、出处、特征和模型 |
 | `public/reports/compare/` | 引擎对比公开样例的结果，同一套的两版两个方向都有 |
 | `tests/compare/` | 引擎对比 `tests/reports/` 的结果 |
 | `tests/reports/` | 13 份真报告：第 14 步原样、8 种改法、没写完整计划的旧写法，和要求确认过之后的三种情况（没变、变过、记录坏了） |

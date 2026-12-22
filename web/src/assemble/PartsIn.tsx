@@ -84,21 +84,24 @@ export function Start({ up, over }: { up: Parts; over: boolean }) {
 }
 
 /** 网站上，零件清单底下：自己的零件放不进来，直说要装什么。asked：人已经拖了文件进来 */
-export function OwnNeeds({ asked }: { asked: boolean }) {
+export function OwnNeeds({ up, asked, onLibrary }: { up: Parts; asked: boolean; onLibrary: () => void }) {
   return (
-    <div className="as-more" role={asked ? 'alert' : undefined}>
-      <p className="small">{asked && <b>没有放进来。</b>}拼自己的零件，要先在自己电脑上装检查程序。零件不用上传，只留在你的电脑上。</p>
+    <div className="as-more">
+      <ComingList up={up} />
+      <button className="btn" onClick={onLibrary}>标准件…</button>
+      <p className="small" role={asked ? 'alert' : undefined}>{asked && <b>没有放进来。</b>}拼自己的零件，要先在自己电脑上装检查程序。零件不用上传，只留在你的电脑上。</p>
       <a className="btn" href={setupPath()} target="_blank" rel="noreferrer">怎么装</a>
     </div>
   );
 }
 
 /** 零件清单底下 */
-export function AddMore({ up }: { up: Parts }) {
+export function AddMore({ up, onLibrary }: { up: Parts; onLibrary: () => void }) {
   return (
     <div className="as-more">
       <ComingList up={up} />
       <Pick up={up} className="btn">再加零件…</Pick>
+      <button className="btn" onClick={onLibrary}>标准件…</button>
     </div>
   );
 }

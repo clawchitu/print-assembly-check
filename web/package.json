@@ -12,6 +12,7 @@
     "keep": "node tools/keep.mjs",
     "test": "vitest run",
     "add-report": "node tools/add-report.mjs",
+    "add-library": "node tools/add-library.mjs",
     "add-compare": "node tools/add-compare.mjs"
   },
   "dependencies": {

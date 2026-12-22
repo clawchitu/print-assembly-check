@@ -41,7 +41,10 @@ export function ticksOf(d: Depth, pxPerMm: number) {
 
 const mine = (a: Near, b: Near) => a.target.instance === b.target.instance && a.target.feature.id === b.target.feature.id;
 
-export function Overlay({ table, parts, geometry, viewer, cam, near, dragging, deep, hover, hint, point, marks, faces, section, onLive, onDrop, onUse }: StageProps & { viewer: Viewer; cam: Cam; near: Near[]; dragging: boolean; deep: Depth | null; hover: string | null }) {
+/** 牌子大约这么宽：左边放不下就放右边，不压在零件清单底下 */
+const TAG = 260;
+
+export function Overlay({ insets, table, parts, geometry, viewer, cam, near, dragging, deep, hover, hint, point, marks, faces, section, onLive, onDrop, onUse }: StageProps & { viewer: Viewer; cam: Cam; near: Near[]; dragging: boolean; deep: Depth | null; hover: string | null }) {
   const [asked, ask] = useState<string | null>(null);
   const turning = useRef<{ base: Table; from: number; x: number; last: Table } | null>(null);
   const label = (id: string) => parts.find((p) => p.name === id)!.label;
@@ -223,7 +226,7 @@ export function Overlay({ table, parts, geometry, viewer, cam, near, dragging, d
           <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 3v14M3 10h14M8 5l2-2 2 2M8 15l2 2 2-2M5 8l-2 2 2 2M15 8l2 2-2 2" /></svg>
         </button>
       )}
-      {!dragging && !h && hint && <p className="as-tag hint" style={{ transform: `${at(shift(middle(hint.id), -22, -14)).transform} translateX(-100%)` }}><b>{label(hint.id)}</b>{hint.text}</p>}
+      {!dragging && !h && hint && <p className="as-tag hint" style={middle(hint.id).x < insets.left + TAG ? at(shift(middle(hint.id), 22, -14)) : { transform: `${at(shift(middle(hint.id), -22, -14)).transform} translateX(-100%)` }}><b>{label(hint.id)}</b>{hint.text}</p>}
       {!dragging && hover && hover !== hint?.id && hover !== h?.id && <p className="as-tag quiet" style={at(shift(middle(hover), 18, -14))}>{label(hover)}</p>}
       {section && deep && <span className="sr-only">已经沿轴线切开</span>}
     </div>

@@ -45,7 +45,7 @@ export interface OutStep {
   from: Record<string, From>;
 }
 export interface Asked {
-  table: { schema: 'pac.table/1'; name: string; instances: { id: string; file: string; pose: Pose; label: string; kind: string }[]; steps: OutStep[] };
+  table: { schema: 'pac.table/1'; name: string; instances: { id: string; file: string; pose: Pose; label: string; kind?: string; library?: string }[]; steps: OutStep[] };
   step: string;
   /** 不用问引擎就知道还缺的，这一步和它以前的。不交出去 */
   lacks?: Missing[];
@@ -54,6 +54,7 @@ export interface Known {
   id: string;
   name: string;
   kind: string;
+  library?: string;
 }
 
 /** 正在对、还没记的那个件当成下一步 */
@@ -219,8 +220,8 @@ export function askFor(t: Table, n: number, parts: Known[], sent: Sent, guessed:
       schema: 'pac.table/1',
       name: '拼装',
       instances: [...bases, ...steps.map((s) => s.id)].map((id) => {
-        const { name, kind } = parts.find((p) => p.id === id)!;
-        return { id, file: pieceOf(t, id).features.sha256, pose: poseOf(id), label: name, kind };
+        const { name, kind, library } = parts.find((p) => p.id === id)!;
+        return { id, file: pieceOf(t, id).features.sha256, pose: poseOf(id), label: name, ...(library ? { library } : { kind }) };
       }),
       steps: [{ id: BASE, action: 'state', installed: bases, from: { installed: 'guess' } }, ...steps.map((s): OutStep => {
         // 还缺一样、引擎认不出这一步的，先当成放在那里：它自己是未查，后面的步照样能查

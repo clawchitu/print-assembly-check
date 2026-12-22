@@ -171,6 +171,14 @@ export async function sendPart(file: File, signal: AbortSignal, tell: (s: 'queue
   if (part.schema !== 'pac.part/1' || part.sha256 !== job.sha256 || part.features?.schema !== 'pac.features/1' || !part.features.box) throw new ServiceError('refused', '检查程序回的东西看不懂，两边版本可能对不上');
   return { sha256: part.sha256, features: part.features };
 }
+/** 标准件：检查程序自己有，叫它读好就行，不用传。它的库和网页的不一样就不用 */
+export async function readLibrary({ id, sha256 }: { id: string; sha256: string }): Promise<void> {
+  const old = new ServiceError('refused', '这台电脑上的检查程序和网页的标准件库不一样，更新检查程序再试');
+  const job = await finish(await post<Job>(`/api/library/${id}`).catch((e) => {
+    throw e instanceof ServiceError && e.kind === 'refused' ? old : e;
+  }), new AbortController().signal);
+  if (job.sha256 !== sha256) throw old;
+}
 export const partMesh = async (sha256: string) => (await ask(`/api/parts/${sha256}/mesh.glb`)).arrayBuffer();
 
 /** 马上就回，用来先知道该问什么 */
