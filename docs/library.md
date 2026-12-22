@@ -4,7 +4,7 @@
 
 | 文件 | 是什么 |
 |---|---|
-| `table.json` | 尺寸表，手写。每个数写 `value`、`source`、`range` 和 `ref`（在哪看到的，指到 `sources` 里的一条） |
+| `table.json` | 尺寸表，手写。每个数写 `value`、`source`、`range` 和 `ref`（在哪看到的，指到 `sources` 里的一条）。只用来画的（内六角的对边和深、销倒角的长）在 `draw`，出处在 `draw_ref` |
 | `make.py` | 照表画 STEP。`uv run python -m pac.library.make` 重出全部，写 `step/` 和 `files.json`（文件指纹），这两样不要手改 |
 
 用法：`pac.library.items()["iso4762-m3x8"]`，`.size` 直接放进装配包的 `standard_parts`，`.part()` 是 `parts` 里的那一行（另外给它 `file`，摆到位的那一份）。

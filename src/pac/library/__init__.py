@@ -22,7 +22,7 @@ class Item:
     kind: str
     model: str
     size: dict              # as a row of standard_parts: label, note and the sizes, each saying where it is from
-    refs: dict[str, list[str]]          # {size: where it was read}
+    refs: dict[str, list[str]]          # {size: where it was read}; `draw`: what is only drawn
     draw: dict = field(repr=False)      # what make.py needs
     sha256: str = ""
 
@@ -64,7 +64,7 @@ def _items(raw: dict) -> list[Item]:
             dims = {k: _dim(v, sources) for k, v in size.items()} | {"length": _dim(length, sources, more)}
             label = g["label"].replace("{l}", name)
             out.append(Item(f"{g['id']}x{name}", g["family"], label, "standard", g["model"], {"label": label, "note": g["note"]} | dims,
-                            {k: v["ref"] for k, v in size.items()} | {"length": length["ref"]}, g["draw"] | {"length": n}))
+                            {k: v["ref"] for k, v in size.items()} | {"length": length["ref"], "draw": g["draw_ref"]}, g["draw"] | {"length": n}))
     return out
 
 

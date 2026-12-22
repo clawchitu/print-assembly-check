@@ -6,10 +6,12 @@ import build123d as bd
 import pytest
 from synth import box, build, check, hole, plate
 
+from pac.cli import main
 from pac.core import PASS
 from pac.library import STEPS, items, table
 from pac.library.make import draw
 from pac.package import PackageError, load, parse_dim
+from pac.requirements import requirements
 
 SIZES = {"screw": {"diameter", "length", "head_diameter", "head_height"}, "pin": {"diameter", "length"}}
 
@@ -28,13 +30,40 @@ def test_every_number_says_where_it_was_read():
     raw = table()
     assert all(s["url"].startswith("https://") and s["title"] and s["seen"] for s in raw["sources"].values())
     for i in items().values():
-        assert set(i.size) - {"label", "note"} == SIZES[i.family] == set(i.refs), i.id
+        assert set(i.size) - {"label", "note"} == SIZES[i.family] == set(i.refs) - {"draw"}, i.id
+        assert i.refs["draw"], i.id
         for k, refs in i.refs.items():
+            if k == "draw":
+                continue
             d = parse_dim(i.size[k], k)         # what a description may say
             assert refs and all(raw["sources"][r]["title"] in d.note for r in refs), (i.id, k)
             assert d.range, (i.id, k)           # nothing is as exact as its nominal size
+    used = {r for i in items().values() for refs in i.refs.values() for r in refs}
+    assert used == set(raw["sources"])
     assert "只有这一个网站" in items()["pin-m6-2x12"].size["length"]["note"]
     assert "只有这一个网站" not in items()["iso4762-m3x8"].size["head_diameter"]["note"]
+
+
+def test_a_digit_that_was_mistyped_does_not_go_unseen():
+    """The tolerances of a length and of a head are as wide to either side, and those of a length do not depend on the thread."""
+    def off(d, nominal):
+        return round(nominal - d[0], 4), round(d[1] - nominal, 4)
+    lengths = {}
+    for g in table()["groups"]:
+        assert g["size"]["diameter"]["value"] == g["draw"]["diameter"]
+        for name, d in g["lengths"].items():
+            lo, hi = off(d, float(name))
+            assert lo == hi > 0, (g["id"], name)
+            assert lengths.setdefault((g["family"], name), lo) == lo, (g["id"], name)
+        if g["family"] == "screw":
+            head, high = g["size"]["head_diameter"], g["size"]["head_height"]
+            assert off(head["range"], head["value"]) == (0.18, 0.18) and g["draw"]["head"] == head["range"][1], g["id"]
+            assert off(high["range"], high["value"]) == (0.14, 0) and high["value"] == g["draw"]["diameter"] == g["draw"]["height"], g["id"]
+        else:
+            assert off(g["size"]["diameter"]["range"], g["draw"]["diameter"]) == (-0.002, 0.008), g["id"]
+    for family in ("screw", "pin"):         # a longer one is not made more exactly
+        row = [v for _, v in sorted((float(n), v) for (f, n), v in lengths.items() if f == family)]
+        assert row == sorted(row)
 
 
 def test_drawing_again_gives_the_same_shapes_and_they_are_what_the_table_says(tmp_path):
@@ -117,4 +146,14 @@ def test_they_are_not_known_to_the_old_format(tmp_path):
 
 
 def test_they_leave_no_step_unchecked(tmp_path):
-    assert servo(tmp_path).later == {}
+    pkg = servo(tmp_path)
+    assert pkg.later == {}
+    f = build(tmp_path / "plain", {"base": plate(0, 3)}, [hole("a", "base", 3, 0)]) / "assembly.json"
+    f.write_text(json.dumps(json.loads(f.read_text("utf-8")) | {"schema": "pac.assembly/2"}), "utf-8")
+    assert {k: v.status for k, v in check(pkg.root).items()} == {k: v.status for k, v in check(f.parent).items()}
+
+
+def test_they_do_not_stop_a_report_and_are_nothing_to_confirm(tmp_path):
+    pkg = servo(tmp_path)
+    assert main(["check", str(pkg.root), "--step", "9", "--no-images", "--no-store"]) != 3
+    assert "stall_kgcm" not in json.dumps(requirements(pkg))

@@ -63,7 +63,7 @@
    "family": "screw",
    "label": "M2×{l} 内六角圆柱头",
    "model": "exact",
-   "note": "ISO 4762（和 DIN 912 通用）。螺纹画成光杆，粗细按公称；头按最大的滚花头画。",
+   "note": "ISO 4762（和 DIN 912 通用）。螺纹画成光杆，粗细按公称，尖上的倒角是示意；头按最大的滚花头画。",
    "size": {
     "diameter": {
      "value": 2,
@@ -76,7 +76,7 @@
       "optimas-6g",
       "apollo-thread"
      ],
-     "note": "6g 螺纹的外径，总比公称细一点"
+     "note": "ISO 965 的 6g 外螺纹，外径总比公称细一点"
     },
     "head_diameter": {
      "value": 3.8,
@@ -107,6 +107,11 @@
     }
    },
    "length_ref": [
+    "westfield-4762",
+    "torqbolt-912"
+   ],
+   "draw_ref": [
+    "fasten-4762",
     "westfield-4762",
     "torqbolt-912"
    ],
@@ -162,7 +167,7 @@
    "family": "screw",
    "label": "M2.5×{l} 内六角圆柱头",
    "model": "exact",
-   "note": "ISO 4762（和 DIN 912 通用）。螺纹画成光杆，粗细按公称；头按最大的滚花头画。",
+   "note": "ISO 4762（和 DIN 912 通用）。螺纹画成光杆，粗细按公称，尖上的倒角是示意；头按最大的滚花头画。",
    "size": {
     "diameter": {
      "value": 2.5,
@@ -176,7 +181,7 @@
       "apollo-thread",
       "ganter-13"
      ],
-     "note": "6g 螺纹的外径，总比公称细一点"
+     "note": "ISO 965 的 6g 外螺纹，外径总比公称细一点"
     },
     "head_diameter": {
      "value": 4.5,
@@ -206,6 +211,11 @@
     }
    },
    "length_ref": [
+    "westfield-4762",
+    "torqbolt-912"
+   ],
+   "draw_ref": [
+    "fasten-4762",
     "westfield-4762",
     "torqbolt-912"
    ],
@@ -261,7 +271,7 @@
    "family": "screw",
    "label": "M3×{l} 内六角圆柱头",
    "model": "exact",
-   "note": "ISO 4762（和 DIN 912 通用）。螺纹画成光杆，粗细按公称；头按最大的滚花头画。",
+   "note": "ISO 4762（和 DIN 912 通用）。螺纹画成光杆，粗细按公称，尖上的倒角是示意；头按最大的滚花头画。",
    "size": {
     "diameter": {
      "value": 3,
@@ -275,7 +285,7 @@
       "apollo-thread",
       "ganter-13"
      ],
-     "note": "6g 螺纹的外径，总比公称细一点"
+     "note": "ISO 965 的 6g 外螺纹，外径总比公称细一点"
     },
     "head_diameter": {
      "value": 5.5,
@@ -306,6 +316,11 @@
     }
    },
    "length_ref": [
+    "westfield-4762",
+    "torqbolt-912"
+   ],
+   "draw_ref": [
+    "fasten-4762",
     "westfield-4762",
     "torqbolt-912"
    ],
@@ -379,11 +394,12 @@
    "length_ref": [
     "aspen-7"
    ],
+   "draw_ref": [
+    "164580-119.1",
+    "fasten-8734",
+    "fasten-2338"
+   ],
    "lengths": {
-    "4": [
-     3.7,
-     4.3
-    ],
     "5": [
      4.7,
      5.3
@@ -419,14 +435,6 @@
     "20": [
      19.5,
      20.5
-    ],
-    "24": [
-     23.5,
-     24.5
-    ],
-    "30": [
-     29.5,
-     30.5
     ]
    },
    "draw": {
@@ -458,15 +466,12 @@
    "length_ref": [
     "aspen-7"
    ],
+   "draw_ref": [
+    "164580-119.1",
+    "fasten-8734",
+    "fasten-2338"
+   ],
    "lengths": {
-    "4": [
-     3.7,
-     4.3
-    ],
-    "5": [
-     4.7,
-     5.3
-    ],
     "6": [
      5.7,
      6.3
@@ -502,10 +507,6 @@
     "24": [
      23.5,
      24.5
-    ],
-    "30": [
-     29.5,
-     30.5
     ]
    },
    "draw": {
@@ -537,19 +538,12 @@
    "length_ref": [
     "aspen-7"
    ],
+   "draw_ref": [
+    "164580-119.1",
+    "fasten-8734",
+    "fasten-2338"
+   ],
    "lengths": {
-    "4": [
-     3.7,
-     4.3
-    ],
-    "5": [
-     4.7,
-     5.3
-    ],
-    "6": [
-     5.7,
-     6.3
-    ],
     "8": [
      7.7,
      8.3
