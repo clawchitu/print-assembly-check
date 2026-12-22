@@ -1,0 +1,591 @@
+{
+ "schema": "pac.library/1",
+ "sources": {
+  "fasten-4762": {
+   "title": "fasten.it 的 DIN EN ISO 4762（2004-06）尺寸表",
+   "url": "https://fasten.it/norms/norm/din_en_iso_4762",
+   "seen": "2026-12-22"
+  },
+  "westfield-4762": {
+   "title": "Westfield Fasteners 的 DIN 912 / ISO 4762 公差表",
+   "url": "https://westfieldfasteners.co.uk/Standards/ScrewBolt-SHCap-M.html",
+   "seen": "2026-12-22"
+  },
+  "torqbolt-912": {
+   "title": "TorqBolt 的 DIN 912 尺寸表",
+   "url": "https://torqbolt.com/din-912-socket-cap-screws-with-serration-dimensions-standards-specifications",
+   "seen": "2026-12-22"
+  },
+  "apollo-thread": {
+   "title": "Apollo International 的公制螺纹表",
+   "url": "https://www.apollointernational.in/iso-metric-thread-chart.php",
+   "seen": "2026-12-22"
+  },
+  "optimas-6g": {
+   "title": "Optimas 的 6g 螺纹公差表",
+   "url": "https://optimas.com/technical-resources/iso-metric-screw-thread-tolerances/",
+   "seen": "2026-12-22"
+  },
+  "ganter-13": {
+   "title": "Ganter 的 DIN 13 螺纹表（6g）",
+   "url": "https://www.ganternorm.com/fileadmin/user_upload/downloads/technischer%20anhang/technical_information/13_gewinde.pdf",
+   "seen": "2026-12-22"
+  },
+  "aspen-7": {
+   "title": "Aspen Fasteners 的 DIN 7 / ISO 2338 尺寸表",
+   "url": "https://www.aspenfasteners.com/content/pdf/Metric_DIN_7_spec.pdf",
+   "seen": "2026-12-22"
+  },
+  "164580-119.1": {
+   "title": "164580.com 的 GB/T 119.1-2000 尺寸表",
+   "url": "https://www.164580.com/info_1156.html",
+   "seen": "2026-12-22"
+  },
+  "164580-119": {
+   "title": "164580.com 的 GB 119-1986 尺寸表",
+   "url": "https://www.164580.com/info_340085.html",
+   "seen": "2026-12-22"
+  },
+  "fasten-8734": {
+   "title": "fasten.it 的 DIN EN ISO 8734（1998）尺寸表",
+   "url": "https://fasten.it/norms/norm/din_en_iso_8734",
+   "seen": "2026-12-22"
+  },
+  "fasten-2338": {
+   "title": "fasten.it 的 DIN EN ISO 2338（1998-02）尺寸表",
+   "url": "https://fasten.it/norms/norm/din_en_iso_2338",
+   "seen": "2026-12-22"
+  }
+ },
+ "groups": [
+  {
+   "id": "iso4762-m2",
+   "family": "screw",
+   "label": "M2×{l} 内六角圆柱头",
+   "model": "exact",
+   "note": "ISO 4762（和 DIN 912 通用）。螺纹画成光杆，粗细按公称，尖上的倒角是示意；头按最大的滚花头画。",
+   "size": {
+    "diameter": {
+     "value": 2,
+     "source": "drawing",
+     "range": [
+      1.886,
+      1.981
+     ],
+     "ref": [
+      "optimas-6g",
+      "apollo-thread"
+     ],
+     "note": "ISO 965 的 6g 外螺纹，外径总比公称细一点"
+    },
+    "head_diameter": {
+     "value": 3.8,
+     "source": "drawing",
+     "range": [
+      3.62,
+      3.98
+     ],
+     "ref": [
+      "fasten-4762",
+      "westfield-4762",
+      "torqbolt-912"
+     ],
+     "note": "光面的头最大 3.8，滚花的最大 3.98"
+    },
+    "head_height": {
+     "value": 2,
+     "source": "drawing",
+     "range": [
+      1.86,
+      2
+     ],
+     "ref": [
+      "fasten-4762",
+      "westfield-4762",
+      "torqbolt-912"
+     ]
+    }
+   },
+   "length_ref": [
+    "westfield-4762",
+    "torqbolt-912"
+   ],
+   "draw_ref": [
+    "fasten-4762",
+    "westfield-4762",
+    "torqbolt-912"
+   ],
+   "lengths": {
+    "3": [
+     2.8,
+     3.2
+    ],
+    "4": [
+     3.76,
+     4.24
+    ],
+    "5": [
+     4.76,
+     5.24
+    ],
+    "6": [
+     5.76,
+     6.24
+    ],
+    "8": [
+     7.71,
+     8.29
+    ],
+    "10": [
+     9.71,
+     10.29
+    ],
+    "12": [
+     11.65,
+     12.35
+    ],
+    "16": [
+     15.65,
+     16.35
+    ],
+    "20": [
+     19.58,
+     20.42
+    ]
+   },
+   "draw": {
+    "shape": "cap_screw",
+    "diameter": 2,
+    "head": 3.98,
+    "height": 2,
+    "key": 1.5,
+    "socket": 1.0
+   }
+  },
+  {
+   "id": "iso4762-m2.5",
+   "family": "screw",
+   "label": "M2.5×{l} 内六角圆柱头",
+   "model": "exact",
+   "note": "ISO 4762（和 DIN 912 通用）。螺纹画成光杆，粗细按公称，尖上的倒角是示意；头按最大的滚花头画。",
+   "size": {
+    "diameter": {
+     "value": 2.5,
+     "source": "drawing",
+     "range": [
+      2.38,
+      2.48
+     ],
+     "ref": [
+      "optimas-6g",
+      "apollo-thread",
+      "ganter-13"
+     ],
+     "note": "ISO 965 的 6g 外螺纹，外径总比公称细一点"
+    },
+    "head_diameter": {
+     "value": 4.5,
+     "source": "drawing",
+     "range": [
+      4.32,
+      4.68
+     ],
+     "ref": [
+      "fasten-4762",
+      "westfield-4762",
+      "torqbolt-912"
+     ],
+     "note": "光面的头最大 4.5，滚花的最大 4.68"
+    },
+    "head_height": {
+     "value": 2.5,
+     "source": "drawing",
+     "range": [
+      2.36,
+      2.5
+     ],
+     "ref": [
+      "westfield-4762",
+      "torqbolt-912"
+     ]
+    }
+   },
+   "length_ref": [
+    "westfield-4762",
+    "torqbolt-912"
+   ],
+   "draw_ref": [
+    "fasten-4762",
+    "westfield-4762",
+    "torqbolt-912"
+   ],
+   "lengths": {
+    "4": [
+     3.76,
+     4.24
+    ],
+    "5": [
+     4.76,
+     5.24
+    ],
+    "6": [
+     5.76,
+     6.24
+    ],
+    "8": [
+     7.71,
+     8.29
+    ],
+    "10": [
+     9.71,
+     10.29
+    ],
+    "12": [
+     11.65,
+     12.35
+    ],
+    "16": [
+     15.65,
+     16.35
+    ],
+    "20": [
+     19.58,
+     20.42
+    ],
+    "25": [
+     24.58,
+     25.42
+    ]
+   },
+   "draw": {
+    "shape": "cap_screw",
+    "diameter": 2.5,
+    "head": 4.68,
+    "height": 2.5,
+    "key": 2,
+    "socket": 1.1
+   }
+  },
+  {
+   "id": "iso4762-m3",
+   "family": "screw",
+   "label": "M3×{l} 内六角圆柱头",
+   "model": "exact",
+   "note": "ISO 4762（和 DIN 912 通用）。螺纹画成光杆，粗细按公称，尖上的倒角是示意；头按最大的滚花头画。",
+   "size": {
+    "diameter": {
+     "value": 3,
+     "source": "drawing",
+     "range": [
+      2.874,
+      2.98
+     ],
+     "ref": [
+      "optimas-6g",
+      "apollo-thread",
+      "ganter-13"
+     ],
+     "note": "ISO 965 的 6g 外螺纹，外径总比公称细一点"
+    },
+    "head_diameter": {
+     "value": 5.5,
+     "source": "drawing",
+     "range": [
+      5.32,
+      5.68
+     ],
+     "ref": [
+      "fasten-4762",
+      "westfield-4762",
+      "torqbolt-912"
+     ],
+     "note": "光面的头最大 5.5，滚花的最大 5.68"
+    },
+    "head_height": {
+     "value": 3,
+     "source": "drawing",
+     "range": [
+      2.86,
+      3
+     ],
+     "ref": [
+      "fasten-4762",
+      "westfield-4762",
+      "torqbolt-912"
+     ]
+    }
+   },
+   "length_ref": [
+    "westfield-4762",
+    "torqbolt-912"
+   ],
+   "draw_ref": [
+    "fasten-4762",
+    "westfield-4762",
+    "torqbolt-912"
+   ],
+   "lengths": {
+    "5": [
+     4.76,
+     5.24
+    ],
+    "6": [
+     5.76,
+     6.24
+    ],
+    "8": [
+     7.71,
+     8.29
+    ],
+    "10": [
+     9.71,
+     10.29
+    ],
+    "12": [
+     11.65,
+     12.35
+    ],
+    "16": [
+     15.65,
+     16.35
+    ],
+    "20": [
+     19.58,
+     20.42
+    ],
+    "25": [
+     24.58,
+     25.42
+    ],
+    "30": [
+     29.58,
+     30.42
+    ]
+   },
+   "draw": {
+    "shape": "cap_screw",
+    "diameter": 3,
+    "head": 5.68,
+    "height": 3,
+    "key": 2.5,
+    "socket": 1.3
+   }
+  },
+  {
+   "id": "pin-m6-2",
+   "family": "pin",
+   "label": "Φ2×{l} 圆柱销",
+   "model": "exact",
+   "note": "直径公差 m6，GB/T 119、ISO 2338、ISO 8734 都是这个尺寸。h8 的销细一点，不能按这个查。两头的倒角长约 0.35，多斜没查到，画的是示意。",
+   "size": {
+    "diameter": {
+     "value": 2,
+     "source": "drawing",
+     "range": [
+      2.002,
+      2.008
+     ],
+     "ref": [
+      "164580-119.1",
+      "164580-119"
+     ]
+    }
+   },
+   "length_ref": [
+    "aspen-7"
+   ],
+   "draw_ref": [
+    "164580-119.1",
+    "fasten-8734",
+    "fasten-2338"
+   ],
+   "lengths": {
+    "5": [
+     4.7,
+     5.3
+    ],
+    "6": [
+     5.7,
+     6.3
+    ],
+    "8": [
+     7.7,
+     8.3
+    ],
+    "10": [
+     9.7,
+     10.3
+    ],
+    "12": [
+     11.5,
+     12.5
+    ],
+    "14": [
+     13.5,
+     14.5
+    ],
+    "16": [
+     15.5,
+     16.5
+    ],
+    "18": [
+     17.5,
+     18.5
+    ],
+    "20": [
+     19.5,
+     20.5
+    ]
+   },
+   "draw": {
+    "shape": "pin",
+    "diameter": 2,
+    "chamfer": 0.35
+   }
+  },
+  {
+   "id": "pin-m6-2.5",
+   "family": "pin",
+   "label": "Φ2.5×{l} 圆柱销",
+   "model": "exact",
+   "note": "直径公差 m6，GB/T 119、ISO 2338、ISO 8734 都是这个尺寸。h8 的销细一点，不能按这个查。两头的倒角长约 0.4，多斜没查到，画的是示意。",
+   "size": {
+    "diameter": {
+     "value": 2.5,
+     "source": "drawing",
+     "range": [
+      2.502,
+      2.508
+     ],
+     "ref": [
+      "164580-119.1",
+      "164580-119"
+     ]
+    }
+   },
+   "length_ref": [
+    "aspen-7"
+   ],
+   "draw_ref": [
+    "164580-119.1",
+    "fasten-8734",
+    "fasten-2338"
+   ],
+   "lengths": {
+    "6": [
+     5.7,
+     6.3
+    ],
+    "8": [
+     7.7,
+     8.3
+    ],
+    "10": [
+     9.7,
+     10.3
+    ],
+    "12": [
+     11.5,
+     12.5
+    ],
+    "14": [
+     13.5,
+     14.5
+    ],
+    "16": [
+     15.5,
+     16.5
+    ],
+    "18": [
+     17.5,
+     18.5
+    ],
+    "20": [
+     19.5,
+     20.5
+    ],
+    "24": [
+     23.5,
+     24.5
+    ]
+   },
+   "draw": {
+    "shape": "pin",
+    "diameter": 2.5,
+    "chamfer": 0.4
+   }
+  },
+  {
+   "id": "pin-m6-3",
+   "family": "pin",
+   "label": "Φ3×{l} 圆柱销",
+   "model": "exact",
+   "note": "直径公差 m6，GB/T 119、ISO 2338、ISO 8734 都是这个尺寸。h8 的销细一点，不能按这个查。两头的倒角长约 0.5，多斜没查到，画的是示意。",
+   "size": {
+    "diameter": {
+     "value": 3,
+     "source": "drawing",
+     "range": [
+      3.002,
+      3.008
+     ],
+     "ref": [
+      "164580-119.1",
+      "164580-119"
+     ]
+    }
+   },
+   "length_ref": [
+    "aspen-7"
+   ],
+   "draw_ref": [
+    "164580-119.1",
+    "fasten-8734",
+    "fasten-2338"
+   ],
+   "lengths": {
+    "8": [
+     7.7,
+     8.3
+    ],
+    "10": [
+     9.7,
+     10.3
+    ],
+    "12": [
+     11.5,
+     12.5
+    ],
+    "14": [
+     13.5,
+     14.5
+    ],
+    "16": [
+     15.5,
+     16.5
+    ],
+    "18": [
+     17.5,
+     18.5
+    ],
+    "20": [
+     19.5,
+     20.5
+    ],
+    "24": [
+     23.5,
+     24.5
+    ],
+    "30": [
+     29.5,
+     30.5
+    ]
+   },
+   "draw": {
+    "shape": "pin",
+    "diameter": 3,
+    "chamfer": 0.5
+   }
+  }
+ ]
+}

@@ -22,7 +22,7 @@ from . import __version__
 from . import geom, later
 from .holes import POSITION_TOL, _chamfer
 from .locating import Session
-from .package import APPROACH, Hole, Package, parse_dim
+from .package import APPROACH, MOVES, Hole, Package, parse_dim
 from .text import canonical, deeper, no_twins, one_line, tidy
 
 SCHEMA = "pac.baseline/1"
@@ -81,7 +81,7 @@ def requirements(pkg: Package) -> dict[str, dict | list | None]:
                                 "diameter": d if d["source"] == "model" else {"value": h.diameter.value, **d}, **_bore(pkg, h), **({} if h.modelled else {"modelled": False})}
     for table, rows in (("standard_parts", pkg.standard), ("tools", pkg.tools)):
         for n, row in rows.items():
-            out[f"{table}.{n}"] = {k: v if isinstance(v, bool) else _dim(v, f"{table}.{n}.{k}") for k, v in row.items() if k not in ("label", "note")}
+            out[f"{table}.{n}"] = {k: v if isinstance(v, bool) else _dim(v, f"{table}.{n}.{k}") for k, v in row.items() if k not in ("label", "note") and k not in MOVES}
     out |= {k: pkg.data[k] for k in ("gears", "stackups") if k in pkg.data}
     if rest := {k: v for k, v in (pkg.data.get("rules") or {}).items() if k in later.RULE_KEYS}:
         out["rules"] = rest

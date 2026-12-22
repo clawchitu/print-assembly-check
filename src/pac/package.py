@@ -252,6 +252,10 @@ def _vec3(raw: Any, where: str) -> tuple[float, float, float]:
 
 TABLE_KEYS = {"standard_parts": {"label", "note", "diameter", "length", "tip_chamfer"},
               "tools": {"label", "note", "diameter", "reach"}}
+# of a part that moves; no check of an assembly needs them, so they are read and never make a step unchecked
+BY_VOLTAGE = {"stall_kgcm", "speed_dps"}
+VOLTS = re.compile(r"[1-9][0-9]?(\.[0-9]*[1-9])?")       # one way to write each: 6, not 6.0
+MOVES = {"mass_g", "travel_deg"} | BY_VOLTAGE
 
 
 def _unique_keys(pairs: list[tuple[str, Any]]) -> dict:
@@ -266,11 +270,16 @@ def _unique_keys(pairs: list[tuple[str, Any]]) -> dict:
 def _dim_tables(raw: Any, where: str, new: bool) -> dict[str, dict]:
     """standard_parts / tools: every field except label and note is a dimension."""
     for name, row in raw.items():
-        _known_keys(row, TABLE_KEYS[where] | (later.TABLE[where] if new else set()), f"{where}.{name}")
+        _known_keys(row, TABLE_KEYS[where] | (later.TABLE[where] | (MOVES if where == "standard_parts" else set()) if new else set()), f"{where}.{name}")
         for k, v in row.items():
             if k == "straight":
                 if not isinstance(v, bool):
                     raise PackageError(f"{where}.{name}.straight: must be true or false")
+            elif k in BY_VOLTAGE and where == "standard_parts":
+                if not isinstance(v, dict) or not v or not all(VOLTS.fullmatch(u) for u in v):
+                    raise PackageError(f'{where}.{name}.{k}: expected {{"6": {{value, source}}, "7.4": ...}}, by volts')
+                for u, x in v.items():
+                    parse_dim(x, f"{where}.{name}.{k}.{u}")
             elif k not in ("label", "note"):
                 parse_dim(v, f"{where}.{name}.{k}")
     return raw
