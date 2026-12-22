@@ -240,6 +240,40 @@ def test_a_hole_the_checks_would_ask_for_is_asked_for_first(ready, table, parts,
         assert r["missing"] == [] and next(i for i in r["report"]["items"] if i["id"] == "3b.holes")["status"] == "pass", n
 
 
+def test_a_hole_with_a_slot_across_it_does_not_say_it_cannot_be_assembled(ready, table, tmp_path):
+    """A slot of 1.2 x 2 runs into the hole of the plate from the side. The pin goes through all the same."""
+    shape = box(-10, 10, -10, 10, 0, 5) - cyl(1, -1, 6) - box(0, 11, -0.6, 0.6, 1, 3)
+    bd.export_step(shape, str(tmp_path / "slotted.step"), timestamp=onestep.STAMP)
+    assert wait(ready, put(ready, "slotted.step", (tmp_path / "slotted.step").read_bytes()))["status"] == "done"
+    table["instances"][0]["file"] = geom.digest(tmp_path / "slotted.step")
+    table["steps"][2]["fits"] = {k: v for k, v in table["steps"][2]["fits"].items() if k.startswith("link/")}
+    items = {i["check"]: i["status"] for i in result(ready, table, "3")["report"]["items"] if i["step"] == "3b"}
+    assert items["path"] == "pass" and items["holes"] == "unchecked"
+
+
+def test_a_hole_only_the_point_of_the_pin_gets_to_is_not_missed_by_the_pin(ready, table, tmp_path):
+    """The round part ends in the link, a point goes on into the plate."""
+    shapes = {"pointed": cyl(1, 6, 14) + bd.Pos(0, 0, 5) * bd.Cone(0.1, 1, 2), "plate2": box(-10, 10, -10, 10, 0, 5) - cyl(1.1, -1, 6)}
+    for n, shape in shapes.items():
+        bd.export_step(shape, str(tmp_path / f"{n}.step"), timestamp=onestep.STAMP)
+        assert wait(ready, put(ready, f"{n}.step", (tmp_path / f"{n}.step").read_bytes()))["status"] == "done"
+    table["instances"][0]["file"], table["instances"][2] = geom.digest(tmp_path / "plate2.step"), table["instances"][2] | {"file": geom.digest(tmp_path / "pointed.step"), "pose": at()}
+    table["steps"][2] |= {"shaft": "s1", "fits": {k: v for k, v in table["steps"][2]["fits"].items() if k.startswith("link/")}}
+    r = result(ready, table, "3")
+    items = {i["check"]: i["status"] for i in r["report"]["items"] if i["step"] == "3b"}
+    assert [h["instance"] for h in r["holes"]] == ["link"] and items["path"] == "pass" and items["holes"] == "unchecked"
+
+
+def test_a_screw_with_a_thin_end_is_as_wide_as_it_gets(ready, tmp_path):
+    for n, shape in (("block", box(-15, 15, -15, 15, 0, 12) - cyl(2.1, -1, 13)), ("m5", cyl(1.5, 0, 3) + cyl(2.5, 3, 16))):
+        bd.export_step(shape, str(tmp_path / f"{n}.step"), timestamp=onestep.STAMP)
+        assert wait(ready, put(ready, f"{n}.step", (tmp_path / f"{n}.step").read_bytes()))["status"] == "done"
+    thin = next(f["id"] for f in features(tmp_path / "m5.step")["features"] if f["kind"] == "shaft" and f["drawn_diameter"] < 4)
+    t = {"schema": "pac.table/1", "instances": [{"id": n, "file": geom.digest(tmp_path / f"{n}.step"), "pose": at(z=z)} for n, z in (("block", 0), ("m5", 2))],
+         "steps": [{"id": "1", "action": "state", "installed": ["block"]}, {"id": "2", "action": "insert", "part": "m5", "shaft": thin, "way": {"dir": [0, 0, -1]}}]}
+    assert next(i for i in result(ready, t, "2")["report"]["items"] if i["check"] == "path")["status"] == "unchecked"
+
+
 def test_without_a_way_or_a_shaft_nothing_is_guessed(ready, table):
     for key in ("way", "shaft"):
         t = copy.deepcopy(table)

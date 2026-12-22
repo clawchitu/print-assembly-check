@@ -85,7 +85,7 @@ def check(folder: Path, draft: dict, scratch: Path | None = None) -> dict:
 
     def packed(root: Path, data: dict, widest: bool = False):
         root.mkdir()
-        holes = [h if h["fit"] else h | (_widest_fit(data, h) if widest else {"fit": "loose"}) | {"purpose": NOT_SAID} for h in data["holes"]]
+        holes = [h if h["fit"] else h | (_widest_fit(data, h, draft["widths"]) if widest else {"fit": "loose"}) | {"purpose": NOT_SAID} for h in data["holes"]]
         package(folder, root, data | {"holes": holes}, draft["places"], scratch)
         return load(root)
     with tempfile.TemporaryDirectory(dir=scratch or folder, prefix=".in-") as d:
@@ -108,17 +108,18 @@ def check(folder: Path, draft: dict, scratch: Path | None = None) -> dict:
 NOT_SAID = "没说要多紧，先写成过孔"
 
 
-def _widest_fit(data: dict, hole: dict) -> dict:
+def _widest_fit(data: dict, hole: dict, widths: dict[str, list[float]]) -> dict:
     """The fit that lets the thickest pin into this hole. Which it is depends on the hole: one that presses gives way by so much, a
-    thread up to the size of the screw."""
+    thread up to the size of the screw. `widths`: of a pin, wherever the page has said to look."""
     from .package import FIT_DEFAULTS, HEAT_SET, parse_dim
     rules = FIT_DEFAULTS | HEAT_SET | data.get("fit_rules", {})
     fit = max(("tight", "self_tap", "heat_set"), key=lambda f: rules[f"{f}_max_interference"])
     pin = next(s["part"] for s in data["steps"] if hole["id"] in s.get("through", []))
     wide = parse_dim(hole["diameter"], "").value
-    size = data["standard_parts"].get(data["parts"][pin].get("spec"), {}).get("diameter") or wide / THREAD_CORE      # unsaid: the largest thread this can be
-    thick = parse_dim(size, "").hi
-    if THREAD_CORE * thick <= wide and thick + THREAD_OVER - wide > rules[f"{fit}_max_interference"]:
+    said = data["standard_parts"].get(data["parts"][pin].get("spec"), {}).get("diameter")
+    sizes = [(parse_dim(x, "").hi, x) for x in ([said] if said else []) + widths.get(pin, [])]
+    thick, size = max((x for x in sizes if THREAD_CORE * x[0] <= wide), key=lambda x: x[0], default=(0.0, None))
+    if thick + THREAD_OVER - wide > rules[f"{fit}_max_interference"]:
         return {"fit": "thread", "diameter": size}
     return {"fit": fit}
 
