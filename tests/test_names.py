@@ -131,6 +131,15 @@ def test_what_relies_on_a_hold(tmp_path, label, one, start):
         assert "销" not in said
 
 
+def test_a_hole_of_a_hold_that_nothing_goes_through(tmp_path):
+    more = {"insert": {"aligned_by": "8b"}, "before": [{"id": "8", "action": "place", "part": "low"}, {"id": "8b", "action": "hold", "part": "low", "for_holes": ["b", "b2"]}]}
+    spare = {**hole("b2", "low", 3, 0, 1.7, "self_tap"), "from": [6, 0, 3], "to": [6, 0, 0]}
+    build(tmp_path, {"top": plate(7, 10, 2.4), "low": plate(0, 3, 1.7) - cyl(0.85, -1, 4, 6)},
+          [hole("a", "top", 10, 7, 2.4, "loose"), hole("b", "low", 3, 0, 1.7, "self_tap"), spare], through=["a", "b"], **more)
+    said = next(i for i in run_checks(change(tmp_path, lambda d: (d["parts"]["pin"].update(label="M2 自攻"), d["holes"][2].update(label="底板右孔")))) if i.check == "locating").summary
+    assert said == "未查：底板右孔（b2）没有哪颗靠这一步对位的螺丝穿过"
+
+
 def test_what_is_found_afterwards_is_said_the_same_way(tmp_path):
     """The fit of the first hole is disputed, so the way is looked at once more without it."""
     root = build(tmp_path, {"top": plate(7, 10, 1.9), "low": plate(0, 3, 1.7), "rib": box(0.5, 5, -2, 2, 4, 6)}, [hole("a", "top", 10, 7, 1.9, "slip"), hole("b", "low", 3, 0, 1.7, "self_tap")])
