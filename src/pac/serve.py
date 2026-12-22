@@ -24,10 +24,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import __version__
 from .features import SCHEMA as FEATURES
 from .reading import SCHEMA as PART
-from .reading import Reader
+from .reading import ENGINE, Reader
 from .store import home, write
 from .text import one_line
 
@@ -59,6 +58,8 @@ class Work:
         self.folder, self.limit = folder, limit
         for d in (folder, folder / "files", folder / "parts"):
             d.mkdir(parents=True, exist_ok=True, mode=0o700)
+        for d in (folder / "files", folder / "parts"):
+            d.chmod(0o700)          # they may have been there before
         for left in folder.glob(".in-*"):           # of a server that was killed while a file came in
             try:
                 if time.time() - left.stat().st_mtime > LEFT_OVER:
@@ -119,7 +120,7 @@ class Work:
         """What was found out about a file, unless another version of the engine did: then it is not there."""
         try:
             part = json.loads((self.folder / "parts" / f"{sha}.json").read_bytes())
-            same = (part["schema"], part["engine"], part["sha256"]) == (PART, __version__, sha) and (
+            same = (part["schema"], part["engine"], part["sha256"]) == (PART, ENGINE, sha) and (
                 part["features"] is None or part["features"]["schema"] == FEATURES)
         except (OSError, ValueError, KeyError, TypeError):
             return None
@@ -227,7 +228,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/":
             return self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
         if path == "/api/state":
-            return self._send(200, {"engine": __version__, "part_schema": PART, "features_schema": FEATURES, "max_bytes": MAX_BYTES})
+            return self._send(200, {"engine": ENGINE, "part_schema": PART, "features_schema": FEATURES, "max_bytes": MAX_BYTES})
         if m := re.fullmatch(r"/api/jobs/([0-9a-f]{16})", path):
             if job := work.job(m[1]):
                 return self._send(200, job)
@@ -284,10 +285,10 @@ def run(folder: str | None = None, port: int = 0, open_page: bool = True) -> int
         raise ValueError(f"{port} 这个端口用不了：{exc.strerror}") from exc
     print(f"打开这个地址（只有这台电脑能打开，口令在地址里，别发给别人）：\n  {server.address}\n零件存在 {where}。按 Ctrl-C 停。", flush=True)
     signal.signal(signal.SIGTERM, signal.default_int_handler)      # ends like Ctrl-C, with its processes
-    if open_page:
-        import webbrowser
-        webbrowser.open(server.address)
     try:
+        if open_page:               # beside it: some browsers do not come back before they are closed
+            import webbrowser
+            threading.Thread(target=webbrowser.open, args=(server.address,), daemon=True).start()
         server.serve_forever()
     except KeyboardInterrupt:
         print("停了。")

@@ -338,3 +338,27 @@ def test_what_a_killed_server_left_is_cleared(tmp_path):
         os.utime(tmp_path / f".in-{name}", (time.time() - age,) * 2)
     Work(tmp_path, readers=0).close()
     assert [p.name for p in tmp_path.glob(".in-*")] == [".in-new"]
+
+
+def test_a_file_that_points_to_other_files_is_not_given_to_the_kernel(tmp_path, monkeypatch):
+    """The kernel opens them, by any path on this computer."""
+    monkeypatch.setattr("pac.features.features", lambda *a: pytest.fail("it was read"))
+    text = PIN.read_text()
+    for n, line in enumerate(("#9001=DOCUMENT_FILE('/etc/x.stp','','',#1,'','');", "#9001=( document_file() );")):
+        f = tmp_path / f"{n}.step"
+        f.write_text(text.replace("DATA;", "DATA;\n" + line, 1))
+        part, glb = reading.read(f, digest(f))
+        assert not part["usable"] and "引用了别的文件" in part["problem"] and glb is None and part["features"] is None
+    assert not reading.refers_to_files(PIN.read_bytes())
+
+
+@pytest.mark.skipif(os.name == "nt", reason="no such rights")
+def test_a_folder_that_was_open_to_others_is_closed(tmp_path):
+    (tmp_path / "files").mkdir(mode=0o755)
+    Work(tmp_path, readers=0).close()
+    assert (tmp_path / "files").stat().st_mode & 0o077 == 0
+
+
+def test_every_reason_the_engine_gives_is_said_in_chinese():
+    said = re.findall(r'(?:raise ValueError\(|return |else |if crossed else )"((?:a|no|has|cannot) [^"{}]+)"', (ROOT / "src/pac/geom.py").read_text())
+    assert len(said) >= 6 and set(said) - {"a solid"} <= set(reading.WORDS), set(said) - set(reading.WORDS)

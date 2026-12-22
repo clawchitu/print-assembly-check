@@ -5,6 +5,7 @@ gets an answer all the same.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import multiprocessing as mp
@@ -13,12 +14,15 @@ import sys
 import time
 from pathlib import Path
 
+from . import __version__
+
 SCHEMA = "pac.part/1"
 TOL_MM, TOL_RAD = 0.03, 0.2             # how far the triangles may be from the part: as in web/tools/export_samples.py
 WORDS = {
     "no valid solids": "里面没有实体，或者不是 STEP 文件",
     "has surfaces that do not belong to a solid": "有不属于任何实体的面，要在 CAD 里缝成实体再导出",
     "a solid is not valid": "有一个实体是坏的，要在 CAD 里修好再导出",
+    "a round corner may have been read the wrong way round": "有一个圆角可能读反了，不敢用；换个写法（比如不用扫掠的圆角）再导出",
     "a face cannot be drawn": "有一个面画不出来，要在 CAD 里修好再导出",
     "a solid runs through itself": "有一个实体自己穿过了自己，要在 CAD 里修好再导出",
     "a solid is too tangled to tell whether it runs through itself": "面挤得太密，看不出有没有自己穿过自己，不敢用",
@@ -26,15 +30,30 @@ WORDS = {
 }
 
 
+def _engine() -> str:
+    """The version, and what the code says that a result depends on: between two releases that changes too."""
+    here = Path(__file__).parent
+    return f"{__version__}+{hashlib.sha256(b''.join((here / n).read_bytes() for n in ('features.py', 'geom.py', 'holes.py', 'reading.py'))).hexdigest()[:8]}"
+
+
+ENGINE = _engine()
+
+
+def refers_to_files(data: bytes) -> bool:
+    """A STEP file can have parts of it in other files, by their path on this computer."""
+    return b"DOCUMENT_FILE" in data.upper()
+
+
 def read(step: Path, sha: str) -> tuple[dict, bytes | None]:
     """What docs/serve.md calls a part, without its names, and its mesh. A part that cannot be used is still drawn if it can be."""
     import build123d as bd
 
-    from . import __version__
     from .features import features
     from .text import reason
-    out = {"schema": SCHEMA, "sha256": sha, "engine": __version__, "bytes": step.stat().st_size, "usable": False, "problem": None,
+    out = {"schema": SCHEMA, "sha256": sha, "engine": ENGINE, "bytes": step.stat().st_size, "usable": False, "problem": None,
            "features": None, "mesh": None}
+    if refers_to_files(step.read_bytes()):          # before the kernel sees it: it would open them, wherever they are
+        return out | {"problem": "它引用了别的文件，这里只读传上来的这一个：导出时选「单个文件」"}, None
     try:
         found = features(step)
         if found["sha256"] != sha:
