@@ -83,7 +83,7 @@ def test_pin_that_is_not_as_described_leaves_nothing(tmp_path):
 
 def test_report_names_what_does_not_agree(tmp_path):
     r = check_assembly(build(tmp_path, GOOD, [HOLES[0], hole("b", "low", 3, 0, 2.5)]), images=False)
-    assert r["headline"].startswith("说明和模型对不上（孔的位置），先对齐资料") and "装不上" not in r["headline"]
+    assert r["headline"].startswith("说明和模型对不上（孔），先对齐资料") and "装不上" not in r["headline"]
     assert r["counts_by_category"]["data_mismatch"] == r["counts"]["fail"] == 1 and "资料对不上 1" in r["verdict"]["first_line"]
 
 
@@ -122,16 +122,54 @@ def test_one_printed_part_in_the_way_is_enough(tmp_path):
     assert r["holes"].details["at_odds"] == ["a"] and r["press"].category == CANNOT
 
 
-def test_a_clamp_under_a_screw_whose_hole_is_disputed_is_not_said_to_fall_off(tmp_path):
+def second(root, change):
+    f = root / "assembly.json"
+    d = json.loads(f.read_text(encoding="utf-8")) | {"schema": "pac.assembly/2"}
+    d["parts"]["pin"]["kind"] = "standard"
+    change(d)
+    f.write_text(json.dumps(d), encoding="utf-8")
+    return root
+
+
+@pytest.mark.parametrize("drawn, said, fit", [(1.8, 1.8, "self_tap"), (1.8, 2.4, "self_tap"), (1.92, 1.92, "slip"), (1.8, 2.2, "slip")])
+def test_a_clamp_under_a_screw_whose_hole_is_disputed_is_not_said_to_fall_off(tmp_path, drawn, said, fit):
     """It lies in an open slot under the head and no hole of it is written. That the screw is there does not change with the hole."""
     clamp = box(-6, 6, -5, 5, 3, 6) - box(-1.2, 7, -1.2, 1.2, 2, 7)
-    for said in (1.8, 2.4):
-        root = build(tmp_path / str(said), {"low": plate(0, 3, 1.8), "clamp": clamp}, [hole("b", "low", 3, 0, said, "self_tap")], pin=cyl(1, 0.2, 6) + cyl(2, 6, 8), installed=["low"],
-                     before=[{"id": "8", "action": "place", "part": "clamp", "path": {"dir": [0, 0, -1], "approach_mm": 20}}])
-        f = root / "assembly.json"
-        d = json.loads(f.read_text(encoding="utf-8")) | {"schema": "pac.assembly/2"}
-        d["parts"]["pin"]["kind"] = "standard"
-        d["standard_parts"]["pin"]["length"]["value"] = 7.8
-        f.write_text(json.dumps(d), encoding="utf-8")
-        r = {i.id: i for i in run_checks(load(root))}
-        assert (r["9.holes"].category == MISMATCH) == (said == 2.4) and r["8.held"].status == UNCHECKED and "压着" in r["8.held"].summary
+    root = build(tmp_path, {"low": plate(0, 3, drawn), "clamp": clamp}, [hole("b", "low", 3, 0, said, fit)], pin=cyl(1, 0.2, 6) + cyl(2, 6, 8), installed=["low"],
+                 before=[{"id": "8", "action": "place", "part": "clamp", "path": {"dir": [0, 0, -1], "approach_mm": 20}}])
+    r = {i.id: i for i in run_checks(load(second(root, lambda d: d["standard_parts"]["pin"]["length"].update(value=7.8))))}
+    assert (MISMATCH in (r["9.holes"].category, r["9.fits"].category)) == ((said, fit) != (1.8, "self_tap"))
+    assert r["8.held"].status == UNCHECKED and "压着" in r["8.held"].summary
+
+
+@pytest.mark.parametrize("first", ["disputed wall", "bought"])
+def test_a_solid_printed_part_behind_what_is_disputed(tmp_path, first):
+    """The pin never gets through `mid`, whatever is done about what it meets before."""
+    parts = {**GOOD, "mid": box(-6, 6, -3, 3, 4, 6)}
+    if first == "bought":
+        root = bought(build(tmp_path, parts | {"top": plate(7, 10, 2.5), "stop": box(0.5, 6, -3, 3, 11, 12)}, HOLES), "stop")
+    else:
+        root = build(tmp_path, parts | {"top": plate(7, 10, 1.9)}, [hole("a", "top", 10, 7, 1.9, "loose"), HOLES[1]])
+    r = check(root)
+    assert r["pin"].status == PASS and MISMATCH in (r["fits"].category, r["holes"].category)
+    assert r["path"].category == CANNOT and r["path"].evidence.parts == ["mid"]
+
+
+@pytest.mark.parametrize("solid", [True, False])
+def test_a_washer_drawn_aside_says_nothing_about_the_screw(tmp_path, solid):
+    parts = GOOD | ({"mid": box(-6, 6, -3, 3, 4, 6)} if solid else {}) | {"w": cyl(2.5, 10, 10.5, 0.3) - cyl(1.4, 9, 11, 0.3)}
+    r = check(second(build(tmp_path, parts, HOLES, pin=cyl(1, -1, 10.5) + cyl(1.6, 10.5, 12), installed=[n for n in parts if n != "w"]),
+                     lambda d: d["steps"][-1].update({"with": ["w"]})))
+    assert r["pin"].category == MISMATCH and r["fits"].status == PASS
+    assert r["path"].category == CANNOT and r["path"].evidence.parts == ["mid"] if solid else waits(r["path"], "9.pin")
+
+
+def test_a_screw_that_is_not_of_the_size_of_the_thread(tmp_path):
+    """The model is as described. That the size of the core hole was written for that of the thread is likely, and cannot be told."""
+    root = build(tmp_path, {"top": plate(7, 10, 3.4), "low": plate(0, 3, 2.5)}, [hole("a", "top", 10, 7, 3.4, "loose"), hole("b", "low", 3, 0, 2.5, "thread")],
+                 pin=cyl(1.5, -1, 10) + cyl(2.75, 10, 12), diameter={"value": 3.0, "source": "drawing"}, length={"value": 13.0, "source": "drawing"})
+    r = check_assembly(second(root, lambda d: None), images=False)
+    items = {i["id"]: i for i in r["items"]}
+    assert r["headline"].startswith("螺丝和螺纹不是一个规格，换螺丝或者改说明") and "说明和模型" not in json.dumps(r["headline"], ensure_ascii=False)
+    assert items["9.fits"]["category"] == "data_mismatch" and "底孔" in items["9.fits"]["summary"] and items["9.fits"]["suggestions"][0]["key"] == "fix_size"
+    assert items["9.path"]["status"] == UNCHECKED and "不是一个规格" in items["9.path"]["summary"]

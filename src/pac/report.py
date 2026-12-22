@@ -119,6 +119,13 @@ def _asked(step: Step, check: str) -> str:
             "pin": "销的尺寸", "fits": "配合松紧", "press": "压不压得动", "entry": "找孔", "plug": "插头"}[check]
 
 
+def _odds(pkg: Package, items: list[Item]) -> str:
+    """What does not agree, of the failures of that kind."""
+    said = {"direction_blocked": "放入方向", "hole_mismatch": "孔", "pin_mismatch": "销", "fit_mismatch": "配合松紧", "size_mismatch": "螺丝和螺纹的规格"}
+    what = list(dict.fromkeys(said[i.failure] for i in items if i.category == MISMATCH))
+    return "螺丝和螺纹不是一个规格，换螺丝或者改说明" if what == [said["size_mismatch"]] else f"说明和模型对不上（{'、'.join(what)}），先对齐资料"
+
+
 def _left_open(pkg: Package, left: list[Item], short: bool) -> str:
     """What was not checked, by the name of the first that decides whether it goes together at all."""
     first = next((i for i in left if i.check in DECIDES_ASSEMBLY), None)
@@ -155,8 +162,7 @@ def conclusion(pkg: Package, items: list[Item], only: list[str] = ()) -> str:
         if CANNOT in bad:
             return _cannot(pkg, items, short) + (f"；另有 {len(left)} 项没查" if left else "")
         if MISMATCH in bad:
-            what = "、".join(dict.fromkeys("放入方向" if i.failure == "direction_blocked" else _asked(next(s for s in pkg.steps if s.id == i.step), i.check) for i in items if i.category == MISMATCH))
-            return f"说明和模型对不上（{what}），先对齐资料" + (f"；另有 {len(left)} 项没查" if left else "")
+            return _odds(pkg, items) + (f"；另有 {len(left)} 项没查" if left else "")
         if bad:
             text = "，".join(zh for c, zh in ((LOOSE, "装上后留不住"), (HARD, "难装"), (STUCK, "装上后拆不出"), (LOW, "余量小")) if c in bad)
             return text + (f"；{_left_open(pkg, left, short)}" if left else "")

@@ -20,7 +20,7 @@ def test_two_printed_parts_side_by_side(tmp_path, over, shallow):
     r = put(tmp_path, {"b": block(x=10 - over)}, block())
     if shallow:
         assert tight(r["final_clear"], over, 0.4) and tight(r["path"], over, 0.4) and r["passage"].status == UNCHECKED
-        assert r["path"].details["shallow"][0]["pairs"] == [["me", "b"]] and "me 和 b" in r["path"].summary
+        assert r["path"].details["shallow"][0]["pairs"] == [["me", "b"]] and "me 和 b" in r["path"].summary and r["path"].details["shallow"][0]["gives_dir"] == [-1, 0, 0] and "往旁边（-X）" in r["path"].summary
     else:
         assert r["final_clear"].category == r["path"].category == CANNOT
 
@@ -48,7 +48,7 @@ def test_slot_with_little_room_that_is_a_little_off(tmp_path, wide, off):
 
 def test_not_quite_down(tmp_path):
     r = put(tmp_path, {"floor": block(8, -3, 0.3)}, block())
-    assert tight(r["path"], 0.3, 0.4) and r["path"].details["shallow"][0]["gives"] == "back" and "退回" in r["path"].summary
+    assert tight(r["path"], 0.3, 0.4) and r["path"].details["shallow"][0]["gives"] == "back" and r["path"].details["shallow"][0]["gives_dir"] == [0, 0, 1] and "退回（+Z）" in r["path"].summary
 
 
 def test_pin_in_its_own_hole_is_a_matter_of_the_fit(tmp_path):

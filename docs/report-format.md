@@ -105,7 +105,7 @@
 | `reason` | 为什么未查；其他状态是 `null` |
 | `subject` | 查的是谁：`part` 和它要穿过、对准的 `holes` |
 | `depends_on` | 用到了说明里的哪些内容：`parts.`、`holes.`、`steps.`、`standard_parts.`、`tools.` 开头的引用，`limits` 是配合和余量的界限，`gears` 是齿轮那张表，`stackups` 是有件的位置靠估的尺寸，`before.<步骤>` 是这一步开始时装着哪些件，每件是固定、被销或螺丝带着，还是没固定（和步骤的先后有关） |
-| `details` | 各项检查自己的明细。留不留得住（`held`）有 `links[]`：从底座连到它的螺丝和销，`shown` 是证明了没有，`measurements`、`limits` 是用到的数；被围死的有 `shut_in`：`ball_mm` 件里放得下的球的直径、`play_mm` 沿 X、Y、Z 最多能动多少；往外拉过的有 `pulled`：`ways` 试了几个方向，`way_out` 找到的出路往哪个方向（没有是 `null`），`with` 一起出来的件，`stopped_by` 挡住它、自己也留得住的件，`stopped_by_loose` 挡着它、自己没证明留得住的件；`way_out_mm` 是大约多粗的球出得去；悬在空中的有 `gap_mm`、`nearest`。找孔（`entry`）的 `layers[]` 有 `kind`：`hand` 手送的第一层、`moving` 会动的件、`fixed` 固定的件；`at_least` 是真时，偏多少没有找到上限。顶出（`removal`）的 `direct[]` 有 `from`：`far_end` 从另一头顶、`entry` 从入口那头顶。路边有包络或示意模型的件时，直插和顶出多一个 `rough_models[]`：`part`、`model`、`path_of` 谁走的路、`verdict`（`clear` 碰不到、`unsure` 说不准、`blocks` 一定挡）、`depth_mm` 正中进到模型里多深，超过 1 就不再往下量、`undrawn` 路上那个模型没画的孔（有才写）。未查、留不住是因为装配包里少写了东西时，`fields` 列出要填的字段（`steps.3.through`、`standard_parts.m2`），给写装配包的人看；`summary`、`reason` 和办法里只用件的名字和人话。放进去的路上（`passage`）有 `rests_on[]`（贴着哪件滑到位，那一面不算）、`teeth_of[]`（和哪件是一对齿轮，齿归齿轮那几条）、`fits_in[]`（和哪件同轴套着，`gap_mm` 一边的空），都是 `part` 和 `of`。放入路线（`path`）报资料对不上时，`clear_dir` 是算过走得通的方向。重叠很浅、报「很挤，要看实物」时有 `shallow[]`：`pairs` 哪几对，`depth_mm` 整件让开多少就不碰，`gives` 往旁边让（`side`）还是退回（`back`），`limit_mm` 多深以内分不清，`basis` 这个界限的来历 |
+| `details` | 各项检查自己的明细。留不留得住（`held`）有 `links[]`：从底座连到它的螺丝和销，`shown` 是证明了没有，`measurements`、`limits` 是用到的数；被围死的有 `shut_in`：`ball_mm` 件里放得下的球的直径、`play_mm` 沿 X、Y、Z 最多能动多少；往外拉过的有 `pulled`：`ways` 试了几个方向，`way_out` 找到的出路往哪个方向（没有是 `null`），`with` 一起出来的件，`stopped_by` 挡住它、自己也留得住的件，`stopped_by_loose` 挡着它、自己没证明留得住的件；`way_out_mm` 是大约多粗的球出得去；悬在空中的有 `gap_mm`、`nearest`。找孔（`entry`）的 `layers[]` 有 `kind`：`hand` 手送的第一层、`moving` 会动的件、`fixed` 固定的件；`at_least` 是真时，偏多少没有找到上限。顶出（`removal`）的 `direct[]` 有 `from`：`far_end` 从另一头顶、`entry` 从入口那头顶。路边有包络或示意模型的件时，直插和顶出多一个 `rough_models[]`：`part`、`model`、`path_of` 谁走的路、`verdict`（`clear` 碰不到、`unsure` 说不准、`blocks` 一定挡）、`depth_mm` 正中进到模型里多深，超过 1 就不再往下量、`undrawn` 路上那个模型没画的孔（有才写）。未查、留不住是因为装配包里少写了东西时，`fields` 列出要填的字段（`steps.3.through`、`standard_parts.m2`），给写装配包的人看；`summary`、`reason` 和办法里只用件的名字和人话。放进去的路上（`passage`）有 `rests_on[]`（贴着哪件滑到位，那一面不算）、`teeth_of[]`（和哪件是一对齿轮，齿归齿轮那几条）、`fits_in[]`（和哪件同轴套着，`gap_mm` 一边的空），都是 `part` 和 `of`。放入路线（`path`）报资料对不上时，`clear_dir` 是算过走得通的方向。重叠很浅、报「很挤，要看实物」时有 `shallow[]`：`pairs` 哪几对，`depth_mm` 整件让开多少就不碰，`gives` 往旁边让（`side`）还是退回（`back`），`gives_dir` 往哪个方向，`limit_mm` 多深以内分不清，`basis` 这个界限的来历 |
 
 ### 量到的数、界限和点
 
@@ -128,13 +128,13 @@
 | `category` | 中文 | 意思 |
 |---|---|---|
 | `cannot_assemble` | 装不上 | 按模型的尺寸就会碰、插不进、到不了位 |
-| `data_mismatch` | 资料对不上 | 说明和模型写的不是一回事（孔、销、配合），或者说明写的方向放不进、换个直着的方向一路不碰。哪边错引擎不知道，先对齐资料 |
+| `data_mismatch` | 资料对不上 | 说明和模型写的不是一回事（孔、销、配合），说明里两处自己对不上（螺丝和螺纹不是一个规格），或者说明写的方向放不进、换个直着的方向一路不碰。哪边错引擎不知道，先对齐资料 |
 | `comes_loose` | 留不住 | 能装上，但什么也没留住它，直着就出来了，或者悬在空中 |
 | `hard_to_assemble` | 难装 | 这一条不会让它装不上，但要靠手找、几处一起压或多一只手 |
 | `cannot_remove` | 拆不出 | 装上以后顶不出来，或要先拆别的件 |
 | `low_margin` | 余量小 | 按模型的尺寸不碰，只是低于界限（比如螺丝尖离前面的件不到 1 mm） |
 
-资料对不上时，靠它判的条目一律未查，`details.waits_on` 是要先对齐的那一条，那一条的 `details.at_odds` 是哪几个孔。销自己没对不上、撞上的又是打印件的精确模型时，「装不上」照样报：模型就是要打出来的东西，怎么改说明都会撞；撞在配合说不清的那圈孔壁上除外。
+资料对不上时，靠它判的条目一律未查，`details.waits_on` 是要先对齐的那一条，那一条的 `details.at_odds` 是哪几个孔。销自己没对不上、撞上的又是打印件的精确模型时，「装不上」照样报：模型就是要打出来的东西，怎么改说明都会撞（件在模型里摆的位置也当真）；先碰到的有争议、后面还有没争议的打印件挡着，也照样报；只有垫圈对不上的，销自己撞上的照样报；撞在配合说不清的那圈孔壁上除外。
 
 哪种失败算哪一类写在 `src/pac/core.py` 的 `FAILURES`。一条检查里有几种失败时取最重的。以后可能再加类：读报告的程序碰到不认识的 `category`，照 `category_zh` 显示，不要当成没有。
 

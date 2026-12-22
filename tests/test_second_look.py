@@ -22,7 +22,7 @@ def test_screw_of_another_size(tmp_path, shaft, status):
     i = screwed(tmp_path, shaft)["fits"]
     assert i.status == status, i.summary
     if status == FAIL:
-        assert "不是一个规格" in i.summary and "公称 2.00" in i.summary and ("底孔的直径" in i.summary) == (shaft > 2)
+        assert "不是一个规格" in i.summary and "公称 2.00" in i.summary and ("底孔的直径" in i.summary) == (shaft > 2) and ("咬不住" in i.summary) == (shaft < 2)
         off = next(m for m in i.evidence.measurements if m["key"] == "thread_off.b")
         assert off["value"] == pytest.approx(shaft - 2, abs=1e-6)
         assert any(x.get("measurement") == "thread_off.b" for x in i.evidence.limits)

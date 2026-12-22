@@ -7,7 +7,7 @@ import pytest
 from synth import box, build, cyl, hole, plate
 
 from pac import motion
-from pac.core import FAIL, LOW, PASS, UNCHECKED
+from pac.core import FAIL, LOW, MISMATCH, PASS, UNCHECKED
 from pac.engine import check_assembly, run_checks
 from pac.gears import _travel, contact_ratio
 from pac.geom import digest
@@ -383,6 +383,7 @@ def test_collar_on_a_loose_shaft(tmp_path, written, screwed, bore, status):
 
 
 @pytest.mark.parametrize("above, model, status", [(1.3, "exact", PASS), (1.3, "envelope", UNCHECKED), (1.3, "schematic", UNCHECKED), (2.0, "exact", FAIL), (2.0, "envelope", FAIL), (2.0, "schematic", UNCHECKED)])
+@pytest.mark.usefixtures("alone")
 def test_flange_that_goes_along(tmp_path, above, model, status):
     """A flange 1 thick on the wheel: only as sure as its model is."""
     def change(d):
@@ -560,3 +561,15 @@ def test_wheel_waits_for_its_pin(tmp_path, what):
     r = pair(tmp_path, apart=11.9, change=change)
     on = "20.fits" if what == "seat" else "20.pin"
     assert r[on].category == "data_mismatch" and r["gear.g.mesh"].status == UNCHECKED and r["gear.g.mesh"].details["waits_on"] == on
+
+
+@pytest.mark.parametrize("said", [2.0, 2.4])
+def test_gear_on_an_axis_waits_for_the_disputed_seat(tmp_path, said):
+    """Its pin may be loose in the floor: the model says so, or the description."""
+    def change(d):
+        fits(d, {"fit": "tight", "diameter": 2.0}, {"fit": "tight", "diameter": said})
+        d["gears"][0]["b"] = ON_AXIS
+        put(tmp_path, d, "floor", box(X - 20, X + 30, -15, 15, -4, 3.7) - cyl(1.2, -5, 5, X + 11.95, 0))
+    r = pair(tmp_path, apart=11.95, bore=2.0, change=change)
+    assert r["20.holes" if said == 2.0 else "20.fits"].category == MISMATCH
+    assert r["gear.g.mesh"].status == UNCHECKED and "waits_on" in r["gear.g.mesh"].details

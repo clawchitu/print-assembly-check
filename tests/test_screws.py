@@ -57,7 +57,7 @@ def test_thread_is_drawn_between_its_core_and_its_size(tmp_path, drawn, ok):
 def test_screw_that_does_not_belong_to_the_thread(tmp_path):
     """An M2 screw falls through an M2.5 thread, and an M2.5 one does not go into M2."""
     wide = screwed(tmp_path / "wide", {**PARTS, "base": plate(0, 3, 2.5)}, holes(d=2.5))
-    assert wide["fits"].status == FAIL and wide["fits"].failure == "fit_mismatch"
+    assert wide["fits"].status == FAIL and wide["fits"].failure == "size_mismatch"
     thick = cyl(1.25, TIP, 10) + cyl(2.3, 10, 11.4)
     r = screwed(tmp_path / "thick", {"cover": plate(7, 10, 2.9), "base": PARTS["base"]},
                 [hole("a", "cover", 10, 7, 2.9, "loose"), hole("b", "base", 3, 0, 2.0, "thread")], pin=thick, diameter={"value": 2.5, "source": "drawing"})

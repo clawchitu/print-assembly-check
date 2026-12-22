@@ -144,7 +144,7 @@ class Holding:
             self.open[pin] = why
         around = [h for h in holes if h.fit not in GRIPS and h.part not in bites]
         rough = [n for n in dict.fromkeys(h.part for h in holes) if not self.solid(n)]
-        pressed = self._pressed_by(step) if screw and self.solid(pin) else set()
+        pressed = self._pressed_by(step) if (screw or no) and self.solid(pin) else set()
         for n in dict.fromkeys([h.part for h in around] + (step.raw.get("with") or [])):
             unsure = bool(no or self._vague(pin, n) or [m for m in rough if m != n]) or n in pressed or any(h.part == n and h.diameter.source == "estimated" for h in around)
             self.links.append(Link(pin, n, step.id, "ring", f"{self.label(n)} 套在 {self.label(pin)} 上", f"{self.label(n)} 套在 {self.label(pin)} 上，{LOOK}", unsure))

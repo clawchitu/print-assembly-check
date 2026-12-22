@@ -27,6 +27,7 @@ FAILURES = {
     ("fits", "hole_missing"): CANNOT,
     ("fits", "not_engaged"): CANNOT,
     ("fits", "fit_mismatch"): MISMATCH,
+    ("fits", "size_mismatch"): MISMATCH,
     ("press", "clash"): CANNOT,
     ("press", "double_tight"): HARD,
     ("entry", "hole_missing"): CANNOT,
@@ -121,6 +122,7 @@ def advice(key: str, text: str, reprint: bool = True, verified: bool = False) ->
     return {"kind": "change_model" if reprint else "no_reprint", "key": key, "text": text, "verified": verified}
 
 
+FIX_SIZE = advice("fix_size", "看手里的螺丝和这个孔各是什么规格：不一样就换螺丝，是说明写错的就改说明")
 FIX_DESCRIPTION = advice("fix_description", "核对说明和模型，看哪个是对的，把错的改过来")
 
 

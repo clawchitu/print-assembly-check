@@ -309,7 +309,7 @@ class Route:
             return True
         most = shallow.limit(self.pkg, pairs)
         got = shallow.depth(most, clear)
-        return (shallow.text(self.pkg, pairs, got, most), shallow.details(pairs, got, most)) if got else None
+        return (shallow.text(self.pkg, pairs, got, most, self.plane), shallow.details(pairs, got, most, self.plane)) if got else None
 
     def other_way(self, pair: tuple[str, str]) -> tuple[float, float, float] | None:
         """Another straight way that is clear, the nearest to the one that is written: along the axes and across the part's

@@ -11,6 +11,7 @@ from synth import box, build, check, cyl, hole, plate
 from test_categories import BOTH_TIGHT, CASES, HOLD, HOLES, PARTS, TIGHT
 from test_gears import pair
 from test_plug import plug, wall
+from test_second_look import screwed as other_size
 from test_route import block, frame, put
 from test_stackups import stack
 from variants import VARIANTS, _json, _load, _save, _write
@@ -50,6 +51,7 @@ MORE["range_too_close"] = lambda root: stack(root, (4.9, 6.5), lid=12.3)
 MORE["adrift"] = lambda root: check(build(root, {**PARTS, "x": box(15, 19, -2, 2, 2, 8)}, HOLES, after=[{"id": "10", "action": "place", "part": "x"}]), "10")["held"]
 MORE["falls_out"] = lambda root: check(build(root, PARTS, HOLES))["held"]
 MORE["direction_blocked"] = lambda root: put(root, {"bar": box(43, 52, -2, 2, 14, 15)}, block())["path"]
+MORE["size_mismatch"] = lambda root: other_size(root, 2.2)["fits"]
 MORE["passage_small"] = lambda root: put(root, {"fr": frame(0.3)}, block())["passage"]
 
 

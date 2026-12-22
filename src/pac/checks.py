@@ -105,12 +105,12 @@ def _pin_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: str, 
         if d is None:
             return unchecked(iid, step.id, title, "说明里没写螺丝的直径，垫片套不套得进看不出来", deps)
         if faults := washer_faults(ctx, d):
-            return failed(iid, step.id, title, "washer_misfit" if any(f.key in WONT_FIT for f in faults) else "pin_mismatch", "；".join(f.text for f in faults), {"problems": [f.text for f in faults]}, deps, [FIX_DESCRIPTION],
+            return failed(iid, step.id, title, "washer_misfit" if any(f.key in WONT_FIT for f in faults) else "pin_mismatch", "；".join(f.text for f in faults), {"problems": [f.text for f in faults], "only": list(under)}, deps, [FIX_DESCRIPTION],
                           evidence=lambda: of_faults([(f, None) for f in faults], pkg.parts[under[0]].shape.bounding_box().center(), under[0]))
     sized = {n: compare(pkg, step, n) for n in (step.part, *(under or []))}
     if wrong := [(n, f) for n, s in sized.items() for f in s.faults]:
         texts, who = [f.text for _, f in wrong], wrong[0][0]
-        return failed(iid, step.id, title, "pin_mismatch", "；".join(texts), {"problems": texts}, deps, [FIX_DESCRIPTION],
+        return failed(iid, step.id, title, "pin_mismatch", "；".join(texts), {"problems": texts} | ({} if step.part in (at := [n for n, _ in wrong]) else {"only": at}), deps, [FIX_DESCRIPTION],
                       evidence=lambda: of_faults([(f, None) for _, f in wrong], pkg.parts[who].shape.bounding_box().center(), who))
     guess = [zh for k, zh in (("diameter", "直径"), ("length", "长度"))
              if (d := pkg.spec_dim(pkg.standard, spec, k, f"standard_parts.{spec}")) and not d.trusted]
@@ -185,6 +185,21 @@ def _clear(ctx: StepContext, part: str, S: float) -> bool:
         return False
 
 
+def _tops(ctx: StepContext) -> list[float]:
+    return [max(max(ctx.hole_local(h)[1]), m.mouth if (m := ctx.matches.get(h.id)) and m.found else -math.inf) for h in ctx.through]
+
+
+def blocked_by_these(pkg: Package, step: Step, item: Item, names: list[str]) -> Item | None:
+    """The way of the pin alone as if only these parts were there: the failure, when one of them stops it too."""
+    ctx = StepContext(pkg, step)
+    ctx.installed = [n for n in ctx.installed if n in names]
+    try:
+        got = _down(pkg, ctx, item.id, item.title, item.depends_on, _tops(ctx), [], item.details["travel_mm"])
+    except motion.Unproved:
+        return None
+    return got if got.status == FAIL else None
+
+
 def _path_item(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[str]) -> Item:
     bad = _bad_parts(pkg, deps)
     if bad:
@@ -196,7 +211,7 @@ def _path_item(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[
                       "、".join(f"{h.label}（{h.id}）" for h in ctx.not_reached) + "：销的位置或孔的位置写错了，或者销太短",
                       {"not_reached": [h.id for h in ctx.not_reached]}, deps, evidence=lambda: no_depth(ctx, ctx.not_reached))
     # from the mouth in the model: one that is declared too low must not hide what is in the way above it
-    tops = [max(max(ctx.hole_local(h)[1]), m.mouth if (m := ctx.matches.get(h.id)) and m.found else -math.inf) for h in ctx.through]
+    tops = _tops(ctx)
     pin_bottom = ctx.pin_box.min.Z
     under = ctx.step.raw.get("with", [])
     start = max(tops) + ctx.approach - pin_bottom
@@ -247,7 +262,7 @@ def _too_shallow(pkg: Package, ctx: StepContext, name: str, shape: bd.Shape, fix
         return None
     most = shallow.limit(pkg, pairs)
     got = shallow.depth(most, clear)
-    return (shallow.text(pkg, pairs, got, most), shallow.details(pairs, got, most)) if got else None
+    return (shallow.text(pkg, pairs, got, most, ctx.plane), shallow.details(pairs, got, most, ctx.plane)) if got else None
 
 
 def _down(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[str], tops: list[float], under: list[str], S: float) -> Item:
