@@ -435,3 +435,100 @@
   border-radius: var(--r);
   color: var(--muted);
 }
+
+.as-dot {
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--bad);
+}
+.as-where {
+  width: max-content;
+  max-width: 260px;
+  white-space: normal;
+}
+.as-busy {
+  flex: none;
+  animation: as-turn 1s linear infinite;
+}
+@keyframes as-turn {
+  to { transform: rotate(1turn); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .as-busy { animation: none; }
+}
+.as-guess,
+.as-ask-one,
+.as-issues {
+  width: 100%;
+}
+.as-guess summary {
+  min-height: 28px;
+  font-size: var(--fs-small);
+  cursor: pointer;
+}
+.as-guess li,
+.as-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-height: 32px;
+  font-size: var(--fs-small);
+}
+.as-guess i {
+  color: var(--muted);
+  font-style: normal;
+}
+.as-hold {
+  display: flex;
+  flex-wrap: wrap;
+  flex-basis: 100%;
+  gap: 4px 12px;
+}
+.as-hold label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+}
+.as-ask-one fieldset {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--accent);
+  border-radius: var(--r);
+}
+.as-ask-one legend {
+  float: left;
+}
+.as-ask-one fieldset > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.as-ask-one .btn,
+.as-hold .btn {
+  height: 32px;
+  padding: 0 10px;
+}
+/* 问题卡自己带左右边距，贴着卡边放 */
+.as-issues {
+  width: calc(100% + 32px);
+  margin: 0 -16px;
+}
+.as-agreed {
+  padding: 0 16px;
+}
+.as-ways {
+  width: 100%;
+}
+.as-ways li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+}

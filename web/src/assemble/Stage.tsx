@@ -36,6 +36,8 @@ export interface StageProps {
   aim: Pick<Align, 'can'> | null;
   onAim: (s: Spot | null) => void;
   onSpot: (s: Spot) => void;
+  /** 点开的那一条问题在哪 */
+  marks: { at: Vec3; text: string }[];
   /** 先拖它试试 */
   hint: { id: string; text: string } | null;
 }

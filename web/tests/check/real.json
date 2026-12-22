@@ -1,0 +1,4622 @@
+{
+ "way": {
+  "schema": "pac.check/1",
+  "key": "2bdd0b5913a8917befe796a562de6618ca0d300b4a101c0ae9669a086fe7f6ce",
+  "step": "1",
+  "engine": "0.1.0+594812e5",
+  "report": {
+   "schema": "pac.report/2",
+   "report_id": "r-53d6daf99d544083",
+   "versions": {
+    "engine": "0.1.0",
+    "rules": 1,
+    "assembly_schema": "pac.assembly/2"
+   },
+   "fingerprints": {
+    "assembly": "533fb04b261100f58e8b6156aca26ce8c2127b24da5698489288e8c0621c5511",
+    "package": "fcbaf58fd19b4fa3371eb77dfc2f33598310dd4bfd7139c04dc44a8103de3dd0",
+    "requirements": "111fe1fd3cb8fc16b9d813d123bbe983a036b6b3858f3a24bc0956136addf2c5",
+    "baseline": null
+   },
+   "run": {
+    "checked_at": "2026-12-22T04:28:01+00:00",
+    "via": "serve",
+    "client": null,
+    "by": null
+   },
+   "package": {
+    "name": "拼装",
+    "folder": "package",
+    "version": null,
+    "frame": "拼装页的台面坐标",
+    "source": null
+   },
+   "step_filter": "1",
+   "inputs": {
+    "i1": {
+     "file": "001_i1.step",
+     "label": "手掌 v3",
+     "kind": "printed",
+     "sha256_expected": "bf79b0640e48988b4df9c9a620860a6da82d0967e04248c7cd00f508fa3aa023",
+     "sha256": "bf79b0640e48988b4df9c9a620860a6da82d0967e04248c7cd00f508fa3aa023",
+     "usable": true,
+     "problem": null
+    },
+    "i8": {
+     "file": "002_i8.step",
+     "label": "左内连杆",
+     "kind": "printed",
+     "sha256_expected": "91411cbe254f23d042b0a8c0f09ce77b7a50feea750d57be9f7ead1e2076448a",
+     "sha256": "91411cbe254f23d042b0a8c0f09ce77b7a50feea750d57be9f7ead1e2076448a",
+     "usable": true,
+     "problem": null
+    }
+   },
+   "requirements": {
+    "entries": {
+     "plan": null,
+     "limits": {
+      "tight_max_clearance": 0.05,
+      "slip_max_clearance": 0.4,
+      "tight_max_interference": 0.1,
+      "self_tap_max_interference": 0.7,
+      "heat_set_max_interference": 0.4,
+      "tip_min_gap": 1.0,
+      "passage_min": 1.0,
+      "head_recess_extra": 1.5,
+      "min_gap": 1.0,
+      "gear_min_depth_coef": 2.0,
+      "gear_min_contact_ratio": 1.2,
+      "axial_float_max": 0.6
+     },
+     "steps.0": {
+      "action": "state",
+      "part": null,
+      "installed": [
+       "i1"
+      ]
+     },
+     "steps.1": {
+      "action": "place",
+      "part": "i8",
+      "secured_by": null,
+      "path": {
+       "dir": [
+        0.0,
+        0.0,
+        -1.0
+       ],
+       "approach_mm": 20.0
+      }
+     },
+     "before.1": {
+      "i1": "fixed"
+     },
+     "parts.i1": {
+      "file": "001_i1.step",
+      "kind": "printed",
+      "spec": null,
+      "fixed": "state"
+     },
+     "parts.i8": {
+      "file": "002_i8.step",
+      "kind": "printed",
+      "spec": null,
+      "fixed": "placed"
+     }
+    }
+   },
+   "baseline": {
+    "status": "none",
+    "fingerprint": null,
+    "accepted_by": null,
+    "accepted_at": null,
+    "changes": []
+   },
+   "coverage": {
+    "total_steps": null,
+    "checked_steps": 1,
+    "unchecked_steps": null,
+    "text": "总步数未知（装配包里没有完整计划），查了 1 步：第 1 步",
+    "unchecked_kinds": [],
+    "standing_unchecked": {
+     "total": 0,
+     "by_check": {
+      "sight": 0,
+      "print_fit": 0
+     }
+    }
+   },
+   "plan": {
+    "known": false,
+    "steps": [
+     {
+      "n": null,
+      "id": "0",
+      "name": "0",
+      "desc": "",
+      "actions": [
+       "0"
+      ],
+      "checked": false,
+      "status": "unchecked",
+      "worst_category": null,
+      "counts": {
+       "pass": 0,
+       "fail": 0,
+       "unchecked": 0
+      },
+      "counts_by_category": {
+       "cannot_assemble": 0,
+       "hard_to_assemble": 0,
+       "cannot_remove": 0,
+       "low_margin": 0
+      },
+      "conclusion": "未查",
+      "reason": "只写了装完的状态，没有检查"
+     },
+     {
+      "n": null,
+      "id": "1",
+      "name": "1",
+      "desc": "",
+      "actions": [
+       "1"
+      ],
+      "checked": true,
+      "status": "unchecked",
+      "worst_category": null,
+      "counts": {
+       "pass": 1,
+       "fail": 0,
+       "unchecked": 2
+      },
+      "counts_by_category": {
+       "cannot_assemble": 0,
+       "hard_to_assemble": 0,
+       "cannot_remove": 0,
+       "low_margin": 0
+      },
+      "conclusion": "还不能下结论：左内连杆放入路线等 2 项没查",
+      "reason": null
+     }
+    ]
+   },
+   "actions": {
+    "0": {
+     "title": "0",
+     "action": "state",
+     "part": null,
+     "repeat_of": null,
+     "as_drawn": [],
+     "not_compared": {}
+    },
+    "1": {
+     "title": "1",
+     "action": "place",
+     "part": "i8",
+     "repeat_of": null,
+     "as_drawn": [],
+     "not_compared": {}
+    }
+   },
+   "headline": "还不能下结论：左内连杆放入路线等 2 项没查（有 3 处是猜的，没有人确认）",
+   "verdict": {
+    "checked": "unchecked",
+    "whole": "unchecked",
+    "whole_zh": "未查",
+    "why_not_pass": [
+     "有 2 条未查",
+     "总步数未知",
+     "基准未确认"
+    ],
+    "first_line": "总步数未知（装配包里没有完整计划），查了 1 步：第 1 步｜不通过 0｜未查 2｜通过 1｜基准未确认，结果只供探索"
+   },
+   "overall": "unchecked",
+   "overall_zh": "未查",
+   "counts": {
+    "pass": 1,
+    "fail": 0,
+    "unchecked": 2
+   },
+   "counts_by_category": {
+    "cannot_assemble": 0,
+    "hard_to_assemble": 0,
+    "cannot_remove": 0,
+    "low_margin": 0
+   },
+   "items": [
+    {
+     "id": "1.final_clear",
+     "check": "final_clear",
+     "step": "1",
+     "plan_step": "1",
+     "title": "放到位后和已装件不重叠",
+     "status": "pass",
+     "status_zh": "通过",
+     "category": null,
+     "category_zh": null,
+     "summary": "左内连杆 放到位后不和已装件重叠",
+     "reason": null,
+     "suggestions": [],
+     "unknowns": [],
+     "subject": {
+      "part": "i8",
+      "holes": []
+     },
+     "where": null,
+     "measurements": [],
+     "limits": [],
+     "margin": null,
+     "anchors": [],
+     "images": [],
+     "depends_on": [
+      "parts.i8",
+      "parts.i1",
+      "steps.1",
+      "before.1"
+     ],
+     "details": {}
+    },
+    {
+     "id": "1.path",
+     "check": "path",
+     "step": "1",
+     "plan_step": "1",
+     "title": "放得进去吗：从外面放到位的路线",
+     "status": "unchecked",
+     "status_zh": "未查",
+     "category": null,
+     "category_zh": null,
+     "summary": "未查：从猜的方向进不去（左内连杆 放不进去：离到位还差 8.85 mm 时 左内连杆 被 手掌 v3 挡住），从 （-0.92, -0.39, 0.00） 方向可以。换成那个方向再查一次",
+     "reason": "从猜的方向进不去（左内连杆 放不进去：离到位还差 8.85 mm 时 左内连杆 被 手掌 v3 挡住），从 （-0.92, -0.39, 0.00） 方向可以。换成那个方向再查一次",
+     "suggestions": [],
+     "unknowns": [],
+     "subject": {
+      "part": "i8",
+      "holes": []
+     },
+     "where": null,
+     "measurements": [],
+     "limits": [],
+     "margin": null,
+     "anchors": [],
+     "images": [],
+     "depends_on": [
+      "parts.i8",
+      "parts.i1",
+      "steps.1",
+      "before.1"
+     ],
+     "details": {
+      "reason": "从猜的方向进不去（左内连杆 放不进去：离到位还差 8.85 mm 时 左内连杆 被 手掌 v3 挡住），从 （-0.92, -0.39, 0.00） 方向可以。换成那个方向再查一次"
+     }
+    },
+    {
+     "id": "1.passage",
+     "check": "passage",
+     "step": "1",
+     "plan_step": "1",
+     "title": "放进去的路上，旁边留的空够不够",
+     "status": "unchecked",
+     "status_zh": "未查",
+     "category": null,
+     "category_zh": null,
+     "summary": "未查：放不进去，量旁边的空没有意义",
+     "reason": "放不进去，量旁边的空没有意义",
+     "suggestions": [],
+     "unknowns": [],
+     "subject": {
+      "part": "i8",
+      "holes": []
+     },
+     "where": null,
+     "measurements": [],
+     "limits": [],
+     "margin": null,
+     "anchors": [],
+     "images": [],
+     "depends_on": [
+      "parts.i8",
+      "parts.i1",
+      "steps.1",
+      "before.1",
+      "limits"
+     ],
+     "details": {
+      "reason": "放不进去，量旁边的空没有意义"
+     }
+    }
+   ],
+   "notes": [
+    "这些是网页猜的，没有人确认：steps.0.installed、steps.1.action、steps.1.way.dir"
+   ],
+   "images": [],
+   "image_problems": [],
+   "image_sha256": {}
+  },
+  "assembly": {
+   "schema": "pac.assembly/2",
+   "name": "拼装",
+   "units": "mm",
+   "frame": "拼装页的台面坐标",
+   "parts": {
+    "i1": {
+     "file": "001_i1.step",
+     "sha256": "bf79b0640e48988b4df9c9a620860a6da82d0967e04248c7cd00f508fa3aa023",
+     "kind": "printed",
+     "label": "手掌 v3"
+    },
+    "i8": {
+     "file": "002_i8.step",
+     "sha256": "91411cbe254f23d042b0a8c0f09ce77b7a50feea750d57be9f7ead1e2076448a",
+     "kind": "printed",
+     "label": "左内连杆"
+    }
+   },
+   "standard_parts": {},
+   "holes": [],
+   "steps": [
+    {
+     "id": "0",
+     "action": "state",
+     "installed": [
+      "i1"
+     ]
+    },
+    {
+     "id": "1",
+     "action": "place",
+     "part": "i8",
+     "path": {
+      "dir": [
+       0.0,
+       0.0,
+       -1.0
+      ],
+      "approach_mm": 20.0
+     }
+    }
+   ],
+   "guessed": [
+    "steps.0.installed",
+    "steps.1.action",
+    "steps.1.way.dir"
+   ],
+   "notes": [
+    "这些是网页猜的，没有人确认：steps.0.installed、steps.1.action、steps.1.way.dir"
+   ]
+  },
+  "other_ways": [
+   {
+    "dir": [
+     -0.9227938247011477,
+     -0.38529411764706145,
+     0.0
+    ],
+    "text": "按画的姿态，从 31.8466 mm 外直着放到位，沿途都不碰（说明写 20 mm）"
+   }
+  ],
+  "missing": [],
+  "holes": [],
+  "inputs": [
+   {
+    "ref": "steps.0.action",
+    "value": "state",
+    "from": "unsaid",
+    "items": [
+     "1.final_clear",
+     "1.path",
+     "1.passage"
+    ]
+   },
+   {
+    "ref": "steps.0.installed",
+    "value": [
+     "i1"
+    ],
+    "from": "guess",
+    "items": [
+     "1.final_clear",
+     "1.path",
+     "1.passage"
+    ]
+   },
+   {
+    "ref": "steps.1.action",
+    "value": "place",
+    "from": "guess",
+    "items": [
+     "1.final_clear",
+     "1.path",
+     "1.passage"
+    ]
+   },
+   {
+    "ref": "steps.1.part",
+    "value": "i8",
+    "from": "unsaid",
+    "items": [
+     "1.final_clear",
+     "1.path",
+     "1.passage"
+    ]
+   },
+   {
+    "ref": "steps.1.way.dir",
+    "value": [
+     0,
+     0,
+     -1
+    ],
+    "from": "guess",
+    "items": [
+     "1.final_clear",
+     "1.path",
+     "1.passage"
+    ]
+   },
+   {
+    "ref": "steps.1.way.approach_mm",
+    "value": 20.0,
+    "from": "default",
+    "items": [
+     "1.final_clear",
+     "1.path",
+     "1.passage"
+    ]
+   },
+   {
+    "ref": "instances.i1.pose",
+    "value": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    "from": "unsaid",
+    "items": [
+     "1.final_clear",
+     "1.path",
+     "1.passage"
+    ]
+   },
+   {
+    "ref": "instances.i1.kind",
+    "value": "printed",
+    "from": "unsaid",
+    "items": [
+     "1.final_clear",
+     "1.path",
+     "1.passage"
+    ]
+   },
+   {
+    "ref": "instances.i8.pose",
+    "value": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     -0.19999999999999574
+    ],
+    "from": "unsaid",
+    "items": [
+     "1.final_clear",
+     "1.path",
+     "1.passage"
+    ]
+   },
+   {
+    "ref": "instances.i8.kind",
+    "value": "printed",
+    "from": "unsaid",
+    "items": [
+     "1.final_clear",
+     "1.path",
+     "1.passage"
+    ]
+   }
+  ],
+  "guessed": [
+   "steps.0.installed",
+   "steps.1.action",
+   "steps.1.way.dir"
+  ],
+  "after": [
+   "0"
+  ]
+ },
+ "unanswered": {
+  "schema": "pac.check/1",
+  "key": "eaded751a8b742c3a2a74133353c75896ae49a5765c59ae82a1ff0ffbcc540f2",
+  "step": "2",
+  "engine": "0.1.0+594812e5",
+  "report": {
+   "schema": "pac.report/2",
+   "report_id": "r-e5199aa4266d483f",
+   "versions": {
+    "engine": "0.1.0",
+    "rules": 1,
+    "assembly_schema": "pac.assembly/2"
+   },
+   "fingerprints": {
+    "assembly": "03c2fb827d2ddb637fead75866541135e85afc3c562a9d52484d6ae91c1a2463",
+    "package": "3e1368e55192554483ef82add98bb86d7d5630f88d1198f484824de74043b2bc",
+    "requirements": "13bde77b36eb901e4fa9e95a92136d05f3c59e9fd9f4515e14fde3dd6265a52f",
+    "baseline": null
+   },
+   "run": {
+    "checked_at": "2026-12-22T04:29:00+00:00",
+    "via": "serve",
+    "client": null,
+    "by": null
+   },
+   "package": {
+    "name": "拼装",
+    "folder": "package",
+    "version": null,
+    "frame": "拼装页的台面坐标",
+    "source": null
+   },
+   "step_filter": "2",
+   "inputs": {
+    "i1": {
+     "file": "001_i1.step",
+     "label": "手掌 v3",
+     "kind": "printed",
+     "sha256_expected": "bf79b0640e48988b4df9c9a620860a6da82d0967e04248c7cd00f508fa3aa023",
+     "sha256": "bf79b0640e48988b4df9c9a620860a6da82d0967e04248c7cd00f508fa3aa023",
+     "usable": true,
+     "problem": null
+    },
+    "i8": {
+     "file": "002_i8.step",
+     "label": "左内连杆",
+     "kind": "printed",
+     "sha256_expected": "91411cbe254f23d042b0a8c0f09ce77b7a50feea750d57be9f7ead1e2076448a",
+     "sha256": "91411cbe254f23d042b0a8c0f09ce77b7a50feea750d57be9f7ead1e2076448a",
+     "usable": true,
+     "problem": null
+    },
+    "i9": {
+     "file": "003_i9.step",
+     "label": "左 A 销 Φ2×12",
+     "kind": "standard",
+     "sha256_expected": "848edf18881824b3d6c5f9690cba6d6b40f3ef4490a68228cc199f7d7fc3f0be",
+     "sha256": "848edf18881824b3d6c5f9690cba6d6b40f3ef4490a68228cc199f7d7fc3f0be",
+     "usable": true,
+     "problem": null
+    }
+   },
+   "requirements": {
+    "entries": {
+     "plan": null,
+     "limits": {
+      "tight_max_clearance": 0.05,
+      "slip_max_clearance": 0.4,
+      "tight_max_interference": 0.1,
+      "self_tap_max_interference": 0.7,
+      "heat_set_max_interference": 0.4,
+      "tip_min_gap": 1.0,
+      "passage_min": 1.0,
+      "head_recess_extra": 1.5,
+      "min_gap": 1.0,
+      "gear_min_depth_coef": 2.0,
+      "gear_min_contact_ratio": 1.2,
+      "axial_float_max": 0.6
+     },
+     "steps.0": {
+      "action": "state",
+      "part": null,
+      "installed": [
+       "i1"
+      ]
+     },
+     "steps.1": {
+      "action": "place",
+      "part": "i8",
+      "secured_by": null,
+      "path": {
+       "dir": [
+        0.0,
+        0.0,
+        -1.0
+       ],
+       "approach_mm": 20.0
+      }
+     },
+     "before.1": {
+      "i1": "fixed"
+     },
+     "steps.2a": {
+      "action": "hold",
+      "part": "i8",
+      "for_holes": [
+       "i8/h1"
+      ]
+     },
+     "before.2a": {
+      "i1": "fixed",
+      "i8": "loose"
+     },
+     "steps.2b": {
+      "action": "insert",
+      "part": "i9",
+      "through": [
+       "i1/h2",
+       "i8/h1",
+       "i1/h5"
+      ],
+      "aligned_by": [
+       "2a"
+      ],
+      "removal_tool": null,
+      "approach_mm": 20.0,
+      "direction": [
+       0.0,
+       0.0,
+       -1.0
+      ],
+      "off_axis": {
+       "i1/h2": 0.0,
+       "i8/h1": 0.0,
+       "i1/h5": 0.0
+      }
+     },
+     "before.2b": {
+      "i1": "fixed",
+      "i8": "loose"
+     },
+     "parts.i1": {
+      "file": "001_i1.step",
+      "kind": "printed",
+      "spec": null,
+      "fixed": "state"
+     },
+     "parts.i8": {
+      "file": "002_i8.step",
+      "kind": "printed",
+      "spec": null,
+      "fixed": "placed"
+     },
+     "parts.i9": {
+      "file": "003_i9.step",
+      "kind": "standard",
+      "spec": "i9",
+      "fixed": "inserted",
+      "sha256": "848edf18881824b3d6c5f9690cba6d6b40f3ef4490a68228cc199f7d7fc3f0be"
+     },
+     "holes.i1/h2": {
+      "part": "i1",
+      "fit": "loose",
+      "purpose": "没说要多紧，先写成过孔",
+      "diameter": {
+       "source": "model",
+       "range": null
+      },
+      "bore": 1,
+      "reaches": [
+       1
+      ],
+      "at": null,
+      "ends": [
+       "open",
+       "open"
+      ],
+      "beyond": [
+       0.0,
+       0.0
+      ]
+     },
+     "holes.i8/h1": {
+      "part": "i8",
+      "fit": "slip",
+      "purpose": "",
+      "diameter": {
+       "source": "model",
+       "range": null
+      },
+      "bore": 1,
+      "reaches": [
+       1
+      ],
+      "at": null,
+      "ends": [
+       "open",
+       "open"
+      ],
+      "beyond": [
+       0.0,
+       0.0
+      ]
+     },
+     "holes.i1/h5": {
+      "part": "i1",
+      "fit": "loose",
+      "purpose": "没说要多紧，先写成过孔",
+      "diameter": {
+       "source": "model",
+       "range": null
+      },
+      "bore": 2,
+      "reaches": [
+       2
+      ],
+      "at": null,
+      "ends": [
+       "open",
+       "open"
+      ],
+      "beyond": [
+       0.0,
+       0.0
+      ]
+     },
+     "standard_parts.i9": {
+      "diameter": {
+       "value": 2.0,
+       "source": "model",
+       "range": null
+      },
+      "length": {
+       "value": 12.0,
+       "source": "model",
+       "range": null
+      }
+     }
+    }
+   },
+   "baseline": {
+    "status": "none",
+    "fingerprint": null,
+    "accepted_by": null,
+    "accepted_at": null,
+    "changes": []
+   },
+   "coverage": {
+    "total_steps": null,
+    "checked_steps": 1,
+    "unchecked_steps": null,
+    "text": "总步数未知（装配包里没有完整计划），查了 1 步：第 2 步，其中第 2 步只查了 2b",
+    "unchecked_kinds": [
+     "视线",
+     "打印后松紧"
+    ],
+    "standing_unchecked": {
+     "total": 2,
+     "by_check": {
+      "sight": 1,
+      "print_fit": 1
+     }
+    }
+   },
+   "plan": {
+    "known": false,
+    "steps": [
+     {
+      "n": null,
+      "id": "0",
+      "name": "0",
+      "desc": "",
+      "actions": [
+       "0"
+      ],
+      "checked": false,
+      "status": "unchecked",
+      "worst_category": null,
+      "counts": {
+       "pass": 0,
+       "fail": 0,
+       "unchecked": 0
+      },
+      "counts_by_category": {
+       "cannot_assemble": 0,
+       "hard_to_assemble": 0,
+       "cannot_remove": 0,
+       "low_margin": 0
+      },
+      "conclusion": "未查",
+      "reason": "只写了装完的状态，没有检查"
+     },
+     {
+      "n": null,
+      "id": "1",
+      "name": "1",
+      "desc": "",
+      "actions": [
+       "1"
+      ],
+      "checked": false,
+      "status": "unchecked",
+      "worst_category": null,
+      "counts": {
+       "pass": 0,
+       "fail": 0,
+       "unchecked": 0
+      },
+      "counts_by_category": {
+       "cannot_assemble": 0,
+       "hard_to_assemble": 0,
+       "cannot_remove": 0,
+       "low_margin": 0
+      },
+      "conclusion": "未查",
+      "reason": "这次只查了第 2 步，没选这一步"
+     },
+     {
+      "n": null,
+      "id": "2",
+      "name": "2a",
+      "desc": "",
+      "actions": [
+       "2a",
+       "2b"
+      ],
+      "checked": true,
+      "status": "unchecked",
+      "worst_category": null,
+      "counts": {
+       "pass": 3,
+       "fail": 0,
+       "unchecked": 7
+      },
+      "counts_by_category": {
+       "cannot_assemble": 0,
+       "hard_to_assemble": 0,
+       "cannot_remove": 0,
+       "low_margin": 0
+      },
+      "conclusion": "还不能下结论：左 A 销 Φ2×12 配合松紧等 7 项没查（只查了动作 2b）",
+      "reason": null
+     }
+    ]
+   },
+   "actions": {
+    "0": {
+     "title": "0",
+     "action": "state",
+     "part": null,
+     "repeat_of": null,
+     "as_drawn": [],
+     "not_compared": {}
+    },
+    "1": {
+     "title": "1",
+     "action": "place",
+     "part": "i8",
+     "repeat_of": null,
+     "as_drawn": [],
+     "not_compared": {}
+    },
+    "2a": {
+     "title": "2a",
+     "action": "hold",
+     "part": "i8",
+     "repeat_of": null,
+     "as_drawn": [],
+     "not_compared": {}
+    },
+    "2b": {
+     "title": "2b",
+     "action": "insert",
+     "part": "i9",
+     "repeat_of": null,
+     "as_drawn": [],
+     "not_compared": {}
+    }
+   },
+   "headline": "还不能下结论：左 A 销 Φ2×12 配合松紧等 7 项没查（只查了动作 2b）（有 7 处是猜的，没有人确认）",
+   "verdict": {
+    "checked": "unchecked",
+    "whole": "unchecked",
+    "whole_zh": "未查",
+    "why_not_pass": [
+     "有 7 条未查",
+     "总步数未知",
+     "第 2 步只查了一部分",
+     "基准未确认"
+    ],
+    "first_line": "总步数未知（装配包里没有完整计划），查了 1 步：第 2 步，其中第 2 步只查了 2b｜不通过 0｜未查 7（其中视线、打印后松紧 2）｜通过 3｜基准未确认，结果只供探索"
+   },
+   "overall": "unchecked",
+   "overall_zh": "未查",
+   "counts": {
+    "pass": 3,
+    "fail": 0,
+    "unchecked": 7
+   },
+   "counts_by_category": {
+    "cannot_assemble": 0,
+    "hard_to_assemble": 0,
+    "cannot_remove": 0,
+    "low_margin": 0
+   },
+   "items": [
+    {
+     "id": "2a.locating",
+     "check": "locating",
+     "step": "2a",
+     "plan_step": "2",
+     "title": "定位：不扶的时候孔会跑多远",
+     "status": "unchecked",
+     "status_zh": "未查",
+     "category": null,
+     "category_zh": null,
+     "summary": "未查：没说 i1 的 h2、i1 的 h5 要多紧，这一条靠它",
+     "reason": "没说 i1 的 h2、i1 的 h5 要多紧，这一条靠它",
+     "suggestions": [],
+     "unknowns": [],
+     "subject": {
+      "part": "i8",
+      "holes": [
+       "i8/h1"
+      ]
+     },
+     "where": null,
+     "measurements": [],
+     "limits": [],
+     "margin": null,
+     "anchors": [],
+     "images": [],
+     "depends_on": [
+      "parts.i8",
+      "parts.i1",
+      "steps.2a",
+      "before.2a",
+      "steps.2b",
+      "parts.i9",
+      "holes.i8/h1",
+      "standard_parts.i9"
+     ],
+     "details": {
+      "reason": "没说 i1 的 h2、i1 的 h5 要多紧，这一条靠它"
+     }
+    },
+    {
+     "id": "2b.pin",
+     "check": "pin",
+     "step": "2b",
+     "plan_step": "2",
+     "title": "销的模型和说明对得上",
+     "status": "pass",
+     "status_zh": "通过",
+     "category": null,
+     "category_zh": null,
+     "summary": "模型里的销在说明写的轴线上，直径和长度也一致",
+     "reason": null,
+     "suggestions": [],
+     "unknowns": [],
+     "subject": {
+      "part": "i9",
+      "holes": [
+       "i1/h2",
+       "i8/h1",
+       "i1/h5"
+      ]
+     },
+     "where": null,
+     "measurements": [],
+     "limits": [],
+     "margin": null,
+     "anchors": [],
+     "images": [],
+     "depends_on": [
+      "parts.i9",
+      "steps.2b",
+      "before.2b",
+      "holes.i1/h2",
+      "holes.i8/h1",
+      "holes.i1/h5",
+      "standard_parts.i9"
+     ],
+     "details": {}
+    },
+    {
+     "id": "2b.holes",
+     "check": "holes",
+     "step": "2b",
+     "plan_step": "2",
+     "title": "孔和说明对得上（逐段）",
+     "status": "pass",
+     "status_zh": "通过",
+     "category": null,
+     "category_zh": null,
+     "summary": "3 段孔都在销轴上找到了，孔径和位置和说明一致",
+     "reason": null,
+     "suggestions": [],
+     "unknowns": [],
+     "subject": {
+      "part": "i9",
+      "holes": [
+       "i1/h2",
+       "i8/h1",
+       "i1/h5"
+      ]
+     },
+     "where": null,
+     "measurements": [],
+     "limits": [],
+     "margin": null,
+     "anchors": [],
+     "images": [],
+     "depends_on": [
+      "parts.i1",
+      "parts.i8",
+      "parts.i9",
+      "steps.2b",
+      "before.2b",
+      "holes.i1/h2",
+      "holes.i8/h1",
+      "holes.i1/h5",
+      "standard_parts.i9"
+     ],
+     "details": {
+      "holes": [
+       {
+        "hole": "i1/h2",
+        "label": "手掌 v3 h2",
+        "found": true,
+        "diameter": 2.0,
+        "z": [
+         -3.0,
+         0.0
+        ],
+        "offset_mm": 0.0,
+        "open": true,
+        "entry_chamfer_mm": 0.0,
+        "problems": []
+       },
+       {
+        "hole": "i8/h1",
+        "label": "左内连杆 h1",
+        "found": true,
+        "diameter": 2.2,
+        "z": [
+         -8.85,
+         -4.45
+        ],
+        "offset_mm": 0.0,
+        "open": true,
+        "entry_chamfer_mm": 0.0,
+        "problems": []
+       },
+       {
+        "hole": "i1/h5",
+        "label": "手掌 v3 h5",
+        "found": true,
+        "diameter": 2.0,
+        "z": [
+         -11.7,
+         -8.85
+        ],
+        "offset_mm": 0.0,
+        "open": true,
+        "entry_chamfer_mm": 0.0,
+        "problems": []
+       }
+      ]
+     }
+    },
+    {
+     "id": "2b.path",
+     "check": "path",
+     "step": "2b",
+     "plan_step": "2",
+     "title": "整段直插：沿销轴一路压到底",
+     "status": "pass",
+     "status_zh": "通过",
+     "category": null,
+     "category_zh": null,
+     "summary": "按模型尺寸，从入口上方 20 mm 一路压到底（说明写 20 mm），沿途和到位后都不碰（说明写了紧配合、自攻的孔壁除外）",
+     "reason": null,
+     "suggestions": [],
+     "unknowns": [],
+     "subject": {
+      "part": "i9",
+      "holes": [
+       "i1/h2",
+       "i8/h1",
+       "i1/h5"
+      ]
+     },
+     "where": null,
+     "measurements": [],
+     "limits": [],
+     "margin": null,
+     "anchors": [],
+     "images": [],
+     "depends_on": [
+      "parts.i9",
+      "parts.i1",
+      "parts.i8",
+      "steps.2b",
+      "before.2b",
+      "holes.i1/h2",
+      "holes.i8/h1",
+      "holes.i1/h5",
+      "limits",
+      "standard_parts.i9"
+     ],
+     "details": {
+      "resolution_mm": 0.005,
+      "travel_mm": 32.0,
+      "approach_mm": 20.0,
+      "sample_step_mm": 0.5,
+      "final_position_clear": true,
+      "passed_through": [],
+      "clearance_lower_mm": 0.0
+     }
+    },
+    {
+     "id": "2b.fits",
+     "check": "fits",
+     "step": "2b",
+     "plan_step": "2",
+     "title": "每层配合（按设计值）",
+     "status": "unchecked",
+     "status_zh": "未查",
+     "category": null,
+     "category_zh": null,
+     "summary": "未查：没说 i1 的 h2、i1 的 h5 要多紧，这一条靠它",
+     "reason": "没说 i1 的 h2、i1 的 h5 要多紧，这一条靠它",
+     "suggestions": [],
+     "unknowns": [],
+     "subject": {
+      "part": "i9",
+      "holes": [
+       "i1/h2",
+       "i8/h1",
+       "i1/h5"
+      ]
+     },
+     "where": null,
+     "measurements": [],
+     "limits": [],
+     "margin": null,
+     "anchors": [],
+     "images": [],
+     "depends_on": [
+      "parts.i9",
+      "parts.i1",
+      "parts.i8",
+      "steps.2b",
+      "before.2b",
+      "holes.i1/h2",
+      "holes.i8/h1",
+      "holes.i1/h5",
+      "limits",
+      "standard_parts.i9"
+     ],
+     "details": {
+      "reason": "没说 i1 的 h2、i1 的 h5 要多紧，这一条靠它"
+     }
+    },
+    {
+     "id": "2b.press",
+     "check": "press",
+     "step": "2b",
+     "plan_step": "2",
+     "title": "压不压得动：一根销几处紧配合",
+     "status": "unchecked",
+     "status_zh": "未查",
+     "category": null,
+     "category_zh": null,
+     "summary": "未查：没说 i1 的 h2、i1 的 h5 要多紧，这一条靠它",
+     "reason": "没说 i1 的 h2、i1 的 h5 要多紧，这一条靠它",
+     "suggestions": [],
+     "unknowns": [],
+     "subject": {
+      "part": "i9",
+      "holes": [
+       "i1/h2",
+       "i8/h1",
+       "i1/h5"
+      ]
+     },
+     "where": null,
+     "measurements": [],
+     "limits": [],
+     "margin": null,
+     "anchors": [],
+     "images": [],
+     "depends_on": [
+      "parts.i9",
+      "parts.i1",
+      "parts.i8",
+      "steps.2b",
+      "before.2b",
+      "holes.i1/h2",
+      "holes.i8/h1",
+      "holes.i1/h5",
+      "limits",
+      "standard_parts.i9"
+     ],
+     "details": {
+      "reason": "没说 i1 的 h2、i1 的 h5 要多紧，这一条靠它"
+     }
+    },
+    {
+     "id": "2b.entry",
+     "check": "entry",
+     "step": "2b",
+     "plan_step": "2",
+     "title": "找孔：每层入口容许偏多少、实际会偏多少（含导向）",
+     "status": "unchecked",
+     "status_zh": "未查",
+     "category": null,
+     "category_zh": null,
+     "summary": "未查：没说 i1 的 h2、i1 的 h5 要多紧，这一条靠它",
+     "reason": "没说 i1 的 h2、i1 的 h5 要多紧，这一条靠它",
+     "suggestions": [],
+     "unknowns": [],
+     "subject": {
+      "part": "i9",
+      "holes": [
+       "i1/h2",
+       "i8/h1",
+       "i1/h5"
+      ]
+     },
+     "where": null,
+     "measurements": [],
+     "limits": [],
+     "margin": null,
+     "anchors": [],
+     "images": [],
+     "depends_on": [
+      "parts.i1",
+      "parts.i8",
+      "parts.i9",
+      "steps.2b",
+      "before.2b",
+      "holes.i1/h2",
+      "holes.i8/h1",
+      "holes.i1/h5",
+      "steps.2a",
+      "before.2a",
+      "limits",
+      "standard_parts.i9"
+     ],
+     "details": {
+      "reason": "没说 i1 的 h2、i1 的 h5 要多紧，这一条靠它"
+     }
+    },
+    {
+     "id": "2b.removal",
+     "check": "removal",
+     "step": "2b",
+     "plan_step": "2",
+     "title": "反向顶出：刚装完这一步时能不能把销顶出来",
+     "status": "unchecked",
+     "status_zh": "未查",
+     "category": null,
+     "category_zh": null,
+     "summary": "未查：没说 i1 的 h2、i1 的 h5 要多紧，这一条靠它",
+     "reason": "没说 i1 的 h2、i1 的 h5 要多紧，这一条靠它",
+     "suggestions": [],
+     "unknowns": [],
+     "subject": {
+      "part": "i9",
+      "holes": [
+       "i1/h2",
+       "i8/h1",
+       "i1/h5"
+      ]
+     },
+     "where": null,
+     "measurements": [],
+     "limits": [],
+     "margin": null,
+     "anchors": [],
+     "images": [],
+     "depends_on": [
+      "parts.i9",
+      "parts.i1",
+      "parts.i8",
+      "steps.2b",
+      "before.2b",
+      "holes.i1/h2",
+      "holes.i8/h1",
+      "holes.i1/h5",
+      "limits",
+      "standard_parts.i9"
+     ],
+     "details": {
+      "reason": "没说 i1 的 h2、i1 的 h5 要多紧，这一条靠它"
+     }
+    },
+    {
+     "id": "2b.sight",
+     "check": "sight",
+     "step": "2b",
+     "plan_step": "2",
+     "title": "视线：压销时看不看得见下面的孔",
+     "status": "unchecked",
+     "status_zh": "未查",
+     "category": null,
+     "category_zh": null,
+     "summary": "未查：视线本轮不做（第二轮做）",
+     "reason": "视线本轮不做（第二轮做）",
+     "suggestions": [],
+     "unknowns": [],
+     "subject": {
+      "part": "i9",
+      "holes": [
+       "i1/h2",
+       "i8/h1",
+       "i1/h5"
+      ]
+     },
+     "where": null,
+     "measurements": [],
+     "limits": [],
+     "margin": null,
+     "anchors": [],
+     "images": [],
+     "depends_on": [
+      "steps.2b",
+      "before.2b"
+     ],
+     "details": {
+      "reason": "视线本轮不做（第二轮做）"
+     }
+    },
+    {
+     "id": "2b.print_fit",
+     "check": "print_fit",
+     "step": "2b",
+     "plan_step": "2",
+     "title": "打印出来以后的松紧",
+     "status": "unchecked",
+     "status_zh": "未查",
+     "category": null,
+     "category_zh": null,
+     "summary": "未查：没有同机同料的试片数据，只报了设计值",
+     "reason": "没有同机同料的试片数据，只报了设计值",
+     "suggestions": [],
+     "unknowns": [],
+     "subject": {
+      "part": "i9",
+      "holes": [
+       "i1/h2",
+       "i8/h1",
+       "i1/h5"
+      ]
+     },
+     "where": null,
+     "measurements": [],
+     "limits": [],
+     "margin": null,
+     "anchors": [],
+     "images": [],
+     "depends_on": [
+      "parts.i9",
+      "parts.i1",
+      "parts.i8",
+      "steps.2b",
+      "before.2b",
+      "holes.i1/h2",
+      "holes.i8/h1",
+      "holes.i1/h5",
+      "limits",
+      "standard_parts.i9"
+     ],
+     "details": {
+      "reason": "没有同机同料的试片数据，只报了设计值"
+     }
+    }
+   ],
+   "notes": [
+    "这些是网页猜的，没有人确认：steps.0.installed、steps.1.action、steps.1.way.dir、steps.2.action、steps.2.hold、steps.2.way.dir、steps.2.fits.i8/h1",
+    "第 2 步没填全（没说这个孔要多紧），靠它的几条没查"
+   ],
+   "images": [],
+   "image_problems": [],
+   "image_sha256": {}
+  },
+  "assembly": {
+   "schema": "pac.assembly/2",
+   "name": "拼装",
+   "units": "mm",
+   "frame": "拼装页的台面坐标",
+   "parts": {
+    "i1": {
+     "file": "001_i1.step",
+     "sha256": "bf79b0640e48988b4df9c9a620860a6da82d0967e04248c7cd00f508fa3aa023",
+     "kind": "printed",
+     "label": "手掌 v3"
+    },
+    "i8": {
+     "file": "002_i8.step",
+     "sha256": "91411cbe254f23d042b0a8c0f09ce77b7a50feea750d57be9f7ead1e2076448a",
+     "kind": "printed",
+     "label": "左内连杆"
+    },
+    "i9": {
+     "file": "003_i9.step",
+     "sha256": "848edf18881824b3d6c5f9690cba6d6b40f3ef4490a68228cc199f7d7fc3f0be",
+     "kind": "standard",
+     "label": "左 A 销 Φ2×12",
+     "spec": "i9"
+    }
+   },
+   "standard_parts": {
+    "i9": {
+     "label": "左 A 销 Φ2×12",
+     "diameter": {
+      "value": 2.0,
+      "source": "model"
+     },
+     "length": {
+      "value": 12.0,
+      "source": "model"
+     }
+    }
+   },
+   "holes": [
+    {
+     "id": "i1/h2",
+     "part": "i1",
+     "label": "手掌 v3 h2",
+     "from": [
+      -6.0,
+      22.2,
+      25.2
+     ],
+     "to": [
+      -6.0,
+      22.2,
+      22.2
+     ],
+     "diameter": 2.0,
+     "fit": "loose",
+     "purpose": "没说要多紧，先写成过孔"
+    },
+    {
+     "id": "i8/h1",
+     "part": "i8",
+     "label": "左内连杆 h1",
+     "from": [
+      -6.0,
+      22.2,
+      20.750000000000007
+     ],
+     "to": [
+      -6.0,
+      22.2,
+      16.350000000000005
+     ],
+     "diameter": 2.2,
+     "fit": "slip"
+    },
+    {
+     "id": "i1/h5",
+     "part": "i1",
+     "label": "手掌 v3 h5",
+     "from": [
+      -6.0,
+      22.2,
+      16.35
+     ],
+     "to": [
+      -6.0,
+      22.2,
+      13.5
+     ],
+     "diameter": 2.0,
+     "fit": "loose",
+     "purpose": "没说要多紧，先写成过孔"
+    }
+   ],
+   "steps": [
+    {
+     "id": "0",
+     "action": "state",
+     "installed": [
+      "i1"
+     ]
+    },
+    {
+     "id": "1",
+     "action": "place",
+     "part": "i8",
+     "path": {
+      "dir": [
+       0.0,
+       0.0,
+       -1.0
+      ],
+      "approach_mm": 20.0
+     }
+    },
+    {
+     "id": "2a",
+     "action": "hold",
+     "part": "i8",
+     "for_holes": [
+      "i8/h1"
+     ]
+    },
+    {
+     "part": "i9",
+     "id": "2b",
+     "action": "insert",
+     "axis": {
+      "point": [
+       -6.0,
+       22.2,
+       25.2
+      ],
+      "dir": [
+       0.0,
+       0.0,
+       -1.0
+      ]
+     },
+     "approach_mm": 20.0,
+     "through": [
+      "i1/h2",
+      "i8/h1",
+      "i1/h5"
+     ],
+     "aligned_by": [
+      "2a"
+     ]
+    }
+   ],
+   "guessed": [
+    "steps.0.installed",
+    "steps.1.action",
+    "steps.1.way.dir",
+    "steps.2.action",
+    "steps.2.hold",
+    "steps.2.way.dir",
+    "steps.2.fits.i8/h1"
+   ],
+   "notes": [
+    "这些是网页猜的，没有人确认：steps.0.installed、steps.1.action、steps.1.way.dir、steps.2.action、steps.2.hold、steps.2.way.dir、steps.2.fits.i8/h1",
+    "第 2 步没填全（没说这个孔要多紧），靠它的几条没查"
+   ]
+  },
+  "other_ways": [],
+  "missing": [
+   {
+    "step": "2",
+    "need": "fit",
+    "instance": "i1",
+    "feature": "h2",
+    "text": "没说这个孔要多紧"
+   },
+   {
+    "step": "2",
+    "need": "fit",
+    "instance": "i1",
+    "feature": "h5",
+    "text": "没说这个孔要多紧"
+   }
+  ],
+  "holes": [
+   {
+    "instance": "i1",
+    "feature": "h2",
+    "certain": true,
+    "drawn_diameter": 2.0,
+    "fit": null,
+    "gap_mm": 0.0,
+    "suggest": null,
+    "secured": true,
+    "held": false
+   },
+   {
+    "instance": "i8",
+    "feature": "h1",
+    "certain": true,
+    "drawn_diameter": 2.2,
+    "fit": "slip",
+    "gap_mm": 0.2,
+    "suggest": {
+     "fit": "slip",
+     "text": "孔比轴大 0.20 mm，像是能转、能滑的"
+    },
+    "secured": false,
+    "held": true
+   },
+   {
+    "instance": "i1",
+    "feature": "h5",
+    "certain": true,
+    "drawn_diameter": 2.0,
+    "fit": null,
+    "gap_mm": 0.0,
+    "suggest": null,
+    "secured": true,
+    "held": false
+   }
+  ],
+  "inputs": [
+   {
+    "ref": "steps.0.action",
+    "value": "state",
+    "from": "unsaid",
+    "items": [
+     "2a.locating",
+     "2b.pin",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.sight",
+     "2b.print_fit"
+    ]
+   },
+   {
+    "ref": "steps.0.installed",
+    "value": [
+     "i1"
+    ],
+    "from": "guess",
+    "items": [
+     "2a.locating",
+     "2b.pin",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.sight",
+     "2b.print_fit"
+    ]
+   },
+   {
+    "ref": "steps.1.action",
+    "value": "place",
+    "from": "guess",
+    "items": [
+     "2a.locating",
+     "2b.pin",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.sight",
+     "2b.print_fit"
+    ]
+   },
+   {
+    "ref": "steps.1.part",
+    "value": "i8",
+    "from": "unsaid",
+    "items": [
+     "2a.locating",
+     "2b.pin",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.sight",
+     "2b.print_fit"
+    ]
+   },
+   {
+    "ref": "steps.1.way.dir",
+    "value": [
+     0,
+     0,
+     -1
+    ],
+    "from": "guess",
+    "items": []
+   },
+   {
+    "ref": "steps.1.way.approach_mm",
+    "value": 20.0,
+    "from": "default",
+    "items": []
+   },
+   {
+    "ref": "steps.2.action",
+    "value": "insert",
+    "from": "guess",
+    "items": [
+     "2a.locating",
+     "2b.pin",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.sight",
+     "2b.print_fit"
+    ]
+   },
+   {
+    "ref": "steps.2.part",
+    "value": "i9",
+    "from": "unsaid",
+    "items": [
+     "2a.locating",
+     "2b.pin",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.sight",
+     "2b.print_fit"
+    ]
+   },
+   {
+    "ref": "steps.2.shaft",
+    "value": "s1",
+    "from": "unsaid",
+    "items": [
+     "2a.locating",
+     "2b.pin",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.sight",
+     "2b.print_fit"
+    ]
+   },
+   {
+    "ref": "steps.2.hold",
+    "value": [
+     "i8"
+    ],
+    "from": "guess",
+    "items": [
+     "2a.locating",
+     "2b.pin",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.sight",
+     "2b.print_fit"
+    ]
+   },
+   {
+    "ref": "steps.2.way.dir",
+    "value": [
+     0,
+     0,
+     -1
+    ],
+    "from": "guess",
+    "items": [
+     "2a.locating",
+     "2b.pin",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.sight",
+     "2b.print_fit"
+    ]
+   },
+   {
+    "ref": "steps.2.way.approach_mm",
+    "value": 20.0,
+    "from": "default",
+    "items": [
+     "2a.locating",
+     "2b.pin",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.sight",
+     "2b.print_fit"
+    ]
+   },
+   {
+    "ref": "steps.2.fits.i8/h1",
+    "value": "slip",
+    "from": "guess",
+    "items": [
+     "2a.locating",
+     "2b.pin",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.print_fit"
+    ]
+   },
+   {
+    "ref": "instances.i1.pose",
+    "value": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    "from": "unsaid",
+    "items": [
+     "2a.locating",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.print_fit"
+    ]
+   },
+   {
+    "ref": "instances.i1.kind",
+    "value": "printed",
+    "from": "unsaid",
+    "items": [
+     "2a.locating",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.print_fit"
+    ]
+   },
+   {
+    "ref": "instances.i8.pose",
+    "value": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     -0.19999999999999574
+    ],
+    "from": "unsaid",
+    "items": [
+     "2a.locating",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.print_fit"
+    ]
+   },
+   {
+    "ref": "instances.i8.kind",
+    "value": "printed",
+    "from": "unsaid",
+    "items": [
+     "2a.locating",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.print_fit"
+    ]
+   },
+   {
+    "ref": "instances.i9.pose",
+    "value": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    "from": "unsaid",
+    "items": [
+     "2a.locating",
+     "2b.pin",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.print_fit"
+    ]
+   },
+   {
+    "ref": "instances.i9.kind",
+    "value": "standard",
+    "from": "unsaid",
+    "items": [
+     "2a.locating",
+     "2b.pin",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.print_fit"
+    ]
+   },
+   {
+    "ref": "instances.i9.size.diameter",
+    "value": {
+     "value": 2.0,
+     "source": "model"
+    },
+    "from": "default",
+    "items": [
+     "2a.locating",
+     "2b.pin",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.print_fit"
+    ]
+   },
+   {
+    "ref": "instances.i9.size.length",
+    "value": {
+     "value": 12.0,
+     "source": "model"
+    },
+    "from": "default",
+    "items": [
+     "2a.locating",
+     "2b.pin",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.print_fit"
+    ]
+   }
+  ],
+  "guessed": [
+   "steps.0.installed",
+   "steps.1.action",
+   "steps.1.way.dir",
+   "steps.2.action",
+   "steps.2.hold",
+   "steps.2.way.dir",
+   "steps.2.fits.i8/h1"
+  ],
+  "after": [
+   "0",
+   "1"
+  ]
+ },
+ "pin": {
+  "schema": "pac.check/1",
+  "key": "b28075ab922c1a8a53ddd7418213e1be80055e75da4c011f5cffe3b189fabf80",
+  "step": "2",
+  "engine": "0.1.0+594812e5",
+  "report": {
+   "schema": "pac.report/2",
+   "report_id": "r-b5ff4e391e17131f",
+   "versions": {
+    "engine": "0.1.0",
+    "rules": 1,
+    "assembly_schema": "pac.assembly/2"
+   },
+   "fingerprints": {
+    "assembly": "0b7fc170d3499ad8af380ff0f2d1ddd3fff297de4ef31cd540f49133fcbb0043",
+    "package": "4ed9bb91c349338775bd2a0e850bfc385ebff98502c1019ab0a96b48f049e180",
+    "requirements": "4804d8212cba77d993777b86a11fe0c7acd7fe401695a44e9c28baf99d869880",
+    "baseline": null
+   },
+   "run": {
+    "checked_at": "2026-12-22T04:28:07+00:00",
+    "via": "serve",
+    "client": null,
+    "by": null
+   },
+   "package": {
+    "name": "拼装",
+    "folder": "package",
+    "version": null,
+    "frame": "拼装页的台面坐标",
+    "source": null
+   },
+   "step_filter": "2",
+   "inputs": {
+    "i1": {
+     "file": "001_i1.step",
+     "label": "手掌 v3",
+     "kind": "printed",
+     "sha256_expected": "bf79b0640e48988b4df9c9a620860a6da82d0967e04248c7cd00f508fa3aa023",
+     "sha256": "bf79b0640e48988b4df9c9a620860a6da82d0967e04248c7cd00f508fa3aa023",
+     "usable": true,
+     "problem": null
+    },
+    "i8": {
+     "file": "002_i8.step",
+     "label": "左内连杆",
+     "kind": "printed",
+     "sha256_expected": "91411cbe254f23d042b0a8c0f09ce77b7a50feea750d57be9f7ead1e2076448a",
+     "sha256": "91411cbe254f23d042b0a8c0f09ce77b7a50feea750d57be9f7ead1e2076448a",
+     "usable": true,
+     "problem": null
+    },
+    "i9": {
+     "file": "003_i9.step",
+     "label": "左 A 销 Φ2×12",
+     "kind": "standard",
+     "sha256_expected": "848edf18881824b3d6c5f9690cba6d6b40f3ef4490a68228cc199f7d7fc3f0be",
+     "sha256": "848edf18881824b3d6c5f9690cba6d6b40f3ef4490a68228cc199f7d7fc3f0be",
+     "usable": true,
+     "problem": null
+    }
+   },
+   "requirements": {
+    "entries": {
+     "plan": null,
+     "limits": {
+      "tight_max_clearance": 0.05,
+      "slip_max_clearance": 0.4,
+      "tight_max_interference": 0.1,
+      "self_tap_max_interference": 0.7,
+      "heat_set_max_interference": 0.4,
+      "tip_min_gap": 1.0,
+      "passage_min": 1.0,
+      "head_recess_extra": 1.5,
+      "min_gap": 1.0,
+      "gear_min_depth_coef": 2.0,
+      "gear_min_contact_ratio": 1.2,
+      "axial_float_max": 0.6
+     },
+     "steps.0": {
+      "action": "state",
+      "part": null,
+      "installed": [
+       "i1"
+      ]
+     },
+     "steps.1": {
+      "action": "place",
+      "part": "i8",
+      "secured_by": null,
+      "path": {
+       "dir": [
+        -0.922794,
+        -0.385294,
+        0.0
+       ],
+       "approach_mm": 20.0
+      }
+     },
+     "before.1": {
+      "i1": "fixed"
+     },
+     "steps.2a": {
+      "action": "hold",
+      "part": "i8",
+      "for_holes": [
+       "i8/h1"
+      ]
+     },
+     "before.2a": {
+      "i1": "fixed",
+      "i8": "loose"
+     },
+     "steps.2b": {
+      "action": "insert",
+      "part": "i9",
+      "through": [
+       "i1/h2",
+       "i8/h1",
+       "i1/h5"
+      ],
+      "aligned_by": [
+       "2a"
+      ],
+      "removal_tool": null,
+      "approach_mm": 20.0,
+      "direction": [
+       0.0,
+       0.0,
+       -1.0
+      ],
+      "off_axis": {
+       "i1/h2": 0.0,
+       "i8/h1": 0.0,
+       "i1/h5": 0.0
+      }
+     },
+     "before.2b": {
+      "i1": "fixed",
+      "i8": "loose"
+     },
+     "parts.i1": {
+      "file": "001_i1.step",
+      "kind": "printed",
+      "spec": null,
+      "fixed": "state"
+     },
+     "parts.i8": {
+      "file": "002_i8.step",
+      "kind": "printed",
+      "spec": null,
+      "fixed": "placed"
+     },
+     "parts.i9": {
+      "file": "003_i9.step",
+      "kind": "standard",
+      "spec": "i9",
+      "fixed": "inserted",
+      "sha256": "848edf18881824b3d6c5f9690cba6d6b40f3ef4490a68228cc199f7d7fc3f0be"
+     },
+     "holes.i1/h2": {
+      "part": "i1",
+      "fit": "tight",
+      "purpose": "",
+      "diameter": {
+       "source": "model",
+       "range": null
+      },
+      "bore": 1,
+      "reaches": [
+       1
+      ],
+      "at": null,
+      "ends": [
+       "open",
+       "open"
+      ],
+      "beyond": [
+       0.0,
+       0.0
+      ]
+     },
+     "holes.i8/h1": {
+      "part": "i8",
+      "fit": "slip",
+      "purpose": "",
+      "diameter": {
+       "source": "model",
+       "range": null
+      },
+      "bore": 1,
+      "reaches": [
+       1
+      ],
+      "at": null,
+      "ends": [
+       "open",
+       "open"
+      ],
+      "beyond": [
+       0.0,
+       0.0
+      ]
+     },
+     "holes.i1/h5": {
+      "part": "i1",
+      "fit": "tight",
+      "purpose": "",
+      "diameter": {
+       "source": "model",
+       "range": null
+      },
+      "bore": 2,
+      "reaches": [
+       2
+      ],
+      "at": null,
+      "ends": [
+       "open",
+       "open"
+      ],
+      "beyond": [
+       0.0,
+       0.0
+      ]
+     },
+     "standard_parts.i9": {
+      "diameter": {
+       "value": 2.0,
+       "source": "model",
+       "range": null
+      },
+      "length": {
+       "value": 12.0,
+       "source": "model",
+       "range": null
+      }
+     }
+    }
+   },
+   "baseline": {
+    "status": "none",
+    "fingerprint": null,
+    "accepted_by": null,
+    "accepted_at": null,
+    "changes": []
+   },
+   "coverage": {
+    "total_steps": null,
+    "checked_steps": 1,
+    "unchecked_steps": null,
+    "text": "总步数未知（装配包里没有完整计划），查了 1 步：第 2 步",
+    "unchecked_kinds": [
+     "视线",
+     "打印后松紧"
+    ],
+    "standing_unchecked": {
+     "total": 2,
+     "by_check": {
+      "sight": 1,
+      "print_fit": 1
+     }
+    }
+   },
+   "plan": {
+    "known": false,
+    "steps": [
+     {
+      "n": null,
+      "id": "0",
+      "name": "0",
+      "desc": "",
+      "actions": [
+       "0"
+      ],
+      "checked": false,
+      "status": "unchecked",
+      "worst_category": null,
+      "counts": {
+       "pass": 0,
+       "fail": 0,
+       "unchecked": 0
+      },
+      "counts_by_category": {
+       "cannot_assemble": 0,
+       "hard_to_assemble": 0,
+       "cannot_remove": 0,
+       "low_margin": 0
+      },
+      "conclusion": "未查",
+      "reason": "只写了装完的状态，没有检查"
+     },
+     {
+      "n": null,
+      "id": "1",
+      "name": "1",
+      "desc": "",
+      "actions": [
+       "1"
+      ],
+      "checked": false,
+      "status": "unchecked",
+      "worst_category": null,
+      "counts": {
+       "pass": 0,
+       "fail": 0,
+       "unchecked": 0
+      },
+      "counts_by_category": {
+       "cannot_assemble": 0,
+       "hard_to_assemble": 0,
+       "cannot_remove": 0,
+       "low_margin": 0
+      },
+      "conclusion": "未查",
+      "reason": "这次只查了第 2 步，没选这一步"
+     },
+     {
+      "n": null,
+      "id": "2",
+      "name": "2a",
+      "desc": "",
+      "actions": [
+       "2a",
+       "2b"
+      ],
+      "checked": true,
+      "status": "fail",
+      "worst_category": "hard_to_assemble",
+      "counts": {
+       "pass": 4,
+       "fail": 3,
+       "unchecked": 3
+      },
+      "counts_by_category": {
+       "cannot_assemble": 0,
+       "hard_to_assemble": 3,
+       "cannot_remove": 0,
+       "low_margin": 0
+      },
+      "conclusion": "难装；另有 3 项没查",
+      "reason": null
+     }
+    ]
+   },
+   "actions": {
+    "0": {
+     "title": "0",
+     "action": "state",
+     "part": null,
+     "repeat_of": null,
+     "as_drawn": [],
+     "not_compared": {}
+    },
+    "1": {
+     "title": "1",
+     "action": "place",
+     "part": "i8",
+     "repeat_of": null,
+     "as_drawn": [],
+     "not_compared": {}
+    },
+    "2a": {
+     "title": "2a",
+     "action": "hold",
+     "part": "i8",
+     "repeat_of": null,
+     "as_drawn": [],
+     "not_compared": {}
+    },
+    "2b": {
+     "title": "2b",
+     "action": "insert",
+     "part": "i9",
+     "repeat_of": null,
+     "as_drawn": [],
+     "not_compared": {}
+    }
+   },
+   "headline": "难装；另有 3 项没查（有 6 处是猜的，没有人确认）",
+   "verdict": {
+    "checked": "fail",
+    "whole": "fail",
+    "whole_zh": "不通过",
+    "why_not_pass": [
+     "有 3 条不通过",
+     "有 3 条未查",
+     "总步数未知",
+     "基准未确认"
+    ],
+    "first_line": "总步数未知（装配包里没有完整计划），查了 1 步：第 2 步｜不通过 3（难装 3）｜未查 3（其中视线、打印后松紧 2）｜通过 4｜基准未确认，结果只供探索"
+   },
+   "overall": "fail",
+   "overall_zh": "不通过",
+   "counts": {
+    "pass": 4,
+    "fail": 3,
+    "unchecked": 3
+   },
+   "counts_by_category": {
+    "cannot_assemble": 0,
+    "hard_to_assemble": 3,
+    "cannot_remove": 0,
+    "low_margin": 0
+   },
+   "items": [
+    {
+     "id": "2a.locating",
+     "check": "locating",
+     "step": "2a",
+     "plan_step": "2",
+     "title": "定位：不扶的时候孔会跑多远",
+     "status": "fail",
+     "status_zh": "不通过",
+     "category": "hard_to_assemble",
+     "category_zh": "难装",
+     "summary": "左内连杆 不扶的时候能横着跑 ≥2.0 mm，孔只容许偏 0.10 mm：没有有效定位，要靠手扶对孔",
+     "reason": null,
+     "suggestions": [
+      {
+       "kind": "no_reprint",
+       "key": "hold_and_probe",
+       "text": "扶稳，先用比孔细的杆探孔再换销",
+       "verified": false
+      },
+      {
+       "kind": "change_model",
+       "key": "add_locator",
+       "text": "加定位台阶，让 左内连杆 放上去孔就对正",
+       "verified": false
+      }
+     ],
+     "unknowns": [
+      "只算了平移，转动没查"
+     ],
+     "subject": {
+      "part": "i8",
+      "holes": [
+       "i8/h1"
+      ]
+     },
+     "where": {
+      "parts": [],
+      "holes": [
+       "i8/h1"
+      ]
+     },
+     "measurements": [
+      {
+       "key": "free_play",
+       "label": "左内连杆 不扶时能横着跑",
+       "value": 2.0,
+       "unit": "mm",
+       "source": "geometry",
+       "at_least": true
+      },
+      {
+       "key": "pin_diameter",
+       "label": "销径",
+       "value": 2.0,
+       "unit": "mm",
+       "source": "model",
+       "ref": "standard_parts.i9.diameter"
+      }
+     ],
+     "limits": [
+      {
+       "key": "allowed_offset.i8/h1",
+       "label": "左内连杆 h1 入口容许偏",
+       "op": "<=",
+       "value": 0.1,
+       "unit": "mm",
+       "source": "computed",
+       "ref": "holes.i8/h1",
+       "basis": "geometry",
+       "basis_zh": "（孔最小 2.2 − 销最大 2）÷ 2 + 入口倒角 0",
+       "measurement": "free_play"
+      }
+     ],
+     "margin": null,
+     "anchors": [
+      {
+       "at": [
+        -6.0,
+        22.2,
+        20.75
+       ],
+       "text": "左内连杆 h1 的孔：不扶能偏 2.00 mm 以上，只容许 0.10 mm",
+       "part": "i8",
+       "measurement": "free_play"
+      }
+     ],
+     "images": [],
+     "depends_on": [
+      "parts.i8",
+      "parts.i1",
+      "steps.2a",
+      "before.2a",
+      "steps.2b",
+      "parts.i9",
+      "holes.i8/h1",
+      "standard_parts.i9"
+     ],
+     "details": {
+      "play": {
+       "max_free_mm": 2.0,
+       "unbounded": true,
+       "direction_deg": 0.0,
+       "stopped_by": [],
+       "searched_to_mm": 2.0,
+       "not_a_stop": [],
+       "rotation": "未查"
+      },
+      "holes": [
+       {
+        "hole": "i8/h1",
+        "allowed_mm": 0.1,
+        "hole_offset_mm": 0.0,
+        "margin_mm": -1.9
+       }
+      ]
+     }
+    },
+    {
+     "id": "2b.pin",
+     "check": "pin",
+     "step": "2b",
+     "plan_step": "2",
+     "title": "销的模型和说明对得上",
+     "status": "pass",
+     "status_zh": "通过",
+     "category": null,
+     "category_zh": null,
+     "summary": "模型里的销在说明写的轴线上，直径和长度也一致",
+     "reason": null,
+     "suggestions": [],
+     "unknowns": [],
+     "subject": {
+      "part": "i9",
+      "holes": [
+       "i1/h2",
+       "i8/h1",
+       "i1/h5"
+      ]
+     },
+     "where": null,
+     "measurements": [],
+     "limits": [],
+     "margin": null,
+     "anchors": [],
+     "images": [],
+     "depends_on": [
+      "parts.i9",
+      "steps.2b",
+      "before.2b",
+      "holes.i1/h2",
+      "holes.i8/h1",
+      "holes.i1/h5",
+      "standard_parts.i9"
+     ],
+     "details": {}
+    },
+    {
+     "id": "2b.holes",
+     "check": "holes",
+     "step": "2b",
+     "plan_step": "2",
+     "title": "孔和说明对得上（逐段）",
+     "status": "pass",
+     "status_zh": "通过",
+     "category": null,
+     "category_zh": null,
+     "summary": "3 段孔都在销轴上找到了，孔径和位置和说明一致",
+     "reason": null,
+     "suggestions": [],
+     "unknowns": [],
+     "subject": {
+      "part": "i9",
+      "holes": [
+       "i1/h2",
+       "i8/h1",
+       "i1/h5"
+      ]
+     },
+     "where": null,
+     "measurements": [],
+     "limits": [],
+     "margin": null,
+     "anchors": [],
+     "images": [],
+     "depends_on": [
+      "parts.i1",
+      "parts.i8",
+      "parts.i9",
+      "steps.2b",
+      "before.2b",
+      "holes.i1/h2",
+      "holes.i8/h1",
+      "holes.i1/h5",
+      "standard_parts.i9"
+     ],
+     "details": {
+      "holes": [
+       {
+        "hole": "i1/h2",
+        "label": "手掌 v3 h2",
+        "found": true,
+        "diameter": 2.0,
+        "z": [
+         -3.0,
+         0.0
+        ],
+        "offset_mm": 0.0,
+        "open": true,
+        "entry_chamfer_mm": 0.0,
+        "problems": []
+       },
+       {
+        "hole": "i8/h1",
+        "label": "左内连杆 h1",
+        "found": true,
+        "diameter": 2.2,
+        "z": [
+         -8.85,
+         -4.45
+        ],
+        "offset_mm": 0.0,
+        "open": true,
+        "entry_chamfer_mm": 0.0,
+        "problems": []
+       },
+       {
+        "hole": "i1/h5",
+        "label": "手掌 v3 h5",
+        "found": true,
+        "diameter": 2.0,
+        "z": [
+         -11.7,
+         -8.85
+        ],
+        "offset_mm": 0.0,
+        "open": true,
+        "entry_chamfer_mm": 0.0,
+        "problems": []
+       }
+      ]
+     }
+    },
+    {
+     "id": "2b.path",
+     "check": "path",
+     "step": "2b",
+     "plan_step": "2",
+     "title": "整段直插：沿销轴一路压到底",
+     "status": "pass",
+     "status_zh": "通过",
+     "category": null,
+     "category_zh": null,
+     "summary": "按模型尺寸，从入口上方 20 mm 一路压到底（说明写 20 mm），沿途和到位后都不碰（说明写了紧配合、自攻的孔壁除外）",
+     "reason": null,
+     "suggestions": [],
+     "unknowns": [],
+     "subject": {
+      "part": "i9",
+      "holes": [
+       "i1/h2",
+       "i8/h1",
+       "i1/h5"
+      ]
+     },
+     "where": null,
+     "measurements": [],
+     "limits": [],
+     "margin": null,
+     "anchors": [],
+     "images": [],
+     "depends_on": [
+      "parts.i9",
+      "parts.i1",
+      "parts.i8",
+      "steps.2b",
+      "before.2b",
+      "holes.i1/h2",
+      "holes.i8/h1",
+      "holes.i1/h5",
+      "limits",
+      "standard_parts.i9"
+     ],
+     "details": {
+      "resolution_mm": 0.005,
+      "travel_mm": 32.0,
+      "approach_mm": 20.0,
+      "sample_step_mm": 0.5,
+      "final_position_clear": true,
+      "passed_through": [],
+      "clearance_lower_mm": 0.0
+     }
+    },
+    {
+     "id": "2b.fits",
+     "check": "fits",
+     "step": "2b",
+     "plan_step": "2",
+     "title": "每层配合（按设计值）",
+     "status": "pass",
+     "status_zh": "通过",
+     "category": null,
+     "category_zh": null,
+     "summary": "手掌 v3 h2 Ø2.00 插入 2.76：紧配合（单边 +0.000～+0.000）；左内连杆 h1 Ø2.20 插入 4.40：滑配合（单边 +0.100～+0.100）；手掌 v3 h5 Ø2.00 插入 2.85：紧配合（单边 +0.000～+0.000）",
+     "reason": null,
+     "suggestions": [],
+     "unknowns": [],
+     "subject": {
+      "part": "i9",
+      "holes": [
+       "i1/h2",
+       "i8/h1",
+       "i1/h5"
+      ]
+     },
+     "where": null,
+     "measurements": [],
+     "limits": [],
+     "margin": null,
+     "anchors": [],
+     "images": [],
+     "depends_on": [
+      "parts.i9",
+      "parts.i1",
+      "parts.i8",
+      "steps.2b",
+      "before.2b",
+      "holes.i1/h2",
+      "holes.i8/h1",
+      "holes.i1/h5",
+      "limits",
+      "standard_parts.i9"
+     ],
+     "details": {
+      "layers": [
+       {
+        "hole": "i1/h2",
+        "label": "手掌 v3 h2",
+        "part": "i1",
+        "diameter": 2.0,
+        "diameter_max": 2.0,
+        "hole_length_mm": 3.0,
+        "length_mm": 2.76,
+        "clearance_mm": [
+         0.0,
+         0.0
+        ],
+        "fit": "tight",
+        "fit_at_loosest": "tight",
+        "declared_fit": "tight",
+        "same_size": true,
+        "guides_mm": 2.0,
+        "entry_chamfer_mm": 0.0,
+        "allowed_offset_mm": 0.0,
+        "offset_mm": 0.0,
+        "open": true,
+        "thicker_mm": 0.0,
+        "short_mm": 3.0,
+        "measured": true,
+        "tight_parts": [
+         [
+          -11.76,
+          -0.24
+         ]
+        ],
+        "surely_tight_parts": [
+         [
+          -11.76,
+          -0.24
+         ]
+        ],
+        "reached": true,
+        "z": [
+         -3.0,
+         0.0
+        ],
+        "mouth": 0.0
+       },
+       {
+        "hole": "i8/h1",
+        "label": "左内连杆 h1",
+        "part": "i8",
+        "diameter": 2.2,
+        "diameter_max": 2.2,
+        "hole_length_mm": 4.4,
+        "length_mm": 4.4,
+        "clearance_mm": [
+         0.2,
+         0.2
+        ],
+        "fit": "slip",
+        "fit_at_loosest": "slip",
+        "declared_fit": "slip",
+        "same_size": true,
+        "guides_mm": 2.2,
+        "entry_chamfer_mm": 0.0,
+        "allowed_offset_mm": 0.1,
+        "offset_mm": 0.0,
+        "open": true,
+        "thicker_mm": 0.0,
+        "short_mm": 4.4,
+        "measured": true,
+        "tight_parts": [],
+        "surely_tight_parts": [],
+        "reached": true,
+        "z": [
+         -8.85,
+         -4.45
+        ],
+        "mouth": -4.45
+       },
+       {
+        "hole": "i1/h5",
+        "label": "手掌 v3 h5",
+        "part": "i1",
+        "diameter": 2.0,
+        "diameter_max": 2.0,
+        "hole_length_mm": 2.85,
+        "length_mm": 2.85,
+        "clearance_mm": [
+         0.0,
+         0.0
+        ],
+        "fit": "tight",
+        "fit_at_loosest": "tight",
+        "declared_fit": "tight",
+        "same_size": true,
+        "guides_mm": 2.0,
+        "entry_chamfer_mm": 0.0,
+        "allowed_offset_mm": 0.0,
+        "offset_mm": 0.0,
+        "open": true,
+        "thicker_mm": 0.0,
+        "short_mm": 2.85,
+        "measured": true,
+        "tight_parts": [
+         [
+          -11.76,
+          -0.24
+         ]
+        ],
+        "surely_tight_parts": [
+         [
+          -11.76,
+          -0.24
+         ]
+        ],
+        "reached": true,
+        "z": [
+         -11.7,
+         -8.85
+        ],
+        "mouth": -8.85
+       }
+      ],
+      "pin_diameter": "2（模型）"
+     }
+    },
+    {
+     "id": "2b.press",
+     "check": "press",
+     "step": "2b",
+     "plan_step": "2",
+     "title": "压不压得动：一根销几处紧配合",
+     "status": "fail",
+     "status_zh": "不通过",
+     "category": "hard_to_assemble",
+     "category_zh": "难装",
+     "summary": "2 处紧配合（手掌 v3 h2 2.76、手掌 v3 h5 2.85 mm，共 5.61 mm），要同时压过去",
+     "reason": null,
+     "suggestions": [
+      {
+       "kind": "no_reprint",
+       "key": "ream_one",
+       "text": "把 手掌 v3 h2、手掌 v3 h5 里的 1 处孔用钻头或铰刀过一遍，扩成滑配合（直径间隙 0.05–0.4 mm），只留一处紧",
+       "verified": false
+      },
+      {
+       "kind": "change_model",
+       "key": "one_tight",
+       "text": "只留一处紧配合，手掌 v3 h2、手掌 v3 h5 里的 1 处孔改成滑配合",
+       "verified": false
+      }
+     ],
+     "unknowns": [
+      "压入力未查（没有试片数据）"
+     ],
+     "subject": {
+      "part": "i9",
+      "holes": [
+       "i1/h2",
+       "i8/h1",
+       "i1/h5"
+      ]
+     },
+     "where": {
+      "parts": [],
+      "holes": [
+       "i1/h2",
+       "i1/h5"
+      ]
+     },
+     "measurements": [
+      {
+       "key": "tight_count",
+       "label": "同时要压的紧配合",
+       "value": 2,
+       "unit": "处",
+       "source": "computed"
+      },
+      {
+       "key": "tight_length.i1/h2",
+       "label": "手掌 v3 h2 压入长度",
+       "value": 2.76,
+       "unit": "mm",
+       "source": "geometry",
+       "ref": "holes.i1/h2"
+      },
+      {
+       "key": "clearance.i1/h2",
+       "label": "手掌 v3 h2 直径间隙",
+       "range": [
+        0.0,
+        0.0
+       ],
+       "unit": "mm",
+       "source": "computed",
+       "ref": "holes.i1/h2"
+      },
+      {
+       "key": "tight_length.i1/h5",
+       "label": "手掌 v3 h5 压入长度",
+       "value": 2.85,
+       "unit": "mm",
+       "source": "geometry",
+       "ref": "holes.i1/h5"
+      },
+      {
+       "key": "clearance.i1/h5",
+       "label": "手掌 v3 h5 直径间隙",
+       "range": [
+        0.0,
+        0.0
+       ],
+       "unit": "mm",
+       "source": "computed",
+       "ref": "holes.i1/h5"
+      },
+      {
+       "key": "pin_diameter",
+       "label": "销径",
+       "value": 2.0,
+       "unit": "mm",
+       "source": "model",
+       "ref": "standard_parts.i9.diameter"
+      }
+     ],
+     "limits": [
+      {
+       "key": "max_tight",
+       "label": "同时压的紧配合最多",
+       "op": "<=",
+       "value": 1,
+       "unit": "处",
+       "source": "engine",
+       "ref": "engine:fits.MAX_TIGHT",
+       "basis": "experience",
+       "basis_zh": "打印件经验：一根销只留一处紧配合。未核实",
+       "measurement": "tight_count"
+      },
+      {
+       "key": "tight_max_clearance",
+       "label": "直径间隙不超过这个数算紧",
+       "op": "<=",
+       "value": 0.05,
+       "unit": "mm",
+       "source": "engine",
+       "ref": "fit_rules.tight_max_clearance",
+       "basis": "experience",
+       "basis_zh": "经验值，未核实（引擎默认）"
+      }
+     ],
+     "margin": null,
+     "anchors": [
+      {
+       "at": [
+        -6.0,
+        22.2,
+        23.7
+       ],
+       "text": "手掌 v3 h2：紧，压入 2.76 mm",
+       "part": "i1",
+       "measurement": "tight_length.i1/h2"
+      },
+      {
+       "at": [
+        -6.0,
+        22.2,
+        14.925
+       ],
+       "text": "手掌 v3 h5：紧，压入 2.85 mm",
+       "part": "i1",
+       "measurement": "tight_length.i1/h5"
+      }
+     ],
+     "images": [],
+     "depends_on": [
+      "parts.i9",
+      "parts.i1",
+      "parts.i8",
+      "steps.2b",
+      "before.2b",
+      "holes.i1/h2",
+      "holes.i8/h1",
+      "holes.i1/h5",
+      "limits",
+      "standard_parts.i9"
+     ],
+     "details": {
+      "tight_layers": [
+       "i1/h2",
+       "i1/h5"
+      ],
+      "maybe_tight_layers": [
+       "i1/h2",
+       "i1/h5"
+      ],
+      "tight_length_mm": 5.61,
+      "press_force": "未查：没有试片压入数据，不猜力气"
+     }
+    },
+    {
+     "id": "2b.entry",
+     "check": "entry",
+     "step": "2b",
+     "plan_step": "2",
+     "title": "找孔：每层入口容许偏多少、实际会偏多少（含导向）",
+     "status": "fail",
+     "status_zh": "不通过",
+     "category": "hard_to_assemble",
+     "category_zh": "难装",
+     "summary": "找孔风险：左内连杆 h1 是活动件，不扶能偏 ≥2.0 mm，只容许 0.10 mm；看不见的孔口没有导向：左内连杆 h1、手掌 v3 h5",
+     "reason": null,
+     "suggestions": [
+      {
+       "kind": "no_reprint",
+       "key": "hold_and_probe",
+       "text": "扶稳，先用比孔细的杆探孔再换销",
+       "verified": false
+      },
+      {
+       "kind": "change_model",
+       "key": "add_locator",
+       "text": "加定位台阶，让 左内连杆 放上去孔就对正",
+       "verified": false
+      },
+      {
+       "kind": "change_model",
+       "key": "add_lead_in",
+       "text": "给 左内连杆 h1、手掌 v3 h5 的孔口加倒角或喇叭口",
+       "verified": false
+      }
+     ],
+     "unknowns": [
+      "只算了平移，销在孔里歪没查"
+     ],
+     "subject": {
+      "part": "i9",
+      "holes": [
+       "i1/h2",
+       "i8/h1",
+       "i1/h5"
+      ]
+     },
+     "where": {
+      "parts": [],
+      "holes": [
+       "i8/h1"
+      ]
+     },
+     "measurements": [
+      {
+       "key": "offset.i8/h1",
+       "label": "左内连杆 h1 入口会偏",
+       "value": 2.0,
+       "unit": "mm",
+       "source": "geometry",
+       "ref": "holes.i8/h1",
+       "at_least": true
+      },
+      {
+       "key": "offset.i1/h5",
+       "label": "手掌 v3 h5 入口会偏",
+       "value": 0.0,
+       "unit": "mm",
+       "source": "geometry",
+       "ref": "holes.i1/h5"
+      },
+      {
+       "key": "pin_diameter",
+       "label": "销径",
+       "value": 2.0,
+       "unit": "mm",
+       "source": "model",
+       "ref": "standard_parts.i9.diameter"
+      }
+     ],
+     "limits": [
+      {
+       "key": "allowed_offset.i8/h1",
+       "label": "左内连杆 h1 入口容许偏",
+       "op": "<=",
+       "value": 0.1,
+       "unit": "mm",
+       "source": "computed",
+       "ref": "holes.i8/h1",
+       "basis": "geometry",
+       "basis_zh": "（孔最小 2.2 − 销最大 2）÷ 2 + 入口倒角 0",
+       "measurement": "offset.i8/h1"
+      },
+      {
+       "key": "position_tol.i1/h5",
+       "label": "孔、销和轴线最多偏",
+       "op": "<=",
+       "value": 0.05,
+       "unit": "mm",
+       "source": "engine",
+       "ref": "engine:holes.POSITION_TOL",
+       "basis": "guess",
+       "basis_zh": "自己推的：只容许模型和说明之间的取整误差",
+       "measurement": "offset.i1/h5"
+      }
+     ],
+     "margin": null,
+     "anchors": [
+      {
+       "at": [
+        -6.0,
+        22.2,
+        20.75
+       ],
+       "text": "左内连杆 h1 入口：看不见，没有导向",
+       "part": "i8",
+       "measurement": "offset.i8/h1"
+      },
+      {
+       "at": [
+        -6.0,
+        22.2,
+        16.35
+       ],
+       "text": "手掌 v3 h5 入口：看不见，没有导向",
+       "part": "i1"
+      }
+     ],
+     "images": [],
+     "depends_on": [
+      "parts.i1",
+      "parts.i8",
+      "parts.i9",
+      "steps.2b",
+      "before.2b",
+      "holes.i1/h2",
+      "holes.i8/h1",
+      "holes.i1/h5",
+      "steps.2a",
+      "before.2a",
+      "limits",
+      "standard_parts.i9"
+     ],
+     "details": {
+      "layers": [
+       {
+        "hole": "i1/h2",
+        "kind": "hand",
+        "allowed_mm": 0.0,
+        "guide_chamfer_mm": 0.0,
+        "source": "第一层：手送销对孔（看得见），不算盲装",
+        "expected_offset_mm": null,
+        "status": "pass"
+       },
+       {
+        "hole": "i8/h1",
+        "kind": "moving",
+        "allowed_mm": 0.1,
+        "guide_chamfer_mm": 0.0,
+        "source": "活动件 左内连杆，靠第 2a 步定位",
+        "expected_offset_mm": 2.0,
+        "status": "fail",
+        "at_least": true,
+        "guide": "孔口无导向（没有倒角或喇叭口）"
+       },
+       {
+        "hole": "i1/h5",
+        "kind": "fixed",
+        "allowed_mm": 0.05,
+        "guide_chamfer_mm": 0.0,
+        "source": "固定件上的孔，按模型里离销轴多远算",
+        "expected_offset_mm": 0.0,
+        "status": "pass",
+        "guide": "孔口无导向（没有倒角或喇叭口）"
+       }
+      ],
+      "pin_tip_chamfer": "模型里的销倒角是示意，不算导向"
+     }
+    },
+    {
+     "id": "2b.removal",
+     "check": "removal",
+     "step": "2b",
+     "plan_step": "2",
+     "title": "反向顶出：刚装完这一步时能不能把销顶出来",
+     "status": "unchecked",
+     "status_zh": "未查",
+     "category": null,
+     "category_zh": null,
+     "summary": "未查：说明里没写顶销用什么工具（tools 的直径、长度）",
+     "reason": "说明里没写顶销用什么工具（tools 的直径、长度）",
+     "suggestions": [],
+     "unknowns": [],
+     "subject": {
+      "part": "i9",
+      "holes": [
+       "i1/h2",
+       "i8/h1",
+       "i1/h5"
+      ]
+     },
+     "where": null,
+     "measurements": [],
+     "limits": [],
+     "margin": null,
+     "anchors": [],
+     "images": [],
+     "depends_on": [
+      "parts.i9",
+      "parts.i1",
+      "parts.i8",
+      "steps.2b",
+      "before.2b",
+      "holes.i1/h2",
+      "holes.i8/h1",
+      "holes.i1/h5",
+      "limits",
+      "standard_parts.i9"
+     ],
+     "details": {
+      "reason": "说明里没写顶销用什么工具（tools 的直径、长度）"
+     }
+    },
+    {
+     "id": "2b.sight",
+     "check": "sight",
+     "step": "2b",
+     "plan_step": "2",
+     "title": "视线：压销时看不看得见下面的孔",
+     "status": "unchecked",
+     "status_zh": "未查",
+     "category": null,
+     "category_zh": null,
+     "summary": "未查：视线本轮不做（第二轮做）",
+     "reason": "视线本轮不做（第二轮做）",
+     "suggestions": [],
+     "unknowns": [],
+     "subject": {
+      "part": "i9",
+      "holes": [
+       "i1/h2",
+       "i8/h1",
+       "i1/h5"
+      ]
+     },
+     "where": null,
+     "measurements": [],
+     "limits": [],
+     "margin": null,
+     "anchors": [],
+     "images": [],
+     "depends_on": [
+      "steps.2b",
+      "before.2b"
+     ],
+     "details": {
+      "reason": "视线本轮不做（第二轮做）"
+     }
+    },
+    {
+     "id": "2b.print_fit",
+     "check": "print_fit",
+     "step": "2b",
+     "plan_step": "2",
+     "title": "打印出来以后的松紧",
+     "status": "unchecked",
+     "status_zh": "未查",
+     "category": null,
+     "category_zh": null,
+     "summary": "未查：没有同机同料的试片数据，只报了设计值",
+     "reason": "没有同机同料的试片数据，只报了设计值",
+     "suggestions": [],
+     "unknowns": [],
+     "subject": {
+      "part": "i9",
+      "holes": [
+       "i1/h2",
+       "i8/h1",
+       "i1/h5"
+      ]
+     },
+     "where": null,
+     "measurements": [],
+     "limits": [],
+     "margin": null,
+     "anchors": [],
+     "images": [],
+     "depends_on": [
+      "parts.i9",
+      "parts.i1",
+      "parts.i8",
+      "steps.2b",
+      "before.2b",
+      "holes.i1/h2",
+      "holes.i8/h1",
+      "holes.i1/h5",
+      "limits",
+      "standard_parts.i9"
+     ],
+     "details": {
+      "reason": "没有同机同料的试片数据，只报了设计值"
+     }
+    }
+   ],
+   "notes": [
+    "这些是网页猜的，没有人确认：steps.0.installed、steps.1.action、steps.2.action、steps.2.hold、steps.2.way.dir、steps.2.fits.i8/h1"
+   ],
+   "images": [],
+   "image_problems": [],
+   "image_sha256": {}
+  },
+  "assembly": {
+   "schema": "pac.assembly/2",
+   "name": "拼装",
+   "units": "mm",
+   "frame": "拼装页的台面坐标",
+   "parts": {
+    "i1": {
+     "file": "001_i1.step",
+     "sha256": "bf79b0640e48988b4df9c9a620860a6da82d0967e04248c7cd00f508fa3aa023",
+     "kind": "printed",
+     "label": "手掌 v3"
+    },
+    "i8": {
+     "file": "002_i8.step",
+     "sha256": "91411cbe254f23d042b0a8c0f09ce77b7a50feea750d57be9f7ead1e2076448a",
+     "kind": "printed",
+     "label": "左内连杆"
+    },
+    "i9": {
+     "file": "003_i9.step",
+     "sha256": "848edf18881824b3d6c5f9690cba6d6b40f3ef4490a68228cc199f7d7fc3f0be",
+     "kind": "standard",
+     "label": "左 A 销 Φ2×12",
+     "spec": "i9"
+    }
+   },
+   "standard_parts": {
+    "i9": {
+     "label": "左 A 销 Φ2×12",
+     "diameter": {
+      "value": 2.0,
+      "source": "model"
+     },
+     "length": {
+      "value": 12.0,
+      "source": "model"
+     }
+    }
+   },
+   "holes": [
+    {
+     "id": "i1/h2",
+     "part": "i1",
+     "label": "手掌 v3 h2",
+     "from": [
+      -6.0,
+      22.2,
+      25.2
+     ],
+     "to": [
+      -6.0,
+      22.2,
+      22.2
+     ],
+     "diameter": 2.0,
+     "fit": "tight"
+    },
+    {
+     "id": "i8/h1",
+     "part": "i8",
+     "label": "左内连杆 h1",
+     "from": [
+      -6.0,
+      22.2,
+      20.750000000000007
+     ],
+     "to": [
+      -6.0,
+      22.2,
+      16.350000000000005
+     ],
+     "diameter": 2.2,
+     "fit": "slip"
+    },
+    {
+     "id": "i1/h5",
+     "part": "i1",
+     "label": "手掌 v3 h5",
+     "from": [
+      -6.0,
+      22.2,
+      16.35
+     ],
+     "to": [
+      -6.0,
+      22.2,
+      13.5
+     ],
+     "diameter": 2.0,
+     "fit": "tight"
+    }
+   ],
+   "steps": [
+    {
+     "id": "0",
+     "action": "state",
+     "installed": [
+      "i1"
+     ]
+    },
+    {
+     "id": "1",
+     "action": "place",
+     "part": "i8",
+     "path": {
+      "dir": [
+       -0.9227938247011477,
+       -0.38529411764706145,
+       0.0
+      ],
+      "approach_mm": 20.0
+     }
+    },
+    {
+     "id": "2a",
+     "action": "hold",
+     "part": "i8",
+     "for_holes": [
+      "i8/h1"
+     ]
+    },
+    {
+     "part": "i9",
+     "id": "2b",
+     "action": "insert",
+     "axis": {
+      "point": [
+       -6.0,
+       22.2,
+       25.2
+      ],
+      "dir": [
+       0.0,
+       0.0,
+       -1.0
+      ]
+     },
+     "approach_mm": 20.0,
+     "through": [
+      "i1/h2",
+      "i8/h1",
+      "i1/h5"
+     ],
+     "aligned_by": [
+      "2a"
+     ]
+    }
+   ],
+   "guessed": [
+    "steps.0.installed",
+    "steps.1.action",
+    "steps.2.action",
+    "steps.2.hold",
+    "steps.2.way.dir",
+    "steps.2.fits.i8/h1"
+   ],
+   "notes": [
+    "这些是网页猜的，没有人确认：steps.0.installed、steps.1.action、steps.2.action、steps.2.hold、steps.2.way.dir、steps.2.fits.i8/h1"
+   ]
+  },
+  "other_ways": [],
+  "missing": [],
+  "holes": [
+   {
+    "instance": "i1",
+    "feature": "h2",
+    "certain": true,
+    "drawn_diameter": 2.0,
+    "fit": "tight",
+    "gap_mm": 0.0,
+    "suggest": null,
+    "secured": true,
+    "held": false
+   },
+   {
+    "instance": "i8",
+    "feature": "h1",
+    "certain": true,
+    "drawn_diameter": 2.2,
+    "fit": "slip",
+    "gap_mm": 0.2,
+    "suggest": {
+     "fit": "slip",
+     "text": "孔比轴大 0.20 mm，像是能转、能滑的"
+    },
+    "secured": false,
+    "held": true
+   },
+   {
+    "instance": "i1",
+    "feature": "h5",
+    "certain": true,
+    "drawn_diameter": 2.0,
+    "fit": "tight",
+    "gap_mm": 0.0,
+    "suggest": null,
+    "secured": true,
+    "held": false
+   }
+  ],
+  "inputs": [
+   {
+    "ref": "steps.0.action",
+    "value": "state",
+    "from": "unsaid",
+    "items": [
+     "2a.locating",
+     "2b.pin",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.sight",
+     "2b.print_fit"
+    ]
+   },
+   {
+    "ref": "steps.0.installed",
+    "value": [
+     "i1"
+    ],
+    "from": "guess",
+    "items": [
+     "2a.locating",
+     "2b.pin",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.sight",
+     "2b.print_fit"
+    ]
+   },
+   {
+    "ref": "steps.1.action",
+    "value": "place",
+    "from": "guess",
+    "items": [
+     "2a.locating",
+     "2b.pin",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.sight",
+     "2b.print_fit"
+    ]
+   },
+   {
+    "ref": "steps.1.part",
+    "value": "i8",
+    "from": "unsaid",
+    "items": [
+     "2a.locating",
+     "2b.pin",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.sight",
+     "2b.print_fit"
+    ]
+   },
+   {
+    "ref": "steps.1.way.dir",
+    "value": [
+     -0.9227938247011477,
+     -0.38529411764706145,
+     0
+    ],
+    "from": "person",
+    "items": []
+   },
+   {
+    "ref": "steps.1.way.approach_mm",
+    "value": 20.0,
+    "from": "default",
+    "items": []
+   },
+   {
+    "ref": "steps.2.action",
+    "value": "insert",
+    "from": "guess",
+    "items": [
+     "2a.locating",
+     "2b.pin",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.sight",
+     "2b.print_fit"
+    ]
+   },
+   {
+    "ref": "steps.2.part",
+    "value": "i9",
+    "from": "unsaid",
+    "items": [
+     "2a.locating",
+     "2b.pin",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.sight",
+     "2b.print_fit"
+    ]
+   },
+   {
+    "ref": "steps.2.shaft",
+    "value": "s1",
+    "from": "unsaid",
+    "items": [
+     "2a.locating",
+     "2b.pin",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.sight",
+     "2b.print_fit"
+    ]
+   },
+   {
+    "ref": "steps.2.hold",
+    "value": [
+     "i8"
+    ],
+    "from": "guess",
+    "items": [
+     "2a.locating",
+     "2b.pin",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.sight",
+     "2b.print_fit"
+    ]
+   },
+   {
+    "ref": "steps.2.way.dir",
+    "value": [
+     0,
+     0,
+     -1
+    ],
+    "from": "guess",
+    "items": [
+     "2a.locating",
+     "2b.pin",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.sight",
+     "2b.print_fit"
+    ]
+   },
+   {
+    "ref": "steps.2.way.approach_mm",
+    "value": 20.0,
+    "from": "default",
+    "items": [
+     "2a.locating",
+     "2b.pin",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.sight",
+     "2b.print_fit"
+    ]
+   },
+   {
+    "ref": "steps.2.fits.i1/h2",
+    "value": "tight",
+    "from": "person",
+    "items": [
+     "2b.pin",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.print_fit"
+    ]
+   },
+   {
+    "ref": "steps.2.fits.i8/h1",
+    "value": "slip",
+    "from": "guess",
+    "items": [
+     "2a.locating",
+     "2b.pin",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.print_fit"
+    ]
+   },
+   {
+    "ref": "steps.2.fits.i1/h5",
+    "value": "tight",
+    "from": "person",
+    "items": [
+     "2b.pin",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.print_fit"
+    ]
+   },
+   {
+    "ref": "instances.i1.pose",
+    "value": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    "from": "unsaid",
+    "items": [
+     "2a.locating",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.print_fit"
+    ]
+   },
+   {
+    "ref": "instances.i1.kind",
+    "value": "printed",
+    "from": "unsaid",
+    "items": [
+     "2a.locating",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.print_fit"
+    ]
+   },
+   {
+    "ref": "instances.i8.pose",
+    "value": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     -0.19999999999999574
+    ],
+    "from": "unsaid",
+    "items": [
+     "2a.locating",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.print_fit"
+    ]
+   },
+   {
+    "ref": "instances.i8.kind",
+    "value": "printed",
+    "from": "unsaid",
+    "items": [
+     "2a.locating",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.print_fit"
+    ]
+   },
+   {
+    "ref": "instances.i9.pose",
+    "value": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    "from": "unsaid",
+    "items": [
+     "2a.locating",
+     "2b.pin",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.print_fit"
+    ]
+   },
+   {
+    "ref": "instances.i9.kind",
+    "value": "standard",
+    "from": "unsaid",
+    "items": [
+     "2a.locating",
+     "2b.pin",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.print_fit"
+    ]
+   },
+   {
+    "ref": "instances.i9.size.diameter",
+    "value": {
+     "value": 2.0,
+     "source": "model"
+    },
+    "from": "default",
+    "items": [
+     "2a.locating",
+     "2b.pin",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.print_fit"
+    ]
+   },
+   {
+    "ref": "instances.i9.size.length",
+    "value": {
+     "value": 12.0,
+     "source": "model"
+    },
+    "from": "default",
+    "items": [
+     "2a.locating",
+     "2b.pin",
+     "2b.holes",
+     "2b.path",
+     "2b.fits",
+     "2b.press",
+     "2b.entry",
+     "2b.removal",
+     "2b.print_fit"
+    ]
+   }
+  ],
+  "guessed": [
+   "steps.0.installed",
+   "steps.1.action",
+   "steps.2.action",
+   "steps.2.hold",
+   "steps.2.way.dir",
+   "steps.2.fits.i8/h1"
+  ],
+  "after": [
+   "0",
+   "1"
+  ]
+ },
+ "small": {
+  "schema": "pac.check/1",
+  "key": "1ce455bf43aea06a7d784e9ab78e874d03c6b853b6ca5b6ff60ce713c5d6e3dd",
+  "step": "1",
+  "engine": "0.1.0+594812e5",
+  "report": {
+   "schema": "pac.report/2",
+   "report_id": "r-c0a0a087ced37019",
+   "versions": {
+    "engine": "0.1.0",
+    "rules": 1,
+    "assembly_schema": "pac.assembly/2"
+   },
+   "fingerprints": {
+    "assembly": "2ad35825fb8f3c1ff11e993acbb2da3db4655ddc9bb7a070e519194da7cca505",
+    "package": "cb49343cfdb08fb643e9eee345722f38045148fca80d4d381472adc38de17f14",
+    "requirements": "90c7f149fe1ddc11854ff1b30545cf04ade8f513c28de0a0078a597432ec3527",
+    "baseline": null
+   },
+   "run": {
+    "checked_at": "2026-12-22T04:28:02+00:00",
+    "via": "serve",
+    "client": null,
+    "by": null
+   },
+   "package": {
+    "name": "拼装",
+    "folder": "package",
+    "version": null,
+    "frame": "拼装页的台面坐标",
+    "source": null
+   },
+   "step_filter": "1",
+   "inputs": {
+    "i1": {
+     "file": "001_i1.step",
+     "label": "手掌 v3",
+     "kind": "printed",
+     "sha256_expected": "bf79b0640e48988b4df9c9a620860a6da82d0967e04248c7cd00f508fa3aa023",
+     "sha256": "bf79b0640e48988b4df9c9a620860a6da82d0967e04248c7cd00f508fa3aa023",
+     "usable": true,
+     "problem": null
+    },
+    "i8": {
+     "file": "002_i8.step",
+     "label": "左内连杆",
+     "kind": "printed",
+     "sha256_expected": "91411cbe254f23d042b0a8c0f09ce77b7a50feea750d57be9f7ead1e2076448a",
+     "sha256": "91411cbe254f23d042b0a8c0f09ce77b7a50feea750d57be9f7ead1e2076448a",
+     "usable": true,
+     "problem": null
+    }
+   },
+   "requirements": {
+    "entries": {
+     "plan": null,
+     "limits": {
+      "tight_max_clearance": 0.05,
+      "slip_max_clearance": 0.4,
+      "tight_max_interference": 0.1,
+      "self_tap_max_interference": 0.7,
+      "heat_set_max_interference": 0.4,
+      "tip_min_gap": 1.0,
+      "passage_min": 1.0,
+      "head_recess_extra": 1.5,
+      "min_gap": 1.0,
+      "gear_min_depth_coef": 2.0,
+      "gear_min_contact_ratio": 1.2,
+      "axial_float_max": 0.6
+     },
+     "steps.0": {
+      "action": "state",
+      "part": null,
+      "installed": [
+       "i1"
+      ]
+     },
+     "steps.1": {
+      "action": "place",
+      "part": "i8",
+      "secured_by": null,
+      "path": {
+       "dir": [
+        -0.922794,
+        -0.385294,
+        0.0
+       ],
+       "approach_mm": 20.0
+      }
+     },
+     "before.1": {
+      "i1": "fixed"
+     },
+     "parts.i1": {
+      "file": "001_i1.step",
+      "kind": "printed",
+      "spec": null,
+      "fixed": "state"
+     },
+     "parts.i8": {
+      "file": "002_i8.step",
+      "kind": "printed",
+      "spec": null,
+      "fixed": "placed"
+     }
+    }
+   },
+   "baseline": {
+    "status": "none",
+    "fingerprint": null,
+    "accepted_by": null,
+    "accepted_at": null,
+    "changes": []
+   },
+   "coverage": {
+    "total_steps": null,
+    "checked_steps": 1,
+    "unchecked_steps": null,
+    "text": "总步数未知（装配包里没有完整计划），查了 1 步：第 1 步",
+    "unchecked_kinds": [],
+    "standing_unchecked": {
+     "total": 0,
+     "by_check": {
+      "sight": 0,
+      "print_fit": 0
+     }
+    }
+   },
+   "plan": {
+    "known": false,
+    "steps": [
+     {
+      "n": null,
+      "id": "0",
+      "name": "0",
+      "desc": "",
+      "actions": [
+       "0"
+      ],
+      "checked": false,
+      "status": "unchecked",
+      "worst_category": null,
+      "counts": {
+       "pass": 0,
+       "fail": 0,
+       "unchecked": 0
+      },
+      "counts_by_category": {
+       "cannot_assemble": 0,
+       "hard_to_assemble": 0,
+       "cannot_remove": 0,
+       "low_margin": 0
+      },
+      "conclusion": "未查",
+      "reason": "只写了装完的状态，没有检查"
+     },
+     {
+      "n": null,
+      "id": "1",
+      "name": "1",
+      "desc": "",
+      "actions": [
+       "1"
+      ],
+      "checked": true,
+      "status": "fail",
+      "worst_category": "low_margin",
+      "counts": {
+       "pass": 2,
+       "fail": 1,
+       "unchecked": 0
+      },
+      "counts_by_category": {
+       "cannot_assemble": 0,
+       "hard_to_assemble": 0,
+       "cannot_remove": 0,
+       "low_margin": 1
+      },
+      "conclusion": "余量小",
+      "reason": null
+     }
+    ]
+   },
+   "actions": {
+    "0": {
+     "title": "0",
+     "action": "state",
+     "part": null,
+     "repeat_of": null,
+     "as_drawn": [],
+     "not_compared": {}
+    },
+    "1": {
+     "title": "1",
+     "action": "place",
+     "part": "i8",
+     "repeat_of": null,
+     "as_drawn": [],
+     "not_compared": {}
+    }
+   },
+   "headline": "余量小（有 2 处是猜的，没有人确认）",
+   "verdict": {
+    "checked": "fail",
+    "whole": "fail",
+    "whole_zh": "不通过",
+    "why_not_pass": [
+     "有 1 条不通过",
+     "总步数未知",
+     "基准未确认"
+    ],
+    "first_line": "总步数未知（装配包里没有完整计划），查了 1 步：第 1 步｜不通过 1（余量小 1）｜未查 0｜通过 2｜基准未确认，结果只供探索"
+   },
+   "overall": "fail",
+   "overall_zh": "不通过",
+   "counts": {
+    "pass": 2,
+    "fail": 1,
+    "unchecked": 0
+   },
+   "counts_by_category": {
+    "cannot_assemble": 0,
+    "hard_to_assemble": 0,
+    "cannot_remove": 0,
+    "low_margin": 1
+   },
+   "items": [
+    {
+     "id": "1.final_clear",
+     "check": "final_clear",
+     "step": "1",
+     "plan_step": "1",
+     "title": "放到位后和已装件不重叠",
+     "status": "pass",
+     "status_zh": "通过",
+     "category": null,
+     "category_zh": null,
+     "summary": "左内连杆 放到位后不和已装件重叠",
+     "reason": null,
+     "suggestions": [],
+     "unknowns": [],
+     "subject": {
+      "part": "i8",
+      "holes": []
+     },
+     "where": null,
+     "measurements": [],
+     "limits": [],
+     "margin": null,
+     "anchors": [],
+     "images": [],
+     "depends_on": [
+      "parts.i8",
+      "parts.i1",
+      "steps.1",
+      "before.1"
+     ],
+     "details": {}
+    },
+    {
+     "id": "1.path",
+     "check": "path",
+     "step": "1",
+     "plan_step": "1",
+     "title": "放得进去吗：从外面放到位的路线",
+     "status": "pass",
+     "status_zh": "通过",
+     "category": null,
+     "category_zh": null,
+     "summary": "按画的姿态，从 31.8466 mm 外直着放到位，沿途都不碰（说明写 20 mm）",
+     "reason": null,
+     "suggestions": [],
+     "unknowns": [],
+     "subject": {
+      "part": "i8",
+      "holes": []
+     },
+     "where": null,
+     "measurements": [],
+     "limits": [],
+     "margin": null,
+     "anchors": [],
+     "images": [],
+     "depends_on": [
+      "parts.i8",
+      "parts.i1",
+      "steps.1",
+      "before.1"
+     ],
+     "details": {
+      "resolution_mm": 0.005,
+      "travel_mm": 31.847,
+      "approach_mm": 20.0,
+      "outside_mm": 31.847,
+      "clearance_lower_mm": 0.0
+     }
+    },
+    {
+     "id": "1.passage",
+     "check": "passage",
+     "step": "1",
+     "plan_step": "1",
+     "title": "放进去的路上，旁边留的空够不够",
+     "status": "fail",
+     "status_zh": "不通过",
+     "category": "low_margin",
+     "category_zh": "余量小",
+     "summary": "左内连杆 经过 手掌 v3 时一边只空 0.00 mm，至少要 1 mm",
+     "reason": null,
+     "suggestions": [
+      {
+       "kind": "change_model",
+       "key": "wider_opening",
+       "text": "把这里每边放到 1 mm 以上",
+       "verified": false
+      },
+      {
+       "kind": "no_reprint",
+       "key": "say_located",
+       "text": "这里要是有意留小、靠它定位的，在说明里写进 located_by（i1）",
+       "verified": false
+      }
+     ],
+     "unknowns": [],
+     "subject": {
+      "part": "i8",
+      "holes": []
+     },
+     "where": {
+      "parts": [
+       "i1"
+      ],
+      "holes": []
+     },
+     "measurements": [
+      {
+       "key": "side_gap",
+       "label": "左内连杆 和 手掌 v3 之间，一边的空",
+       "value": 0.004,
+       "unit": "mm",
+       "source": "geometry"
+      }
+     ],
+     "limits": [
+      {
+       "key": "passage_min",
+       "label": "放进去的路上，不是定位面的地方每边至少空",
+       "op": ">=",
+       "value": 1.0,
+       "unit": "mm",
+       "source": "engine",
+       "ref": "rules.passage_min",
+       "basis": "experience",
+       "basis_zh": "1 mm 是打印件项目常留的缝，未核实（引擎默认）",
+       "measurement": "side_gap"
+      }
+     ],
+     "margin": {
+      "value": 0.004,
+      "limit": 1.0,
+      "short_by": 0.996,
+      "unit": "mm"
+     },
+     "anchors": [
+      {
+       "at": [
+        -5.378,
+        24.721,
+        16.347
+       ],
+       "text": "这一边只空 0.00 mm",
+       "part": "i1",
+       "measurement": "side_gap"
+      }
+     ],
+     "images": [],
+     "depends_on": [
+      "parts.i8",
+      "parts.i1",
+      "steps.1",
+      "before.1",
+      "limits"
+     ],
+     "details": {
+      "gap_mm": 0.004,
+      "at_least": false,
+      "asked_mm": 1.0,
+      "beside": [
+       {
+        "part": "i1",
+        "of": "i8",
+        "gap_mm": 0.004,
+        "remaining_mm": 0.0,
+        "kind": "gap"
+       }
+      ],
+      "located_by": [],
+      "direction": [
+       0.3722,
+       -0.8914,
+       -0.2588
+      ]
+     }
+    }
+   ],
+   "notes": [
+    "这些是网页猜的，没有人确认：steps.0.installed、steps.1.action"
+   ],
+   "images": [],
+   "image_problems": [],
+   "image_sha256": {}
+  },
+  "assembly": {
+   "schema": "pac.assembly/2",
+   "name": "拼装",
+   "units": "mm",
+   "frame": "拼装页的台面坐标",
+   "parts": {
+    "i1": {
+     "file": "001_i1.step",
+     "sha256": "bf79b0640e48988b4df9c9a620860a6da82d0967e04248c7cd00f508fa3aa023",
+     "kind": "printed",
+     "label": "手掌 v3"
+    },
+    "i8": {
+     "file": "002_i8.step",
+     "sha256": "91411cbe254f23d042b0a8c0f09ce77b7a50feea750d57be9f7ead1e2076448a",
+     "kind": "printed",
+     "label": "左内连杆"
+    }
+   },
+   "standard_parts": {},
+   "holes": [],
+   "steps": [
+    {
+     "id": "0",
+     "action": "state",
+     "installed": [
+      "i1"
+     ]
+    },
+    {
+     "id": "1",
+     "action": "place",
+     "part": "i8",
+     "path": {
+      "dir": [
+       -0.9227938247011477,
+       -0.38529411764706145,
+       0.0
+      ],
+      "approach_mm": 20.0
+     }
+    }
+   ],
+   "guessed": [
+    "steps.0.installed",
+    "steps.1.action"
+   ],
+   "notes": [
+    "这些是网页猜的，没有人确认：steps.0.installed、steps.1.action"
+   ]
+  },
+  "other_ways": [],
+  "missing": [],
+  "holes": [],
+  "inputs": [
+   {
+    "ref": "steps.0.action",
+    "value": "state",
+    "from": "unsaid",
+    "items": [
+     "1.final_clear",
+     "1.path",
+     "1.passage"
+    ]
+   },
+   {
+    "ref": "steps.0.installed",
+    "value": [
+     "i1"
+    ],
+    "from": "guess",
+    "items": [
+     "1.final_clear",
+     "1.path",
+     "1.passage"
+    ]
+   },
+   {
+    "ref": "steps.1.action",
+    "value": "place",
+    "from": "guess",
+    "items": [
+     "1.final_clear",
+     "1.path",
+     "1.passage"
+    ]
+   },
+   {
+    "ref": "steps.1.part",
+    "value": "i8",
+    "from": "unsaid",
+    "items": [
+     "1.final_clear",
+     "1.path",
+     "1.passage"
+    ]
+   },
+   {
+    "ref": "steps.1.way.dir",
+    "value": [
+     -0.9227938247011477,
+     -0.38529411764706145,
+     0
+    ],
+    "from": "person",
+    "items": [
+     "1.final_clear",
+     "1.path",
+     "1.passage"
+    ]
+   },
+   {
+    "ref": "steps.1.way.approach_mm",
+    "value": 20.0,
+    "from": "default",
+    "items": [
+     "1.final_clear",
+     "1.path",
+     "1.passage"
+    ]
+   },
+   {
+    "ref": "instances.i1.pose",
+    "value": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    "from": "unsaid",
+    "items": [
+     "1.final_clear",
+     "1.path",
+     "1.passage"
+    ]
+   },
+   {
+    "ref": "instances.i1.kind",
+    "value": "printed",
+    "from": "unsaid",
+    "items": [
+     "1.final_clear",
+     "1.path",
+     "1.passage"
+    ]
+   },
+   {
+    "ref": "instances.i8.pose",
+    "value": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     -0.19999999999999574
+    ],
+    "from": "unsaid",
+    "items": [
+     "1.final_clear",
+     "1.path",
+     "1.passage"
+    ]
+   },
+   {
+    "ref": "instances.i8.kind",
+    "value": "printed",
+    "from": "unsaid",
+    "items": [
+     "1.final_clear",
+     "1.path",
+     "1.passage"
+    ]
+   }
+  ],
+  "guessed": [
+   "steps.0.installed",
+   "steps.1.action"
+  ],
+  "after": [
+   "0"
+  ]
+ }
+}
