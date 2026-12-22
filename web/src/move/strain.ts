@@ -98,7 +98,8 @@ export function strainOf(items: CheckedItem[], joints: Joint[], fill = false, ho
   // 两点之间是直线，真的线还要长：给出来的数是「至少」
   const loose = fill ? wires.filter(({ i, d }) => i.status === 'unchecked' && d.needs !== undefined) : [];
   for (const { i } of loose) quiet.add(i);
-  const reach = loose.map(({ i, d }) => ({ mark: 'unchecked' as Mark, text: `${i.title.split('：')[0]}够不够长说不准：最长的一刻至少要 ${Math.ceil(d.needs!)} mm${d.blocked ? `，贴着${label(d.blocked.part)}` : ''}` }));
+  // 没填线长的另有一句（wires.ts 的 gapsOf），不说两遍
+  const reach = loose.filter(({ d }) => d.length || !d.wire?.startsWith(MINE)).map(({ i, d }) => ({ mark: 'unchecked' as Mark, text: `${i.title.split('：')[0]}够不够长说不准：最长的一刻至少要 ${Math.ceil(d.needs!)} mm${d.blocked ? `，贴着${label(d.blocked.part)}` : ''}` }));
   const lacks = noStall ? [] : [
     any((d) => d.why?.some((w) => w.includes('（up）'))) && (fill ? '哪面朝下' : '朝上'), any((d) => d.volts === null) && '电压', any((d) => d.missing?.some((m) => m.what.startsWith('重量') && !(fill && m.wire && !m.wire.startsWith(MINE)))) && '重量',
     any((d) => d.load_g === null) && '手上拿多重', any((d) => d.why?.some((w) => w.includes('没写拿在哪'))) && '手上的东西在哪', noWire && !fill && '线',

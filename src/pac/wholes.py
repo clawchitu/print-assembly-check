@@ -74,7 +74,7 @@ def _files(assembly: dict) -> dict[str, str]:
 def _wrong(exc: ValueError) -> str:
     """What the engine says about a package is English, for whoever writes one by hand. The page says where it is, in Chinese."""
     text = str(exc)
-    said = re.sub(r"'[^']*'|\"[^\"]*\"", "", text.split(": ", 1)[-1])       # the name of a part may be Chinese in an English sentence
+    said = re.sub(r"'[^']*'|\"[^\"]*\"|\{[^}]*\}", "", text.split(": ", 1)[-1])       # the name of a part may be Chinese in an English sentence
     if len(re.findall(r"[\u4e00-\u9fff]", said)) > 3 * len(re.findall(r"[A-Za-z]{2,}", said)):          # and a name in a Chinese one English
         return f"装配包写错了：{text}"
     if m := re.match(r"parts\.(.+?): no step installs it", text):
