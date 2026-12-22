@@ -494,7 +494,14 @@ def _clear_items(clear: Clear, found: _Result, runs, until: float, said: list[di
         k = (r, n, tuple(map(part_of, names)))
         a, b = seen_open.get(k, (lo, hi))
         seen_open[k] = min(a, lo), max(b, hi)
-    why += [f"第 {n} 行第 {lo:.2f} 到 {hi:.2f} 秒，{label(names[0])}和{label(names[1])}贴得太近，分不清碰没碰" for (_, n, names), (lo, hi) in list(seen_open.items())[:SHOWN]]
+
+    def span(r: int, n: int, lo: float, hi: float) -> str:
+        if said is None:
+            return f"第 {n} 行第 {lo:.2f} 到 {hi:.2f} 秒"
+        j = said[r]["joint"]
+        return f"从「{one_line(said[r]['pose'])}」单独转{one_line(said[r]['label'])}，{_deg(runs[r][0].at(lo)[j])} 到 {_deg(runs[r][0].at(hi)[j])} 度"
+    why += [f"{span(r, n, lo, hi)}，{label(names[0])}和{label(names[1])}贴得太近，分不清碰没碰" for (r, n, names), (lo, hi) in list(seen_open.items())[:SHOWN]]
+    why += [f"贴得太近的还有 {len(seen_open) - SHOWN} 处"] if len(seen_open) > SHOWN else []
     if over is not None:
         why.append(f"第 {over:.2f} 秒起有关节超了限位，那以后没查")
     if found.late is not None:
