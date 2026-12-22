@@ -300,6 +300,17 @@ def test_what_only_touches_stays_open(tmp_path):
     assert r["clear"]["status"] == "unchecked", r["all"]["summary_zh"]
 
 
+def test_what_is_given_up_is_said(tmp_path):
+    """The same pin: after a while the rest of the way is given up, and that is not the same as clear."""
+    pin, eye = cyl(4, -5, 9).to_splines(tolerance=1e-7), (box(-8, 8, -8, 8, 0, 4) - cyl(4, -1, 5)).to_splines(tolerance=1e-7)
+    pkg = package(tmp_path / "p", {"base": far_base(), "arm": eye, "pin": pin}, [j()], fixed=["pin"])
+    clear = moves.Clear(pkg, Linkage(pkg.joints, pkg.parts), 0.0)
+    pair = next(x.pair for x in clear.looks if "pin" in x.pair.shapes)
+    seen = turning.follow(pair, turning.Stretch(1, 0.0, 1.0, {"j": 0.0}, {"j": 40.0}), time.monotonic() + 100, 0.0)
+    spans = sorted((lo, hi) for lo, hi, _ in seen.open)
+    assert spans[0][0] == 0 and spans[-1][1] == 1 and all(a[1] >= b[0] - 1e-9 for a, b in zip(spans, spans[1:]))
+
+
 def test_a_turn_that_is_not_about_one_line_is_not_taken_for_one():
     def rel(ratio, base="b"):
         js = [Joint("a", "a", (0, 0, 0), (0, 0, 1), "x", ["b"]), Joint("c", "c", (0, 30, 0), (0, 0, 1), base, ["d"], follows=("a", ratio))]

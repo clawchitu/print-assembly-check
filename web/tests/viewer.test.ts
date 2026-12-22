@@ -37,6 +37,9 @@ describe('网格', () => {
       expect(Object.keys(b.meshes).sort()).toEqual(Object.keys(b.assembly.parts).sort());
       return Object.values(b.meshes).map((m) => m.file);
     }));
+    // 「动起来」的零件也在这个文件夹里
+    const moves = path.join(dir, '../moves');
+    for (const f of fs.readdirSync(moves)) for (const p of Object.values<any>(JSON.parse(fs.readFileSync(path.join(moves, f), 'utf8')).parts)) used.add(p.mesh);
     expect(fs.readdirSync(dir).sort()).toEqual([...used].sort());
   });
 
