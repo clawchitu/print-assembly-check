@@ -1,5 +1,5 @@
 // 面对着面、不贴死：留多少空。页面只会贴平，设计里常留一点；贴死了撞、留一点不撞，是摆法的事，不是零件装不上。
-import type { Checked } from './service';
+import { type Checked, ServiceError } from './service';
 import { type Asked, actionOf, lotOf } from './ask';
 import { type Mate, find } from './mate';
 import { cross, dot, len, moved, scale, unit } from './pose';
@@ -76,25 +76,42 @@ export interface Trying {
   no: number;
   of: number;
   mm: number;
+  /** 正在查第几步 */
+  step: number;
+  /** 那一步的件。试的时候人可能把那一步撤了，或者换了别的 */
+  id: string;
 }
 /** 一种一种试，头一个不撞的就是它。退的是前面那步时，那一步自己也不能撞上别的；它后面本来放得进去的那几步，也不能因为退开变得放不进 */
 export async function findAir(t: Table, n: number, clash: string[], ask: (t: Table, n: number) => Asked, check: (a: Asked) => Promise<Checked>, tell: (x: Trying) => void = () => {}): Promise<Found | null> {
   const steps = airSteps(t, n, clash);
   let no = 0;
+  // 放得进去、引擎也没退回来。连不上的照旧停下
+  const fine = async (table: Table, k: number) => {
+    try {
+      return !blocked(await check(ask(table, k)));
+    } catch (e) {
+      if (e instanceof ServiceError && e.kind === 'refused') return false;
+      throw e;
+    }
+  };
   for (const mm of TRY) {
     for (const s of steps) {
-      tell({ no: ++no, of: TRY.length * steps.length, mm });
+      no++;
+      const at = (step: number) => tell({ no, of: TRY.length * steps.length, mm, step, id: t.steps[step - 1].id });
+      at(n);
       const table = withAir(t, s.n, { mm, by: 'guess', for: n });
       if (!table) continue;
       let clear = true;
       for (const k of new Set([n, s.n])) {
+        at(k);
         // 没查成的不算不撞
         clear = homeOf(await check(ask(table, k)))?.status === 'pass';
         if (!clear) break;
       }
       for (const k of clear ? t.steps.map((x) => x.n).filter((x) => x > s.n && x !== n) : []) {
-        // 退开以前就放不进的，不怪退开；查过的引擎马上就回
-        clear = !blocked(await check(ask(table, k))) || blocked(await check(ask(t, k)));
+        at(k);
+        // 退开以前就放不进、查不成的，不怪退开；查过的引擎马上就回
+        clear = (await fine(table, k)) || !(await fine(t, k));
         if (!clear) break;
       }
       if (clear) return { step: s.n, mm };

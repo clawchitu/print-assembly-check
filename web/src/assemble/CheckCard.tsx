@@ -8,12 +8,12 @@ import { type Fit, type OutStep, type Said, actionOf, backward, canInsert, holda
 import type { Link, State } from './checker';
 import { featureOf } from './features';
 import { headed } from './names';
-import { holeNames, outcomeOf, plainWords } from './outcome';
+import { gapped, holeNames, outcomeOf, plainWords } from './outcome';
 import type { Checked, Hole, Missing } from './service';
 import type { Step, Table } from './table';
 import { pieceOf } from './table';
 import type { Margin } from './margin';
-import { mm2, spotShort } from './words';
+import { mm2, mmBelow, spotShort } from './words';
 
 type NameOf = (id: string) => string;
 const FIT: Record<Fit | 'unknown', string> = { tight: '压紧不动', slip: '能转', loose: '宽松穿过', self_tap: '自攻螺丝拧进去', heat_set: '烫铜螺母', unknown: '不知道' };
@@ -34,6 +34,7 @@ export function whyNot(link: Link, s: State | null, nameOf: NameOf = () => '一�
   if (link === 'off') return '没连上这台电脑上的检查程序，所以没查。';
   if (link === 'gone') return '连不上这台电脑上的检查程序了。拼好的都还在。';
   if (link === 'key') return '检查程序重开过，这一页的口令过期了。从终端里新的地址再打开一次。';
+  if (s?.at === 'stopped') return '你叫停了，这一步没查。';
   if (s?.at === 'failed') {
     const why = plainWords(s.why.replace(/。$/, ''), nameOf);
     return `这一步没查成${why ? `：${why}` : ''}。`;
@@ -41,27 +42,36 @@ export function whyNot(link: Link, s: State | null, nameOf: NameOf = () => '一�
   return null;
 }
 
-export function Waiting({ s, onStop }: { s: State; onStop?: () => void }) {
+export function Waiting({ s, table, nameOf, name, guess, onStop, onStopAir }: { s: State; name: string; guess: boolean; onStop?: () => void; onStopAir?: () => void } & Pick<CheckCardProps, 'table' | 'nameOf'>) {
   const [, tick] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
     const t = setInterval(tick, 1000);
     return () => clearInterval(t);
   }, []);
+  const secs = s.at === 'busy' ? Math.floor((Date.now() - s.since) / 1000) : 0;
   const air = s.at === 'busy' && s.trying;
+  // 前面还有一步在试，这一步到位就撞已经查出来了
+  if (air === 'queued') {
+    return (
+      <>
+        <p className="as-verdict"><Busy size={20} /><b>贴死会撞，等着试留一点空</b></p>
+        <p className="small muted">一次试一步。可以接着拼，不用等。{onStopAir && <button className="link" onClick={onStopAir}>不试了</button>}</p>
+      </>
+    );
+  }
   if (air) {
     return (
       <>
         <p className="as-verdict"><Busy size={20} /><b>贴死会撞，正在试留一点空</b></p>
         <progress className="as-try" value={air.no - 1} max={air.of} aria-label="试了几种" />
-        <p className="small muted">在试第 {air.no} 种，最多 {air.of} 种：留 {mm2(air.mm)} mm。可以接着拼，不用等。{onStop && <button className="link" onClick={onStop}>不试了</button>}</p>
+        <p className="small muted">在试第 {air.no} 种，最多 {air.of} 种：留 {mm2(air.mm)} mm{table.steps[air.step - 1]?.id === air.id && `，正在查第 ${air.step} 步 ${nameOf(air.id)}`}。{secs >= LONG && `已经 ${secs} 秒。`}可以接着拼，不用等。{onStopAir && <button className="link" onClick={onStopAir}>不试了</button>}</p>
       </>
     );
   }
-  const secs = s.at === 'busy' ? Math.floor((Date.now() - s.since) / 1000) : 0;
   return (
     <>
-      <p className="as-verdict"><Busy size={20} /><b>{s.at === 'busy' ? '正在查这一步' : '排着队，等前面的查完'}</b></p>
-      <p className="small muted">{secs >= LONG ? `比平时久，已经 ${secs} 秒。` : ''}可以接着拼，查完会标在这一步上。</p>
+      <p className="as-verdict"><Busy size={20} /><b>{s.at === 'busy' ? `正在查 ${name}` : '排着队，等前面的查完'}</b></p>
+      <p className="small muted">{s.at === 'busy' && '到位后撞不撞、一路进不进得去、旁边的空够不够。'}{secs >= LONG && `已经 ${secs} 秒，比平时久。${guess ? '方向是猜的，走不通会换着方向找路。' : ''}`}可以接着拼，查完会标在这一步上。{onStop && <button className="link" onClick={onStop}>不查了</button>}</p>
     </>
   );
 }
@@ -81,6 +91,13 @@ export interface CheckCardProps {
   onAsk: (at: { instance: string; feature: string } | null) => void;
 }
 
+/** 没法按整圆判的孔：说清答什么都没用，别让人来回改 */
+export function ByEye({ got, table, nameOf }: { got: Checked } & Pick<CheckCardProps, 'table' | 'nameOf'>) {
+  const all = gapped(got).filter((k) => table.pieces.some((p) => p.id === spotIn(k).instance));
+  if (!all.length) return null;
+  const name = namer(table, got.holes, nameOf);
+  return <p className="as-note small">检查程序没法按整圆判 {all.map(name).join('、')}。松紧、压装、找孔这几项要你自己看实物或模型，在这里怎么改都还是未查。</p>;
+}
 /** 查完了的一步，最上面一行 */
 export function Result({ got, n }: { got: Checked; n: number }) {
   const { mark, model, text, waived } = outcomeOf(got);
@@ -119,7 +136,7 @@ function Gap({ m, nameOf, table, step, onSay }: { m: NonNullable<CheckCardProps[
   return (
     <div className="as-gap">
       <p><b>{m.names[0]}</b> 和 <b>{m.names[1]}</b> 之间</p>
-      <p>现在空 <b>{mm2(m.now)} mm</b>，要 {Number(m.need.toFixed(2))} mm 以上</p>
+      <p>现在空 <b>{mmBelow(m.now, m.need)} mm</b>，要 {mm2(m.need)} mm 以上</p>
       {actionOf(table, step) === 'place' && (
         <>
           <p className="small">{m.mated && '这两个面是你贴在一起的。'}要是你本来就想让它贴着 {nameOf(to.instance)}、靠它定位，可以不判和它之间的空。点了以后这两个件之间空得再小也不提醒；碰上了、放不进去照样会说。</p>
@@ -195,13 +212,13 @@ export function Question({ need: all, holes, table, step, nameOf, onSay, onAsk }
         <fieldset>
           <legend><b>{name}</b> 是不是要穿过 <b>{holeName(at)}</b>？图上亮着的就是它。</legend>
           <div><button className="btn" onClick={() => pass('yes')}>是，要穿过</button><button className="btn" onClick={() => pass('no')}>不穿过</button><button className="btn" onClick={() => pass('unknown')}>不知道</button></div>
-          <p className="small muted">{why(at)}没答就是未查；说了要穿过，就按它该是个完整的孔来查。{later}</p>
+          <p className="small muted">{why(at)}没答就是未查。说了要穿过，会查挡不挡路；它要不是个完整的圆孔，松紧那几项查不了，得人自己看。{later}</p>
         </fieldset>
       ) : (
         <fieldset>
           <legend><b>{name}</b> 在 <b>{holeName(at)}</b> 里，要哪一种？</legend>
           <div>{choices(name).map((f) => <button key={f} className="btn" onClick={() => say(f)}>{FIT[f]}</button>)}<button className="btn" onClick={() => say('unknown')}>{FIT.unknown}</button></div>
-          <p className="small muted">{featureOf(pieceOf(table, spotIn(at).instance).features, spotIn(at).feature)?.certain === false && `${why(at)}按它该是个完整的孔来查。`}画得多大看得出来，想要紧还是松只有你知道。没答的，靠它的几项就是未查。{later}</p>
+          <p className="small muted">{featureOf(pieceOf(table, spotIn(at).instance).features, spotIn(at).feature)?.certain === false && why(at)}画得多大看得出来，想要紧还是松只有你知道。没答的，靠它的几项就是未查。{later}</p>
         </fieldset>
       ))}
       {asked.filter((k) => !open.includes(k)).map((k) => (
@@ -211,7 +228,7 @@ export function Question({ need: all, holes, table, step, nameOf, onSay, onAsk }
     </div>
   );
   function answered(k: string): string {
-    if (vague.has(k) && passes[k] === 'no') return `你说不穿过 ${holeName(k)}。检查程序认不准它，这一步还是未查`;
+    if (vague.has(k) && passes[k] === 'no') return `你说不穿过 ${holeName(k)}。检查程序认不准它，这一步还是未查，得人自己看`;
     if (vague.has(k) && passes[k] === 'unknown') return `${holeName(k)}：不知道是不是穿过它，${must.has(k) ? '这一步没查' : '靠它的没查'}`;
     const v = said[k];
     return v && v !== 'unknown' ? `${holeName(k)}：你说${FIT[v]}，检查程序没把它算进去，靠它的没查` : `${holeName(k)}：不知道要紧还是松，靠它的没查`;

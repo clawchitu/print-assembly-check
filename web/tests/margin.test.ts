@@ -1,4 +1,5 @@
 // 「余量小」说的是哪两个面。引擎的结果是真的（tests/check/real.json），件摆在查它时的位置。
+import { mmBelow } from '../src/assemble/words';
 import fs from 'node:fs';
 import path from 'node:path';
 import { beforeAll, expect, it } from 'vitest';
@@ -76,4 +77,8 @@ it.each([
   // 离到位还差 2 mm 时量的：点在舵盘那时的位置上，要先退回到位的位置再认
   if (me === 'i3' && to === 'i2') expect(said(low(2, [at[0], at[1], 16.4]))).toEqual(want);
   expect(said({ ...low(0, at), raw: { ...low(0, at).raw, details: {} } })).toEqual([null, null]);
+});
+
+it('差一点点的写得出差多少：不会写成「空 1.00，要 1.00」', () => {
+  expect([mmBelow(0.991, 1), mmBelow(0.996, 1), mmBelow(0.9999, 1), mmBelow(1.2, 1)]).toEqual(['0.99', '0.996', '0.999', '1.20']);
 });

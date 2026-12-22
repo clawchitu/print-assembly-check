@@ -104,6 +104,9 @@ export class FakeService {
       ...(this.o.all && { status: this.o.all, category: null, reason: null, suggestions: [] }),
     }));
     if (missing.some((m) => m.need === 'hole')) return { schema: 'pac.check/1', key, step, engine: 'fake', missing, holes, guessed: [], inputs: [], after: [], other_ways: [], report: null, assembly: null };
+    // 认不准、没点名的：找孔未查。点了名的开槽孔：按整圆判不了，也未查
+    const vague = holes.filter((h) => !h.certain);
+    for (const i of items) if (vague.length && i.id === `${step}.holes`) Object.assign(i, { status: 'unchecked', category: null, summary: '未查', reason: '还有孔没点名', details: { holes: vague.filter((h) => h.named).map((h) => ({ hole: `${h.instance}/${h.feature}`, problems: ['这个孔有缺口，没法按整圆判（只有 328°）'] })) } });
     const old = read.steps.find((x: any) => x.id === from);
     const guessed = table.steps.flatMap((x: any) => Object.entries(x.from ?? {}).filter(([k, v]) => v === 'guess' && (k !== 'hold' || x.hold)).map(([k]) => `steps.${x.id}.${k}`));
     return {

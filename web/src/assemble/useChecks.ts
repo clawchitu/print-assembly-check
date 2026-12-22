@@ -17,6 +17,8 @@ export interface Checks {
   stepOf: (n: number) => OutStep | null;
   /** 第 n 步贴死了会撞：留多少空就不撞；none 是都试过了还撞，stopped 是没试完：人叫停的，或者试到一半没查成 */
   airOf: (n: number) => Found | 'none' | 'stopped' | null;
+  /** 第 n 步不查了 */
+  stop: (n: number) => void;
   /** 不试了；再试 */
   stopAir: (n: number) => void;
   tryAir: (n: number) => void;
@@ -71,7 +73,11 @@ export function useChecks(table: Table, parts: (Known & { sample?: boolean })[],
   }
   const c = checker.current;
   const asked = useMemo(() => (c.link === 'off' ? [] : withHeld(table).map((s) => askFor(table, s.n, parts, sent, guessed))), [c, table, parts, sent, guessed]);
+  // 叫停的步记的是人摆的样子：引擎后来又猜出松紧、填上再交，不算人改了，照旧停着
+  const [halted] = useState(() => new Set<string>());
+  const plain = (n: number) => sigOf(askFor(table, n, parts, sent));
   useEffect(() => {
+    if (halted.size) for (const a of asked) if (halted.has(plain(Number(a.step)))) c.skip(a);
     const at = asked.findIndex((a) => Number(a.step) === first);
     const list = at < 0 ? asked : [asked[at], ...asked.filter((_, i) => i !== at)];
     const t = setTimeout(() => c.want(list), CALM);
@@ -121,13 +127,14 @@ export function useChecks(table: Table, parts: (Known & { sample?: boolean })[],
     }
   });
   for (const x of stuck) if (!since.has(x.sig)) since.set(x.sig, Date.now());
-  const states = raw.map((s, i): State => (stuck.some((x) => x.n === i + 1) ? { at: 'busy', since: since.get(sigOf(asked[i]))!, ...(trying && job.n === i + 1 && { trying }) } : s.at === 'done' ? { at: 'done', got: guessedAir(s.got, airGuesses(table, i + 1)) } : s));
+  const states = raw.map((s, i): State => (stuck.some((x) => x.n === i + 1) ? { at: 'busy', since: since.get(sigOf(asked[i]))!, trying: (job.n === i + 1 && trying) || 'queued' } : s.at === 'done' ? { at: 'done', got: guessedAir(s.got, airGuesses(table, i + 1)) } : s));
   return {
     link: c.link,
     of: (n) => (c.link === 'off' ? null : states[n - 1] ?? null),
     stepOf: (n) => asked[n - 1]?.table.steps.at(-1) ?? null,
     airOf: (n) => (asked[n - 1] ? tried.get(sigOf(asked[n - 1])) ?? null : null),
-    again: () => c.again(),
+    again: () => { halted.clear(); c.again(); },
+    stop: (n) => { halted.add(plain(n)); c.skip(asked[n - 1]); },
     stopAir: (n) => { tried.set(sigOf(asked[n - 1]), 'stopped'); redraw(); },
     tryAir: (n) => { tried.delete(sigOf(asked[n - 1])); since.delete(sigOf(asked[n - 1])); redraw(); },
   };

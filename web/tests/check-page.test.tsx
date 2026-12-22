@@ -136,7 +136,10 @@ it('认不准的孔：先问是不是穿过它，图上圈出来，是的再问�
   expect(fake.asked).toHaveLength(n);
   press('压紧不动');
   await until(() => expect(fake.asked.at(-1).table.steps[1]).toMatchObject({ fits: { [`${id(PALM)}/h2`]: 'tight' }, from: { [`fits.${id(PALM)}/h2`]: 'person' } }));
-  await until(() => expect(rail().querySelector('[data-mark]')?.getAttribute('data-mark')).toBe('pass'));
+  // 有缺口的孔判不了：未查，写明要人看、别来回改
+  await until(() => expect(side().textContent).toMatch(/检查程序没法按整圆判 .*怎么改都还是未查/));
+  expect(rail().querySelector('[data-mark]')?.getAttribute('data-mark')).toBe('unchecked');
+  expect(screen.queryByRole('group', { name: /是不是要穿过|要哪一种/ })).toBeNull();
 }, 20000);
 it('认不准的孔说不穿过、不知道：都还是未查，能改口', async () => {
   fake.o = { vague: 'extra', all: 'pass' };
@@ -151,6 +154,23 @@ it('认不准的孔说不穿过、不知道：都还是未查，能改口', asyn
   expect(side().textContent).toContain('不知道是不是穿过它，靠它的没查');
   press('现在答');
   expect(screen.getByRole('group', { name: /是不是要穿过/ })).toBeTruthy();
+}, 20000);
+
+it('查得久能停：停了写未查，再查一次才接着查', async () => {
+  fake.o = { slow: 1500, suggest: null, all: 'pass' };
+  await pinIn();
+  await until(() => expect(fake.asked).toHaveLength(1));
+  press('不查了');
+  expect(side().textContent).toContain('你叫停了，这一步没查');
+  expect(rail().querySelector('[data-mark]')?.getAttribute('data-mark')).toBe('unchecked');
+  await until(() => expect(fake.cancelled).toHaveLength(1));
+  const n = fake.asked.length;
+  await beat(600);
+  expect(fake.asked).toHaveLength(n);
+  fake.o.slow = 0;
+  press('再查一次');
+  await until(() => expect(fake.asked.length).toBe(n + 1));
+  await until(() => expect(side().querySelector('.issue-list, .as-ask-one')).toBeTruthy());
 }, 20000);
 
 it('查的时候接着改：旧的叫停，撤销回到查过的样子马上有结果', async () => {
@@ -191,7 +211,7 @@ it('不等碰撞查完就先问松紧', async () => {
   fake.o = { slow: 60000 };
   await pinIn();
   await until(() => expect(screen.getByRole('group', { name: /要哪一种/ })).toBeTruthy());
-  expect(side().textContent).toContain('正在查这一步');
+  expect(side().textContent).toContain(`正在查 ${PIN}`);
 }, 20000);
 
 it('猜的方向走不通：给一个「改成从这边进」，点了算人选的', async () => {

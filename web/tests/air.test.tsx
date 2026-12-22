@@ -61,15 +61,15 @@ it('扶着件压的步拆成 3a、3b，也认得是第 3 步', () => {
 });
 
 /** clear：这张台面到位后撞不撞 */
-function engine(clear: (at: (id: string) => number, step: string) => boolean, broken = () => false, slow = 0) {
+function engine(clear: (at: (id: string) => number, step: string) => boolean, broken: (n: string, at: (id: string) => number) => boolean = () => false, slow = 0) {
   const jobs = new Map<string, any>();
   vi.stubGlobal('fetch', async (url: string, init: any = {}) => {
     const reply = (x: unknown, status = 200) => new Response(JSON.stringify(x), { status });
     if (init.body) {
       const { table, step: n } = JSON.parse(init.body);
       if (url === '/api/tables') return reply({ steps: { [n ?? table.steps.at(-1).id]: { missing: [], holes: [] } } });
-      if (broken() && jobs.size) return reply({ error: '坏了' }, 400);
       const at = (id: string) => table.instances.find((x: any) => x.id === id).pose[11];
+      if (broken(n, at) && jobs.size) return reply({ error: '坏了' }, 400);
       if (slow) await new Promise((x) => setTimeout(x, slow));
       const ok = clear(at, n);
       const id = `j${jobs.size}`;
@@ -122,6 +122,19 @@ it('退开前面那步，会让中间本来放得进去的一步放不进：这�
   expect(all).toEqual([]);
   cleanup();
   }
+}, 15000);
+it('后面有一步引擎总是退回：不拖累整次试', async () => {
+  engine((at, n) => n !== '3' || at(LINK) > 0.15, (n) => n === '2');
+  const three: Table = { ...two, steps: [...two.steps, step(3, 'i9', [flush('i9', PALM, 'p9')])] };
+  const { all } = bench(three);
+  await until(() => expect(all).toMatchObject([{ f: { step: 1, mm: 0.2 }, n: 3 }]));
+}, 15000);
+it('退开以前查得成、一退开就被退回的步：这种也不要', async () => {
+  engine((at, n) => n !== '3' || at(LINK) > 0.15, (n, at) => n === '2' && at(LINK) > 0.05);
+  const three: Table = { ...two, steps: [...two.steps, step(3, 'i9', [flush('i9', PALM, 'p9')])] };
+  const { all, r } = bench(three);
+  await until(() => expect(r.result.current.airOf(3)).toBe('none'));
+  expect(all).toEqual([]);
 }, 15000);
 it('怎么留都撞的，照旧说装不上，写明试过；没试成的不说试过', async () => {
   const jobs = engine((_, n) => n === '1');
@@ -196,10 +209,47 @@ it('卡上写明是试出来的最小值、不是设计值；拨一下、直接�
   fireEvent.blur(box);
   expect(put!.steps[0].air).toMatchObject({ mm: 0.2, by: 'person' });
 });
+it('两步都要试：后面那步排着队也能叫停，停了照实说撞', async () => {
+  engine((_, n) => n === '1', () => false, 200);
+  const { r, settle } = bench({ ...two, steps: [...two.steps, step(3, 'i9', [flush('i9', LINK, 'p1')])] });
+  await until(() => { expect((r.result.current.of(2) as any).trying).toMatchObject({ of: 5 }); expect((r.result.current.of(3) as any).trying).toBe('queued'); });
+  act(() => r.result.current.stopAir(3));
+  await settle(3);
+  expect(r.result.current.airOf(3)).toBe('stopped');
+  expect((r.result.current.of(3) as any).got.report.items[0].status).toBe('fail');
+  // 前面那步接着试
+  expect((r.result.current.of(2) as any).trying).toMatchObject({ of: 5 });
+}, 15000);
+
+it('试到后面那步时把它撤了：不崩，也不拿别的件的名字顶上', async () => {
+  engine((at, n) => n !== '2' || at(LINK) > 0.05, () => false, 300);
+  const three: Table = { ...two, steps: [...two.steps, step(3, 'i9', [flush('i9', PALM, 'p9')])] };
+  function Page({ t }: { t: Table }) {
+    const c = useChecks(t, parts, 2);
+    const s = c.of(2);
+    return <><i>{s?.at === 'busy' && typeof s.trying === 'object' ? s.trying.step : ''}</i><StepCard table={t} step={t.steps[1]} nameOf={(x) => x} link={c.link} state={s} out={c.stepOf(2)} margin={null} issue={null} onAgain={() => {}} onSay={() => {}} onOpenStep={() => {}} onIssue={() => {}} onAsk={() => {}} /></>;
+  }
+  const { container, rerender } = render(<Page t={three} />);
+  await vi.waitFor(async () => { await act(() => new Promise<void>((x) => setTimeout(x, 20))); expect(container.querySelector('i')!.textContent).toBe('3'); }, { timeout: 9000 });
+  expect(container.textContent).toContain('正在查第 3 步 i9');
+  rerender(<Page t={two} />);
+  expect(container.textContent).toContain('正在试');
+  expect(container.textContent).not.toContain('正在查第 3 步');
+}, 15000);
+
+it('排着队等试的：写明在等，按钮叫停的是试留空', () => {
+  const stop = vi.fn();
+  const { container, getByRole, queryByRole } = render(<StepCard table={two} step={two.steps[1]} nameOf={(x) => x} link="on" state={{ at: 'busy', since: Date.now(), trying: 'queued' }} out={null} margin={null} issue={null} onAgain={() => {}} onStop={() => {}} onStopAir={stop} onSay={() => {}} onOpenStep={() => {}} onIssue={() => {}} onAsk={() => {}} />);
+  expect(container.textContent).toContain('贴死会撞，等着试留一点空');
+  expect(queryByRole('button', { name: '不查了' })).toBeNull();
+  getByRole('button', { name: '不试了' }).click();
+  expect(stop).toHaveBeenCalled();
+});
+
 it('正在试：写第几种、留多少，能叫停', () => {
   const stop = vi.fn();
-  const { container, getByRole } = render(<StepCard table={two} step={two.steps[1]} nameOf={(x) => x} link="on" state={{ at: 'busy', since: Date.now(), trying: { no: 3, of: 10, mm: 0.2 } }} out={null} margin={null} issue={null} onAgain={() => {}} onStopAir={stop} onSay={() => {}} onOpenStep={() => {}} onIssue={() => {}} onAsk={() => {}} />);
-  expect(container.textContent).toContain('在试第 3 种，最多 10 种：留 0.20 mm');
+  const { container, getByRole } = render(<StepCard table={two} step={two.steps[1]} nameOf={(x) => x} link="on" state={{ at: 'busy', since: Date.now(), trying: { no: 3, of: 10, mm: 0.2, step: 1, id: two.steps[0].id } }} out={null} margin={null} issue={null} onAgain={() => {}} onStopAir={stop} onSay={() => {}} onOpenStep={() => {}} onIssue={() => {}} onAsk={() => {}} />);
+  expect(container.textContent).toContain(`在试第 3 种，最多 10 种：留 0.20 mm，正在查第 1 步 ${two.steps[0].id}`);
   getByRole('button', { name: '不试了' }).click();
   expect(stop).toHaveBeenCalled();
 });

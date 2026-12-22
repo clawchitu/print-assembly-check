@@ -19,7 +19,7 @@ import { placed } from '../assemble/pose';
 import { withAir } from '../assemble/air';
 import { type Side, marginOf } from '../assemble/margin';
 import { namesOf } from '../assemble/names';
-import { countText, mm2 } from '../assemble/words';
+import { countText, mm2, mmBelow } from '../assemble/words';
 import type { Finish } from '../model/interim';
 import { type Issue, MARK_LABEL, issuesOf } from '../model/model';
 import type { ScenePart } from '../model/scene';
@@ -274,7 +274,7 @@ function Bench({ list, up, over }: { list: BenchPart[]; up: Parts | null; over: 
       return `${nameOf(s.instance)} 的${f ? namesOf(q, meshOf(s.instance)!, [f]).get(f.id)! : '一处'}`;
     };
     return {
-      marks: (issue.raw.anchors ?? []).map((a) => ({ at: placed(pose, a.at), text: m ? `空 ${mm2(m.now)}，要 ${Number(m.need.toFixed(2))} mm` : a.text, slight: issue.category === 'low_margin' })),
+      marks: (issue.raw.anchors ?? []).map((a) => ({ at: placed(pose, a.at), text: m ? `空 ${mmBelow(m.now, m.need)}，要 ${mm2(m.need)} mm` : a.text, slight: issue.category === 'low_margin' })),
       faces,
       margin: m && { ...m, names: m.sides.map(label) },
     };
@@ -346,7 +346,7 @@ function Bench({ list, up, over }: { list: BenchPart[]; up: Parts | null; over: 
         {!aligning && held && <HeldCard table={table} nameOf={nameOf} onChange={(t) => !live && put(t)} onMore={() => setAligning(held.id)} now={!live && checks.link === 'on' && <HeldNow now={nowOf(steps.length + 1)} why={heldWhy(checks.of(steps.length + 1), nameOf)} />} />}
         {!aligning && !held && shown && <StepCard
           key={shown.n} table={table} step={shown} nameOf={nameOf} link={checks.link} state={checks.of(shown.n)} out={checks.stepOf(shown.n)} onAgain={checks.again}
-          air={checks.airOf(shown.n)} onStopAir={() => checks.stopAir(shown.n)} onTryAir={() => checks.tryAir(shown.n)} onTable={(t) => put(t)} onSay={(said: Said) => put(sayIn(table, shown.n, said))} onOpenStep={setOpen} issue={issue?.id ?? null} margin={where.margin} onIssue={setIssue} onAsk={setAsking}
+          air={checks.airOf(shown.n)} onStopAir={() => checks.stopAir(shown.n)} onStop={() => checks.stop(shown.n)} onTryAir={() => checks.tryAir(shown.n)} onTable={(t) => put(t)} onSay={(said: Said) => put(sayIn(table, shown.n, said))} onOpenStep={setOpen} issue={issue?.id ?? null} margin={where.margin} onIssue={setIssue} onAsk={setAsking}
           onUndo={history.now === table && shown.n === steps.length && history.past.at(-1)?.steps.length === shown.n - 1 ? back : undefined}
         />}
         {!aligning && !held && !shown && (
