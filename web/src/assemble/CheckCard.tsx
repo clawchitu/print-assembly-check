@@ -70,6 +70,7 @@ export function Waiting({ s, table, nameOf, name, guess, onStop, onStopAir }: { 
       </>
     );
   }
+  if (!keyNow()) return <p className="as-verdict"><Busy size={20} /><b>正在取事先查好的结果</b></p>;
   return (
     <>
       <p className="as-verdict"><Busy size={20} /><b>{s.at === 'busy' ? `正在查 ${name}` : '排着队，等前面的查完'}</b></p>

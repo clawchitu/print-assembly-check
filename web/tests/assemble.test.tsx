@@ -829,3 +829,20 @@ it('网站上放自己的零件：不收，直说要装什么，不像坏了', a
   const { container } = render(<App />);
   expect(container.textContent).toMatch(/git clone https:\/\/github.com\/clawchitu\/print-assembly-check.*uv run pac serve/s);
 }, 20000);
+
+it('照着拼的那个件上已经装了别的：「帮我摆好」不扯散，说清楚先撤销哪一件；撤销以后照常', async () => {
+  const c = await open();
+  align('夹爪舵盘（短单臂，不剪）', 'h6', '夹爪舵机 SC09', 's1');
+  fireEvent.click(screen.getByRole('button', { name: /记成一步/ }));
+  await beat();
+  fireEvent.click(screen.getByRole('button', { name: '帮我摆好' }));
+  const guide = () => c.querySelector('.as-guide')!.textContent;
+  expect(guide()).toContain('夹爪舵机 SC09 上已经装了别的，单独搬会散开');
+  expect(c.querySelectorAll('.as-rail li')).toHaveLength(2);
+  fireEvent.click(screen.getByRole('button', { name: '撤销' }));
+  await beat();
+  expect(guide()).not.toContain('已经装了别的');
+  fireEvent.click(screen.getByRole('button', { name: '帮我摆好' }));
+  await beat();
+  expect(guide()).toContain('第 2 步');
+}, 20000);

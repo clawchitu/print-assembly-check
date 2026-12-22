@@ -5,14 +5,15 @@ import path from 'node:path';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import sample from '../public/parts/walle_step14.json';
-import type { Asked, Fit } from '../src/assemble/ask';
-import { GUIDE, nextOf, placeNext } from '../src/assemble/guide';
+import { type Asked, type Fit, backward } from '../src/assemble/ask';
+import { GUIDE, carries, nextOf, placeNext } from '../src/assemble/guide';
 import { type Kept, type KeptOne, guessedIn, keyOf } from '../src/assemble/kept';
 import { firstTry, spread } from '../src/assemble/layout';
 import { fullText, brief } from '../src/assemble/outcome';
 import { HERE, moved } from '../src/assemble/pose';
 import { takeKey } from '../src/assemble/service';
-import { type Table, pieceOf, say, setPose, tableOf } from '../src/assemble/table';
+import { snapTo } from '../src/assemble/near';
+import { type Table, pieceOf, record, say, setPose, tableOf } from '../src/assemble/table';
 import { useChecks } from '../src/assemble/useChecks';
 
 const FILE = path.join(import.meta.dirname, '../public/parts/walle_step14.checks.json');
@@ -23,6 +24,8 @@ const upTo = (n: number, t = start()): Table => {
   while (t.steps.length < n) t = placeNext(t, nextOf(t)!)!;
   return t;
 };
+/** 反过来再反回来：方向没变，变成人定的 */
+const twice = (t: Table, n: number): Table => [0, 0].reduce((x) => say(x, n, { dir: backward(x, x.steps[n - 1]) }), t);
 const PIN = 5, LINK = 4;
 const FITS: Fit[] = ['tight', 'slip', 'loose', 'self_tap', 'heat_set'];
 const holes = (a?: Fit, b?: Fit) => ({ fits: { ...(a && { 'i1/h2': a }), ...(b && { 'i1/h5': b }) } });
@@ -72,7 +75,25 @@ it.skipIf(process.env.PAC_SERVE)('没有检查程序：照着拼的每一步都�
   const other = await settle(off);
   expect(other.of(PIN)!.at).toBe('unkept');
   expect(other.of(LINK)!.at).toBe('done');
+  cleanup();
+  // 同一个方向，猜的进不去是没查，人定的进不去就是装不上
+  const link = upTo(LINK);
+  const path = (x: any) => x.got.report.items.find((i: any) => i.id === '4.path').status;
+  expect(path((await settle(link)).of(LINK))).toBe('unchecked');
+  cleanup();
+  expect(path((await settle(twice(link, LINK))).of(LINK))).toBe('fail');
 }, 60000);
+
+it('照着拼的那个件上已经装了别的：不单独搬，不会扯散', () => {
+  const horn = GUIDE[1];
+  let t = start();
+  const at = (id: string, f: string) => pieceOf(t, id).features.features.find((x: any) => x.id === f)!;
+  t = record(snapTo(t, 'i3', at('i3', 'h6') as any, { instance: 'i2', feature: at('i2', 's1') as any, side: 0 }, true));
+  expect(t.steps.map((s) => s.id)).toEqual([horn.id]);
+  expect(nextOf(t)!.id).toBe('i2');
+  expect(carries(t, nextOf(t)!)).toBe(true);
+  expect(placeNext(t, nextOf(t)!)).toBeNull();
+});
 
 it.runIf(process.env.PAC_SERVE)('重新查一遍，写文件', async () => {
   const at = new URL(process.env.PAC_SERVE!);
@@ -116,16 +137,19 @@ it.runIf(process.env.PAC_SERVE)('重新查一遍，写文件', async () => {
   const t = upTo(GUIDE.length);
   const c = await settle(t);
   await settle(say(t, PIN, holes('tight', 'tight')));
-  again = false;
   const ways = (c.of(LINK) as any).got.other_ways as { dir: [number, number, number] }[];
   cleanup();
   const tries: Table[] = [
     say(t, 1, { snug: ['i1'] }), say(t, 3, { snug: ['i3'] }),
+    ...[1, 2, 3, LINK].map((n) => twice(t, n)),
     ...ways.flatMap((w) => [say(t, LINK, { dir: w.dir }), say(t, LINK, { dir: w.dir, snug: ['i6'] })]),
-    ...[undefined, ...FITS].flatMap((a) => [undefined, ...FITS].map((b) => say(t, PIN, holes(a, b)))),
+    ...FITS.map((a) => say(t, PIN, holes(a, a))),
   ];
-  for (const x of tries) {
-    await settle(x);
+  // 两个孔各种松紧的搭配太多，引擎的测试只再查两个一样的
+  const more = [undefined, ...FITS].flatMap((a) => [undefined, ...FITS].map((b) => say(t, PIN, holes(a, b))));
+  for (const x of [...tries, null, ...more]) {
+    if (x) await settle(x);
+    else again = false;
     cleanup();
   }
   // 前面几步都改过，销那一步的结论不变

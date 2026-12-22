@@ -31,7 +31,7 @@ import { Icon } from '../ui/icons';
 import { go, homePath, setupPath } from '../route';
 import { Notice } from './Notice';
 import { AddMore, OwnNeeds, Start, useDrop } from '../assemble/PartsIn';
-import { GUIDE, nextOf, placeNext } from '../assemble/guide';
+import { GUIDE, carries, nextOf, placeNext } from '../assemble/guide';
 import { keyNow } from '../assemble/service';
 import { type BenchPart, type Parts, loadMesh, useParts } from '../assemble/useParts';
 import './assemble.css';
@@ -149,9 +149,15 @@ function Bench({ list, up, over, wants }: { list: BenchPart[]; up: Parts | null;
   // 样例才有得照着拼
   const guide = parts.every((p) => p.sample) ? nextOf(table) : null;
   const guided = parts.every((p) => p.sample) && steps.length > 0 && !guide;
+  /** 「帮我摆好」摆不上去的那张台面，改了就不算了 */
+  const [stuck, setStuck] = useState<{ on: Table; why: string } | null>(null);
   const doNext = () => {
     const t = guide && placeNext(table, guide);
-    if (!t) return setSay('前面的件不在原来的地方，这一步摆不上去');
+    if (!t) {
+      const why = guide && carries(table, guide) ? `${nameOf(guide.id)} 上已经装了别的，单独搬会散开。先撤销到装那一件以前` : '前面的件不在原来的地方，这一步摆不上去。先撤销几步，或者自己拖';
+      setStuck({ on: table, why });
+      return setSay(why);
+    }
     put(t, `第 ${t.steps.length} 步：${guide.say}`);
     setOpen(t.steps.length);
     pick(null);
@@ -377,7 +383,7 @@ function Bench({ list, up, over, wants }: { list: BenchPart[]; up: Parts | null;
 
       {geometry && !live && !aligning && (guide ? (
         <div className="card as-guide" role="group" aria-label="照着拼">
-          <p><span className="muted">照着拼，第 {GUIDE.indexOf(guide) + 1} 步，共 {GUIDE.length} 步</span><b>{guide.say}</b></p>
+          <p><span className="muted">照着拼，第 {GUIDE.indexOf(guide) + 1} 步，共 {GUIDE.length} 步</span><b>{guide.say}</b>{stuck?.on === table && <span className="small">{stuck.why}</span>}</p>
           <button className="btn solid" onClick={doNext}>帮我摆好</button>
         </div>
       ) : guided && !held && (

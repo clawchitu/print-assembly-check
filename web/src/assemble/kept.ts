@@ -21,14 +21,14 @@ const GRID = 1e-3;
 const round = (x: number) => Math.round(x / GRID) + 0;
 /**
  * 台面 → 用来找的那串字。前面几步从哪边进、靠谁定位只管它们自己的结论，不影响这一步，不算进去（存的时候核过）。
- * 猜的还是人定的也不算：查出来一样，猜了几处另外数
+ * 猜的还是人定的要算：猜的方向进不去是未查，人定的进不去是装不上
  */
 export function keyOf({ table, step }: Asked): string {
   const at = table.steps.findIndex((s) => s.id === step);
   return JSON.stringify({
     pieces: table.instances.map((i) => [i.id, i.file.slice(0, 16), i.kind, i.pose.map(round)]).sort((a, b) => (a[0]! < b[0]! ? -1 : 1)),
-    steps: table.steps.slice(0, at + 1).map(({ from: _, way, located_by, fits, ...s }, i) => ({
-      ...s, fits: fits && Object.entries(fits).sort(([a], [b]) => (a < b ? -1 : 1)),
+    steps: table.steps.slice(0, at + 1).map(({ from, way, located_by, fits, ...s }, i) => ({
+      ...s, from: Object.entries(from).filter(([k]) => i === at || (k !== 'way' && k !== 'located_by')).sort(([a], [b]) => (a < b ? -1 : 1)), fits: fits && Object.entries(fits).sort(([a], [b]) => (a < b ? -1 : 1)),
       ...(i === at && { way: way?.dir.map(round), located_by: [...(located_by ?? [])].sort() }),
     })),
   });

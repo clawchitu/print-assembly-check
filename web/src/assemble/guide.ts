@@ -4,7 +4,7 @@ import { type Round, featureOf } from './features';
 import { depthOf, find } from './mate';
 import { setDepth, snapTo } from './near';
 import { HERE } from './pose';
-import { type Table, letGo, record, snapMore } from './table';
+import { type Table, groupOf, letGo, record, snapMore } from './table';
 
 type At = [mine: string, to: string, feature: string];
 export interface GuideStep {
@@ -28,14 +28,17 @@ export const GUIDE: GuideStep[] = [
 /** 下一步该拼谁；都拼了就是 null。中间插了别的件也照样往下说 */
 export const nextOf = (t: Table): GuideStep | null => GUIDE.find((g) => !t.steps.some((s) => s.id === g.id)) ?? null;
 
-/** 照设计摆好、记成一步。前面的件被人挪走了、对不上，就是 null */
+/** 它身上已经装了别的：单独搬会把那些扯下来 */
+export const carries = (t: Table, g: GuideStep) => groupOf(t, g.id).length > 1;
+
+/** 照设计摆好、记成一步。前面的件被人挪走了、对不上，它身上已经装了别的，就是 null */
 export function placeNext(t: Table, g: GuideStep): Table | null {
   if (t.steps.some((s) => s.id === g.id)) return null;
   const from = t.held ? letGo(t) : t;
   // 装在一起的那一摊要是挪过，照着它现在的位置摆
   const base = from.pieces.find((p) => p.id === g.first[1]);
   const me = from.pieces.find((p) => p.id === g.id);
-  if (!base || !me) return null;
+  if (!base || !me || carries(from, g)) return null;
   const [mine, to, feature] = g.first;
   const own = featureOf(me.features, mine)!;
   const other = find(from.pieces, { instance: to, feature });
