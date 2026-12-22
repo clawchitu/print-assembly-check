@@ -44,8 +44,8 @@ export interface Label {
 export interface SceneSpec {
   parts: ScenePart[];
   labels: Label[];
-  /** 这一步的销轴，切面过它 */
-  axis: { point: Vec3; dir: Vec3 } | null;
+  /** 切面过这根轴线。of：是谁的（销、螺丝、铜螺母），说不出就没有 */
+  axis: { point: Vec3; dir: Vec3; of?: string } | null;
   /** 切面离开销轴、朝镜头让了多少毫米，让标出来的地方露得出来 */
   out: number;
   /** 该画却没有模型的件 */
@@ -195,6 +195,9 @@ export function wholeScene(m: Model): SceneSpec {
   return { parts, labels: [], axis: null, out: 0, missing: end.filter((p) => !meshes[p]).map((p) => partLabel(m.bundle, p)), frame: [] };
 }
 
+/** 画面的说明：和引擎剖面图的标题一个说法 */
+export const cutText = ({ axis, out }: SceneSpec) => (out ? '，剖开到标出来的地方' : `，沿${axis?.of ? `${axis.of}的` : ''}轴线剖开`);
+
 const centerOf = (m: Model, part?: string): Vec3 | null => {
   const box = part === undefined ? undefined : m.bundle.meshes[part]?.box;
   return box ? mid(box[0], box[1]) : null;
@@ -207,8 +210,9 @@ function axisOf(m: Model, action: Action, actions: Action[], whole: Issue[]): Sc
     const point = whole[0].raw.anchors?.[0]?.at ?? centerOf(m, partsOf(m, whole[0])[0]);
     return point ? { point, dir: wayOf(raw)?.dir ?? [0, 0, 1] } : null;
   }
-  const axis = raw.axis ?? (raw.port && { point: raw.port.point, dir: raw.port.dir }) ?? actions.find((a) => a.n > action.n && a.raw.axis)?.raw.axis ?? actions.findLast((a) => a.raw.axis)?.raw.axis;
-  if (axis) return axis;
+  if (!raw.axis && raw.port) return { point: raw.port.point, dir: raw.port.dir };
+  const by = raw.axis ? raw : (actions.find((a) => a.n > action.n && a.raw.axis) ?? actions.findLast((a) => a.raw.axis))?.raw;
+  if (by?.axis) return { ...by.axis, ...(by.action === 'insert' && { of: fastenerOf(m.bundle.assembly, by) ?? '销' }) };
   const point = centerOf(m, raw.part ?? (raw.sub && lotBase(m.bundle.assembly, raw.sub)) ?? undefined);
   return point && raw.path ? { point, dir: raw.path.dir } : null;
 }

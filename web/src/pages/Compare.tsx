@@ -1,7 +1,7 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type Comparison, GROUPS, GROUP_LABEL, type Pair, type RawCompare, type Reason, compareCoverage, coverageShort, goneSteps, incomparable, otherStep, pairText, readCompare, sameStep, versionName } from '../model/compare';
 import { type Issue, type Mark, type Model, failText, markOf, slight, spaced, worst, unseenActions } from '../model/model';
-import { buildScene } from '../model/scene';
+import { buildScene, cutText } from '../model/scene';
 import { agreedShort, agreedText } from '../model/requirements';
 import { sameWords } from '../model/unchecked';
 import { headline, tally } from '../model/verdict';
@@ -163,7 +163,7 @@ function Both({ result, left, right, issueId, issueFooter }: Props & { result: C
           closeUp={narrow ? 1.9 : 1}
           still={two && linked && s !== lead}
           onReady={ready[s]}
-          label={`${versionName(m, s)} 第 ${stepOf(s)} 步的 3D 画面${section ? '，沿销轴剖开' : ''}`}
+          label={`${versionName(m, s)} 第 ${stepOf(s)} 步的 3D 画面${section ? cutText(scene) : ''}`}
         />
         {!scene.parts.length && (
           <div className="stage-empty muted" style={insets}><p>{spaced(versionName(m, s))}{stepOf(s) ? '这一步没有模型' : '没有这一步'}。</p></div>
