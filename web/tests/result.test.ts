@@ -247,7 +247,7 @@ describe('舵机托不托得住、线够不够长', () => {
     const items = (wire: string) => ({ ...good.checked, complete: true, items: [...base, pull('elbow', 'pass', 0.3), cable('pass', { wire, needs: 175.4 } as object), ...never] }) as MotionReport;
     const t = say(items('own-1'), good.motion, { ...b, fill: true });
     expect(t).toMatchObject({ mark: 'unchecked', head: '没查完', why: '整段不碰', how: '要证明够长，在装配包里写走线' });
-    expect(t.bad.at(-1)).toEqual({ mark: 'unchecked', text: '肩线够不够长说不准：最长的一刻至少要 176 mm' });
+    expect(t.bad.at(-1)).toEqual({ mark: 'unchecked', text: '肩线够不够长说不准：最长的一刻至少要 176 mm，网页上点的走线不够细' });
     expect(t.items.find((i) => i.id === 'motion.wire.shoulder')).toMatchObject({ status: 'unchecked', summary: expect.stringMatching(/^未查/) });
     expect(say(items('shoulder'), good.motion, { ...b, fill: true })).toMatchObject({ mark: 'pass', why: expect.stringContaining('线够长') });
   });
