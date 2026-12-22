@@ -534,6 +534,20 @@ def test_round_corner_that_is_read_the_wrong_way_round(tmp_path, turn, tip):
             geom.load_step(f)
 
 
+def test_round_corner_read_the_wrong_way_round_with_blocks_on_both_sides(tmp_path):
+    """The blocks cut into the ball from both sides, and what is read reaches all the way round, like a whole ball."""
+    rod = bd.sweep(bd.Plane((0, 0, 0), z_dir=(1, 0, 0)) * bd.Circle(2), path=bd.Polyline((0, 0, 0), (10, 0, 0), (10, 25, 0)), transition=bd.Transition.ROUND)
+    rod = rod + bd.Pos(12, 0, 1) * bd.Box(2, 2, 2) + bd.Pos(10, -2, -1) * bd.Box(2, 2, 2)
+    f = tmp_path / "s.step"
+    bd.export_step(rod, str(f))
+    if bd.import_step(str(f)).volume == pytest.approx(rod.volume, rel=1e-6):
+        assert geom.load_step(f).volume == pytest.approx(rod.volume, rel=1e-6)
+    else:
+        assert rod.volume - bd.import_step(str(f)).volume == pytest.approx(4 / 3 * math.pi * 8, rel=1e-3)
+        with pytest.raises(ValueError, match="wrong way round"):
+            geom.load_step(f)
+
+
 @pytest.mark.parametrize("arc, used", [(90, True), (180, True), (270, False), (360, True)])
 def test_turned_part_with_both_tips(tmp_path, arc, used):
     """An egg, or a slice of it: with more than half a turn it looks like the wrong side of a corner."""

@@ -96,13 +96,16 @@ def fault_of(solid: bd.Solid) -> str:
 def misread(solid: bd.Solid) -> str:
     """Where a swept rod turns a round corner, its face is a slice of a ball drawn as a surface of revolution. The kernel
     writes it as it is, but at some corners reads the rest of the ball instead: a ball of material is missing, in a solid
-    that is sound otherwise. Such a rest is more than half a turn, and what the corner needs never is; a part that was
-    really made with more than half a turn looks the same, so nobody can say."""
+    that is sound otherwise. Such a rest is more than half a turn, and what the corner needs never is. With material added
+    on both sides of the corner it can reach all the way round, but unlike a full turn it does not close on itself: no
+    edge of it is a seam. A part that was really made with more than half a turn looks the same, so nobody can say."""
     for f in solid.faces():
         if f.geom_type != bd.GeomType.REVOLUTION:
             continue
         u0, u1, _, _ = BRepTools.UVBounds_s(f.wrapped)
-        if math.pi + 1e-3 < u1 - u0 < 2 * math.pi - 1e-3 and sum(BRep_Tool.Degenerated_s(e.wrapped) for w in f.wires() for e in w.edges()) >= 2:
+        edges = [e.wrapped for w in f.wires() for e in w.edges()]
+        tips = [BRep_Tool.Degenerated_s(e) for e in edges]
+        if u1 - u0 > math.pi + 1e-3 and sum(tips) >= 2 and not any(BRep_Tool.IsClosed_s(e, f.wrapped) for e, t in zip(edges, tips) if not t):
             return "a round corner may have been read the wrong way round"
     return ""
 
