@@ -3,7 +3,7 @@
 import type { Mark } from '../model/model';
 import type { Pose, Vec3 } from '../model/types';
 import { type Angles, type Joint, type Leg, type Motion, type Row, driven, legsOf, nameOf } from './motion';
-import { strainOf } from './strain';
+import { holds, strainOf } from './strain';
 
 export interface CheckedItem {
   id: string;
@@ -115,7 +115,7 @@ function depth(js: Joint[], part: string): number {
 /** 只差一个数、查过不碰的那一段，拿来当办法。是查过的才说 */
 function betterThan(m: Motion, { joints, motions }: Bundle, hit: Hit): { text: string; motion: Motion } | null {
   for (const { motion, checked } of motions) {
-    if (!same(m.start, motion.start) || m.rows.length !== motion.rows.length || checked.items.find((i) => i.id === 'motion.clear')?.status !== 'pass') continue;
+    if (JSON.stringify(m.load) !== JSON.stringify(motion.load) || !same(m.start, motion.start) || m.rows.length !== motion.rows.length || checked.items.find((i) => i.id === 'motion.clear')?.status !== 'pass') continue;
     const other = m.rows.flatMap((r, i) => (same(r.to, motion.rows[i].to) ? [] : [i]));
     const [mine, theirs] = [m.rows[hit.row - 1]?.to, motion.rows[hit.row - 1]?.to];
     if (other.join() !== `${hit.row - 1}` || typeof mine !== 'object' || typeof theirs !== 'object') continue;
@@ -163,21 +163,21 @@ function told(m: Motion, legs: Leg[], b: Bundle, checked: MotionReport | null, n
   const get = (id: string) => items.find((i) => i.id === `motion.${id}`);
   const label = (p: string) => b.parts[p]?.label ?? p;
   const jointName = (id: string) => nameOf(b.joints.find((j) => j.id === id)!);
-  const s = strainOf(items, b.joints, b.loose);
+  const s = strainOf(items, b.joints, b.loose, holds(m.load));
   /** 库里就没写的，人补不了：单说一行，不算进「还有几项」 */
   const blank = [['travel', '行程'], ['speed', '转速']].filter(([id]) => { const i = get(id); return i?.status === 'unchecked' && /没写/.test(i.summary); });
   const gears = items.filter((i) => i.id.startsWith('motion.gear.') && i.status === 'unchecked' && /还不会查/.test(i.summary));
-  for (const id of [...blank.map(([id]) => `motion.${id}`), ...gears.map((i) => i.id)]) s.quiet.add(id);
+  for (const i of [...blank.flatMap(([id]) => get(id) ?? []), ...gears]) s.quiet.add(i);
   const noNumbers = blank.length ? [{ mark: 'unchecked' as const, text: `舵机资料里没写${blank.map(([, w]) => w).join('和')}，${blank.length > 1 ? '这两项' : '这一项'}查不了` }] : [];
   const never = [...(s.never ? [s.never] : []), ...(gears.length ? ['转起来齿和齿碰不碰'] : [])].join('、');
-  const un = items.filter((i) => i.status === 'unchecked' && !s.quiet.has(i.id)).length;
+  const un = items.filter((i) => i.status === 'unchecked' && !s.quiet.has(i)).length;
   const [clear, over, near] = [get('clear'), get('limits')?.details.over?.[0], get('gap')?.details.near?.[0]];
   const left = un ? `还有 ${un} 项没查` : '';
   /** 顶上没说到的不行，一项一句。同一对件碰上带出来的「空隙小」不另说，说下一对 */
   const others = (but: string, pair?: string[]) => items.filter((i) => i.status === 'fail' && i.id !== `motion.${but}` && !/^motion\.(torque|wire)\b/.test(i.id))
     .flatMap((i) => { const at = i.id === 'motion.gap' && near ? get('gap')!.details.near!.find((x) => !pair || !x.parts.every((p) => pair.includes(p))) ?? null : undefined; return at === null ? [] : [{ i, at }]; })
     .map(({ i, at }) => ({ mark: itemMark(i), text: at ? `空隙小：${label(at.parts[0])}离${label(at.parts[1])}只有 ${at.apart.toFixed(2)} mm` : ({ 'motion.travel': '舵机转不到', 'motion.speed': '舵机跟不上', 'motion.limits': '转过头', 'motion.clear': '会碰' }[i.id] ?? `${i.title}：不行`) }))
-    .concat(s.fails.filter((f) => f.head !== but).map(({ mark, text }) => ({ mark, text }))).concat(noNumbers);
+    .concat(s.fails.filter((f) => f.head !== but).map(({ mark, text }) => ({ mark, text }))).concat(s.most?.mark === 'unchecked' ? [s.most] : []).concat(noNumbers);
   const also = (...all: string[]) => all.filter(Boolean).join('，');
   const raw = clear?.details.hits?.[0];
   const where = (row: number, angles: Angles) => {
@@ -237,7 +237,7 @@ function told(m: Motion, legs: Leg[], b: Bundle, checked: MotionReport | null, n
   if (clear?.status === 'pass') {
     const bad = s.most ? [s.most] : [];
     const held = s.holding ? '；手上拿的东西碰不碰没查' : '';
-    if (checked.complete && !held && items.every((i) => i.status === 'pass' || s.spare.has(i.id))) return { ...none, mark: 'pass', word: '全程不碰', head: '全程不碰', why: s.good.length ? `整段 ${sec(total)} 秒不碰；${s.good.join('，')}` : `整段 ${sec(total)} 秒都查了`, how: '', bad, open: '', segs: allClear, rows: passed, items, ...extra };
+    if (checked.complete && !held && items.every((i) => i.status === 'pass' || s.spare.has(i))) return { ...none, mark: 'pass', word: '全程不碰', head: '全程不碰', why: s.good.length ? `整段 ${sec(total)} 秒不碰；${s.good.join('，')}` : `整段 ${sec(total)} 秒不碰`, how: '', bad, open: '', segs: allClear, rows: passed, items, ...extra };
     const how = s.lacks.length ? `补上${s.lacks.slice(0, 3).join('、')}${s.lacks.length > 3 ? `等 ${s.lacks.length} 样` : ''}，写进装配包再查` : left && !bad.length && !noNumbers.length ? '点开看是哪几项' : '';
     return { ...none, mark: 'unchecked', word: '没查完', head: '没查完', why: ['整段不碰', left].filter(Boolean).join('；') + held, how, bad: [...bad, ...noNumbers], segs: allClear, rows: passed, items, ...extra };
   }
@@ -246,10 +246,10 @@ function told(m: Motion, legs: Leg[], b: Bundle, checked: MotionReport | null, n
   const known: Pick<Told, 'why' | 'how' | 'fix'> | null = lost?.length ? { why: `${few(lost.map(label))}挨着会动的件，没说跟谁走`, how: '说清跟着谁，或者不动', fix: { ask: lost } }
     : torn?.length ? ((j) => ({ why: `${j ? `${nameOf(j)}跟着${jointName(j.follows!.joint)}转，` : ''}转起来${label(torn[0][0])}和${label(torn[0][1])}的销和孔对不上`, how: '多半是「转多少」填错了，换个方向试试', fix: j ? { joint: j.id } : null }))(torn[0].flatMap((p) => b.joints.filter((x) => x.follows && x.moves.includes(p)))[0])
     : until !== undefined && clear!.details.unknowns?.length === 1 ? { why: until ? `只查完前 ${sec(until)} 秒，时间到了` : '第一行还没查完，时间就到了', how: '再查一次，或者把动作分成两段', fix: null } : null;
-  if (known) return { ...none, mark: 'unchecked', word: '没查完', head: '没查完', ...known, why: `${known.why}${clear!.details.unknowns!.length > 1 ? `；没查清的还有 ${clear!.details.unknowns!.length - 1} 处` : ''}`, bad: tight ? others('clear') : [], open: left, spot: tight ? { t: near.seconds, mark: 'low_margin' } : null, items, ...extra };
+  if (known) return { ...none, mark: 'unchecked', word: '没查完', head: '没查完', ...known, why: `${known.why}${clear!.details.unknowns!.length > 1 ? `；没查清的还有 ${clear!.details.unknowns!.length - 1} 处` : ''}`, bad: others('clear'), open: left, spot: tight ? { t: near.seconds, mark: 'low_margin' } : null, items, ...extra };
   const [first, ...rest] = clear?.details.unknowns?.length ? clear.details.unknowns : [(clear?.summary ?? '碰不碰没有结果').replace(/^未查：/, '')];
   const rough = clear?.details.rough?.[0];
-  return { ...none, mark: 'unchecked', word: '没查完', head: '没查完', why: `${first}${rest.length ? `；没查清的还有 ${rest.length} 处` : ''}`, how: checked.complete ? '点开看是哪几项' : '再查一次，或者把动作分成两段', bad: tight ? others('clear') : [], open: left, spot: rough ? { t: rough.seconds, mark: 'unchecked' } : tight ? { t: near.seconds, mark: 'low_margin' } : null, items, ...extra };
+  return { ...none, mark: 'unchecked', word: '没查完', head: '没查完', why: `${first}${rest.length ? `；没查清的还有 ${rest.length} 处` : ''}`, how: checked.complete ? '点开看是哪几项' : '再查一次，或者把动作分成两段', bad: others('clear'), open: left, spot: rough ? { t: rough.seconds, mark: 'unchecked' } : tight ? { t: near.seconds, mark: 'low_margin' } : null, items, ...extra };
 }
 
 /** 细节里的一行用什么记号 */
