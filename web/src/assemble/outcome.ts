@@ -65,7 +65,8 @@ function humanly({ report, assembly, holes }: Checked): Pick<Checked, 'report' |
   const ids = new RegExp(`（(${Object.keys(assembly!.parts).map(esc).join('|')})）`, 'g');
   const bare = new RegExp(`(?<![\\w/.-])(${Object.keys(assembly!.parts).filter((k) => /^(?:i|own-)\d+$/.test(k)).map(esc).join('|') || '(?!)'})(?![\\w/.-])`, 'g');
   const say = (s: string) => (find ? s.replace(find, (k) => put.get(k)!) : s).replace(/（-?[\d.]+(?:, ?-?[\d.]+){2}）\s*方向/g, '另一个方向').replace(/[+−-][XYZ] ?方向/g, '另一个方向')
-    .replace(/要在 through 里补上，不然/, '还没点名，').replace(/在说明里写进 located_by（[^（）]*）/g, '点下面「和它之间的空不判」').replace(ids, (_, id: string) => `（${label(id)}）`).replace(bare, label);
+    .replace(/要在 through 里补上，不然/, '还没点名，').replace(/在说明里写进 located_by（[^（）]*）/g, '点下面「和它之间的空不判」')
+    .replace(/写明靠 .+? 定位；是两个齿轮的齿咬在一起的，写明它们是一对/g, '点下面「和它之间的空不判」；两个齿轮咬在一起的也这样点').replace(ids, (_, id: string) => `（${label(id)}）`).replace(bare, label);
   // 只换给人看的字段，编号、件号留着：页面要靠它们对
   const TEXT = new Set(['title', 'summary', 'reason', 'text', 'conclusion', 'unknowns', 'label', 'headline', 'message']);
   const walk = (x: any, text = false): any =>
