@@ -83,7 +83,9 @@ const roomy = (t: Table, s: Step) => {
   const holes = s.mates.filter((m) => m.mine === mine.id).flatMap((m) => find(t.pieces, m.to) ?? []);
   if (!isRound(mine) || !holes.length || !holes.every((h) => isRound(h) && h.drawn_diameter / 2 - widest(t, s, mine) > WIDER)) return false;
   // 从大孔里穿过去、又进了底下的小孔，还是压进去
-  return !throughOf(t, s, [], s.said?.dir ? turned(baseOf(t, s), s.said.dir) : guessWay(t, s)).length;
+  const under = passing(t, s, [], s.said?.dir ? turned(baseOf(t, s), s.said.dir) : guessWay(t, s));
+  // 认不准的也算：猜成放上去，就没人问它了
+  return !under.through.length && !under.vague.length;
 };
 /** 这根轴线上最粗的地方，半径：螺丝算上头 */
 const widest = (t: Table, s: Step, mine: Round) => Math.max(...pieceOf(t, s.id).features.features.flatMap((f) => (isRound(f) && f.kind === 'shaft' && f.line === mine.line ? [f.drawn_diameter] : []))) / 2;

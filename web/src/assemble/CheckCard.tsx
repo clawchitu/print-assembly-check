@@ -187,6 +187,7 @@ export function Question({ need: all, holes, table, step, nameOf, onSay, onAsk }
     onSay({ fits, holes: more });
   };
   const doubts = (k: string) => featureOf(pieceOf(table, spotIn(k).instance).features, spotIn(k).feature)?.doubts.map((d) => d.text).join('；');
+  const why = (k: string) => `这个孔检查程序认不准${doubts(k) && `：${doubts(k)}`}。`;
   const later = open.length > 1 && `后面还有 ${open.length - 1} 个孔要问。`;
   return (
     <div className="as-ask-one">
@@ -194,13 +195,13 @@ export function Question({ need: all, holes, table, step, nameOf, onSay, onAsk }
         <fieldset>
           <legend><b>{name}</b> 是不是要穿过 <b>{holeName(at)}</b>？图上亮着的就是它。</legend>
           <div><button className="btn" onClick={() => pass('yes')}>是，要穿过</button><button className="btn" onClick={() => pass('no')}>不穿过</button><button className="btn" onClick={() => pass('unknown')}>不知道</button></div>
-          <p className="small muted">这个孔检查程序认不准{doubts(at) && `：${doubts(at)}`}。没答就是未查；说了要穿过，就按它该是个完整的孔来查。{later}</p>
+          <p className="small muted">{why(at)}没答就是未查；说了要穿过，就按它该是个完整的孔来查。{later}</p>
         </fieldset>
       ) : (
         <fieldset>
           <legend><b>{name}</b> 在 <b>{holeName(at)}</b> 里，要哪一种？</legend>
           <div>{choices(name).map((f) => <button key={f} className="btn" onClick={() => say(f)}>{FIT[f]}</button>)}<button className="btn" onClick={() => say('unknown')}>{FIT.unknown}</button></div>
-          <p className="small muted">画得多大看得出来，想要紧还是松只有你知道。没答的，靠它的几项就是未查。{later}</p>
+          <p className="small muted">{featureOf(pieceOf(table, spotIn(at).instance).features, spotIn(at).feature)?.certain === false && `${why(at)}按它该是个完整的孔来查。`}画得多大看得出来，想要紧还是松只有你知道。没答的，靠它的几项就是未查。{later}</p>
         </fieldset>
       ))}
       {asked.filter((k) => !open.includes(k)).map((k) => (
@@ -210,7 +211,7 @@ export function Question({ need: all, holes, table, step, nameOf, onSay, onAsk }
     </div>
   );
   function answered(k: string): string {
-    if (vague.has(k) && passes[k] === 'no') return `你说不穿过 ${holeName(k)}。${must.has(k) ? '那就没有孔能查，这一步还是未查' : '检查程序认不准它，这一步还是未查'}`;
+    if (vague.has(k) && passes[k] === 'no') return `你说不穿过 ${holeName(k)}。检查程序认不准它，这一步还是未查`;
     if (vague.has(k) && passes[k] === 'unknown') return `${holeName(k)}：不知道是不是穿过它，${must.has(k) ? '这一步没查' : '靠它的没查'}`;
     const v = said[k];
     return v && v !== 'unknown' ? `${holeName(k)}：你说${FIT[v]}，检查程序没把它算进去，靠它的没查` : `${holeName(k)}：不知道要紧还是松，靠它的没查`;
