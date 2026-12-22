@@ -83,6 +83,8 @@ def requirements(pkg: Package) -> dict[str, dict | list | None]:
         for n, row in rows.items():
             out[f"{table}.{n}"] = {k: v if isinstance(v, bool) else _dim(v, f"{table}.{n}.{k}") for k, v in row.items() if k not in ("label", "note") and k not in MOVES}
     out |= {k: pkg.data[k] for k in ("gears", "stackups") if k in pkg.data}
+    if pkg.fixed:
+        out["fixed"] = sorted(pkg.fixed)
     for j in pkg.joints:            # as read: neither its name nor the order things are written in is asked for
         out[f"joints.{j.id}"] = {"axis": {"point": list(j.point), "dir": list(j.dir)}, "base": j.base, "moves": sorted(j.moves), "drawn": j.drawn, "limits": j.limits and list(j.limits),
                                  "servo": j.servo, "follows": j.follows and {"joint": j.follows[0], "ratio": j.follows[1]}}

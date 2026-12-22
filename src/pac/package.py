@@ -192,6 +192,7 @@ class Package:
     sizes: dict[str, Any] = field(default_factory=dict)             # {part: sizes.Sizes}, filled as they are asked for
     joints: list[joints.Joint] = field(default_factory=list)        # the one nearer to the base first
     poses: dict[str, dict[str, float]] = field(default_factory=dict)
+    fixed: list[str] = field(default_factory=list)      # said to stand still, for parts that only touch what moves
     plan: list[dict] | None = None  # every step of the whole assembly; None = the description does not say
 
     def plan_step(self, action: str) -> str:
@@ -659,7 +660,7 @@ def _parse(root: Path, data: dict) -> Package:
     if data.get("units") != "mm":
         raise PackageError('assembly.json units must be "mm"')
     _known_keys(data, {"schema", "name", "units", "frame", "source", "parts", "standard_parts", "tools", "holes",
-                       "fit_rules", "steps", "notes"} | ({"plan", "version", "patterns", "rules", "gears", "stackups", "guessed", "joints", "poses"} if new else set()), "assembly.json")
+                       "fit_rules", "steps", "notes"} | ({"plan", "version", "patterns", "rules", "gears", "stackups", "guessed", "joints", "poses", "fixed"} if new else set()), "assembly.json")
     _check_version(data.get("version"))
     if not isinstance(data.get("guessed", []), list) or not all(isinstance(g, str) for g in data.get("guessed", [])):
         raise PackageError("guessed: expected a list of what was guessed")
@@ -772,6 +773,7 @@ def _parse(root: Path, data: dict) -> Package:
     try:
         pkg.joints = joints.read(data.get("joints", []), parts, pkg.standard)
         pkg.poses = joints.read_poses(data.get("poses", {}), pkg.joints)
+        pkg.fixed = joints.read_fixed(data.get("fixed", []), parts, pkg.joints)
     except joints.JointError as exc:
         raise PackageError(str(exc)) from exc
     _check_sequence(pkg)

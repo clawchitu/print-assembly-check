@@ -127,6 +127,14 @@ def test_a_wrong_pose_is_refused_and_says_why(raw, words):
         read_poses(raw, js)
 
 
+def test_parts_that_are_said_to_stand_still(tmp_path):
+    pkg = load(two_boxes(tmp_path / "a", joints=[one()], fixed=["x"]))
+    assert pkg.fixed == ["x"] and requirements.requirements(pkg)["fixed"] == ["x"]
+    for n, (raw, words) in enumerate([("x", "一列"), (["w"], "没有这个件"), (["y"], "又写成跟着关节 j 转")]):
+        with pytest.raises(PackageError, match=words):
+            load(two_boxes(tmp_path / f"b{n}", joints=[one()], fixed=raw))
+
+
 def two_boxes(root, schema="pac.assembly/2", **more):
     import hashlib
     root.mkdir()

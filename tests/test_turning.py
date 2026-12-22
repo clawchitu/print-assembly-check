@@ -66,7 +66,7 @@ def test_nothing_goes_further_than_the_bound():
     """Three joints, one of them following: no point of a ball leaves by more than `_shift` says, from the middle to either end."""
     rng = np.random.default_rng(5)
     shape = box(20, 26, -3, 3, 0, 4)
-    for _ in range(20):
+    for turn_a, turn_b in [(9, 5)] * 20 + [(60, 70)] * 60:
         js = []
         for n, base in (("a", "x"), ("b", "pa"), ("c", "pb")):
             way = rng.normal(size=3)
@@ -74,13 +74,23 @@ def test_nothing_goes_further_than_the_bound():
         arm = Linkage(js, ["x", "pa", "pb", "pc"])
         s = {"p": shape}
         pair = turning.Pair(arm, turning.between(arm, None, "c"), s, {"q": shape}, (turning.skin(s), turning.skin({"q": shape})), 0.0)
-        middle, half = arm.angles({"a": 20, "b": -35}), {"a": math.radians(9), "b": math.radians(5), "c": math.radians(18)}
+        middle, half = arm.angles({"a": 20, "b": -35}), {"a": math.radians(turn_a), "b": math.radians(turn_b), "c": math.radians(2 * turn_a)}
         place = arm.place(middle)
         bound = pair._shift(half, place, "b", turning.apply(place["c"], pair.b.mid), pair.b.rad)
         for k in np.linspace(-1, 1, 9):
-            now = arm.place(arm.angles({"a": 20 + 9 * k, "b": -35 + 5 * k}))
+            now = arm.place(arm.angles({"a": 20 + turn_a * k, "b": -35 + turn_b * k}))
             gone = np.linalg.norm(turning.apply(now["c"], pair.b.tri) - turning.apply(place["c"], pair.b.tri), axis=2).max(1)
             assert (gone <= bound[:len(gone)] + 1e-9).all()
+
+
+def test_the_reach_of_a_joint_grows_by_what_turns_outside_it():
+    """The arm is on the first axis as it stands: only because the second one swings it out does the first one move it at all."""
+    s = {"p": box(-1, 1, -1, 1, 0, 1)}
+    js = [Joint("a", "a", (0, 0, 0), (0, 0, 1), "x", ["m"]), Joint("b", "b", (40, 0, 0), (0, 1, 0), "m", ["p"])]
+    pair = turning.Pair(Linkage(js, ["x", "m", "p"]), turning.between(Linkage(js, ["x", "m", "p"]), None, "b"), s, {"q": s["p"]}, (turning.skin(s), turning.skin({"q": s["p"]})), 0.0)
+    place, arm = pair.arm.place({"a": 0.0, "b": 0.0}), pair.arm
+    alone = pair._shift({"a": 0.0, "b": 0.5}, place, "b", pair.b.mid, pair.b.rad)
+    assert (pair._shift({"a": 0.5, "b": 0.5}, place, "b", pair.b.mid, pair.b.rad) > 1.45 * alone).all() and arm is pair.arm
 
 
 def test_balls_hold_what_is_below_them():
@@ -265,7 +275,8 @@ def test_parts_drawn_through_each_other_are_left_open_until_they_come_apart(tmp_
     assert r["clear"]["status"] == "unchecked" and "画的样子就叠在一起" in r["clear"]["summary"]
     # as drawn the arm lies in the wall; in the motion it comes from outside and hits it all the same, and is judged by its gap
     parts = {"base": far_base(), "arm": box(10, 30, -2, 2, 0, 4), "wall": box(15, 25, -5, 5, 1, 3)}
-    pkg = package(tmp_path / "q", parts, [j()])
+    assert "不知道跟谁走" in run(package(tmp_path / "r", parts, [j()]), {"j": 40}, {"j": 90})["clear"]["summary"]
+    pkg = package(tmp_path / "q", parts, [j()], fixed=["wall"])
     assert run(pkg, {"j": 10}, {"j": 90})["clear"]["status"] == "fail"
     assert run(pkg, {"j": 40}, {"j": 90})["clear"]["status"] == "pass"
     edge = next(a for a in np.arange(40, 5, -0.05) if run_distance(pkg, a) < 0.5)
@@ -276,6 +287,34 @@ def run_distance(pkg, angle):
     from pac import geom
     arm = Linkage(pkg.joints, pkg.parts)
     return geom.moved(pkg.parts["arm"].shape, arm.place(arm.angles({"j": float(angle)}))["j"]).distance_to(pkg.parts["wall"].shape)
+
+
+def test_what_only_touches_stays_open(tmp_path):
+    """It ends with one face exactly on another; and a round pin that nobody can tell is round fills its hole all the way."""
+    wall = box(20, 40, -9, -1, 0, 4)
+    r = run(package(tmp_path / "p", {"base": far_base(), "arm": box(20, 40, -1, 1, 0, 4), "wall": wall}, [j()], fixed=["wall"]), {"j": 0}, {"j": 30})
+    assert r["clear"]["status"] == "unchecked" and "分不清" in r["clear"]["summary"]
+    pin, eye = cyl(4, -5, 9).to_splines(tolerance=1e-7), box(-8, 8, -8, 8, 0, 4) - cyl(4, -1, 5)
+    eye = eye.to_splines(tolerance=1e-7)
+    r = run(package(tmp_path / "q", {"base": far_base(), "arm": eye, "pin": pin}, [j()], fixed=["pin"]), {"j": 40})
+    assert r["clear"]["status"] == "unchecked", r["all"]["summary_zh"]
+
+
+def test_a_turn_that_is_not_about_one_line_is_not_taken_for_one():
+    def rel(ratio, base="b"):
+        js = [Joint("a", "a", (0, 0, 0), (0, 0, 1), "x", ["b"]), Joint("c", "c", (0, 30, 0), (0, 0, 1), base, ["d"], follows=("a", ratio))]
+        return turning.between(Linkage(js, ["x", "b", "d"]), None, "c")
+    assert rel(2.0).point is None and rel(1.0).point is None and rel(-0.5).point is None and rel(-1.0).point is None
+    assert rel(2.0).way is not None
+    assert rel(1.0, "x").point is not None          # a joint by itself
+
+
+def test_a_window_in_a_ring_can_take_a_pin(tmp_path):
+    """A wall round the axis with a gap in it does not look the same at every angle."""
+    ring = cyl(12, 0, 4) - cyl(10, -1, 5) - bd.Rot(0, 0, 40) * box(8, 14, -3, 3, -1, 5)
+    peg = box(10.5, 11.5, -0.5, 0.5, 1, 3)
+    pkg = package(tmp_path / "p", {"base": far_base(), "arm": bd.Rot(0, 0, -40) * ring, "peg": peg}, [j()], fixed=["peg"])
+    assert run(pkg, {"j": 5}, {"j": -5})["clear"]["status"] == "pass" and run(pkg, {"j": 30})["clear"]["status"] == "fail"
 
 
 def test_when_the_time_is_up_the_rest_is_open(tmp_path):
@@ -361,7 +400,7 @@ def test_limits_and_servos(tmp_path):
 
 
 def test_every_joint_to_both_ends(tmp_path):
-    parts = {"base": far_base(), "upper": box(5, 30, -2, 2, 0, 4), "fore": box(34, 60, -2, 2, 0, 4), "wall": bd.Rot(0, 0, 70) * box(20, 40, -3, 3, -2, 6)}
+    parts = {"base": far_base(), "upper": box(5, 30, -2, 2, 0, 4), "fore": box(34.5, 60, -2, 2, 0, 4), "wall": bd.Rot(0, 0, 70) * box(20, 40, -3, 3, -2, 6)}
     joints = [j("s", moves_=["upper"], limits=[-30, 90]), j("e", "upper", ["fore"], {"point": [32, 0, 0], "dir": [0, 0, 1]}, limits=[-90, 90])]
     r = moves.sweep(package(tmp_path / "p", parts, joints, poses={"折着": {"s": 20, "e": 45}}))
     ways = {(w["pose"], w["joint"], w["to"]): w for w in r["ways"]}

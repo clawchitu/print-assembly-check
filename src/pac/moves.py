@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import build123d as bd
+import numpy as np
 
 from . import __version__, geom, turning
 from .core import CATEGORY_ZH, FAIL, LOW, PASS, STATUS_ZH, UNCHECKED
@@ -27,6 +28,7 @@ from .turning import Between, Found, Late, Pair, Stretch, between, follow, skin
 SCHEMA, REPORT = "pac.motion/1", "pac.motion-report/1"
 RULES = 1                       # goes up when the same input gets another answer
 MOST_ROWS, MOST_SECONDS, MOST_BYTES = 2000, 600.0, 1_000_000
+LEAST_SECONDS, MOST_DEGREES = 0.001, 3600.0      # of a row in which something moves, so that there is time to look at; and of any angle
 GAP = 1.0                       # mm that parts of different links keep while they move, when rules.motion_min_gap does not say (what xiaobu's arm was designed with)
 PATIENCE, SWEEP_PATIENCE = 120.0, 600.0         # seconds after which what is left stays unchecked
 SWEEP_SPEED = 30.0              # degrees a second, only so that the report can say when
@@ -100,13 +102,15 @@ def read(source: dict | Path | str, pkg: Package, arm: Linkage) -> Motion:
         if isinstance(raw, str):
             if raw not in pkg.poses:
                 raise MotionError(f"{what} 要到 {raw!r}，可是没有这个姿势（有：{'、'.join(pkg.poses) or '一个都没有'}）")
-            return pkg.poses[raw]
+            raw = pkg.poses[raw]
         if not isinstance(raw, dict):
             raise MotionError(f"{what} 要写一个姿势的名字，或者 {{关节: 度数}}")
         try:
             check_angles(raw, list(arm.joints.values()), what)
         except JointError as exc:
             raise MotionError(str(exc)) from exc
+        if far := [j for j, v in raw.items() if abs(v) > MOST_DEGREES]:
+            raise MotionError(f"{what} 里 {far[0]} 超过 {MOST_DEGREES:g} 度")
         return raw
     drives = {j.id: j.drawn for j in arm.joints.values() if not j.follows}
     now = drives | pose(source.get("start", {}), "开始的姿势")
@@ -125,6 +129,8 @@ def read(source: dict | Path | str, pkg: Package, arm: Linkage) -> Motion:
                 raise MotionError(f"{what} 的 {k} 要是一个大于零的数")
         most = max((abs(to[j] - now[j]) for j in drives), default=0.0)
         end = clock + (float(r["seconds"]) if "seconds" in r else most / r["speed"])
+        if most and end - clock < LEAST_SECONDS:
+            raise MotionError(f"{what} 转得太快：会动的一行至少要用 {LEAST_SECONDS:g} 秒")
         until = end + float(r.get("hold", 0.0))
         if until > MOST_SECONDS:
             raise MotionError(f"整段动作最多 {MOST_SECONDS:g} 秒，到第 {n} 行已经超了")
@@ -173,7 +179,7 @@ def within(arm: Linkage, stretches: list[Stretch]) -> tuple[list[Stretch], float
                 out_at = min(out_at, ((j.limits[1] if w > v else j.limits[0]) - v) / (w - v))
         if out_at < 1.0:
             t = s.start + (s.end - s.start) * max(0.0, out_at)
-            return out + ([replace(s, end=t, to=s.at(t))] if t > s.start else []), t
+            return (out + [replace(s, end=t, to=s.at(t))], t) if t - s.start > 1e-6 else (out, s.start)
         out.append(s)
     return out, None
 
@@ -219,12 +225,15 @@ class _Result:
     near: list[tuple[int, Found, _Look]] = field(default_factory=list)
     open: list[tuple[int, int, float, float, tuple[str, str]]] = field(default_factory=list)      # (run, row, from, to, parts)
     late: tuple[int, int] | None = None                                         # (run, row) at which the time was up
-    drawn: list[tuple[str, str]] = field(default_factory=list)                  # parts that overlap as drawn
+    drawn: set[tuple[int, str, str]] = field(default_factory=set)               # (run, two parts that overlap as drawn and where it starts)
 
 
-def _again(f: Found, s: Stretch) -> Found:
-    """What was found when these joints did the same in another pose of the rest."""
-    return replace(f, row=s.row, angles=s.at(f.time), clear=None if f.clear_time is None else s.at(f.clear_time))
+def _again(arm: Linkage, link: str | None, f: Found, s: Stretch) -> Found:
+    """What was found when these joints did the same in another pose of the rest: the place goes along with the link."""
+    now = s.at(f.time)
+    was, there = arm.place(f.angles)[link], arm.place(now)[link]
+    point = None if f.point is None else tuple(turning.apply(there @ np.linalg.inv(was), np.array([f.point]))[0])
+    return replace(f, row=s.row, angles=now, point=point, clear=None if f.clear_time is None else s.at(f.clear_time))
 
 
 def part_of(name: str) -> str:
@@ -237,19 +246,26 @@ class Clear:
     def __init__(self, pkg: Package, arm: Linkage, gap: float):
         self.pkg, self.arm, self.gap = pkg, arm, gap
         self.bad = [n for n, p in pkg.parts.items() if not p.usable]
+        self.meshed: list[set[str]] = []                # pairs of gears whose teeth are not looked at against each other
         self.teeth = self._teeth()
         self.torn: list[tuple[str, str]] = []           # a pin and its hole that part when the joints turn as described
         self.looks: list[_Look] = []
         sides: dict[tuple, tuple[dict[str, bd.Shape], turning.Skin]] = {}
         for link, names in arm.links.items():
             for model in ("exact", "envelope", "schematic"):
-                shapes = {}
+                shapes, drawn = {}, {}
                 for n in names:
-                    if n not in self.bad and pkg.parts[n].model == model:
-                        shapes |= self.teeth.get(n) or {n: pkg.parts[n].shape}
+                    if n in self.bad or pkg.parts[n].model != model:
+                        continue
+                    mine = self.teeth.get(n) or {n: pkg.parts[n].shape}
+                    try:
+                        drawn |= {k: turning.draw(v) for k, v in mine.items()}
+                    except ValueError:
+                        self.bad.append(n)
+                        continue
+                    shapes |= mine
                 if shapes:
-                    sides[link, model] = shapes, skin(shapes)
-        meshed = [{a + TEETH, b + TEETH} for g in pkg.gears for a, b in [(g["a"]["part"], g["b"]["part"])] if a in self.teeth and b in self.teeth]
+                    sides[link, model] = shapes, skin(shapes, drawn)
         for a, b in itertools.combinations(arm.links, 2):
             rel = between(arm, a, b)
             for m, n in itertools.product(("exact", "envelope", "schematic"), repeat=2):
@@ -257,45 +273,58 @@ class Clear:
                     continue
                 (sa, ka), (sb, kb) = sides[a, m], sides[b, n]
                 rough = "schematic" if "schematic" in (m, n) else "envelope" if "envelope" in (m, n) else None
-                away = [(x, y) for pair in meshed for x, y in itertools.product(sa, sb) if {x, y} == pair]
+                away = [(x, y) for pair in self.meshed for x, y in itertools.product(sa, sb) if {x, y} == pair]
                 if torn := self._torn(rel, ka, kb):
                     self.torn += torn
                     away += torn
                 # the real part is smaller than an envelope, so what is measured is the least it can be: enough when it is as much as is proved elsewhere
-                limit = turning.ROUGH_NEAR if rough == "schematic" else gap if rough is None else max(0.0, gap - turning.SHARP)
+                limit = turning.ROUGH_NEAR + gap if rough == "schematic" else gap if rough is None else max(0.0, gap - turning.SHARP)
                 pair = Pair(arm, rel, sa, sb, (ka, kb), limit, away)
+                pair.strict = rough == "schematic"
                 self.looks.append(_Look(pair.as_drawn(self._overlap(pair, arm.angles({}))), rough))
         self.lost = self._lost()
 
     def _teeth(self) -> dict[str, dict[str, bd.Shape]]:
         """{gear: {its name: all but the teeth, the same with TEETH: the round of the teeth}}, where the models bear out that it is one.
         How teeth go past teeth is not looked at; everything else of both is."""
-        out: dict[str, dict[str, bd.Shape]] = {}
+        rims: dict[str, list] = {}
         for g in self.pkg.gears:
-            said = [g[k] for k in "ab"]
-            if any(w["part"] in out for w in said) or not (pieces := meshing(self.pkg, g)):
+            if not (pieces := meshing(self.pkg, g)):
                 continue
-            for w in said:
+            for w in (g["a"], g["b"]):
                 p, d = axis_line(self.pkg, w)
                 plane = bd.Plane(origin=p, z_dir=d)
                 box = geom.to_local(plane, pieces[w["part"]]).bounding_box()
-                rim = plane.from_local_coords(geom.cylinder_z(g["module"] * (w["teeth"] / 2 + g["addendum_coef"]) + TIP_TOL, box.min.Z, box.max.Z))
-                shape = self.pkg.parts[w["part"]].shape
-                rest, wheel = (shape - rim).solids(), (shape & rim).solids()
-                if not wheel or abs(sum(s.volume for s in (*rest, *wheel)) - shape.volume) > 1e-3 * shape.volume:
-                    raise ValueError(f"{w['part']} 的齿分不出来")
-                out[w["part"]] = {w["part"] + TEETH: bd.Compound(wheel)} | ({w["part"]: bd.Compound(rest)} if rest else {})
+                rims.setdefault(w["part"], []).append(plane.from_local_coords(geom.cylinder_z(g["module"] * (w["teeth"] / 2 + g["addendum_coef"]) + TIP_TOL, box.min.Z, box.max.Z)))
+            self.meshed.append({g["a"]["part"] + TEETH, g["b"]["part"] + TEETH})
+        out: dict[str, dict[str, bd.Shape]] = {}
+        for n, mine in rims.items():            # a wheel between two others has one for each
+            shape = self.pkg.parts[n].shape
+            rim = mine[0].fuse(*mine[1:]) if len(mine) > 1 else mine[0]
+            rest, wheel = (shape - rim).solids(), (shape & rim).solids()
+            if not wheel or abs(sum(s.volume for s in (*rest, *wheel)) - shape.volume) > 1e-3 * shape.volume:
+                self.bad.append(n)              # the kernel could not cut it: nothing can be said of it
+                continue
+            out[n] = {n + TEETH: bd.Compound(wheel)} | ({n: bd.Compound(rest)} if rest else {})
         return out
 
     def _lost(self) -> list[str]:
-        """Parts that no joint moves but that only touch what moves: they may go along, and nobody said so."""
-        links, still = self.arm.links, [n for n in self.arm.links[None] if n not in self.bad]
-        anchors = {j.base for j in self.arm.joints.values()}
-        shape = lambda n: self.pkg.parts[n].shape           # noqa: E731
-        near = lambda n, others: any(geom.closer_than(shape(n), shape(m), ATTACHED) for m in others)         # noqa: E731
-        moved = [n for link, names in links.items() if link is not None for n in names if n not in self.bad]
-        over = {part_of(n) for look in self.looks for pair in look.pair.over for n in pair}        # drawn right through it: something in the way, not something fixed to it
-        return [n for n in still if n not in anchors and n not in over and near(n, moved) and not near(n, [m for m in still if m != n])]
+        """Parts that no joint moves, that touch what moves, and that nothing holds to a part a joint sits on: they may go along,
+        and nobody said so. `fixed` in the package says so."""
+        still = [n for n in self.arm.links[None] if n not in self.bad]
+        near = lambda n, m: geom.closer_than(self.pkg.parts[n].shape, self.pkg.parts[m].shape, ATTACHED)            # noqa: E731
+        held = [n for n in still if n in self.pkg.fixed or n in {j.base for j in self.arm.joints.values()}]
+        left = [n for n in still if n not in held]
+        while held:
+            n = held.pop()
+            on = [m for m in left if near(n, m)]
+            held += on
+            left = [m for m in left if m not in on]
+        moved = [n for link, names in self.arm.links.items() if link is not None for n in names if n not in self.bad]
+        out = [n for n in left if any(near(n, m) for m in moved)]
+        for n in out:                           # and what hangs on those
+            out += [m for m in left if m not in out and near(n, m)]
+        return out
 
     def _torn(self, rel: Between, a: turning.Skin, b: turning.Skin) -> list[tuple[str, str]]:
         """Links that close a ring are only said to follow. Does the pin at the end of one stay in the hole of the other?"""
@@ -318,10 +347,12 @@ class Clear:
 
     def run(self, runs: list[list[Stretch]], until: float) -> _Result:
         """Every run starts afresh from its first pose; a pair that met in a run is not followed further in it."""
-        out, home, drawn = _Result(), self.arm.angles({}), set()
+        out, home = _Result(), self.arm.angles({})
         for look in self.looks:
             look.seen.clear()
         for r, stretches in enumerate(runs):
+            if not stretches:
+                continue
             first = stretches[0]
             begin = Stretch(first.row, first.start, first.start, first.angles, first.angles)
             now: dict[int, Pair] = {}
@@ -340,7 +371,7 @@ class Clear:
                         if s is begin:
                             over = self._overlap(pair, s.angles)
                             if stuck := [p for p in over if p in pair.over]:       # as drawn and here: a thread, a press fit, or a mistake that the check of the assembly finds
-                                drawn |= {(part_of(x), part_of(y)) for x, y in stuck} if ever else set()
+                                out.drawn |= {(r, part_of(x), part_of(y)) for x, y in stuck}
                                 now[k] = pair = pair.without(stuck)
                             if new := [p for p in over if p not in pair.over]:
                                 out.hits.append((r, Found(new[0], s.row, s.start, s.angles, 0.0, tuple(pair.common(s.angles, new[0]))), look))
@@ -350,19 +381,17 @@ class Clear:
                         key = (s.end > s.start, k in now, *((s.angles[j], s.to[j]) for j in on))
                         if key in look.seen and len(runs) == 1:
                             continue            # it did so before, and the first time is what is asked for
-                        seen = look.seen[key] if key in look.seen else follow(pair, s, until, pair.gap if ever else 0.0)
+                        seen = look.seen[key] if key in look.seen else follow(pair, s, until, pair.gap)
                     except Late:
                         out.late = r, s.row
-                        out.drawn = sorted(drawn)
                         return out
                     look.seen[key] = seen
                     if seen.hit:
-                        out.hits.append((r, _again(seen.hit, s), look))
+                        out.hits.append((r, _again(self.arm, look.pair.rel.b, seen.hit, s), look))
                         ended.add(k)
                     elif seen.near:
-                        out.near.append((r, _again(seen.near, s), look))
+                        out.near.append((r, _again(self.arm, look.pair.rel.b, seen.near, s), look))
                     out.open += [(r, s.row, lo, hi, names) for lo, hi, names in seen.open if not seen.hit or hi < seen.hit.clear_time]
-        out.drawn = sorted(drawn)
         return out
 
 
@@ -385,6 +414,8 @@ def check(pkg: Package, motion: dict | Path | str, patience: float = PATIENCE, p
     m = read(motion, pkg, arm)
     stretches = [Stretch(r.n, r.start, r.end, r.angles, r.to) for r in m.rows if r.end > r.start]
     stretches, over = within(arm, stretches or [Stretch(1, 0.0, 0.0, m.rows[0].angles, m.rows[0].angles)])
+    if not stretches and not arm.beyond(m.rows[0].angles):         # it begins at a limit and goes on from there
+        stretches = [Stretch(m.rows[0].n, 0.0, 0.0, m.rows[0].angles, m.rows[0].angles)]
     until = time.monotonic() + patience
     if stretches:
         clear = prepared or Clear(pkg, arm, min_gap(pkg))
@@ -393,14 +424,14 @@ def check(pkg: Package, motion: dict | Path | str, patience: float = PATIENCE, p
     else:
         items = [_item(k, title, UNCHECKED, "开始的姿势就超了限位，没查") for k, title in (("clear", CLEAR), ("gap", ROOM.format(min_gap(pkg))))]
     items = [limits(arm, m.rows), *servos(pkg, arm, m.rows), *items]
-    return _report(pkg, m.name, m.raw, m.seconds, items, None)
+    return _report(pkg, m.name, m.raw, m.seconds, items, None, not stretches or found.late is None)
 
 
 def sweep(pkg: Package, patience: float = SWEEP_PATIENCE) -> dict:
     """Every joint that has limits by itself, from each pose on to both ends; the others stay as they are in the pose."""
     arm = _arm(pkg)
     poses = {"画的样子": {}, **pkg.poses}
-    runs, said, without = [], [], []
+    runs, said, without, cut, past = [], [], [], [], {}
     for name, pose in poses.items():
         at = arm.angles(pose)
         for j in arm.joints.values():
@@ -411,23 +442,47 @@ def sweep(pkg: Package, patience: float = SWEEP_PATIENCE) -> dict:
                 continue
             for end in j.limits:
                 to = arm.angles({k: v for k, v in at.items() if not arm.joints[k].follows} | {j.id: end})
-                if to != at:
-                    runs.append([Stretch(1, 0.0, abs(end - at[j.id]) / SWEEP_SPEED, at, to)])
-                    said.append({"pose": name, "joint": j.id, "label": j.label, "from": at[j.id], "to": end})
+                if to == at:
+                    continue
+                way, over = within(arm, [Stretch(1, 0.0, abs(end - at[j.id]) / SWEEP_SPEED, at, to)])
+                runs.append(way)
+                said.append({"pose": name, "joint": j.id, "label": j.label, "from": at[j.id], "to": end})
+                cut.append(over is not None)
+                if over is not None:
+                    bad = arm.beyond(at) or [(k, v) for k, v in arm.beyond(to)]
+                    past |= {f"姿势「{one_line(name)}」里" + "、".join(f"{one_line(k.label)}是 {_deg(v)} 度，限位是 {_deg(k.limits[0])} 到 {_deg(k.limits[1])}" for k, v in bad): None} if arm.beyond(at) else {
+                        f"{one_line(j.label)}还没到 {_deg(end)} 度，跟着转的" + "、".join(f"{one_line(k.label)}就过了限位（要到 {_deg(v)} 度）" for k, v in bad): None}
     if not runs:
         raise MotionError("没有一个关节写了限位，不知道转到哪里算到头")
     until = time.monotonic() + patience
     clear = Clear(pkg, arm, min_gap(pkg))
     found = clear.run(runs, until)
-    items = [_item("limits", "超没超限位", UNCHECKED, f"没写限位、没有转的关节：{'、'.join(map(one_line, without))}", {"without": without}) if without else
-             _item("limits", "超没超限位", PASS, "只在限位以内转"), *_clear_items(clear, found, runs, until, said), *_gear_items(pkg, arm, runs)]
-    ways = []
-    done = len(runs) if found.late is None else found.late[0]
-    for r, w in enumerate(said):
-        hit = min((f for k, f, look in found.hits if k == r and look.rough is None), key=lambda f: f.time, default=None)
-        ways.append(w | {"status": UNCHECKED if r >= done else FAIL if hit else PASS if not any(k == r for k, *_ in (*found.hits, *found.open)) else UNCHECKED,
-                         "clear_to": None if r >= done else (hit.clear or hit.angles)[w["joint"]] if hit else w["to"]})
-    return _report(pkg, "体检", {"sweep": True}, sum(r[0].end for r in runs), items, ways)
+    title = "超没超限位"
+    items = [_item("limits", title, FAIL, "；".join(past) + "。那以后没查", {"over": list(past)}) if past else
+             _item("limits", title, UNCHECKED, f"没写限位、没有转的关节：{'、'.join(map(one_line, without))}", {"without": without}) if without else
+             _item("limits", title, PASS, "只在限位以内转")]
+    if not any(runs):
+        items += [_item(k, t, UNCHECKED, "没有一个姿势在限位以内，没查") for k, t in (("clear", CLEAR), ("gap", ROOM.format(clear.gap)))]
+    else:
+        items += [*_clear_items(clear, found, runs, until, said), *_gear_items(pkg, arm, runs)]
+    ways = [w | _way(clear, found, r, runs[r], w["joint"], cut[r]) for r, w in enumerate(said)]
+    return _report(pkg, "体检", {"sweep": True}, sum(s.end for r in runs for s in r), items, ways, found.late is None)
+
+
+def _way(clear: Clear, found: _Result, r: int, way: list[Stretch], joint: str, cut: bool) -> dict:
+    """How far one joint can go in one run, and how sure that is. `clear_to` is only given where nothing at all was left out up to there."""
+    if not way or found.late is not None and r >= found.late[0]:
+        return {"status": UNCHECKED, "clear_to": None}
+    hits = [f for k, f, look in found.hits if k == r and look.rough is None]
+    # from when on something is not known; 0 for what is not known at all
+    doubts = [0.0] if clear.bad or clear.lost or clear.torn or any(k == r for k, *_ in found.drawn) else []
+    doubts += [lo for k, _, lo, _, _ in found.open if k == r]
+    doubts += [0.0 for k, f, look in found.near if k == r and look.rough == "schematic" and f.apart < turning.ROUGH_NEAR]
+    doubts += [f.clear_time or 0.0 for k, f, look in found.hits if k == r and look.rough]
+    end = min([way[0].end, *(f.clear_time or 0.0 for f in hits), *doubts])
+    met = min((f.time for f in hits), default=None)
+    status = FAIL if hits else UNCHECKED if doubts or cut else PASS
+    return {"status": status, "clear_to": None if status == UNCHECKED or doubts and end < min(f.clear_time or 0.0 for f in hits) or met == 0 else way[0].at(end)[joint]}
 
 
 def _arm(pkg: Package) -> Linkage:
@@ -475,17 +530,17 @@ def _clear_items(clear: Clear, found: _Result, runs, until: float, said: list[di
     # what keeps both answers open
     why = []
     if clear.bad:
-        why.append("读不了的件没算进去：" + "、".join(label(n) for n in clear.bad))
+        why.append("读不了、画不准的件没算进去：" + "、".join(label(n) for n in clear.bad))
     if clear.lost:
         why.append("不知道跟谁走的件（哪个关节都没写它，它又只挨着会动的件）：" + "、".join(label(n) for n in clear.lost))
     if clear.torn:
         why.append("转起来销和孔对不上，多半是跟着转的关节（follows）写得不对：" + "、".join(f"{label(a)}和{label(b)}" for a, b in dict.fromkeys((part_of(a), part_of(b)) for a, b in clear.torn)))
     if found.drawn:
-        why.append("画的样子就叠在一起的，没法查：" + "、".join(f"{label(a)}和{label(b)}" for a, b in found.drawn))
+        why.append("画的样子就叠在一起的，没法查：" + "、".join(f"{label(a)}和{label(b)}" for a, b in sorted({(a, b) for _, a, b in found.drawn})))
     rough_hits = [(r, f, look) for r, f, look in found.hits if look.rough and not late_(r, f.time)]
     why += [f"{where(r, f)}，{label(f.parts[0])}会碰到{label(f.parts[1])}，可是有一个的模型不准，要对实物" for r, f, _ in rough_hits[:SHOWN]]
     why += [f"{where(r, f)}，{label(f.parts[0])}离{label(f.parts[1])}只有 {f.apart:.2f}，有一个是示意模型，可能差 {turning.ROUGH_NEAR:g} mm" for r, f in
-            sorted({tuple(sorted(map(part_of, f.parts))): (r, f) for r, f, look in sorted(found.near, key=lambda x: -x[1].apart) if look.rough == "schematic" and not late_(r, f.time)}.values(),
+            sorted({tuple(sorted(map(part_of, f.parts))): (r, f) for r, f, look in sorted(found.near, key=lambda x: -x[1].apart) if look.rough == "schematic" and f.apart < turning.ROUGH_NEAR and not late_(r, f.time)}.values(),
                    key=lambda x: x[1].apart)[:SHOWN]]
     seen_open = {}
     for r, n, lo, hi, names in found.open:
@@ -509,7 +564,7 @@ def _clear_items(clear: Clear, found: _Result, runs, until: float, said: list[di
         # inside a row one pair of links is followed after the other, so what is sure for all of them ends where the row starts
         done = next(s.start for s in runs[r] if s.row == n)
         why.append(f"时间到了没查完：只查到「{one_line(said[r]['pose'])}」单独转{one_line(said[r]['label'])}之前" if said is not None else f"时间到了没查完：只查完前 {done:.2f} 秒")
-    details = {"open": [{"row": n, "seconds": [round(lo, 3), round(hi, 3)], "parts": list(names)} for (_, n, names), (lo, hi) in seen_open.items()],
+    details = {"open": [{"row": n, "seconds": [round(lo, 3), round(hi, 3)], "parts": list(names), **({"from": said[r]["pose"], "joint": said[r]["joint"]} if said is not None else {})} for (r, n, names), (lo, hi) in seen_open.items()],
                "rough": [row(r, f) for r, f, _ in rough_hits]}
     title = CLEAR
     out = []
@@ -524,7 +579,7 @@ def _clear_items(clear: Clear, found: _Result, runs, until: float, said: list[di
         for r, f in hits[:SHOWN]:
             text = f"{where(r, f)}，{label(f.parts[0])}碰到{label(f.parts[1])}"
             back = [f"{one_line(j.label)} {_deg(f.clear[j.id])} 度" for j in arm.joints.values() if f.clear and not j.follows and abs(f.clear[j.id] - f.angles[j.id]) > 1e-9]
-            lines.append(text + (f"，在{'、'.join(back)}之前都不碰" if back else "，一开始就碰着"))
+            lines.append(text + (f"，这两个件在{'、'.join(back)}之前不碰" if back else "，一开始就碰着"))
         out.append(_item("clear", title, FAIL, "；".join(lines) + (f"；还有 {len(hits) - SHOWN} 处" if len(hits) > SHOWN else "") + (f"。另外没查清：{'；'.join(why)}" if why else ""), {"hits": rows, "unknowns": why, **details}))
     elif why:
         out.append(_item("clear", title, UNCHECKED, "；".join(why), {"unknowns": why, **details}))
@@ -543,14 +598,14 @@ def _clear_items(clear: Clear, found: _Result, runs, until: float, said: list[di
         elif f.apart < clear.gap - 1e-6 and k not in near:
             near[k] = r, f
     title = ROOM.format(clear.gap)
-    why_gap = [f"{where(r, f)}，{label(f.parts[0])}离{label(f.parts[1])}按模型是 {f.apart:.2f}，可是有一个的模型不准" for r, f in unsure]
+    why_gap = [f"{where(r, f)}，{label(f.parts[0])}离{label(f.parts[1])}按模型是 {f.apart:.2f}，可是有一个的模型不准，真的可能不够" for r, f in unsure]
     if near:
         rows, lines = [], []
         for n, (r, f) in enumerate(near.values()):
             on = _onward(clear, f, next(s for s in runs[r] if s.row == f.row) if f.row else runs[r][0], until) if n < SHOWN else {}
-            rows.append(row(r, f) | {"apart": round(f.apart, 3), "onward": on})
+            rows.append(row(r, f) | {"apart": round(f.apart, 3), "onward": {j: v and v[0] for j, v in on.items()}, "onward_parts": {j: v[1] for j, v in on.items() if v}})
             if n < SHOWN:
-                lines.append(f"{where(r, f)}，{label(f.parts[0])}离{label(f.parts[1])}最近，只有 {f.apart:.2f}" + "".join(f"，{one_line(arm.joints[j].label)}再多转 {_deg(v)} 度就碰" for j, v in on.items() if v is not None))
+                lines.append(f"{where(r, f)}，{label(f.parts[0])}离{label(f.parts[1])}最近，只有 {f.apart:.2f}" + "".join(f"，{one_line(arm.joints[j].label)}再多转 {_deg(v[0])} 度就碰" + ("" if set(v[1]) == set(map(part_of, f.parts)) else f"（{'和'.join(map(label, v[1]))}）") for j, v in on.items() if v))
         out.append(_item("gap", title, FAIL, "；".join(lines) + (f"；还有 {len(near) - SHOWN} 处" if len(near) > SHOWN else ""), {"near": rows, "unknowns": why_gap}, low=True))
     elif why or why_gap:
         out.append(_item("gap", title, UNCHECKED, "；".join([*why_gap[:SHOWN], *(["碰不碰还没查清"] if why else [])]), {"unknowns": [*why_gap, *why]}))
@@ -561,10 +616,11 @@ def _clear_items(clear: Clear, found: _Result, runs, until: float, said: list[di
     return out
 
 
-def _onward(clear: Clear, f: Found, s: Stretch, until: float) -> dict[str, float | None]:
-    """{joint that moves there: how many degrees further it meets the same link}, None when it does not within ONWARD."""
+def _onward(clear: Clear, f: Found, s: Stretch, until: float) -> dict[str, tuple[float, list[str]] | None]:
+    """{joint that moves there: how many degrees further something of the same two links meets, and what}, None when nothing does within ONWARD."""
     look = next(x for x in clear.looks if set(f.parts) <= x.pair.shapes.keys() and x.rough is None)
-    out: dict[str, float | None] = {}
+    pair = look.pair.without(clear._overlap(look.pair, f.angles))          # what is drawn through each other says nothing
+    out: dict[str, tuple[float, list[str]] | None] = {}
     for j in dict.fromkeys((clear.arm.joints[k].follows or (k,))[0] for k in (*look.pair.rel.of_a, *look.pair.rel.of_b)):
         way = s.to[j] - s.angles[j]
         if not way:
@@ -572,14 +628,14 @@ def _onward(clear: Clear, f: Found, s: Stretch, until: float) -> dict[str, float
         free = {k: v for k, v in f.angles.items() if not clear.arm.joints[k].follows}
         to = clear.arm.angles(free | {j: free[j] + math.copysign(ONWARD, way)})
         try:
-            hit = follow(look.pair, Stretch(0, 0.0, ONWARD, f.angles, to), until, 0.0).hit
+            hit = follow(pair, Stretch(0, 0.0, ONWARD, f.angles, to), until, 0.0).hit
         except Late:
             continue
-        out[j] = round(hit.time, 2) if hit else None
+        out[j] = (round(hit.time, 2), [part_of(n) for n in hit.parts]) if hit else None
     return out
 
 
-def _report(pkg: Package, name: str, raw: dict, seconds: float, items: list[dict], ways: list[dict] | None) -> dict:
+def _report(pkg: Package, name: str, raw: dict, seconds: float, items: list[dict], ways: list[dict] | None, complete: bool = True) -> dict:
     n = {s: sum(i["status"] == s for i in items) for s in (PASS, FAIL, UNCHECKED)}
     overall = FAIL if n[FAIL] else UNCHECKED if n[UNCHECKED] else PASS
     first = f"{one_line(name)}：{STATUS_ZH[overall]}。" + (f"{len(ways)} 段单独转" if ways is not None else f"一共 {seconds:.2f} 秒") + f"，不通过 {n[FAIL]}，未查 {n[UNCHECKED]}，通过 {n[PASS]}。"
@@ -589,7 +645,7 @@ def _report(pkg: Package, name: str, raw: dict, seconds: float, items: list[dict
     mark = {PASS: "通过", FAIL: "不通过", UNCHECKED: "未查"}
     lines = [first, *(f"- {i['category_zh'] or mark[i['status']]}｜{i['title']}：{i['summary'].removeprefix('未查：')}" for i in items)]
     if ways is not None:
-        lines += [f"- {one_line(w['pose'])}，{one_line(w['label'])} {_deg(w['from'])} → {_deg(w['to'])} 度：" + ("没查清" if w["status"] == UNCHECKED else "一路不碰" if w["status"] == PASS else f"到 {_deg(w['clear_to'])} 度为止不碰") for w in ways]
+        lines += [f"- {one_line(w['pose'])}，{one_line(w['label'])} {_deg(w['from'])} → {_deg(w['to'])} 度：" + ("没查清" if w["status"] == UNCHECKED else "一路不碰" if w["status"] == PASS else "会碰，到几度为止不碰没查清" if w["clear_to"] is None else f"到 {_deg(w['clear_to'])} 度为止不碰") for w in ways]
     return {"schema": REPORT, "key": fingerprint(pkg, raw), "versions": {"engine": __version__, "rules": RULES}, "package": {"name": pkg.name, "sha256": pkg.sha256}, "name": name,
-            "seconds": round(seconds, 3), "overall": overall, "overall_zh": STATUS_ZH[overall], "counts": n, "items": items, **({"ways": ways} if ways is not None else {}),
+            "seconds": round(seconds, 3), "overall": overall, "overall_zh": STATUS_ZH[overall], "complete": complete, "counts": n, "items": items, **({"ways": ways} if ways is not None else {}),
             "summary_zh": "\n".join(lines)}

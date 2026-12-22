@@ -20,14 +20,16 @@ from typing import Iterable
 import build123d as bd
 import numpy as np
 from OCP.BRep import BRep_Tool
-from OCP.BRepAdaptor import BRepAdaptor_Surface
+from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
 from OCP.TopAbs import TopAbs_REVERSED
+from OCP.TopLoc import TopLoc_Location
 
 from . import geom
 from .joints import Linkage, turn
 
 MESH = 0.01             # mm: how far the triangles are asked to be from the face they stand for, at most ...
 TOL = 0.015             # ... and are taken to be: the kernel goes over it by a little (0.0107 is the most seen on the parts of a whole robot)
+CUTS = 8                # times a triangle or an edge is cut before it is given up
 NEAR = 1e-4             # mm: two faces drawn at the same place are not further apart than this
 FINE = 0.005            # mm: a stretch in which nothing moves further than this is not halved again
 SHARP = 0.05            # mm: the search for the narrowest place stops looking where it could be narrower by no more than this
@@ -124,19 +126,87 @@ def _curve(p: np.ndarray) -> np.ndarray:
     return out[:, None]
 
 
-def skin(shapes: dict[str, bd.Shape]) -> Skin:
-    faces, owner, solid, tri, of = [], [], [], [], []
+PLAIN = {bd.GeomType.PLANE, bd.GeomType.CYLINDER, bd.GeomType.CONE, bd.GeomType.SPHERE, bd.GeomType.TORUS}       # the kernel keeps to MESH on these
+INSIDE = np.array([(i, k, 4 - i - k) for i in range(5) for k in range(5 - i) if max(i, k, 4 - i - k) < 4]) / 4.0          # places in a triangle at which its face is looked at
+
+
+def _off(points: np.ndarray, tri: np.ndarray) -> np.ndarray:
+    """How far the points (m, k, 3) are from the triangles (m, 3, 3)."""
+    zero = np.zeros_like(points)
+    return np.sqrt(np.minimum.reduce([_onto(points, tri), *(_segments(points, zero, np.broadcast_to(tri[:, None, i], points.shape), np.broadcast_to((tri[:, (i + 1) % 3] - tri[:, i])[:, None], points.shape)) for i in range(3))]))
+
+
+def _closer(face: bd.Face, tri: np.ndarray) -> np.ndarray:
+    """The triangles of a face, and more of them where the kernel left more room than MESH between them and the face: it does
+    on ovals, sweeps and free forms. Every one stands for the piece of the face between its corners, so it does not matter
+    that a cut one no longer fits its neighbour."""
+    out = [tri]
+    where = TopLoc_Location()
+    mesh = BRep_Tool.Triangulation_s(face.wrapped, where)
+    if face.geom_type not in PLAIN:
+        surface = BRep_Tool.Surface_s(face.wrapped)
+        spot = lambda uv: np.array([(q.X(), q.Y(), q.Z()) for q in (surface.Value(float(u), float(v)) for u, v in uv.reshape(-1, 2))]).reshape(*uv.shape[:-1], 3)      # noqa: E731
+        nodes = np.array([(q.X(), q.Y()) for q in map(mesh.UVNode, range(1, mesh.NbNodes() + 1))])
+        uv = nodes[np.array([k.Get() for k in map(mesh.Triangle, range(1, mesh.NbTriangles() + 1))]) - 1]
+        out, corners = [], spot(uv)
+        for _ in range(CUTS):
+            far = _off(spot(np.einsum("ki,nid->nkd", INSIDE, uv)), corners).max(1) > MESH
+            out.append(corners[~far])
+            if not far.any():
+                break
+            a, b, c = uv[far].swapaxes(0, 1)
+            d, e, f = (a + b) / 2, (b + c) / 2, (c + a) / 2
+            uv = np.concatenate([np.stack(t, 1) for t in ((a, d, f), (d, b, e), (f, e, c), (d, e, f))])
+            corners = spot(uv)
+        else:
+            raise ValueError("有一个面太弯，三角网格画不准")
+    for e in face.edges():          # and what lies between a curved edge and the straight pieces the kernel makes of it
+        if e.geom_type in (bd.GeomType.LINE, bd.GeomType.CIRCLE) or BRep_Tool.Degenerated_s(e.wrapped):
+            continue
+        line = BRep_Tool.PolygonOnTriangulation_s(e.wrapped, mesh, where)
+        if line is None or not line.HasParameters():
+            raise ValueError("有一条边画不出来")
+        curve, t = BRepAdaptor_Curve(e.wrapped), np.array([line.Parameter(k) for k in range(1, line.NbNodes() + 1)])
+        at = lambda x: np.array([(q.X(), q.Y(), q.Z()) for q in (curve.Value(float(v)) for v in x.ravel())]).reshape(*x.shape, 3)       # noqa: E731, B023
+        for _ in range(CUTS):
+            mids = at(t[:-1, None] + (t[1:] - t[:-1])[:, None] * np.array([0.25, 0.5, 0.75]))
+            ends = at(t)
+            chord = np.stack([ends[:-1], ends[1:], ends[1:]], 1)
+            far = _off(mids, chord).max(1) > MESH / 2
+            if not far.any():
+                break
+            k = np.nonzero(far)[0]
+            m = (t[k] + t[k + 1]) / 2
+            out.append(np.stack([ends[k], at(m), ends[k + 1]], 1))
+            t = np.insert(t, k + 1, m)
+        else:
+            raise ValueError("有一条边太弯，画不准")
+    return np.concatenate(out)
+
+
+def draw(shape: bd.Shape) -> list[tuple[int, bd.Face, np.ndarray]]:
+    """Every face with its triangles, and in which solid it is. ValueError when they cannot be made to fit."""
+    out = []
+    for k, s in enumerate(shape.solids()):
+        drawn = geom.triangles(s, MESH)
+        if drawn is None:
+            raise ValueError("有一个面画不出三角形")
+        out += [(k, f, _closer(f, t)) for f, t in zip(s.faces(), drawn)]
+    return out
+
+
+def skin(shapes: dict[str, bd.Shape], drawn: dict[str, list] | None = None) -> Skin:
+    """`drawn`: what `draw` made of each, when that is there already."""
+    faces, owner, solid, tri, of, first = [], [], [], [], [], 0
     for n, (name, shape) in enumerate(shapes.items()):
-        for k, s in enumerate(shape.solids(), solid[-1] + 1 if solid else 0):
-            drawn = geom.triangles(s, MESH)
-            if drawn is None:
-                raise ValueError(f"{name} 有一个面画不出三角形")
-            for f, t in zip(s.faces(), drawn):
-                tri.append(t)
-                of.append(np.full(len(t), len(faces)))
-                faces.append(f)
-                owner.append(n)
-                solid.append(k)
+        rows = drawn[name] if drawn else draw(shape)
+        for k, f, t in rows:
+            tri.append(t)
+            of.append(np.full(len(t), len(faces)))
+            faces.append(f)
+            owner.append(n)
+            solid.append(first + k)
+        first += rows[-1][0] + 1
     t, f = _split(np.concatenate(tri), np.concatenate(of), LEAF)
     return Skin(list(shapes), faces, np.array(owner), np.array(solid), t, f)
 
@@ -346,16 +416,28 @@ def _profile(s: Skin, way: np.ndarray, point: np.ndarray | None) -> np.ndarray:
         far = np.linalg.norm(flat, axis=2).max(1)
     out = np.stack([z.min(1), z.max(1), near, far], 1)
     for k, f in enumerate(s.faces):
-        flat, of = f.geom_type == bd.GeomType.PLANE, s.face == k
-        # along the axis the triangles have the ends of these right, which are at their edges; elsewhere they may be off
-        if not flat and (f.geom_type not in (bd.GeomType.CYLINDER, bd.GeomType.CONE) or _leans(f, way)):
+        level, round_ = _ends_right(f, way, point)
+        of = s.face == k
+        if not level:
             out[of, :2] += -TOL, TOL
         r = _radius(f, way, point)
         if r is not None:
             out[of, 2:] = r
-        elif not flat:
+        elif not round_:
             out[of, 2:] += -TOL, TOL
     return out
+
+
+def _ends_right(f: bd.Face, way: np.ndarray, point: np.ndarray | None) -> tuple[bool, bool]:
+    """Whether the triangles have it right where the face ends along the axis, and how near and far it is from it."""
+    plane = f.geom_type == bd.GeomType.PLANE
+    if plane and _along([*f.normal_at()], way):
+        level = True
+    elif plane or f.geom_type in (bd.GeomType.CYLINDER, bd.GeomType.CONE) and not _leans(f, way):       # its ends are at its edges
+        level = all(e.geom_type == bd.GeomType.LINE or BRep_Tool.Degenerated_s(e.wrapped) or e.geom_type == bd.GeomType.CIRCLE and _along([*e.normal()], way) for e in f.edges())
+    else:
+        level = False
+    return level, plane and all(e.geom_type == bd.GeomType.LINE for e in f.edges())
 
 
 def _reach(s: Skin, profile: np.ndarray) -> np.ndarray:
@@ -444,6 +526,7 @@ class Pair:
             of = self._of(x, y)
             self.may_hit &= ~of
             self.may_near &= ~of
+        self.strict = False             # what is drawn near is no excuse, unless no turn can bring them nearer
         self.over: list[tuple[str, str]] = []           # parts that overlap as drawn: how they are drawn says nothing about how near they may be
         self.drawn = None
 
@@ -499,7 +582,8 @@ class Pair:
         if self.drawn is None:
             return np.full(len(i), np.inf)
         out = self.drawn[self.a.owner[self.a.face[i]], self.b.owner[self.b.face[j]]] - SHARP
-        return np.where(self._between_profiles(i, j) >= out, -np.inf, out) if self.boxes else out
+        steady = self._between_profiles(i, j) >= out if self.boxes else np.zeros(len(out), bool)
+        return np.where(steady, -np.inf, np.inf if self.strict else out)
 
     # -- how far everything moves within half a stretch
 
@@ -678,7 +762,8 @@ class _Walk:
             if shift.max() <= FINE:
                 return self.leaf(lo, hi, pairs, d, shift)
         if self.tired >= TIRED:
-            self.give_up(lo, hi, pair.names(pairs[0][0], pairs[1][0]))
+            for names in sorted({pair.names(i, j) for i, j in zip(*pairs)}):
+                self.give_up(lo, hi, names)
             return False
         return self.walk(lo, mid, pairs) or self.walk(mid, hi, pairs)
 
