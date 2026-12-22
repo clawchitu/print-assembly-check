@@ -181,7 +181,7 @@ function Table({ data: given }: { data: Bundle }) {
     <header className="card as-head mv-head" ref={head}>
       <div>
         <button className="icon-btn" aria-label="回去" onClick={back}><Icon name="back" size={20} /></button>
-        <p className="muted small">{narrow ? /（(.+)）/.exec(data.name)?.[1] ?? data.name : data.name} · {motion.name}{told.items.length > 0 && (narrow ? ' · 样例，事先查好的' : ' · 样例，结果是事先查好的')}</p>
+        <p className="muted small">{narrow ? /（([^，）]+)/.exec(data.name)?.[1] ?? data.name : data.name} · {motion.name}{told.items.length > 0 && (narrow ? ' · 样例，事先查好的' : ' · 样例，结果是事先查好的')}</p>
       </div>
       <h1 className="as-state"><StatusMark mark={told.mark} size={22} />{told.head}</h1>
       <p className="sr-only" role="status">{told.head}{onHit && `，停在第 ${sec(t, true)} 秒`}</p>
