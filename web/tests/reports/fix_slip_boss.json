@@ -1,19 +1,19 @@
 {
  "schema": "pac.report/2",
- "report_id": "r-a02fc2762624e583",
+ "report_id": "r-ec8d327c4d9567fc",
  "versions": {
   "engine": "0.1.0",
   "rules": 1,
   "assembly_schema": "pac.assembly/2"
  },
  "fingerprints": {
-  "assembly": "12c435b7dbf30253fa5f13711076c92c3888eed305415d322600d0e64196723d",
-  "package": "f8358d56f5bf3a16cd1d7cce050e39ba26feee10bffe7575c86dbaed74928b4d",
-  "requirements": "de0f0efff24fef0079da8a79e69e928a89636cf84d2b4dc9e1f649d39c62487d",
+  "assembly": "b9ae0d8d046b11ac9a66a8b452bc7b082d526722c42cd0dd1594b6d5d8e4c0c3",
+  "package": "6ce7caf2fcb9fdb900b10411c0cd6ddc3319bc60401cca4a57284166cb59322d",
+  "requirements": "9241870ea6bc5b20e59988bf1b9d7e4e48493d431c6b3d0718d859bbcdf704ee",
   "baseline": null
  },
  "run": {
-  "checked_at": "2026-12-22T19:08:11+00:00",
+  "checked_at": "2026-12-22T20:47:56+00:00",
   "via": "python",
   "client": null,
   "by": null
@@ -38,8 +38,8 @@
    "file": "palm.step",
    "label": "手掌 v3",
    "kind": "printed",
-   "sha256_expected": "5c2deebad1cad94f8b10976e1e4101fd7e0f436338ef17b769d4df1c6e3ccb27",
-   "sha256": "5c2deebad1cad94f8b10976e1e4101fd7e0f436338ef17b769d4df1c6e3ccb27",
+   "sha256_expected": "3916dec6c79ce27c8eaed5dd4ee9ca17aac7d460aea7184827a7812d5a29ab03",
+   "sha256": "3916dec6c79ce27c8eaed5dd4ee9ca17aac7d460aea7184827a7812d5a29ab03",
    "usable": true,
    "problem": null
   },
@@ -101,8 +101,8 @@
    "file": "link_a_l.step",
    "label": "左内连杆",
    "kind": "printed",
-   "sha256_expected": "56f840dbbd2fac870391a081268a32bf025afd56dc0af81754629e7fdb385657",
-   "sha256": "56f840dbbd2fac870391a081268a32bf025afd56dc0af81754629e7fdb385657",
+   "sha256_expected": "b34e4c9f6a056ee0a73bace9fdd65498536abdf6e7acb3e4165482d518ddfec7",
+   "sha256": "b34e4c9f6a056ee0a73bace9fdd65498536abdf6e7acb3e4165482d518ddfec7",
    "usable": true,
    "problem": null
   },
@@ -158,7 +158,7 @@
     "passage_min": 1.0,
     "head_recess_extra": 1.5,
     "min_gap": 1.0,
-    "gear_min_depth_coef": 2.0,
+    "gear_min_depth_coef": 1.7,
     "gear_min_contact_ratio": 1.2,
     "axial_float_max": 0.6
    },

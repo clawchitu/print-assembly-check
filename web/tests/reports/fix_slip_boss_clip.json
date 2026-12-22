@@ -1,19 +1,19 @@
 {
  "schema": "pac.report/2",
- "report_id": "r-2d7d63af59965780",
+ "report_id": "r-b54b08542e4435b0",
  "versions": {
   "engine": "0.1.0",
   "rules": 1,
   "assembly_schema": "pac.assembly/2"
  },
  "fingerprints": {
-  "assembly": "2218d006d84837d6a9da03f11a85d2aa30f891a3af6d010b1642c25cc9e6d974",
-  "package": "b3d05f4b415163d8d3f341c2cce57ed8c822c6183c976a3718c7898cbc1246a1",
-  "requirements": "20f5f9bdf1e78cbc9d29da03fbca760a4312cd0eb44a6bad6d50a170060259f9",
+  "assembly": "c96a0a81501594e2d7f651a222065ed4e71b7be36197a5807f91cf25bf9713b9",
+  "package": "051ad539438b39eb3ecb3afb0f917ca9dc21e702101935da1533bea33f8f770b",
+  "requirements": "cf13b6d78c29f0d187401f24a3f6e61aabed4ade141c895dda7ccb3e0eb2737d",
   "baseline": null
  },
  "run": {
-  "checked_at": "2026-12-22T19:08:28+00:00",
+  "checked_at": "2026-12-22T20:48:12+00:00",
   "via": "python",
   "client": null,
   "by": null
@@ -38,8 +38,8 @@
    "file": "palm.step",
    "label": "手掌 v3",
    "kind": "printed",
-   "sha256_expected": "d4aa8a1e9506a41d17c89c33e33555c87f24ca7492f1423947bc4af93e59af85",
-   "sha256": "d4aa8a1e9506a41d17c89c33e33555c87f24ca7492f1423947bc4af93e59af85",
+   "sha256_expected": "f9b932be48f95592d48028198058bed7484a94a5dadc9154fac3ad03c4b86dc6",
+   "sha256": "f9b932be48f95592d48028198058bed7484a94a5dadc9154fac3ad03c4b86dc6",
    "usable": true,
    "problem": null
   },
@@ -101,8 +101,8 @@
    "file": "link_a_l.step",
    "label": "左内连杆",
    "kind": "printed",
-   "sha256_expected": "dee3cc9b216e74ad98332a4f0328e4d5da4185671be8c26cbb41286494d7cf6d",
-   "sha256": "dee3cc9b216e74ad98332a4f0328e4d5da4185671be8c26cbb41286494d7cf6d",
+   "sha256_expected": "88ca585622cf7b23952985e79421c19a3685e4ec543664cb3ad4c196606327d6",
+   "sha256": "88ca585622cf7b23952985e79421c19a3685e4ec543664cb3ad4c196606327d6",
    "usable": true,
    "problem": null
   },
@@ -119,8 +119,8 @@
    "file": "clip.step",
    "label": "线夹（对照题加的）",
    "kind": "printed",
-   "sha256_expected": "5ab802bba70f34d34396cd2c92b276bcbb2d2d1ccd720f265de0a03678fdc612",
-   "sha256": "5ab802bba70f34d34396cd2c92b276bcbb2d2d1ccd720f265de0a03678fdc612",
+   "sha256_expected": "ff803e86ab98793bec53073ded51648c02a58e5aa959f3e92cb48317cdeafb9d",
+   "sha256": "ff803e86ab98793bec53073ded51648c02a58e5aa959f3e92cb48317cdeafb9d",
    "usable": true,
    "problem": null
   }
@@ -167,7 +167,7 @@
     "passage_min": 1.0,
     "head_recess_extra": 1.5,
     "min_gap": 1.0,
-    "gear_min_depth_coef": 2.0,
+    "gear_min_depth_coef": 1.7,
     "gear_min_contact_ratio": 1.2,
     "axial_float_max": 0.6
    },

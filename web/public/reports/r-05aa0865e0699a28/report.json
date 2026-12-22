@@ -1,6 +1,6 @@
 {
  "schema": "pac.report/2",
- "report_id": "r-707b88c23467a193",
+ "report_id": "r-05aa0865e0699a28",
  "versions": {
   "engine": "0.1.0",
   "rules": 1,
@@ -13,7 +13,7 @@
   "baseline": null
  },
  "run": {
-  "checked_at": "2026-12-22T19:03:34+00:00",
+  "checked_at": "2026-12-22T20:44:17+00:00",
   "via": "cli",
   "client": null,
   "by": null
@@ -45564,7 +45564,7 @@
    "status_zh": "不通过",
    "category": "low_margin",
    "category_zh": "余量小",
-   "summary": "右内连杆 和 左内连杆 的齿咬进去 1.70 mm，轴孔晃开时 1.60（1.60 个模数），重合度最差 1.15；至少要咬 2.00 mm，重合度至少要 1.2",
+   "summary": "右内连杆 和 左内连杆 的齿咬进去 1.70 mm，轴孔晃开时 1.60（1.60 个模数），重合度最差 1.15；只量了朝对方的一侧，背面的齿没查；至少要咬 2.00 mm，重合度至少要 1.2",
    "reason": null,
    "suggestions": [
     {
@@ -45623,7 +45623,7 @@
     },
     {
      "key": "contact_ratio",
-     "label": "轴孔晃开时的重合度",
+     "label": "轴孔晃动范围内最低重合度",
      "value": 1.15,
      "unit": "对齿",
      "source": "computed"
@@ -45639,7 +45639,7 @@
      "source": "computed",
      "ref": "gears",
      "basis": "geometry",
-     "basis_zh": "模数 1 乘 gear_min_depth_coef",
+     "basis_zh": "模数 1 乘 gear_min_depth_coef（2）",
      "measurement": "worst_depth"
     },
     {
@@ -45651,7 +45651,7 @@
      "source": "package",
      "ref": "rules.gear_min_depth_coef",
      "basis": "project",
-     "basis_zh": "装配说明里写的（和引擎默认相同）"
+     "basis_zh": "装配说明里写的（引擎默认 1.7）"
     },
     {
      "key": "gear_min_contact_ratio",
@@ -46004,6 +46004,7 @@
     "depth_mm": 1.7,
     "worst_depth_mm": 1.601,
     "needed_mm": 2.0,
+    "needed_is_a_guess": false,
     "axes_apart_mm": 12.0,
     "play_mm": 0.099,
     "tip_radius_mm": [
@@ -96078,7 +96079,7 @@
    "check": "plug",
    "step": "27c",
    "plan_step": "27",
-   "title": "插头插不插得进：口前面直着的空够不够",
+   "title": "插头插不插得进：口前面放不放得下，外面进不进得来",
    "status": "fail",
    "status_zh": "不通过",
    "category": "cannot_assemble",

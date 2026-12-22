@@ -1,6 +1,6 @@
 {
  "schema": "pac.report/2",
- "report_id": "r-4fe7ef6ce9b1f9c6",
+ "report_id": "r-3620c1ac68299481",
  "versions": {
   "engine": "0.1.0",
   "rules": 1,
@@ -9,11 +9,11 @@
  "fingerprints": {
   "assembly": "92335f7e8770bb8c25ef3b5bd1910c203802ffd85d9f345cdb09279e7cca2592",
   "package": "6ed530d75c91399bea9537936691d5dc4a74e685122e14f1e97f50feef1a78b4",
-  "requirements": "c14a22c30c9fb35e04a213888fddfea885aaf8c3757b9870bc018d706108b530",
+  "requirements": "d5d7db482a574fceeeccb2307bafbfff3413e5f2fcd87e7b61cceffca536ffa1",
   "baseline": null
  },
  "run": {
-  "checked_at": "2026-12-22T19:07:56+00:00",
+  "checked_at": "2026-12-22T20:47:42+00:00",
   "via": "python",
   "client": null,
   "by": null
@@ -158,7 +158,7 @@
     "passage_min": 1.0,
     "head_recess_extra": 1.5,
     "min_gap": 1.0,
-    "gear_min_depth_coef": 2.0,
+    "gear_min_depth_coef": 1.7,
     "gear_min_contact_ratio": 1.2,
     "axial_float_max": 0.6
    },

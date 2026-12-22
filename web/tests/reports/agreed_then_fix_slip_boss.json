@@ -1,19 +1,19 @@
 {
  "schema": "pac.report/2",
- "report_id": "r-098c3c619420ecb5",
+ "report_id": "r-70e487a8a4be0430",
  "versions": {
   "engine": "0.1.0",
   "rules": 1,
   "assembly_schema": "pac.assembly/2"
  },
  "fingerprints": {
-  "assembly": "e291bdf5bc0950426abaadb38533818c66ff50fc36a2662a70bfd6d8847168af",
-  "package": "229f9d0979142edf8642feb1b4e52d5da9baf00c878a51b80a3a31ed244981d5",
-  "requirements": "de0f0efff24fef0079da8a79e69e928a89636cf84d2b4dc9e1f649d39c62487d",
-  "baseline": "02591a5c2c227cea7551e08edb099845ef831e0680ee449ba78351cd964b6797"
+  "assembly": "29581e0e6c543114e4fdad70752762c67070aeecc391ee572b01dace29aa4af4",
+  "package": "5fc4e48f014d27b31f759c856ac821b46acaff8181c84114ef6c0d78cada8cb1",
+  "requirements": "9241870ea6bc5b20e59988bf1b9d7e4e48493d431c6b3d0718d859bbcdf704ee",
+  "baseline": "20bb6b10905468e4ef3592e316477368aac18c67c71f05e9f65a561b75dc91f9"
  },
  "run": {
-  "checked_at": "2026-12-22T19:08:21+00:00",
+  "checked_at": "2026-12-22T20:48:05+00:00",
   "via": "python",
   "client": null,
   "by": null
@@ -38,8 +38,8 @@
    "file": "palm.step",
    "label": "手掌 v3",
    "kind": "printed",
-   "sha256_expected": "65eb00d9ed8465a1bddf0ee969fb7a187ee8718c5e55872351804d6f816af6e0",
-   "sha256": "65eb00d9ed8465a1bddf0ee969fb7a187ee8718c5e55872351804d6f816af6e0",
+   "sha256_expected": "460c6e2c7931e49fb6ade2e343debf515b559c9765398b41decb89cf34aec67d",
+   "sha256": "460c6e2c7931e49fb6ade2e343debf515b559c9765398b41decb89cf34aec67d",
    "usable": true,
    "problem": null
   },
@@ -101,8 +101,8 @@
    "file": "link_a_l.step",
    "label": "左内连杆",
    "kind": "printed",
-   "sha256_expected": "acdfe54729a66901917507fc97390ec8c336c6dcc6fcccac6cd66ad0c2221ba1",
-   "sha256": "acdfe54729a66901917507fc97390ec8c336c6dcc6fcccac6cd66ad0c2221ba1",
+   "sha256_expected": "ea8962ddb2ee43ad1b9fc637864629e689408b2ddb50346974acb29db3a30dd7",
+   "sha256": "ea8962ddb2ee43ad1b9fc637864629e689408b2ddb50346974acb29db3a30dd7",
    "usable": true,
    "problem": null
   },
@@ -158,7 +158,7 @@
     "passage_min": 1.0,
     "head_recess_extra": 1.5,
     "min_gap": 1.0,
-    "gear_min_depth_coef": 2.0,
+    "gear_min_depth_coef": 1.7,
     "gear_min_contact_ratio": 1.2,
     "axial_float_max": 0.6
    },
@@ -411,9 +411,9 @@
  },
  "baseline": {
   "status": "changed",
-  "fingerprint": "02591a5c2c227cea7551e08edb099845ef831e0680ee449ba78351cd964b6797",
+  "fingerprint": "20bb6b10905468e4ef3592e316477368aac18c67c71f05e9f65a561b75dc91f9",
   "accepted_by": "测试",
-  "accepted_at": "2026-12-22T19:08:09+00:00",
+  "accepted_at": "2026-12-22T20:47:54+00:00",
   "changes": [
    {
     "ref": "holes.palm.A_l.guard",
