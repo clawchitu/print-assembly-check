@@ -6,6 +6,7 @@
     pac baseline accept <package_dir> [--by NAME]   agree to it; only a person at a terminal can
     pac compare <report> <report>                   the older one first: what is solved, still there, new
     pac reports [--prune 30d]                       the reports kept on this computer
+    pac features <part.step>                        the holes, shafts and flat faces of a part, as JSON
 
 <report> is a report id, the first 8 or more digits of one, a report.json or the folder it is in.
 
@@ -16,7 +17,9 @@ arguments, 4 the program itself went wrong. With 3 and 4 nothing was checked.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
+import os
 import re
 import sys
 import traceback
@@ -56,11 +59,13 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("what", choices=["show", "accept"])
     b.add_argument("package_dir")
     b.add_argument("--by", default=None, help="name of who accepts")
+    f = sub.add_parser("features", help="the holes, shafts and flat faces of a part, as JSON (docs/features-format.md)")
+    f.add_argument("step_file")
     a = ap.parse_args(argv)
     try:
         if a.cmd != "check":
             try:
-                return {"baseline": _baseline, "compare": _compare}.get(a.cmd, _kept)(a)
+                return {"baseline": _baseline, "compare": _compare, "features": _features}.get(a.cmd, _kept)(a)
             except OSError as exc:
                 raise ValueError(f"读写不了：{exc.strerror or exc}") from exc
         from .engine import check_assembly      # here, so that a kernel that does not load exits with 4 too
@@ -84,6 +89,27 @@ def _days(text: str) -> int:
     if not m:
         raise argparse.ArgumentTypeError('write a number of days, like "30d"')
     return int(m[1])
+
+
+def _features(a) -> int:
+    from .features import features
+    with _kernel_to_stderr():
+        found = features(a.step_file)
+    print(json.dumps(found, indent=1, ensure_ascii=False))
+    return 0
+
+
+@contextlib.contextmanager
+def _kernel_to_stderr():
+    """The geometry kernel prints to stdout when a file is broken; what is read by a program must not have that in it."""
+    sys.stdout.flush()
+    kept = os.dup(1)
+    os.dup2(2, 1)
+    try:
+        yield
+    finally:
+        os.dup2(kept, 1)
+        os.close(kept)
 
 
 def _compare(a) -> int:

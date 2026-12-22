@@ -80,7 +80,7 @@ uv run pac check fixtures/walle_step14 --step 14
 
 ## 装配包
 
-一个文件夹：零件 STEP（摆在装好后的位置）+ `assembly.json`（尺寸、孔、步骤）。格式见 [docs/assembly-format.md](docs/assembly-format.md)。写出来的报告见 [docs/report-format.md](docs/report-format.md)。
+一个文件夹：零件 STEP（摆在装好后的位置）+ `assembly.json`（尺寸、孔、步骤）。格式见 [docs/assembly-format.md](docs/assembly-format.md)。写出来的报告见 [docs/report-format.md](docs/report-format.md)。`pac features <零件.step>` 列出一个零件上的孔、轴、平面，见 [docs/features-format.md](docs/features-format.md)。
 结论靠这份说明，说明写错，结论就跟着错。
 
 ## 参与
