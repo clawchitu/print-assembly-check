@@ -318,7 +318,16 @@ class Holding:
             at = [me.shifted(*(t * x for x in way)) for t in PULLS]
             # where their boxes share most first; where these share less than STOP, the parts do too
             most = sorted(((v, k) for k, a in enumerate(at) if (v := _shared(a, it)) >= STOP), reverse=True)
-            hit = any(sum(abs(s.volume) for s in geom.common_pieces(at[k], it)) >= STOP for _, k in most)
+            hit, broken = False, None
+            for _, k in most:
+                try:
+                    hit = sum(abs(s.volume) for s in geom.common_pieces(at[k], it)) >= STOP
+                except Exception as exc:  # noqa: BLE001 - another place may still show it; if none does, it was not told
+                    broken = exc
+                if hit:
+                    break
+            if broken and not hit:
+                raise broken
             self._hit[m, n, way] = self._hit[n, m, tuple(-x for x in way)] = hit        # it is the same to pull the other one back
         return self._hit[m, n, way]
 

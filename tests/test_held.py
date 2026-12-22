@@ -701,3 +701,27 @@ def test_a_wheel_round_a_post_that_grips_the_pin_inside(tmp_path):
     r = bolted(tmp_path / "p", {"base": base, "wheel": wheel}, {"pin": (pin, [0, 0], ["g", "w"])},
                [at("g", "base", [0, 0], 10, -6, 2.9, "tight"), at("w", "wheel", [0, 0], 5.5, .5, 9, "loose")], change=change)
     assert r["wheel"].status != PASS, r["wheel"].summary
+
+
+def test_one_intersection_that_goes_wrong_does_not_decide_alone(monkeypatch):
+    """What is in the way at any place is in the way; only when no place shows it is an error an error. Pulled back, the other one meets the same."""
+    hold, up, down = object.__new__(Holding), (0.0, 0.0, 1.0), (-0.0, -0.0, -1.0)
+    bodies = {"cube": held.geom.body(bd.Solid.make_box(4, 4, 4)), "block": held.geom.body(bd.Solid.make_box(4, 4, 20).moved(bd.Pos(0, 0, 4.2)))}
+    hold.body, old, tried = bodies.get, held.geom.common_pieces, []
+
+    def breaks(when):
+        def pieces(a, b):
+            tried.append(a.box[0][2])
+            if when(len(tried)):
+                raise ValueError("incomplete")
+            return old(a, b)
+        tried.clear()
+        hold._hit = {}
+        monkeypatch.setattr(held.geom, "common_pieces", pieces)
+    breaks(lambda n: n == 1)
+    assert hold._hits("cube", "block", up) and len(tried) == 2 and hold._hits("block", "cube", down) and len(tried) == 2
+    breaks(lambda n: True)
+    with pytest.raises(ValueError):
+        hold._hits("cube", "block", up)
+    breaks(lambda n: False)
+    assert not hold._hits("cube", "block", down) and not tried        # the boxes part: nothing to intersect
