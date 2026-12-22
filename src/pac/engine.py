@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .checks import check_insert
 from . import gears, stackups
+from .held import check_held
 from .core import Item, unchecked
 from .locating import Session, check_hold
 from .package import Package, PackageError, belongs, load
@@ -40,8 +41,9 @@ def select_steps(pkg: Package, step: str | None):
 def run_checks(pkg: Package, step: str | None = None) -> list[Item]:
     sess = Session(pkg)
     items: list[Item] = []
+    steps = select_steps(pkg, step)
     tables = [(mod.at_action(pkg, row).id, fn, row) for mod, fn, rows in ((gears, gears.check_gear, pkg.gears), (stackups, stackups.check_stackup, pkg.stackups)) for row in rows]
-    for s in select_steps(pkg, step):
+    for s in steps:
         if s.id in pkg.later:
             items.append(unchecked(f"{s.id}.not_yet", s.id, "这一步的写法", f"用到了本版还不会查的写法：{'、'.join(pkg.later[s.id])}", []))
         elif s.action in ("place", "join"):
@@ -55,7 +57,13 @@ def run_checks(pkg: Package, step: str | None = None) -> list[Item]:
         for at, fn, row in tables:
             items += fn(sess, row, s) if at == s.id else []
         sess.done(s)
-    return items
+    held = check_held(pkg, items, [s for s in steps if s.id not in pkg.later])       # needs all of them: a part is held by what comes later
+    out: list[Item] = []
+    for n, i in enumerate(items):
+        out.append(i)
+        if i.step in held and (n + 1 == len(items) or items[n + 1].step != i.step):
+            out.append(held.pop(i.step))
+    return out + list(held.values())
 
 
 def _folder(path: str | Path) -> Path:
