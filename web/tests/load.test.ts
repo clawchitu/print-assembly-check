@@ -60,32 +60,41 @@ describe('件多重', () => {
   it('没说的不交，不当成打印的；说了是什么料交密度和范围，称过的交克数', () => {
     const blank = ask(own).table.instances as any[];
     expect(blank.every((i) => !('mass_g' in i) && !('density_gcm3' in i))).toBe(true);
-    expect(rows(own).map((r) => [r.name, r.said, r.standard])).toEqual([['arm', null, false], ['cover', null, false], ['screw', null, true], ['pad', null, false], ['fore', null, false]]);
+    expect(rows(own).map((r) => [r.name, r.said, r.standard])).toEqual([['arm', null, false], ['cover', null, false], ['pad', null, false], ['fore', null, false], ['screw', null, true]]);
     const o = madeOf(madeOf(own, ['sha-arm', 'sha-pad'], { of: 'pla' }), ['sha-pad'], { grams: 3.5 });
     const got = Object.fromEntries((ask(o).table.instances as any[]).map((i) => [i.id, i]));
     expect(got.arm.density_gcm3).toEqual(STUFF.pla.density);
     expect(got.pad).toMatchObject({ mass_g: { value: 3.5, source: 'measured' } });
     expect(got.pad.density_gcm3).toBeUndefined();
     expect(got.cover.mass_g ?? got.cover.density_gcm3).toBeUndefined();
-    expect(rows(madeOf(o, ['sha-pad'], null))[3].said).toBeNull();
+    expect(rows(madeOf(o, ['sha-pad'], null))[2].said).toBeNull();
   });
   it('装配包写了的不问、不盖；库里有的不问；示意的不能按料算；库没取到先不问', () => {
     const item = (id: string, model: string, sizes: string[]) => ({ id, model, sizes: sizes.map((name) => ({ name })) }) as unknown as Item;
     const mixed = parts.map((p): Known => ({ ...p, ...({ arm: { extra: { mass_g: 9 } }, cover: { library: 'servo' }, screw: { library: 'pa2' }, pad: { library: 'gone' }, fore: { extra: { model: 'schematic' } } } as Record<string, Partial<Known>>)[p.id] }));
-    expect(rows(own, mixed, [item('servo', 'schematic', ['重']), item('pa2', 'schematic', ['长'])]).map((r) => [r.name, r.plain])).toEqual([['screw', false], ['fore', false]]);
+    expect(rows(own, mixed, [item('servo', 'schematic', ['重']), item('pa2', 'schematic', ['长'])]).map((r) => [r.name, r.plain])).toEqual([['fore', false], ['screw', false]]);
     const o = madeOf(own, ['sha-arm'], { grams: 1 });
     expect((askMove(table(), o, mixed, servos)!.table.instances as any[]).find((i) => i.id === 'arm').mass_g).toBe(9);
+  });
+  it('螺丝只差尾巴上的编号、规格一样的并成一行，一起说；说得不一样的当没说', () => {
+    const t = table();
+    const named = parts.map((p): Known => ({ ...p, ...(({ cover: { name: '底板 M2×8 0', kind: 'standard', extra: { spec: 'm2' } }, screw: { name: '底板 M2×8 m1', kind: 'standard', extra: { spec: 'm2' } }, pad: { name: '底板 M2×8 2', kind: 'standard', extra: { spec: 'm2x10' } } } as Record<string, Partial<Known>>)[p.id]) }));
+    const at = (o: Own) => rowsOf(t, js(), all, named, [], o.burden).filter((r) => r.standard).map((r) => [r.name, r.count, r.shas, r.said]);
+    expect(at(own)).toEqual([['底板 M2×8', 2, ['sha-cover', 'sha-screw'], null], ['底板 M2×8 2', 1, ['sha-pad'], null]]);
+    expect(at(madeOf(own, ['sha-cover', 'sha-screw'], { of: 'steel' }))[0][3]).toEqual({ of: 'steel' });
+    expect(at(madeOf(own, ['sha-screw'], { of: 'steel' }))[0][3]).toBeNull();
   });
   it('一样的件一行，写几个', () => {
     const t = table();
     const two = { ...t, pieces: t.pieces.map((p) => (p.id === 'pad' ? { ...p, features: { ...p.features, sha256: 'sha-cover' } } : p)) };
-    expect(rowsOf(two, js(), all, parts, [], undefined).map((r) => [r.name, r.count])).toEqual([['arm', 1], ['cover', 2], ['screw', 1], ['fore', 1]]);
+    expect(rowsOf(two, js(), all, parts, [], undefined).map((r) => [r.name, r.count])).toEqual([['arm', 1], ['cover', 2], ['fore', 1], ['screw', 1]]);
   });
 });
 
 it('电压只给用到的舵机都有数的；少谁说谁', () => {
-  const js = [{ servo: 'sc09' }, { servo: 'sts' }, {}] as any[];
-  expect(voltsOf(js, servos, { sc09: 'SC09', sts: 'STS' })).toEqual([{ volts: 4.8, lacks: ['STS'] }, { volts: 6, lacks: [] }, { volts: 7.4, lacks: ['SC09'] }]);
+  const js = [{ id: 'a', label: '肩', servo: 'sc09' }, { id: 'b', label: '肘', servo: 'sts' }, { id: 'c' }] as any[];
+  const [sc, st] = [{ name: 'SC09', joints: ['肩'] }, { name: 'STS', joints: ['肘'] }];
+  expect(voltsOf(js, servos, { sc09: 'SC09 舵机（SCS0009）', sts: 'STS' })).toEqual([{ volts: 4.8, lacks: [st] }, { volts: 6, lacks: [] }, { volts: 7.4, lacks: [sc] }]);
   expect(voltsOf([], servos, {})).toEqual([]);
 });
 

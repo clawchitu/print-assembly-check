@@ -86,7 +86,7 @@ export function strainOf(items: CheckedItem[], joints: Joint[], fill = false, ho
   const any = (f: (d: Torque) => boolean | undefined) => torques.some(({ i, d }) => i.status === 'unchecked' && f(d));
   const noWire = !!none || wires.some(({ d }) => d.why?.some((w) => w.startsWith('没写')));
   const lacks = [
-    any((d) => d.why?.some((w) => w.includes('（up）'))) && '朝上', any((d) => d.volts === null) && '电压', any((d) => d.missing?.some((m) => m.what.startsWith('重量') && !(fill && m.wire))) && '重量',
+    any((d) => d.why?.some((w) => w.includes('（up）'))) && (fill ? '哪面朝下' : '朝上'), any((d) => d.volts === null) && '电压', any((d) => d.missing?.some((m) => m.what.startsWith('重量') && !(fill && m.wire))) && '重量',
     any((d) => d.load_g === null) && '手上拿多重', noWire && !fill && '线',
   ].filter((x) => typeof x === 'string');
   const first = torques[0]?.d;
@@ -94,6 +94,6 @@ export function strainOf(items: CheckedItem[], joints: Joint[], fill = false, ho
   return {
     fails, most, noWire: noWire && fill, quiet, never, spare, lacks, good: [...(passed(torques) ? [joints.some((j) => !j.follows && !j.servo) ? '选了舵机的几个托得住（估）' : '舵机托得住（估）'] : []), ...(passed(wires) ? ['线够长'] : [])],
     holding,
-    by: first?.volts && typeof first.load_g === 'number' ? `按 ${first.volts} V、${first.load_g ? `手上拿 ${first.load_g} 克` : '空手'}算` : '',
+    by: first?.volts && typeof first.load_g === 'number' ? `按 ${first.volts} V、${first.load_g ? `手上拿 ${first.load_g} 克` : '空手'}算；电池快没电时更弱，没算` : '',
   };
 }

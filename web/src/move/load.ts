@@ -4,7 +4,7 @@ import type { Item, Servo } from '../assemble/library';
 import { turned } from '../assemble/pose';
 import type { Table } from '../assemble/table';
 import type { Pose, Vec3 } from '../model/types';
-import type { Joint } from './motion';
+import { type Joint, nameOf } from './motion';
 
 export type Stuff = 'pla' | 'petg' | 'abs' | 'tpu' | 'steel' | 'brass';
 interface Dim { value: number; source: string; range?: [number, number]; note?: string }
@@ -23,7 +23,7 @@ export type Made = { grams: number } | { of: Stuff };
 export interface Burden {
   /** 哪边朝上，台面坐标；stood：说的时候各个件怎么摆的 */
   up?: { dir: Vec3; stood: Record<string, Pose> };
-  /** 电池快用完时几伏 */
+  /** 舵机接几伏 */
   volts?: number;
   /** 零件文件的指纹 → 多重，或者什么料：同一个文件的一样重 */
   made?: Record<string, Made>;
@@ -52,9 +52,10 @@ export function carried(joints: Joint[], ids: string[]): string[] {
 }
 const weighed = (i: Item) => i.sizes.some((s) => s.name === '重');
 export interface Row {
-  sha: string;
+  /** 哪几个文件：同一种螺丝常常一颗一个文件 */
+  shas: string[];
   name: string;
-  /** 台上有几个一样的 */
+  /** 台上有几个 */
   count: number;
   said: Made | null;
   /** 说得出是什么料就够。体积不准的、舵机这种一个件好几样料的，只能称 */
@@ -62,7 +63,8 @@ export interface Row {
   /** 螺丝、销、轴承这类。别的多半是打印的，可是要人说 */
   standard: boolean;
 }
-/** 还要人说多重的，一个文件一行。装配包里写了的、库里有的不列 */
+const sameSaid = (x: Made | null, y: Made | null) => JSON.stringify(x) === JSON.stringify(y);
+/** 还要人说多重的，一个文件一行；螺丝这类同名同规格、只差尾巴上编号的也并成一行。装配包里写了的、库里有的不列 */
 export function rowsOf(t: Table, joints: Joint[], ids: string[], parts: Known[], items: Item[], b: Burden | undefined): Row[] {
   const out = new Map<string, Row>();
   for (const id of carried(joints, ids)) {
@@ -72,9 +74,16 @@ export function rowsOf(t: Table, joints: Joint[], ids: string[], parts: Known[],
     if (library && !item) continue;
     if (item ? weighed(item) : extra?.mass_g !== undefined || extra?.density_gcm3 !== undefined) continue;
     const { sha256: sha } = t.pieces.find((p) => p.id === id)!.features;
-    const was = out.get(sha);
-    if (was) was.count++;
-    else out.set(sha, { sha, name, count: 1, said: b?.made?.[sha] ?? null, plain: (item?.model ?? extra?.model ?? 'exact') === 'exact' && kind !== 'bought', standard: kind === 'standard' });
+    const said = b?.made?.[sha] ?? null;
+    const kin = name.replace(/ [a-z]?\d*$/i, '');
+    const key = kind === 'standard' && !library ? `${kin}|${extra?.spec ?? ''}` : sha;
+    const was = out.get(key);
+    if (was) {
+      was.count++;
+      // 说得不一样的，这一行当没说
+      if (!sameSaid(was.said, said)) was.said = null;
+      if (!was.shas.includes(sha)) [was.shas, was.name] = [[...was.shas, sha], kin];
+    } else out.set(key, { shas: [sha], name, count: 1, said, plain: (item?.model ?? extra?.model ?? 'exact') === 'exact' && kind !== 'bought', standard: kind === 'standard' });
   }
   return [...out.values()].sort((x, y) => Number(x.standard) - Number(y.standard));
 }
@@ -85,8 +94,8 @@ export function massOf(m: Made | undefined): { mass_g?: Dim; density_gcm3?: Dim 
 }
 
 /** 用到的舵机各有几伏的堵转力矩；给不出的写是谁没有 */
-export function voltsOf(joints: Joint[], servos: Record<string, Servo>, names: Record<string, string>): { volts: number; lacks: string[] }[] {
+export function voltsOf(joints: Joint[], servos: Record<string, Servo>, names: Record<string, string>): { volts: number; lacks: { name: string; joints: string[] }[] }[] {
   const used = [...new Set(joints.flatMap((j) => j.servo ?? []))];
   const has = (id: string) => Object.keys(servos[id]?.stall_kgcm ?? {});
-  return [...new Set(used.flatMap(has))].sort((x, y) => Number(x) - Number(y)).map((v) => ({ volts: Number(v), lacks: used.filter((id) => !has(id).includes(v)).map((id) => names[id] ?? id) }));
+  return [...new Set(used.flatMap(has))].sort((x, y) => Number(x) - Number(y)).map((v) => ({ volts: Number(v), lacks: used.filter((id) => !has(id).includes(v)).map((id) => ({ name: (names[id] ?? id).split(' ')[0], joints: joints.filter((j) => j.servo === id).map(nameOf) })) }));
 }

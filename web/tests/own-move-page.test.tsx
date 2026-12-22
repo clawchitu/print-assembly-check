@@ -289,8 +289,8 @@ describe('重量和电压', () => {
     fireEvent.click(await screen.findByRole('menuitemradio', { name: /SC09/ }));
     press('设好了');
     row(30);
-    await until(() => expect(card()).toContain('补上朝上、电压、重量等 4 样，再查'));
-    expect(card()).toContain('线够不够长没查：线要写在装配包里');
+    await until(() => expect(card()).toContain('补上哪面朝下、电压、重量、手上拿多重，再查'));
+    expect(card()).toContain('线没查：要写在装配包里');
     expect(fake.moved.at(-1).table).not.toHaveProperty('up');
     press('去补');
     // 都没说：没有一个是选着的
