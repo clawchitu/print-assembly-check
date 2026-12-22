@@ -110,7 +110,7 @@ export function addJoint(t: Table, own: Own, layout: Layout, on: OwnJoint['on'],
   const hub = was?.on.instance;
   let { base, moves, lost } = guess;
   let only = false;
-  if (guess.ring && !other) {
+  if (guess.ring && !other && on.instance !== hub) {
     [base, moves, lost, only] = [guess.ring, [on.instance], [], true];
   } else if (!base || (hub && moves.includes(hub))) {
     if (on.instance === hub) {

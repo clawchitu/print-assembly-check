@@ -53,9 +53,27 @@ describe('猜哪些件跟着转', () => {
       const own = addJoint(tableOf(list), EMPTY, layoutOf(list), { instance: 'left', feature: 'h1' })!.own;
       expect(own.joints[0]).toMatchObject({ only: true, base: 'hand', moves: ['left'] });
     }
+    // 转轴是六角头螺栓、螺栓加螺母也一样：头和螺母的方框比杆粗，螺母只有孔
+    const bolt = part('p1', [-3.5, -3.5, -3], [3.5, 3.5, 12], [round('s1', 'shaft', 4, [0, 0, 0], [0, 0, 12])]);
+    const nut = part('nut', [-3.8, -3.8, 10], [3.8, 3.8, 13], [round('h1', 'hole', 3.4, [0, 0, 10], [0, 0, 13])]);
+    // 长得不像销的：带一个横孔
+    const eye = part('p1', [-8, -8, -8], [8, 8, 12], [round('s1', 'shaft', 4, [0, 0, 0], [0, 0, 12]), round('h1', 'hole', 6, [-8, 0, -5], [8, 0, -5])]);
+    for (const list of [[bolt], [bolt, nut], [nut, bolt], [eye]].map((x) => [...x, ...ps.filter((p) => p.id !== 'p1')])) {
+      expect(addJoint(tableOf(list), EMPTY, layoutOf(list), { instance: 'left', feature: 'h1' })!.own.joints[0]).toMatchObject({ only: true, base: 'hand', moves: ['left'] });
+    }
     // 没连成圈的，照样把杆上的都带走，装在座上
     const open = ps.filter((p) => !['right', 'p2', 'p4'].includes(p.id));
     expect(addJoint(tableOf(open), EMPTY, layoutOf(open), { instance: 'left', feature: 'h1' })!.own.joints[0]).toMatchObject({ base: 'hand', moves: ['left', 'jaw', 'p3'] });
+  });
+  it('转轴那个件自己不会被圈抢走', () => {
+    const pin = (id: string, x: number, y: number) => part(id, [x - 2, y - 2, 0], [x + 2, y + 2, 10], [round('s1', 'shaft', 4, [x, y, 0], [x, y, 10])]);
+    const bar = (id: string, z: number, ...at: [number, number][]) => part(id, [-5, -5, z], [45, 45, z + 5], at.map(([x, y], i) => round(`h${i + 1}`, 'hole', 4, [x, y, z], [x, y, z + 5])));
+    const ps = [part('wall', [-20, -20, -10], [-10, 0, 10], [round('s1', 'shaft', 6, [-15, -10, 0], [-15, -10, 5])]), bar('hand', 0, [0, 0], [40, 0]), bar('left', 5, [0, 0], [0, 40]), bar('right', 5, [40, 0], [40, 40]), bar('jaw', 0, [0, 40], [40, 40]), pin('p1', 0, 0), pin('p2', 40, 0), pin('p3', 0, 40), pin('p4', 40, 40)];
+    ps[1].features.features.push(round('h9', 'hole', 6.2, [-15, -10, 0], [-15, -10, 5]));
+    ps[1].features.box.min = [-20, -20, 0];
+    const wrist = addJoint(tableOf(ps), EMPTY, layoutOf(ps), { instance: 'hand', feature: 'h9' })!.own;
+    const got = addJoint(tableOf(ps), wrist, layoutOf(ps), { instance: 'hand', feature: 'h1' });
+    expect(got === null || got.own.joints[0].moves.includes('hand')).toBe(true);
   });
   it('后来放上来的件贴着大臂也贴着座，在座上再设一个关节，还是要问；挂在它上面的也要问', () => {
     const ps = arm().filter((p) => p.id !== 'bead');

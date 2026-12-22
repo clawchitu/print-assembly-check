@@ -9,7 +9,7 @@ export interface Axis { point: Vec3; dir: Vec3 }
 /** 两个件挨着的一处：套在一根轴上（bolt），或者面贴着面，这时 line 是面朝哪、area 是贴了多大 */
 interface Tie { a: string; b: string; bolt: boolean; line: Axis; area: number }
 /** 件上套得住轴的地方，和它们挨着的地方 */
-export interface Layout { ties: Tie[]; rounds: { id: string; line: Axis }[]; /** 销、螺丝这种只绕着一根轴长的小件：别的件套在它上面转，它自己不算底座 */ pins: string[] }
+export interface Layout { ties: Tie[]; rounds: { id: string; line: Axis }[]; /** 销、螺栓、螺母这种只绕着一根轴长的小件：别的件套在它上面转，它自己不算底座 */ pins: string[]; /** 每个件多大：方框的对角 */ bulk: Record<string, number> }
 
 const STRAIGHT = 1e-4;
 /** 轴和孔差这么多毫米以内算套着：过孔比螺丝大一点 */
@@ -43,15 +43,17 @@ function boxOf(pose: Pose, { min, max }: { min: Vec3; max: Vec3 }) {
 type Box = ReturnType<typeof boxOf>;
 const meet = (a: Box, b: Box) => a.every(([lo, hi], k) => lo < b[k][1] + FLUSH && b[k][0] < hi + FLUSH);
 
-/** 所有的孔和轴都在一根线上，件也不比最粗的那根轴粗 */
+/** 横着比最粗的孔、轴大不出这么多倍的，是螺栓、螺母、垫圈、轴承一类：六角头、螺母的尖到尖约 2 倍，垫圈、轴承到 3 倍 */
+const STOUT = 3.2;
+/** 所有的孔和轴都在一根线上，件横着也不大。宁可多认：认多了是多问人，认少了是把整台机器当成绕着螺栓转 */
 function isPin({ features: { features, box } }: Piece): boolean {
   const all = features.filter(isRound);
-  const thick = Math.max(0, ...all.filter((f) => f.kind === 'shaft').map((f) => f.drawn_diameter));
+  const thick = Math.max(0, ...all.map((f) => f.drawn_diameter));
   if (!thick || !all.every((f) => sameLine(all[0].axis, f.axis))) return false;
   const dir = unit(all[0].axis.dir);
   const size = box.max.map((v, i) => v - box.min[i]);
   // 方框横着量：轴朝哪个方向，就看另外两个方向
-  return size.every((v, i) => Math.abs(dir[i]) > 0.7 || v <= thick * 1.05 + Math.hypot(...size) * Math.abs(dir[i]));
+  return size.every((v, i) => Math.abs(dir[i]) > 0.7 || v <= thick * STOUT + Math.hypot(...size) * Math.abs(dir[i]));
 }
 
 export function layoutOf(pieces: Piece[]): Layout {
@@ -84,7 +86,7 @@ export function layoutOf(pieces: Piece[]): Layout {
       }
     }
   }
-  return { ties: out, rounds: all.flatMap((p) => p.rounds.map((f) => ({ id: p.id, line: { point: f.axis.point, dir: unit(f.axis.dir) } }))), pins: pieces.filter(isPin).map((p) => p.id) };
+  return { ties: out, rounds: all.flatMap((p) => p.rounds.map((f) => ({ id: p.id, line: { point: f.axis.point, dir: unit(f.axis.dir) } }))), pins: pieces.filter(isPin).map((p) => p.id), bulk: Object.fromEntries(pieces.map((p) => [p.id, len(sub(p.features.box.max, p.features.box.min))])) };
 }
 
 export interface Guess {
@@ -105,7 +107,7 @@ export interface Guess {
  * 人点的那个件会转，哪些跟着它。连成一圈的（四连杆）分不开，会多猜，要人改。
  * pool：现在和它在同一节里的（别的关节带走的不在里面）；axes：别的关节的轴，那里也断开
  */
-export function guessMoves({ ties, rounds, pins }: Layout, pool: string[], clicked: string, axis: Axis, axes: Axis[]): Guess {
+export function guessMoves({ ties, rounds, pins, bulk }: Layout, pool: string[], clicked: string, axis: Axis, axes: Axis[]): Guess {
   const cut = [axis, ...axes];
   /** 正套在这根轴上的，和绕着它磨的面：转的时候两边会错开，不算连着 */
   const slides = (t: Tie, j: Axis) => alike(j, t.line, 1e-3, t.bolt ? 0.3 : NEAR);
@@ -122,8 +124,9 @@ export function guessMoves({ ties, rounds, pins }: Layout, pool: string[], click
   for (const id of pool) if (!moving.has(id) && !lumps.some((l) => l.includes(id))) lumps.push(lump(id));
   const touch = (list: Tie[], l: string[], side: Set<string>) => list.filter((t) => (l.includes(t.a) && side.has(t.b)) || (l.includes(t.b) && side.has(t.a)));
   /** 光是销、螺丝的一摊，不如别的件像底座 */
+  const big = (l: string[]) => Math.max(...l.map((id) => bulk[id]));
   const bare = (l: string[]) => l.every((id) => pins.includes(id));
-  lumps.sort((x, y) => Number(bare(x)) - Number(bare(y)) || y.length - x.length);
+  lumps.sort((x, y) => Number(bare(x)) - Number(bare(y)) || y.length - x.length || big(y) - big(x));
   // 装在哪：也有孔或轴在这根轴线上、离得不远的，挑最大的一摊
   const mine = [...moving].flatMap(own);
   const by = (id: string, at: number[]) => own(id).some((x) => at.some((y) => Math.abs(x - y) < REACH));
@@ -143,6 +146,9 @@ export function guessMoves({ ties, rounds, pins }: Layout, pool: string[], click
   }
   const beside = pool.filter((id) => id !== clicked && by(id, own(clicked)));
   // 螺丝压着的舵盘也在这根轴线上、也该跟着：可是没有一个像样的底座，就分不清，按连成一圈算
-  const ring = base && bare(still) ? (beside.find((id) => moving.has(id) && !pins.includes(id)) ?? null) : null;
+  const round = beside.filter((id) => moving.has(id) && !pins.includes(id));
+  // 长得不像销的转轴（带横孔的、异形的）也认：它自己哪儿也没固定住，还比绕过来的那个件小
+  const loose = still.length === 1 && !firm.some((t) => still.includes(t.a) || still.includes(t.b));
+  const ring = base ? (round.find((id) => bare(still) || (loose && big(still) < bulk[id])) ?? null) : null;
   return { moves: pool.filter((id) => moving.has(id)), base, sides: across.length, beside, lost: left.flat(), ring };
 }
