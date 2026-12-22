@@ -1,17 +1,16 @@
 // 拼装页：把零件拖到一起，孔对孔、面贴面吸上，一步一步记下来。
-// 现在只有样例零件。从 pac serve 给的地址打开才查得了，不然每一步都是未查。网站上没有这个页面的入口。
+// 从 pac serve 给的地址打开才能放自己的零件、才查得了；别处打开只有样例零件，每一步都是未查。网站上没有这个页面的入口。
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlignPanel } from '../assemble/AlignPanel';
 import { Busy, whyNot } from '../assemble/CheckCard';
 import type { State } from '../assemble/checker';
 import { Stage } from '../assemble/Stage';
 import { ConfirmBar, HeldCard, StepCard } from '../assemble/StepCard';
-import type { Features } from '../assemble/features';
 import { type Spot, alignOf } from '../assemble/align';
 import { find } from '../assemble/mate';
 import { firstTry, spread } from '../assemble/layout';
 import { type Near, snapTo } from '../assemble/near';
-import { type History, type Table, commit, groupOf, letGo, pieceOf, record, redo, say as sayIn, start, stepOf, tableOf, undo } from '../assemble/table';
+import { type History, type Table, arrive, canTake, commit, groupOf, letGo, pieceOf, record, redo, say as sayIn, start, stepOf, tableOf, takeAway, undo } from '../assemble/table';
 import { type Said, lotOf } from '../assemble/ask';
 import { brief, doubtsOf, fullText, outcomeOf } from '../assemble/outcome';
 import { useChecks } from '../assemble/useChecks';
@@ -24,13 +23,15 @@ import type { Finish } from '../model/interim';
 import { type Issue, MARK_LABEL, issuesOf } from '../model/model';
 import type { ScenePart } from '../model/scene';
 import type { PartGeometry } from '../three/loader';
-import { loadPart, openEdges } from '../three/loader';
+import { openEdges } from '../three/loader';
 import { StatusMark } from '../ui/StatusMark';
 import { Switch } from '../ui/Switch';
 import { Icon } from '../ui/icons';
 import { go, homePath } from '../route';
 import { Notice } from './Notice';
-import { type SamplePart, loadParts, meshUrl } from './source';
+import { AddMore, Start, useDrop } from '../assemble/PartsIn';
+import { keyNow } from '../assemble/service';
+import { type BenchPart, type Parts, loadMesh, useParts } from '../assemble/useParts';
 import './assemble.css';
 
 const INSETS = { top: 40, right: 420, bottom: 110, left: 280 };
@@ -39,23 +40,34 @@ const HOME: [number, number, number] = [0, 0, 0];
 
 export function Assemble() {
   const narrow = !matchMedia('(min-width: 760px)').matches && innerWidth < 760;
-  const [parts, setParts] = useState<SamplePart[] | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [own] = useState(() => keyNow() !== null);
+  const up = useParts();
+  const over = useDrop(own && !narrow ? up : null);
   useEffect(() => {
     document.title = '拼装｜装配台';
-    if (!narrow) loadParts().then(setParts, () => setFailed(true));
+    if (!narrow && !own) up.addSamples();
     return () => {
       document.title = '装配台';
     };
-  }, [narrow]);
+  }, [narrow, own]);
   if (narrow) return <Notice title="拼装要在电脑上做"><p>手机上可以看做好的检查报告。</p></Notice>;
-  if (failed) return <Notice title="零件取不到"><p>检查一下网络，再刷新这一页。</p></Notice>;
-  if (!parts) return <p className="pad muted" role="status">正在取零件…</p>;
-  return <Bench parts={parts} />;
+  if (up.list.length) return <Bench list={up.list} up={own ? up : null} over={over} />;
+  if (own) return <Start up={up} over={over} />;
+  if (up.failed) return <Notice title="零件取不到"><p>检查一下网络，再刷新这一页。</p></Notice>;
+  return <p className="pad muted" role="status">正在取零件…</p>;
 }
 
-function Bench({ parts: list }: { parts: SamplePart[] }) {
-  const parts = useMemo(() => list.map((p, i) => ({ id: `i${i + 1}`, ...p, features: p.features as Features })), [list]);
+/** 台上的，和拿走了还能撤销回来的 */
+const everOn = (h: History) => [...h.past, ...h.next].reduce((all, t) => [...all, ...t.pieces.filter((p) => !all.some((q) => q.id === p.id))], h.now.pieces);
+const closed = new WeakMap<PartGeometry, boolean>();
+const isClosed = (g: PartGeometry) => {
+  if (!closed.has(g)) closed.set(g, openEdges(g.idx) === 0);
+  return closed.get(g)!;
+};
+/** list：该在台上的；up：能放自己的零件时才有 */
+function Bench({ list, up, over }: { list: BenchPart[]; up: Parts | null; over: boolean }) {
+  // 真的在台上的：新来的等模型好了、手也松开了，才一起放上来
+  const [parts, setParts] = useState(list);
   const nameOf = (id: string) => parts.find((p) => p.id === id)!.name;
   const try1 = useMemo(() => firstTry(parts), [parts]);
   const [history, setHistory] = useState<History>(() => start(tableOf(spread(parts, try1?.id))));
@@ -68,32 +80,52 @@ function Bench({ parts: list }: { parts: SamplePart[] }) {
   const [geometry, setGeometry] = useState<Map<string, PartGeometry> | null>(null);
   const [lost, setLost] = useState(false);
   const [thumbs, setThumbs] = useState<Record<string, string> | null>(null);
-  const [scene, setScene] = useState<ScenePart[]>([]);
+  const [loaded, setLoaded] = useState<{ list: BenchPart[]; geometry: Map<string, PartGeometry> } | null>(null);
   useEffect(() => {
     let on = true;
-    Promise.all(parts.map(async (p) => [p.mesh, await loadPart(meshUrl(p.mesh))] as const)).then(async (all) => {
-      if (!on) return;
-      const got = new Map(all);
-      const ready = parts.map((p): ScenePart => ({
-        name: p.id, label: p.name, mesh: p.mesh, closed: openEdges(got.get(p.mesh)!.idx) === 0, finish: FINISH[p.kind] ?? 'printed',
-        role: 'plain', about: false, offset: HOME, from: null, isNew: false, explode: HOME,
-      }));
-      setScene(ready);
-      setGeometry(got);
-      const pics = await drawThumbs(ready.map((part) => ({ part, g: got.get(part.mesh)! })));
-      if (on) setThumbs(pics);
-    }, () => on && setLost(true));
+    Promise.all(list.map(async (p) => [p.mesh, await loadMesh(p.mesh)] as const)).then((all) => on && setLoaded({ list, geometry: new Map(all) }), () => on && setLost(true));
     return () => {
       on = false;
     };
-  }, [parts]);
+  }, [list]);
+  useEffect(() => {
+    if (!loaded || live) return;
+    const fresh = loaded.list.filter((p) => !parts.some((q) => q.id === p.id));
+    if (fresh.length) {
+      setHistory((h) => arrive(h, spread(fresh, undefined, everOn(h))));
+      setSay(`放上台 ${fresh.length} 个：${fresh.map((p) => p.name).join('、')}`);
+    }
+    setParts(loaded.list);
+    setGeometry(loaded.geometry);
+    setLoaded(null);
+  }, [loaded, live, parts]);
+  // 拿走的不画、不列
+  const here = table.pieces.map((p) => p.id).join();
+  const shownParts = useMemo(() => parts.filter((p) => here.split(',').includes(p.id)), [parts, here]);
+  const scene = useMemo(() => (geometry ? shownParts : []).map((p): ScenePart => ({
+    name: p.id, label: p.name, mesh: p.mesh, closed: isClosed(geometry!.get(p.mesh)!), finish: FINISH[p.kind] ?? 'printed',
+    role: 'plain', about: false, offset: HOME, from: null, isNew: false, explode: HOME,
+  })), [shownParts, geometry]);
+  useEffect(() => {
+    const todo = scene.filter((p) => !thumbs?.[p.name]);
+    if (!geometry || !todo.length) return;
+    let on = true;
+    drawThumbs(todo.map((part) => ({ part, g: geometry.get(part.mesh)! }))).then((pics) => on && setThumbs((t) => ({ ...t, ...pics })));
+    return () => {
+      on = false;
+    };
+  }, [scene, geometry]);
 
   // ───────── 做一件事 ─────────
-  const [picked, pick] = useState<string | null>(null);
+  const [chosenPart, pick] = useState<string | null>(null);
+  // 选着的件可能被重做拿走了
+  const picked = table.pieces.some((p) => p.id === chosenPart) ? chosenPart : null;
   const [aligning, setAligning] = useState<string | null>(null);
   /** 「对位…」里先选好的，自己的那一处 */
   const [mine, setMine] = useState<string | null>(null);
   const [point, setPoint] = useState<Spot | null>(null);
+  /** 清单里连小面也列出来的那几个件 */
+  const [wide, setWide] = useState<string[]>([]);
   const [say, setSay] = useState('');
   const [busy, setBusy] = useState(0);
   /** 选着看的那一步，默认是刚记的 */
@@ -116,6 +148,7 @@ function Bench({ parts: list }: { parts: SamplePart[] }) {
     setAligning(null);
     setMine(null);
     setPoint(null);
+    setWide([]);
   };
   const drop = (t: Table) => {
     const fresh = !!t.held && (!history.now.held || t.held.mates.length !== history.now.held.mates.length);
@@ -159,8 +192,8 @@ function Bench({ parts: list }: { parts: SamplePart[] }) {
 
   const align = useMemo(() => {
     if (!aligning || !geometry) return null;
-    return alignOf(table, aligning, pieceOf(table, aligning).features.features.find((f) => f.id === mine) ?? null, (id) => geometry.get(parts.find((p) => p.id === id)!.mesh)!);
-  }, [table, aligning, mine, geometry, parts]);
+    return alignOf(table, aligning, pieceOf(table, aligning).features.features.find((f) => f.id === mine) ?? null, (id) => geometry.get(parts.find((p) => p.id === id)!.mesh)!, wide);
+  }, [table, aligning, mine, geometry, parts, wide]);
   const aimAt = (s: Spot | null) => setPoint(s && s.instance === aligning ? { instance: s.instance, feature: s.feature, whole: true } : s);
   /** 清单里点的、3D 里点的都走这里 */
   const choose = (s: Spot) => {
@@ -173,7 +206,7 @@ function Bench({ parts: list }: { parts: SamplePart[] }) {
   };
 
   // 手里还拖着的时候不收这几个键：松手时会把它们改的盖掉
-  const act = { keep, release, back, again, busy: !!live };
+  const act = { keep, release, back, again, close: closeList, held: !!held, busy: !!live };
   const keys = useRef(act);
   keys.current = act;
   useEffect(() => {
@@ -187,7 +220,7 @@ function Bench({ parts: list }: { parts: SamplePart[] }) {
       if (k.busy || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
       // 焦点在别的按钮上时，回车是按那个按钮。按住不放只算一下
       if (e.key === 'Enter' && !e.repeat && !(e.target as Element).closest?.('button, a, input')) k.keep();
-      if (e.key === 'Escape') k.release();
+      if (e.key === 'Escape') (k.held ? k.release : k.close)();
     };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
@@ -253,7 +286,7 @@ function Bench({ parts: list }: { parts: SamplePart[] }) {
           picked={aligning ? null : picked} onPick={pick} onLive={setLive} onDrop={drop} onUse={use} point={point ?? (shownNow ? asking : null)} marks={where.marks} faces={where.faces}
           aim={align} onAim={aimAt} onSpot={choose}
           onBusy={() => { setBusy((n) => n + 1); setSay('先把这一步记下来，或者松开'); }}
-          hint={try1 && !steps.length && !held && !picked && geometry ? { id: try1.id, text: '　拖它去对孔' } : null}
+          hint={try1 && here.split(',').includes(try1.id) && !steps.length && !held && !picked && geometry ? { id: try1.id, text: '　拖它去对孔' } : null}
         />
       )}
       {!geometry && !lost && <p className="as-wait muted" role="status">正在取模型…</p>}
@@ -261,7 +294,7 @@ function Bench({ parts: list }: { parts: SamplePart[] }) {
       <header className="card as-head">
         <div>
           <button className="icon-btn" aria-label="回入口" onClick={() => go(homePath())}><Icon name="back" size={20} /></button>
-          <p className="muted">样例零件</p>
+          <p className="muted">{parts.every((p) => p.sample) ? '样例零件' : '自己的零件'}</p>
         </div>
         <h1 className="as-state">{steps.length ? stateText(steps.map((s) => nowOf(s.n))) : '还没拼'}</h1>
       </header>
@@ -269,25 +302,33 @@ function Bench({ parts: list }: { parts: SamplePart[] }) {
       <aside className="card as-parts" aria-label="零件">
         <h2>零件</h2>
         <ul>
-          {parts.map((p) => {
+          {shownParts.map((p) => {
             const free = !stepOf(table, p.id) && groupOf(table, p.id).length === 1;
             return (
               <li key={p.id} className={picked === p.id || held?.id === p.id ? 'on' : undefined}>
                 {thumbs?.[p.id] ? <img src={thumbs[p.id]} width="36" height="36" alt="" /> : <span className="no-pic" aria-hidden="true" />}
                 <div>
-                  <p title={p.name}>{p.name}</p>
+                  <p title={p.name}>{up ? <button className="as-name" aria-pressed={picked === p.id} onClick={() => !held && !aligning && pick(picked === p.id ? null : p.id)}>{p.name}</button> : p.name}</p>
                   <p className="small">{status(p.id)}</p>
+                  {up && picked === p.id && !held && !aligning && (
+                    <p className="as-acts small">
+                      <button className="link" aria-label={`再来一个：${p.name}`} onClick={() => up.again(p.id)}>再来一个</button>
+                      {!p.sample && <button className="link" title="买来的不会建议改它的模型" onClick={() => up.setKind(p.id, p.kind === 'printed' ? 'bought' : 'printed')}>{p.kind === 'printed' ? '是买来的' : '是打印的'}</button>}
+                      {canTake(table, p.id) && shownParts.length > 1 && <button className="link" aria-label={`拿走：${p.name}`} onClick={() => { put(takeAway(table, p.id), `拿走了 ${p.name}，能撤销`); pick(null); }}>拿走</button>}
+                    </p>
+                  )}
                 </div>
-                {free && !held && geometry && <button className="link small" aria-label={`对位：${p.name}`} onClick={() => { setAligning(p.id); pick(p.id); }}>对位…</button>}
+                {free && !held && geometry && <button className="link small" aria-label={`对位：${p.name}`} onClick={() => { closeList(); setAligning(p.id); pick(p.id); }}>对位…</button>}
               </li>
             );
           })}
         </ul>
+        {up && <AddMore up={up} />}
       </aside>
 
       <aside className="card as-side" aria-label={held ? '这一步' : aligning ? '对位' : shown ? `第 ${shown.n} 步` : '怎么拼'}>
         {aligning && align && (
-          <AlignPanel a={align} id={aligning} more={held?.id === aligning} point={point} nameOf={nameOf} onPoint={aimAt} onPick={choose} onBack={() => setMine(null)} onClose={closeList} />
+          <AlignPanel a={align} id={aligning} more={held?.id === aligning} point={point} nameOf={nameOf} onPoint={aimAt} onPick={choose} onBack={() => setMine(null)} onWide={(id) => setWide((w) => [...w, id])} onClose={closeList} />
         )}
         {!aligning && held && <HeldCard table={table} nameOf={nameOf} onChange={(t) => !live && put(t)} onMore={() => setAligning(held.id)} now={!live && checks.link === 'on' && <HeldNow now={nowOf(steps.length + 1)} why={heldWhy(checks.of(steps.length + 1), nameOf)} />} />}
         {!aligning && !held && shown && <StepCard
@@ -297,8 +338,8 @@ function Bench({ parts: list }: { parts: SamplePart[] }) {
         />}
         {!aligning && !held && !shown && (
           <div className="as-body">
-            <p>{try1 ? <>先试试：把 <b>{nameOf(try1.id)}</b> 拖到 <b>{nameOf(try1.base)}</b> 的孔上。</> : '拖一个件靠近另一个件。'}孔对孔、面贴面会自动吸上。</p>
-            <p className="small muted">{countText(parts.map((p) => p.features))}</p>
+            <p>{shownParts.length < 2 ? '再放一个零件进来，就能拼了。' : try1 && [try1.id, try1.base].every((id) => shownParts.some((p) => p.id === id)) ? <>先试试：把 <b>{nameOf(try1.id)}</b> 拖到 <b>{nameOf(try1.base)}</b> 的孔上。</> : '拖一个件靠近另一个件。'}孔对孔、面贴面会自动吸上。</p>
+            <p className="small muted">{countText(shownParts.map((p) => p.features))}</p>
             <p className="small muted">按住空处是转，滚轮放大。不想拖，用左边每一行的「对位…」。</p>
           </div>
         )}
@@ -323,6 +364,7 @@ function Bench({ parts: list }: { parts: SamplePart[] }) {
         </ol>
         <Switch on={cut} onChange={(v) => (inHole ? refuse(!v) : setSection(v))}>剖面</Switch>
       </footer>
+      {over && <div className="as-over-all" aria-hidden="true"><p>松手就放进来</p></div>}
       <p className="sr-only" role="status" aria-live="polite">{say}</p>
     </main>
   );

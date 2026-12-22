@@ -59,6 +59,7 @@ const id = (who: string) => `i${sample.parts.findIndex((p) => p.name === who) + 
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
 async function pinIn(more = true) {
   render(<App />);
+  await vi.waitFor(async () => { await beat(); press('用样例零件试试'); }, { timeout: 8000 });
   await vi.waitFor(async () => { await beat(); expect(document.querySelector('.as-tag.hint')).toBeTruthy(); }, { timeout: 8000 });
   press(`对位：${PIN}`);
   fireEvent.click(side().querySelector(`[data-spot="${id(PIN)}|s1"]`)!);

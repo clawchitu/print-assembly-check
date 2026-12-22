@@ -34,6 +34,8 @@ it('备注里不带括号的件号、写成正负号的方向，也换成人话'
 it('没查成的原话：件号换成名字，换完还有字段名的就不写', () => {
   const name = () => '左连杆';
   expect(plainWords('件 i8 不是刚体', name)).toBe('件 左连杆 不是刚体');
+  // 名字是人起的，带什么词都照说
+  expect(plainWords('件 own-3 不是刚体', () => 'motor shaft step2')).toBe('件 motor shaft step2 不是刚体');
   expect(plainWords('超过 120 秒', name)).toBe('超过 120 秒');
   expect(plainWords('第 1 步：i9 的轴 s1 没有穿过任何孔。不穿孔的件用 place', name)).toBe('');
 });

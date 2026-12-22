@@ -72,6 +72,15 @@ describe('交出去的台面', () => {
     expect(dot(s.way!.dir, palmHole.axis.dir)).toBeCloseTo(1, 12);
     expect(s.from).toMatchObject({ action: 'person', way: 'guess' });
   });
+  it('孔比轴大很多的猜成放上去，不问松紧；人说是压的就照人说的', () => {
+    const wide = structuredClone(t);
+    const h = pieceOf(wide, PALM).features.features.find((f) => f.id === palmHole.id) as Round;
+    h.drawn_diameter = pinShaft.drawn_diameter + 1.2;
+    const a = askFor(wide, 1, parts, new Sent());
+    expect(a.table.steps[1]).toMatchObject({ action: 'place', from: { action: 'guess' } });
+    expect(a.lacks).toBeUndefined();
+    expect(askFor(say(wide, 1, { action: 'insert' }), 1, parts, new Sent()).lacks).toMatchObject([{ need: 'fit' }]);
+  });
   it('先贴面、再对孔的也是压进去，松紧照样要问', () => {
     const at = { ...t.steps[0].mates[0] };
     const face = (id: string) => ({ instance: id, feature: parts.find((p) => p.id === id)!.features.features.find((f) => f.kind === 'plane')!.id });
@@ -357,4 +366,14 @@ it('放上去时选的斜方向，改成压进去就不算了：方向按轴猜�
   const dir: Vec3 = Math.abs(a[2]) > 0.9 ? [1, 0, 0] : [-a[1], a[0], 0];
   const way = (action: 'insert' | 'place') => askFor(say(t, 1, { action, dir }), 1, parts, new Sent()).table.steps[1].from.way;
   expect([way('insert'), way('place')]).toEqual(['guess', 'person']);
+});
+it('螺丝对进沉孔、穿过底下的小孔：是压进去，不当成放上去', () => {
+  const [HORN, SCREW] = ['夹爪舵盘（短单臂，不剪）', '舵盘中心螺丝'].map(idOf);
+  const f = (id: string, k: string) => parts.find((p) => p.id === id)!.features.features.find((x) => x.id === k) as Round;
+  const sunk = { instance: HORN, feature: onTable(HERE, f(HORN, 'h6')), side: 1 as const };
+  const t = record(setDepth(snapTo(fresh(), SCREW, f(SCREW, 's2'), sunk, true), 6));
+  // 头也算粗细，和引擎一样：沉孔装得下头，算进去了
+  expect(throughOf(t, t.steps[0]).map((h) => h.feature)).toContain('h5');
+  const a = askFor(t, 1, parts, new Sent());
+  expect(a.lacks ?? a.table.steps[1].action).not.toBe('place');
 });

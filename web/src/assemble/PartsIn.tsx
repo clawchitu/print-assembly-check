@@ -1,0 +1,93 @@
+// 放零件进来的地方：开头一整块，拼的时候在零件清单底下一行。
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { StatusMark } from '../ui/StatusMark';
+import { Busy } from './CheckCard';
+import { type Coming, type Parts, filesOf } from './useParts';
+
+const SAY: Record<Exclude<Coming['at'], 'bad'>, string> = { sending: '正在传', queued: '排着队', running: '正在读', ready: '读好了，等别的' };
+
+function Pick({ up, className, children }: { up: Parts; className: string; children: ReactNode }) {
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <button className={className} onClick={() => input.current!.click()}>{children}</button>
+      <input ref={input} type="file" multiple accept=".step,.stp" hidden aria-label="选 STEP 文件" onChange={(e) => { up.add([...e.target.files!]); e.target.value = ''; }} />
+    </>
+  );
+}
+
+/** 传到哪了、哪几个用不了、为什么 */
+function ComingList({ up }: { up: Parts }) {
+  if (!up.coming.length) return null;
+  return (
+    <ul className="as-coming small">
+      {up.coming.map((c) => (
+        <li key={c.key}>
+          {c.at === 'bad' ? <StatusMark mark="fail" size={14} /> : <Busy size={14} />}
+          <span><b>{c.name}</b>　{c.at === 'bad' ? `用不了：${c.why}` : SAY[c.at]}</span>
+          {c.at === 'bad' && <button className="link" onClick={() => up.dismiss(c.key)}>知道了</button>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** 整页都能接：拖到哪都算，不会让浏览器把文件打开 */
+export function useDrop(up: Parts | null): boolean {
+  const [over, setOver] = useState(false);
+  const now = useRef(up);
+  now.current = up;
+  const on = up !== null;
+  useEffect(() => {
+    if (!on) return;
+    const files = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files');
+    const hover = (e: DragEvent) => {
+      if (!files(e)) return;
+      e.preventDefault();
+      setOver(true);
+    };
+    const leave = (e: DragEvent) => !e.relatedTarget && setOver(false);
+    const drop = (e: DragEvent) => {
+      if (!files(e)) return;
+      e.preventDefault();
+      setOver(false);
+      void filesOf(e.dataTransfer!).then((f) => (f.length ? now.current?.add(f) : now.current?.none()), () => now.current?.none());
+    };
+    addEventListener('dragover', hover);
+    addEventListener('dragleave', leave);
+    addEventListener('drop', drop);
+    return () => {
+      removeEventListener('dragover', hover);
+      removeEventListener('dragleave', leave);
+      removeEventListener('drop', drop);
+    };
+  }, [on]);
+  return over;
+}
+
+export function Start({ up, over }: { up: Parts; over: boolean }) {
+  return (
+    <main className="as-start">
+      <h1>把要装在一起的零件放进来</h1>
+      <div className={over ? 'as-drop over' : 'as-drop'}>
+        <p>{over ? '松手就放进来' : '把 STEP 文件或文件夹拖到这一页'}</p>
+        <Pick up={up} className="btn solid">选文件</Pick>
+        <p className="small muted">文件只留在这台电脑上。先放一两步要用的几个就行，拼的时候还能再加。</p>
+      </div>
+      <ComingList up={up} />
+      {/* 正在读的时候不给换成样例：读好了要混在一起 */}
+      {!up.coming.some((c) => c.at !== 'bad') && <p className="muted">手边没有零件？<button className="link" onClick={up.addSamples}>用样例零件试试</button></p>}
+      {up.failed && <p role="alert">样例零件取不到，再点一次试试。</p>}
+    </main>
+  );
+}
+
+/** 零件清单底下 */
+export function AddMore({ up }: { up: Parts }) {
+  return (
+    <div className="as-more">
+      <ComingList up={up} />
+      <Pick up={up} className="btn">再加零件…</Pick>
+    </div>
+  );
+}

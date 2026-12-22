@@ -115,3 +115,11 @@ export const start = (now: Table): History => ({ past: [], now, next: [] });
 export const commit = (h: History, now: Table): History => (now === h.now ? h : { past: [...h.past, h.now], now, next: [] });
 export const undo = (h: History): History => (h.past.length ? { past: h.past.slice(0, -1), now: h.past.at(-1)!, next: [h.now, ...h.next] } : h);
 export const redo = (h: History): History => (h.next.length ? { past: [...h.past, h.now], now: h.next[0], next: h.next.slice(1) } : h);
+/** 新放进来的件：以前、以后的每一张台面上都有，撤销不会把它们带走 */
+export function arrive(h: History, pieces: Piece[]): History {
+  const add = (t: Table): Table => ({ ...t, pieces: [...t.pieces, ...pieces] });
+  return { past: h.past.map(add), now: add(h.now), next: h.next.map(add) };
+}
+/** 没装上的件才拿得走，能撤销 */
+export const canTake = (t: Table, id: string) => t.held?.id !== id && !t.held?.mates.some((m) => m.to.instance === id) && groupOf(t, id).length === 1;
+export const takeAway = (t: Table, id: string): Table => (canTake(t, id) ? { ...t, pieces: t.pieces.filter((p) => p.id !== id) } : t);

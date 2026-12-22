@@ -18,11 +18,14 @@ export interface Checks {
 }
 
 /** 台上每一步查得怎么样。table 是松了手的样子；first 是人正看着的那一步，先查它 */
-export function useChecks(table: Table, parts: Known[], first: number | null): Checks {
+export function useChecks(table: Table, parts: (Known & { sample?: boolean })[], first: number | null): Checks {
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const [guessed, setGuessed] = useState<Record<string, Guessed>>({});
   const [sent] = useState(() => new Sent());
   const checker = useRef<Checker | null>(null);
+  // 自己传的件传的时候就读好了，样例的要叫它先读
+  const sampled = useRef(false);
+  sampled.current = parts.some((p) => p.sample);
   /** 引擎看过台面以后又猜出了新的就记下，返回 true：要换上再交 */
   const learn = useRef((_: Asked, __: Look): boolean => false);
   learn.current = (a, { holes }) => {
@@ -46,7 +49,7 @@ export function useChecks(table: Table, parts: Known[], first: number | null): C
     let ready: Promise<void> | null = null;
     checker.current = new Checker(keyNow() !== null, async (asked, signal, seen) => {
       // 样例的件只要读一次；没读成下次再读。读的时候换了样子也接着读，下一次就不用等
-      ready ??= readSamples(new AbortController().signal).catch((e) => {
+      if (sampled.current) ready ??= readSamples(new AbortController().signal).catch((e) => {
         ready = null;
         throw e;
       });
