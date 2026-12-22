@@ -71,7 +71,7 @@ class Motion:
 
 
 def _number(x: Any) -> bool:
-    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and abs(x) < 1e300         # not isfinite: that fails on a whole number no float can hold
 
 
 def read(source: dict | Path | str, pkg: Package, arm: Linkage) -> Motion:
@@ -435,7 +435,8 @@ def check(pkg: Package, motion: dict | Path | str, patience: float = PATIENCE, p
     else:
         items = [_item(k, title, UNCHECKED, "开始的姿势就超了限位，没查") for k, title in (("clear", CLEAR), ("gap", ROOM.format(min_gap(pkg))))]
     items = [limits(arm, m.rows), *servos(pkg, arm, m.rows), *items]
-    return _report(pkg, m.name, m.raw, m.seconds, items, None, not stretches or found.late is None)
+    # the time may also have run out later, over how much further it could go: then that is not said
+    return _report(pkg, m.name, m.raw, m.seconds, items, None, not stretches or found.late is None and time.monotonic() < until)
 
 
 def sweep(pkg: Package, patience: float = SWEEP_PATIENCE) -> dict:

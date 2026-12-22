@@ -77,6 +77,30 @@ def test_it_says_what_the_command_line_says_of_the_package(server, table, tmp_pa
     assert [(i["id"], i["status"], i["summary"], i["details"]) for i in there["items"]] == [(i["id"], i["status"], i["summary"], i["details"]) for i in report["items"]]
 
 
+def test_a_wheel_in_a_hole_is_a_wheel_round_the_axis_of_that_hole(server, tmp_path):
+    """Whether or not somebody has said how tight the pin is."""
+    import build123d as bd
+    from pac.features import features
+    from synth import cyl
+    rows, first = [], {}
+    for n, shape in (("foot", box(-30, 30, -30, 30, 0, 4) - cyl(1.5, -1, 5)), ("arm", box(-3, 25, -3, 3, 4.5, 8) - cyl(1.5, 4, 9)), ("pin", cyl(1.45, 0, 10))):
+        bd.export_step(shape, str(tmp_path / f"{n}.step"))
+        job = wait(server, put(server, f"{n}.step", (tmp_path / f"{n}.step").read_bytes()))
+        rows.append({"id": n, "file": job["sha256"], "pose": HERE})
+        first[n] = [f["id"] for f in features(tmp_path / f"{n}.step")["features"] if f["kind"] in ("hole", "shaft")][0]
+    gear = {"id": "g", "module": 1.0, "pressure_angle": 20, "addendum_coef": 1.0, "a": {"part": "foot", "teeth": 12, "axis": {"point": [20, 0, 0], "dir": [0, 0, 1]}},
+            "b": {"part": "arm", "teeth": 12, "axis_hole": f"arm/{first['arm']}"}}
+    insert = {"id": "3", "action": "insert", "part": "pin", "shaft": first["pin"], "way": {"dir": [0, 0, -1]}, "fits": {f"foot/{first['foot']}": "tight", f"arm/{first['arm']}": "slip"}}
+    t = {"schema": "pac.table/1", "instances": rows, "gears": [gear], "joints": [{"id": "turn", "axis": {"point": [0, 0, 0], "dir": [0, 0, 1]}, "base": "foot", "moves": ["arm"], "limits": [-90, 90]}],
+         "steps": [{"id": "1", "action": "state", "installed": ["foot"]}, {"id": "2", "action": "place", "part": "arm"}, insert]}
+    report = look(server, t, go(30, start={"turn": 0}))
+    assert item(report, "clear")["status"] == "pass", report["summary_zh"]
+    unsaid = t | {"steps": [*t["steps"][:2], {k: v for k, v in insert.items() if k != "fits"}]}
+    assert look(server, unsaid, go(30, start={"turn": 0}))["items"] == report["items"]
+    wrong = t | {"gears": [gear | {"b": gear["b"] | {"axis_hole": "arm/h99"}}]}
+    assert "h99" in said(server, {"table": wrong, "motion": go(30, start={"turn": 0})}, "/api/motions", 400)["error"]
+
+
 def test_only_what_it_rests_on_makes_it_another_question(server, table):
     def key(t, m):
         return said(server, {"table": t, "motion": m}, "/api/motions")["key"]
@@ -122,6 +146,8 @@ def test_one_that_was_not_finished_is_looked_at_again(server, table, monkeypatch
     ({}, go("没有的"), "没有这个姿势"),
     ({}, None, "motion"),
     ({"joints": 5}, go(1), ""),
+    ({"poses": {"收": {"turn": 10 ** 400}}}, go(1), "turn"),
+    ({"joints": [{"id": "a", "axis": {"point": [0, 0, 10 ** 400], "dir": [0, 0, 1]}, "base": "foot", "moves": ["arm"]}]}, go(1), "三个数"),
 ])
 def test_what_cannot_be_asked_is_refused_at_the_door(server, table, change, motion, words):
     assert words in said(server, {"table": table | change, "motion": motion}, "/api/motions", 400)["error"]
@@ -130,3 +156,4 @@ def test_what_cannot_be_asked_is_refused_at_the_door(server, table, change, moti
 def test_a_motion_that_is_written_wrong_says_so(server, table):
     job = wait(server, said(server, {"table": table, "motion": go(10, fast=1)}, "/api/motions"), 60)
     assert job["status"] == "failed" and "fast" in job["error"]
+    assert wait(server, said(server, {"table": table, "motion": go(10 ** 400)}, "/api/motions"), 60)["status"] == "failed"

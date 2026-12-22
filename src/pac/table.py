@@ -618,7 +618,21 @@ class Table:
             {"rows": [r | {"to": angles(r["to"])} if isinstance(r, dict) and "to" in r else r for r in rows]} if isinstance(rows, list) else {})
         data = {k: d.data[k] for k in ("schema", "name", "units", "frame", "parts", "standard_parts", "rules", "gears", "joints", "fixed") if k in d.data} | {
             "holes": [], "steps": [{"id": "1", "action": "state", "installed": list(d.data["parts"])}]}
+        if isinstance(data.get("gears"), list):
+            data["gears"] = [{k: self._round_an_axis(w, d.data["holes"]) if k in ("a", "b") else w for k, w in g.items()} if isinstance(g, dict) else g for g in data["gears"]]
         return {"key": hashlib.sha256(canonical(["motion", data, d.places, raw])).hexdigest(), "data": data, "places": d.places, "motion": raw}
+
+    def _round_an_axis(self, wheel, holes: list[dict]):
+        """A wheel that is said to turn in a hole, with the axis of that hole instead: here nothing is said of holes, nor of how tight they are."""
+        ref = wheel.get("axis_hole") if isinstance(wheel, dict) else None
+        if not isinstance(ref, str) or "axis" in wheel:
+            return wheel
+        line = next(((h["from"], h["to"]) for h in holes if h["id"] == ref), None) or next(
+            (h["at"] for h in (self._rounds(wheel["part"], "hole") if wheel.get("part") in self.used else []) if h["ref"] == ref), None)
+        if line is None:
+            raise TableError(f"齿轮的 axis_hole 写的 {one_line(ref)[:130]} 不是 {self.called(wheel.get('part'))} 上的孔")
+        a, b = line
+        return {k: v for k, v in wheel.items() if k != "axis_hole"} | {"axis": {"point": list(a), "dir": [q - p for p, q in zip(a, b)]}}
 
     def _guessed_ways(self, step: str) -> list[dict]:
         return [s for s in self.steps if belongs(s["id"], step) and "way" in s and (s["from"].get("way.dir") or s["from"].get("way")) == "guess"]

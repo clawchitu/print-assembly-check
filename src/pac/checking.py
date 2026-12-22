@@ -217,6 +217,8 @@ class Checks:
             return write(self.folder / "packages" / f"{job['key']}.zip", ask())
         if task["what"] == "move":
             out = {"schema": MOTION, "key": job["key"], "engine": ENGINE, "report": ask()}
+            if not out["report"]["complete"] and (found := self.motion(job["key"])) and found["report"]["complete"]:
+                return              # asked twice, and the one before got further
             return write(self.folder / "moves" / f"{job['key']}.json", json.dumps(out, ensure_ascii=False).encode("utf-8"))
         out = {"schema": SCHEMA, "key": job["key"], "step": job["step"], "engine": ENGINE, "report": None, "assembly": None, "other_ways": [], "missing": task["missing"], "holes": task["holes"],
                "inputs": [{k: v for k, v in x.items() if k != "hole"} | {"items": []} for x in task["inputs"]]}

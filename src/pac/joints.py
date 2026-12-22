@@ -40,7 +40,7 @@ class Joint:
 
 
 def _number(x: Any) -> bool:
-    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and abs(x) < 1e300         # not isfinite: that fails on a whole number no float can hold
 
 
 def _three(raw: Any, what: str) -> tuple[float, float, float]:

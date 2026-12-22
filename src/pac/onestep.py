@@ -217,10 +217,10 @@ def move(folder: Path, draft: dict, scratch: Path) -> dict:
         if "root" in _LAST:
             shutil.rmtree(_LAST["root"], ignore_errors=True)
         _LAST.clear()
-        root = Path(tempfile.mkdtemp(dir=scratch, prefix=".in-"))
+        root = _LAST["root"] = Path(tempfile.mkdtemp(dir=scratch, prefix=".in-"))         # before anything can go wrong: the next one clears it away
         package(folder, root, draft["data"], draft["places"], scratch)
         pkg = load(root)
-        _LAST.update(root=root, pkg=pkg, clear=moves.Clear(pkg, Linkage(pkg.joints, pkg.parts), moves.min_gap(pkg)), key=key)
+        _LAST.update(pkg=pkg, clear=moves.Clear(pkg, Linkage(pkg.joints, pkg.parts), moves.min_gap(pkg)), key=key)
     return moves.check(_LAST["pkg"], draft["motion"], patience=draft["patience"], prepared=_LAST["clear"])
 
 
