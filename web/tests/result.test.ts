@@ -104,6 +104,16 @@ it('动作改了一个数，原来的结果就不算了；改回来又算', () =
   expect(t).toMatchObject({ mark: 'unchecked', head: '改过，还没查', rows: ['unchecked', 'unchecked', 'unchecked'], items: [] });
   expect(t.segs.every((s) => s.kind === 'open')).toBe(true);
 });
+it('跟着转的件还是猜的：全过了也不给绿的，先说整段不碰，再请人看一眼', () => {
+  const at = (r: MotionReport) => tell(good.motion, legsOf(b.joints, b.poses, good.motion), b, r, null, [], ['肩', '肘']);
+  const t = at(changed({}));
+  expect(t).toMatchObject({ mark: 'unchecked', head: '没查完', why: '整段不碰，但跟着转的件是猜的，请看一眼对不对', bad: [] });
+  expect([t.rows.includes('pass'), t.segs.some((s) => s.kind === 'clear')]).toEqual([false, false]);
+  // 本来就不通过的，原因照说，另起一行
+  const bad = at(changed({ limits: { status: 'fail', details: { over: [{ row: 1, seconds: 0.5, joint: b.joints[0].id, angle: 200, limits: [-90, 90] }] } } }));
+  expect(bad.mark).toBe('fail');
+  expect(bad.bad.at(-1)).toEqual({ mark: 'unchecked', text: '跟着肩、肘转的件是猜的，请看一眼对不对' });
+});
 it('有会动的件没算进去：全过了也不给绿的，写明少算了什么', () => {
   const t = tell(good.motion, legsOf(b.joints, b.poses, good.motion), b, changed({}), null, ['夹爪只算了 1 个件']);
   expect(t).toMatchObject({ mark: 'unchecked', head: '没查完', why: '算到的件整段不碰', bad: [{ mark: 'unchecked', text: '夹爪只算了 1 个件' }] });

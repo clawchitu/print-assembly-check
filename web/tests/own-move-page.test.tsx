@@ -126,6 +126,20 @@ describe('设关节', () => {
     await until(() => expect(fake.moved).toHaveLength(1));
     expect(fake.moved[0].table.fixed).toEqual([fake.moved[0].table.instances.find((x: any) => x.label === 'bead').id]);
   });
+  it('跟着转的件是猜的：全过也不给绿；去看，点「对，就这些」再查过才给', async () => {
+    fake.o.move = () => report([item('clear', 'pass')]);
+    await open(['foot', 'nail', 'arm']);
+    await shoulder();
+    press('设好了');
+    row(30);
+    await until(() => expect(card()).toContain('整段不碰，但跟着转的件是猜的，请看一眼对不对'));
+    expect(card()).toContain('没查完');
+    press('去看');
+    press('对，就这些');
+    expect(document.querySelector('.mv-setup')!.textContent).not.toContain('猜');
+    press('设好了');
+    await until(() => expect(card()).toContain('全程不碰'));
+  });
   it('只留点的那个：写明连着它一起动的不会跟着转', async () => {
     await open();
     await shoulder();

@@ -176,6 +176,8 @@ export function follow(own: Own, id: string, part: string, on: boolean): Own {
   if (!sound(joints)) return own;
   return { ...own, joints, lost: own.lost.filter((p) => p !== part), told: [...new Set([...own.told, part])], fixed: to ? own.fixed.filter((p) => p !== part) : [...new Set([...own.fixed, part])] };
 }
+/** 猜的跟着转的件，人看过说对。以后又改了哪个件，也是人改的 */
+export const agree = (own: Own, id: string): Own => ({ ...own, joints: own.joints.map((j) => (j.id === id ? { ...j, from: { ...j.from, moves: 'person' as const } } : j)) });
 /** 说不准的那个件，人说了跟谁走。null：哪个关节都不带它，不动。它是哪个关节的转轴件，就只能跟着那个关节 */
 export function assign(own: Own, part: string, to: string | null): Own {
   const joints = own.joints.map((x) => ({ ...x, moves: x.id === to ? [...x.moves.filter((p) => p !== part), part] : x.moves.filter((p) => p !== part) }));
