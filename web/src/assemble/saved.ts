@@ -7,12 +7,12 @@ import type { Features } from './features';
 import { LIBRARY, loadLibrary } from './library';
 import type { Book } from './package';
 import type { Pose } from './pose';
-import { ServiceError, keyNow, readLibrary, readPart } from './service';
+import { ServiceError, bundle, keyNow, readLibrary, readPart } from './service';
 import { type History, type Step, start } from './table';
 import { type BenchPart, OWN, loadMesh, stopComing } from './useParts';
 
 const KEY = 'pac.bench';
-interface Saved {
+export interface Saved {
   schema: 'pac.bench/1';
   count: number;
   parts: { id: string; name: string; kind: string; sha256: string; library?: string; extra?: Extra }[];
@@ -61,8 +61,8 @@ export function startSaving(): () => void {
 
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const lists = (x: unknown, ...keys: string[]) => isObject(x) && keys.every((k) => Array.isArray(x[k]));
-/** 存的可能是旧版、写了一半的：摆不出来的不收，免得打开就坏、刷新还坏 */
-function usable(x: unknown): x is Saved {
+/** 文件可能是别人改过的、旧版的、写了一半的：摆不出来的不收，免得打开就坏、刷新还坏 */
+export function usable(x: unknown): x is Saved {
   if (!isObject(x) || x.schema !== 'pac.bench/1' || !Number.isSafeInteger(x.count) || !lists(x, 'parts', 'pieces', 'steps')) return false;
   const s = x as unknown as Saved;
   const ids = new Set(s.parts.map((p) => p?.id));
@@ -82,6 +82,12 @@ function read(): Saved | null {
   } catch {
     return null;
   }
+}
+/** 台上有自己的零件，存得成文件 */
+export const savable = () => keyNow() !== null && pack() !== null;
+export function benchFile(): Promise<Blob> {
+  const now = pack()!;
+  return bundle(now, now.parts.map((p) => p.sha256));
 }
 export const hasSaved = () => keyNow() !== null && !keptNow<BenchPart[]>('parts')?.length && read() !== null;
 export function forgetSaved() {
@@ -104,9 +110,10 @@ export function clearBench() {
 export class LostParts extends Error {
   constructor(readonly names: string[]) { super(); }
 }
-/** 取回上次的台面。少一个零件都不摆：缺件的台面查出来的不是原来那一套 */
-export async function openSaved(): Promise<void> {
-  const s = read()!;
+/** 取回上次的台面 */
+export const openSaved = async () => keepAll(await unpack(read()!));
+/** 记下来的台面要的几样都备齐。少一个零件都不摆：缺件的台面查出来的不是原来那一套 */
+export async function unpack(s: Saved): Promise<Kept> {
   const groups = s.parts.some((p) => p.library) ? await loadLibrary() : [];
   const files = new Map<string, Promise<{ features: Features; mesh: string }>>();
   const one = async ({ sha256, library }: Saved['parts'][number]) => {
@@ -134,5 +141,5 @@ export async function openSaved(): Promise<void> {
   const all: Kept = { count: { current: s.count }, parts };
   if (s.pieces.length) all.table = start({ pieces: s.pieces.map((p) => ({ ...p, features: found(p.id) })), held: null, steps: s.steps, ...(s.book && { book: s.book }) });
   if (s.own) all.own = start(s.own);
-  keepAll(all);
+  return all;
 }

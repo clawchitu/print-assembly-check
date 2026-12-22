@@ -78,7 +78,7 @@ def main(argv: list[str] | None = None) -> int:
     t.add_argument("--patience", type=float, default=None, metavar="SECONDS", help="what is not looked at by then stays unchecked (default 120, with --sweep 600)")
     v = sub.add_parser("serve", help="a page on this computer to drop STEP files on (docs/serve.md)")
     v.add_argument("--dir", default=None, help="the folder it keeps the files in (default ~/.pac/serve)")
-    v.add_argument("--port", type=int, default=0, help="default: any that is free")
+    v.add_argument("--port", type=int, default=None, help="default: always the same one, any that is free when that is taken; 0: any")
     v.add_argument("--no-open", action="store_true", help="do not open the page, only say its address")
     a = ap.parse_args(argv)
     try:
@@ -112,7 +112,7 @@ def _days(text: str) -> int:
 
 def _serve(a) -> int:
     from .serve import run
-    if not 0 <= a.port <= 65535:
+    if a.port is not None and not 0 <= a.port <= 65535:
         raise ValueError("端口要在 0 到 65535 之间")
     return run(a.dir, a.port, not a.no_open)
 

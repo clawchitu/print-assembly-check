@@ -1,6 +1,7 @@
 // 假的本机检查程序，照 docs/serve-check.md 的格式回话。结果的内容抄自第 14 步的真报告，只把编号换成拼装页交来的；不代表真的查过。
 import fs from 'node:fs';
 import path from 'node:path';
+import { zip } from './zip';
 
 const dir = path.join(import.meta.dirname, '../public/reports/r-c4f0b966ee4b5eb9');
 const real = JSON.parse(fs.readFileSync(path.join(dir, 'report.json'), 'utf8'));
@@ -17,6 +18,8 @@ export interface FakeOptions {
   other?: number[];
   /** 每条结果一律是这个 */
   all?: 'pass' | null;
+  /** 平常的端口被占了，换了一个 */
+  moved?: boolean;
   /** 查一段动作，回什么报告 */
   move?: (asked: any) => unknown;
   /** 传上来的文件叫什么 → 读出来是什么；字符串是用不了的原因 */
@@ -35,7 +38,8 @@ export class FakeService {
   #files = new Map<string, string>();
   #shaOf(name: string) {
     const f = this.o.files![name];
-    return typeof f === 'string' ? 'bad0' : f.sha256;
+    // 存过的台面里，文件名就是指纹
+    return typeof f === 'string' ? 'bad0' : f?.sha256 ?? name.replace('.step', '');
   }
   #jobs = new Map<string, { body: any; at: number; stop: boolean }>();
   constructor(o: FakeOptions = {}) {
@@ -44,7 +48,12 @@ export class FakeService {
 
   handle(method: string, url: string, key: string | null, text: string): { status: number; body: unknown } {
     if (key !== 'k') return { status: 401, body: { error: '口令不对' } };
-    if (url === '/api/state') return { status: 200, body: { max_bytes: 1000 } };
+    if (url === '/api/state') return { status: 200, body: { max_bytes: 1000, moved: this.o.moved ?? false } };
+    if (method === 'POST' && url === '/api/benches') {
+      const { bench, files } = JSON.parse(text);
+      if (files.some((f: string) => !Object.keys(this.o.files ?? {}).some((n) => this.#shaOf(n) === f))) return { status: 409, body: { error: '有零件文件找不到了' } };
+      return { status: 200, body: zip({ 'bench.json': JSON.stringify(bench), ...Object.fromEntries(files.map((f: string) => [`parts/${f}.step`, f])) }) };
+    }
     if (method === 'POST' && url.startsWith('/api/parts?name=')) {
       const id = `p${++this.sent}`;
       this.#files.set(id, decodeURIComponent(url.split('=')[1]));

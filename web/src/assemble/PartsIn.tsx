@@ -1,9 +1,11 @@
 // 放零件进来的地方：开头一整块，拼的时候在零件清单底下一行。
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { saveAs } from '../ui/saveAs';
 import { StatusMark } from '../ui/StatusMark';
 import { Busy } from './CheckCard';
 import { setupPath } from '../route';
-import { clearBench } from './saved';
+import { benchFile, clearBench, savable } from './saved';
+import { ServiceError, keyNow, portMoved } from './service';
 import { type Coming, type Parts, filesOf } from './useParts';
 
 const SAY: Record<Exclude<Coming['at'], 'bad'>, string> = { sending: '正在传', queued: '排着队', running: '正在读', ready: '读好了，等别的' };
@@ -13,7 +15,7 @@ function Pick({ up, className, children }: { up: Parts; className: string; child
   return (
     <>
       <button className={className} onClick={() => input.current!.click()}>{children}</button>
-      <input ref={input} type="file" multiple accept=".step,.stp,.json" hidden aria-label="选 STEP 文件" onChange={(e) => { up.add([...e.target.files!]); e.target.value = ''; }} />
+      <input ref={input} type="file" multiple accept=".step,.stp,.json,.zip" hidden aria-label="选 STEP 文件" onChange={(e) => { up.add([...e.target.files!]); e.target.value = ''; }} />
     </>
   );
 }
@@ -22,7 +24,7 @@ function Pick({ up, className, children }: { up: Parts; className: string; child
 function ComingList({ up }: { up: Parts }) {
   const { swap } = up;
   return <>
-    {swap && <div role="group" aria-label="换成装配包"><p className="small">打开「{swap.name}」会换掉台上现在的</p><p className="as-row"><button className="btn" onClick={swap.yes}>换掉</button><button className="btn" onClick={swap.no}>不换</button></p></div>}
+    {swap && <div role="group" aria-label="换掉台上的"><p className="small">打开「{swap.name}」会换掉台上现在的</p><p className="as-row"><button className="btn" onClick={swap.yes}>换掉</button><button className="btn" onClick={swap.no}>不换</button></p></div>}
     {up.coming.length > 0 && <ul className="as-coming small">
       {up.coming.map((c) => (
         <li key={c.key}>
@@ -32,6 +34,24 @@ function ComingList({ up }: { up: Parts }) {
         </li>
       ))}
     </ul>}
+  </>;
+}
+
+/** 台面连同零件存成一个文件，换台电脑也打得开 */
+function SaveBench() {
+  const [at, set] = useState<'' | 'busy' | 'gone' | 'bad'>('');
+  const save = async () => {
+    set('busy');
+    try {
+      saveAs(await benchFile(), '台面.zip');
+      set('');
+    } catch (e) {
+      set(e instanceof ServiceError && e.kind !== 'refused' ? 'gone' : 'bad');
+    }
+  };
+  return <>
+    <button className="link small" disabled={at === 'busy'} onClick={() => void save()}>存成文件</button>
+    {(at === 'gone' || at === 'bad') && <span className="small bad-text" role="alert">没存成：{at === 'gone' ? '连不上这台电脑上的检查程序' : '有零件文件找不到了，要重新放进来'}</span>}
   </>;
 }
 
@@ -69,6 +89,8 @@ export function useDrop(up: Pick<Parts, 'add' | 'none'> | null): boolean {
 }
 
 export function Start({ up, over, say = '把要装在一起的零件放进来', note = '先放一两步要用的几个就行，拼的时候还能再加。', other }: { up: Parts; over: boolean; say?: string; note?: string; other?: ReactNode }) {
+  const [moved, setMoved] = useState(false);
+  useEffect(() => { if (keyNow() !== null) void portMoved().then(setMoved); }, []);
   return (
     <main className="as-start">
       <h1>{say}</h1>
@@ -77,6 +99,7 @@ export function Start({ up, over, say = '把要装在一起的零件放进来', 
         <Pick up={up} className="btn solid">选文件</Pick>
         <p className="small muted">文件只留在这台电脑上。{note}</p>
       </div>
+      {moved && <p className="small" role="status">平常的端口被占了，这次换了一个：上次的台面不在这里，要从存的文件打开。把占着它的关掉，重开检查程序就回来了。</p>}
       <ComingList up={up} />
       {/* 正在读的时候不给换成样例：读好了要混在一起 */}
       {!up.coming.some((c) => c.at !== 'bad') && (other ?? <p className="muted">手边没有零件？<button className="link" onClick={up.addSamples}>用样例零件试试</button></p>)}
@@ -107,7 +130,7 @@ export function AddMore({ up, onLibrary }: { up: Parts; onLibrary?: () => void }
       {onLibrary && <button className="btn" onClick={onLibrary}>标准件…</button>}
       {asked ? (
         <div role="group" aria-label="清空台面"><p className="small">台上的零件、步骤和关节都不要了？</p><p className="as-row"><button className="btn" onClick={clearBench}>清空</button><button className="btn" onClick={() => ask(false)}>算了</button></p></div>
-      ) : <button className="link small" onClick={() => ask(true)}>清空台面</button>}
+      ) : <p className="as-row">{savable() && <SaveBench />}<button className="link small" onClick={() => ask(true)}>清空台面</button></p>}
     </div>
   );
 }
