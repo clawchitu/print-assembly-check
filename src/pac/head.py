@@ -150,8 +150,8 @@ def tool_item(sess, step: Step, iid: str, title: str, deps: list[str]) -> Item:
         return Item(iid, sid, title, UNCHECKED, "未查：" + "；".join(doubt(pkg, r) for r in unsure), details, deps)
     around = [] if handle else [n for n in ctx.installed if motion.rod(n, fixed[n], HANDLE_REACH, top + long_, outside_z).status != PASS]
     if around:
-        return Item(iid, sid, title, UNCHECKED, f"未查：{name} 伸得到螺丝头，可它只伸 {long_:g} mm，再往外还有 {'、'.join(pkg.parts[n].label for n in around[:3])}，手柄多粗（handle_diameter）说明里没写", details, deps)
+        return Item(iid, sid, title, UNCHECKED, f"未查：{name} 伸得到螺丝头，可它只伸 {long_:g} mm，再往外还有 {'、'.join(pkg.parts[n].label for n in around[:3])}，没写手柄多粗", details | {"fields": [f"tools.{key}.handle_diameter"]}, deps)
     if not row.get("straight"):
-        return Item(iid, sid, title, UNCHECKED, f"未查：{name} 伸得到螺丝头，但说明没写它是直杆（straight），弯的扳手转不转得开没查", details, deps)
+        return Item(iid, sid, title, UNCHECKED, f"未查：{name} 伸得到螺丝头，但没写它是不是直杆，弯的扳手转不转得开没查", details | {"fields": [f"tools.{key}.straight"]}, deps)
     details["clearance_lower_mm"] = 0.0
     return Item(iid, sid, title, PASS, f"{name} 从外面直着伸到螺丝头，杆长 {long_:g} mm，沿途没有东西挡，直杆转得动", details, deps)

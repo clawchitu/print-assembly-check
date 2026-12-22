@@ -104,7 +104,7 @@
 | `reason` | 为什么未查；其他状态是 `null` |
 | `subject` | 查的是谁：`part` 和它要穿过、对准的 `holes` |
 | `depends_on` | 用到了说明里的哪些内容：`parts.`、`holes.`、`steps.`、`standard_parts.`、`tools.` 开头的引用，`limits` 是配合和余量的界限，`gears` 是齿轮那张表，`stackups` 是有件的位置靠估的尺寸，`before.<步骤>` 是这一步开始时装着哪些件，每件是固定、被销或螺丝带着，还是没固定（和步骤的先后有关） |
-| `details` | 各项检查自己的明细。找孔（`entry`）的 `layers[]` 有 `kind`：`hand` 手送的第一层、`moving` 会动的件、`fixed` 固定的件；`at_least` 是真时，偏多少没有找到上限。顶出（`removal`）的 `direct[]` 有 `from`：`far_end` 从另一头顶、`entry` 从入口那头顶。路边有包络或示意模型的件时，直插和顶出多一个 `rough_models[]`：`part`、`model`、`path_of` 谁走的路、`verdict`（`clear` 碰不到、`unsure` 说不准、`blocks` 一定挡）、`depth_mm` 正中进到模型里多深，超过 1 就不再往下量、`undrawn` 路上那个模型没画的孔（有才写） |
+| `details` | 各项检查自己的明细。未查是因为装配包里少写了东西时，`fields` 列出要填的字段（`steps.3.through`、`standard_parts.m2`），给写装配包的人看；`summary`、`reason` 和办法里只用件的名字和人话。放进去的路上（`passage`）有 `rests_on[]`（贴着哪件滑到位，那一面不算）、`teeth_of[]`（和哪件是一对齿轮，齿归齿轮那几条）、`fits_in[]`（和哪件同轴套着，`gap_mm` 一边的空），都是 `part` 和 `of`。找孔（`entry`）的 `layers[]` 有 `kind`：`hand` 手送的第一层、`moving` 会动的件、`fixed` 固定的件；`at_least` 是真时，偏多少没有找到上限。顶出（`removal`）的 `direct[]` 有 `from`：`far_end` 从另一头顶、`entry` 从入口那头顶。路边有包络或示意模型的件时，直插和顶出多一个 `rough_models[]`：`part`、`model`、`path_of` 谁走的路、`verdict`（`clear` 碰不到、`unsure` 说不准、`blocks` 一定挡）、`depth_mm` 正中进到模型里多深，超过 1 就不再往下量、`undrawn` 路上那个模型没画的孔（有才写） |
 
 ### 量到的数、界限和点
 

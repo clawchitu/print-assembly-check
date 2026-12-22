@@ -479,7 +479,8 @@ def _base(step: str) -> str:
 def _item_lines(it: dict, more: str = "") -> list[str]:
     mark = {"pass": "✅", "fail": "❌", "unchecked": "⬜"}[it["status"]]
     return [f"- {mark} {it['category_zh'] or it['status_zh']}｜{_md(it['title'])}{more}：{_md(it['summary'])}",
-            *[f"  - {_way(s)}：{_md(s['text'])}" for s in it["suggestions"]], *[f"  - 还不知道：{_md(u)}" for u in it["unknowns"]]]
+            *[f"  - {_way(s)}：{_md(s['text'])}" for s in it["suggestions"]], *[f"  - 还不知道：{_md(u)}" for u in it["unknowns"]],
+            *[f"  - 在 assembly.json 里填：{'、'.join(f'`{f}`' for f in fields)}" for fields in [it["details"].get("fields")] if fields]]
 
 
 def _alike(items: list[dict], check, shared: set[str]) -> list[list[dict]]:

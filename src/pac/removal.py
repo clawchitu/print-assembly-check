@@ -42,7 +42,7 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
     tool_d = pkg.spec_dim(pkg.tools, tool_key, "diameter", f"tools.{tool_key}")
     reach = pkg.spec_dim(pkg.tools, tool_key, "reach", f"tools.{tool_key}")
     if tool_d is None or reach is None:
-        return unchecked(iid, sid, title, "说明里没写顶销用什么工具（tools 的直径、长度）", deps)
+        return unchecked(iid, sid, title, "没写用什么工具顶销，它多粗、能伸多长", deps, [f"steps.{sid}.removal_tool", "tools"])
     if not tool_d.trusted or not reach.trusted:
         return unchecked(iid, sid, title, "工具尺寸是估的又没写误差范围，要复测", deps)
     if pkg.tools[tool_key].get("straight") is False:

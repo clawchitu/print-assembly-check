@@ -84,7 +84,7 @@ def check_gear(sess, gear: dict, step: Step) -> list[Item]:
     return out
 
 
-def _line(pkg: Package, w: dict) -> tuple[bd.Vector, bd.Vector]:
+def axis_line(pkg: Package, w: dict) -> tuple[bd.Vector, bd.Vector]:
     """Where the axis of a wheel is said to be: a point and the way it runs."""
     if "axis" in w:
         return bd.Vector(*w["axis"]["point"]), bd.Vector(*w["axis"]["dir"]).normalized()
@@ -95,8 +95,8 @@ def _line(pkg: Package, w: dict) -> tuple[bd.Vector, bd.Vector]:
 def _wheels(pkg: Package, gear: dict, pins: list[Step]) -> tuple[Wheel, Wheel, bd.Plane]:
     if rough := [pkg.parts[gear[k]["part"]].label for k in "ab" if pkg.parts[gear[k]["part"]].model != "exact"]:
         raise Open(f"{'、'.join(rough)} 的模型不准，齿量不出来")
-    p, d = _line(pkg, gear["a"])
-    if d.cross(_line(pkg, gear["b"])[1]).length > 1e-3:
+    p, d = axis_line(pkg, gear["a"])
+    if d.cross(axis_line(pkg, gear["b"])[1]).length > 1e-3:
         raise Open("两根轴不平行，本版只会查平行轴的直齿轮")
     plane = bd.Plane(origin=p, z_dir=d)
     a, b = (_wheel(pkg, plane, gear[k], pins) for k in "ab")
@@ -125,6 +125,45 @@ def _wheels(pkg: Package, gear: dict, pins: list[Step]) -> tuple[Wheel, Wheel, b
         if abs(w.tip - want) > TIP_TOL:
             raise Open(f"{pkg.parts[w.part].label} 的齿顶半径按说明是 {want:.2f}，模型上朝对方那一侧量到 {w.tip:.2f}，对不上")
     return a, b, plane
+
+
+def meshing(pkg: Package, gear: dict) -> dict[str, bd.Shape]:
+    """{part: the toothed piece of its wheel on the side of the other one}, where the package has it. Empty unless the models bear out
+    what is said: teeth of the pitch and as far out as described, on both, that reach into each other."""
+    said = [gear[k] for k in "ab"]
+    if any(pkg.parts[w["part"]].model != "exact" or not pkg.parts[w["part"]].usable for w in said):
+        return {}
+    p, d = axis_line(pkg, said[0])
+    if d.cross(axis_line(pkg, said[1])[1]).length > 1e-3:
+        return {}
+    plane, wheels = bd.Plane(origin=p, z_dir=d), []
+    for w in said:
+        q = plane.to_local_coords(axis_line(pkg, w)[0])
+        wheels.append(Wheel(w["part"], w["teeth"], geom.to_local(plane, pkg.parts[w["part"]].shape), q.X, q.Y, 0.0, None, True))
+    a, b = wheels
+    m, tips = gear["module"], [gear["module"] * (w.teeth / 2 + gear["addendum_coef"]) for w in wheels]
+    boxes = [w.shape.bounding_box() for w in wheels]
+    low, high = max(x.min.Z for x in boxes), min(x.max.Z for x in boxes)
+    if not 1e-3 < math.hypot(b.x - a.x, b.y - a.y) < sum(tips) or high - low < 0.01:
+        return {}
+    for k in sorted(range(HEIGHTS), key=lambda k: abs(k - HEIGHTS // 2)):
+        z = low + (high - low) * (k + 0.5) / HEIGHTS
+        cuts = [_teeth(w, o, m, z) for w, o in ((a, b), (b, a))]
+        if all(c.right and abs(c.tip - tip) <= TIP_TOL for c, tip in zip(cuts, tips)):
+            break
+    else:
+        return {}
+    out = {}
+    for w, o, cut, tip in zip((a, b), (b, a), cuts, tips):
+        lo, hi = _toothed(w, o, m, cut, z)
+        if hi - lo < 0.01:
+            return {}
+        way, far = math.degrees(math.atan2(o.y - w.y, o.x - w.x)), 2 * tip
+        side = far * math.tan(math.radians(TIP_ANGLE))
+        wedge = bd.extrude(bd.make_face(bd.Polyline((0, 0), (far, -side), (far, side), (0, 0))), hi - lo)
+        piece = geom.cylinder_z(tip + TIP_TOL, lo, hi, w.x, w.y) & (bd.Pos(w.x, w.y, lo) * bd.Rot(0, 0, way) * wedge)
+        out[w.part] = plane.from_local_coords(bd.Compound(piece.solids()))
+    return out
 
 
 @dataclass
@@ -192,7 +231,7 @@ def _teeth(w: Wheel, other: Wheel, module: float, z: float) -> Cut:
 
 def _wheel(pkg: Package, plane: bd.Plane, raw: dict, pins: list[Step]) -> Wheel:
     part, shape = pkg.parts[raw["part"]], geom.to_local(plane, pkg.parts[raw["part"]].shape)
-    q = plane.to_local_coords(_line(pkg, raw)[0])
+    q = plane.to_local_coords(axis_line(pkg, raw)[0])
     hole = pkg.holes[raw["axis_hole"]] if "axis_hole" in raw else None
     walls = [w for w in geom.bores(shape) + ([] if hole else geom.shafts(shape)) if w.parallel and w.offset_from((q.X, q.Y)) <= POSITION_TOL]
     if hole:

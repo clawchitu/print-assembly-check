@@ -5,16 +5,20 @@ towards local -Z. Everything is as it is drawn: a part that could be turned out 
 """
 from __future__ import annotations
 
+import itertools
 import math
 from functools import cached_property
 from typing import Iterator
 
 import build123d as bd
 import numpy as np
+from OCP.BRepAdaptor import BRepAdaptor_Surface
 
 from . import geom, motion
 from .core import FAIL, PASS, UNCHECKED, Item, _bad_parts, advice, failed, guarded, unchecked
 from .evidence import Evidence, anchor, computed_limit, design_limit, engine_limit, measured
+from .gears import meshing
+from .holes import POSITION_TOL
 from .package import Package, Step
 from .rough import KIND_ZH, MODEL_SLACK
 
@@ -23,6 +27,16 @@ CONTACT_TOL = 0.01      # mm: first contact is located to this resolution
 SIDE_DIRS = 24          # directions tried around the way
 SIDE_FINE = 0.25        # mm: stop halving a lateral trial displacement below this
 SIDE_TOL = 0.005        # mm: room to the side is found to this resolution
+SEATED = 0.01           # mm: two flat faces no further apart than this touch
+SEAT_TILT = 1e-5        # two such faces are parallel, and one runs along the way
+SEATED_AREA = 1.0       # mm2, estimated: less than this is an edge or a corner, not a face to rest on
+SEAT_SKIN = 1e-3        # mm: a face that is turned a hair from the way is still flat to this
+FIT_DEPTH = 0.5         # mm, estimated: a round part has to be this deep in a round hole, once it is home, to be a fit of the two
+MOSTLY = 0.75           # share, estimated: a round wall with this much of it there still holds from all sides
+SIDES_MAX = 8           # flat sides of a part that are used to tell what is near it
+FITS_MAX = 3            # a part with more of them than this is looked at as if it had none: every one doubles the work
+SEATS_APART = 135       # degrees, estimated: two such faces that look this far apart or more have the part between them, like a wedge
+SEAT_CUT = 1e-5         # mm: how far above the face the cut is when it is about whether the part gets past at all
 LOCATED_REACH = 2.0     # mm: looked this far for what a part is said to be located by
 
 
@@ -129,7 +143,7 @@ class Route:
         drawn = sure = None
         for m in self.moving:
             for f in self.fixed:
-                result = motion.travel(self.parts[m], self.parts[f], f, self.length, 0.0)
+                result = self._travel(m, f, self.length, 0.0)
                 if result.status == UNCHECKED:
                     self.doubts.append(f"{self.label(m)} 和 {self.label(f)}：{result.reason}")
                 if result.status != FAIL:
@@ -151,7 +165,7 @@ class Route:
         if not drawn and self.outside > asked:
             for m in self.moving:
                 for f in self.fixed:
-                    result = motion.travel(self.parts[m], self.parts[f], f, self.outside, asked)
+                    result = self._travel(m, f, self.outside, asked)
                     if result.status != PASS:
                         self.access = m, result
                         break
@@ -162,6 +176,113 @@ class Route:
             else:
                 self.length = self.outside
         return drawn, sure
+
+    def _travel(self, m: str, f: str, start: float, end: float) -> motion.Result:
+        """As `motion.travel`. When that cannot tell and the part slides along a face of the other one, what lies under that face
+        is left out: the part is on the other side of it all the way, so it cannot be what is in the way."""
+        result = motion.travel(self.parts[m], self.parts[f], self.pkg.parts[f].label, start, end)
+        if result.status == UNCHECKED and (over := self.over(m, f, SEAT_CUT)) != f:
+            again = motion.travel(self.parts[m], self.parts[over], self.pkg.parts[f].label, start, end) if over else motion.Result(PASS, f, 0.0)
+            return again if again.status == PASS else result
+        return result
+
+    @cached_property
+    def seats(self) -> dict[tuple[str, str], list[tuple[bd.Vector, float]]]:
+        """The flat faces a part rests on once it is home and slides along on the way there: (moving, standing) -> [(which way
+        the face of the moving part looks, how far out it is)]. All of the part is on its own side of it. Nothing when they
+        shut it in from opposite sides, by one part or by several: that is a tight fit, not a rest."""
+        out: dict = {}
+        for m in self.moving if self.way else []:
+            if self.rough(m):
+                continue
+            for u, far in _outer_faces(self.shapes[m]):
+                skin = self.bodies[m].shifted(*(u * 2 * SEATED))
+                for f in self.fixed:
+                    if self.rough(f) or not skin.near(self.bodies[f]) or not any(
+                            (q + u).length <= SEAT_TILT and abs(p.dot(u) - far) <= SEATED for p, q in self._flats(f)):
+                        continue
+                    under = [s for s in geom.common_pieces(self.bodies[f], skin) if _out(s, -u) <= SEATED - far]
+                    if sum(abs(s.volume) for s in under) >= SEATED_AREA * SEATED:
+                        out.setdefault((m, f), []).append((u, far))
+        angles = sorted(math.atan2(u.Y, u.X) for rows in out.values() for u, _ in rows)
+        gaps = [b - a for a, b in zip(angles, [*angles[1:], angles[0] + 2 * math.pi])] if angles else []
+        opposite = any(math.pi - abs(abs(a - b) - math.pi) >= math.radians(SEATS_APART) - SEAT_TILT for a in angles for b in angles)
+        return out if gaps and max(gaps) > math.pi + 1e-3 and not opposite else {}
+
+    def _flats(self, f: str) -> list[tuple[bd.Vector, bd.Vector]]:
+        return [(face.center(), face.normal_at()) for face in self.shapes[f].faces() if face.geom_type == bd.GeomType.PLANE]
+
+    def over(self, m: str, f: str, skin: float = SEAT_SKIN) -> str | None:
+        """What of a standing part lies above the faces the moving one slides along, by a name of its own in `shapes`, `bodies`
+        and `parts`; the part itself when there is no such face, None when nothing does."""
+        if not (rows := self.seats.get((m, f))):
+            return f
+        size = 4 * max(math.dist(*b.box) + max(abs(v) for c in b.box for v in c) for b in (self.bodies[m], self.bodies[f]))
+        return self._less(f, f"{f} over {m} {skin}", [_half(u, far - skin, size) for u, far in rows])
+
+    def _less(self, f: str, name: str, cuts: list[bd.Shape]) -> str | None:
+        if name not in self.shapes:
+            shape = self.shapes[f]
+            try:
+                for c in cuts:
+                    shape = geom.cut_solids(shape, c) if shape.solids() else shape
+            except ValueError:          # nothing is left out then
+                return f
+            self.shapes[name] = shape
+            self.bodies[name] = geom.body(shape)
+            self.parts[name] = motion.Part(shape, self.bodies[name])
+        return name if self.bodies[name].solids else None
+
+    def without_teeth(self, m: str, f: str, name: str) -> list[tuple[str, str]] | None:
+        """Which pairs of what is left of the two are to be looked at instead of (m, name), when they are a pair of gears by the
+        description and by their models: how deep the teeth reach into each other is what `gears` is about. The toothed piece of
+        one wheel is left out, then that of the other: so all is seen but the one against the other. None: they are no such pair."""
+        for g in self.pkg.gears:
+            if {g["a"]["part"], g["b"]["part"]} != {m, f} or not (cut := {n: geom.to_local(self.plane, s) for n, s in self._meshing(g).items()}):
+                continue
+            pairs = (m, self._less(name, f"{name} less teeth of {m}", [cut[f]])), (self._less(m, f"{m} less teeth of {f}", [cut[m]]), name)
+            return [p for p in pairs if all(p)]
+        return None
+
+    def _meshing(self, gear: dict) -> dict[str, bd.Shape]:
+        if gear["id"] not in self._pairs_of_gears:
+            self._pairs_of_gears[gear["id"]] = meshing(self.pkg, gear)
+        return self._pairs_of_gears[gear["id"]]
+
+    @cached_property
+    def _pairs_of_gears(self) -> dict[str, dict[str, bd.Shape]]:
+        return {}
+
+    def apart_from_fits(self, m: str, f: str, names: tuple[str, str]) -> tuple[list[tuple[str, str]], list[float]]:
+        """A round place of one part that ends up in a round hole of the other, on one axis along the way, and no looser than what
+        `fit_rules.slip_max_clearance` says of a sliding fit (0.4 mm on the diameter unless the package says otherwise, estimated; the same
+        limit by which the fits of pins are judged), and no tighter on any side than `tight_max_clearance` leaves: how much room is there is a matter of fits. Which pairs of what is left of the two are to be
+        looked at instead of `names`, what is left of them already, and the room of the fits. For every fit either the wall of its hole is left out or what
+        is on its axis, each way once: so all is seen of both but that wall against what is in the hole."""
+        fits, rules = {}, self.pkg.fit_rules
+        for inner, outer in ((m, f), (f, m)) if not self.rough(m, f) else ():
+            shafts = _round_walls(self.shapes[inner], False)
+            for h in _round_walls(self.shapes[outer], True) if shafts else []:
+                for s in shafts:
+                    wide, off = h.diameter - s.diameter, math.dist((h.x, h.y), (s.x, s.y))
+                    if (wide <= rules["slip_max_clearance"] + 1e-6 and 2 * (wide / 2 - off) > rules["tight_max_clearance"] + 1e-6 and off <= POSITION_TOL and
+                            min(h.z1, s.z1) - max(h.z0, s.z0) >= FIT_DEPTH):
+                        fits.setdefault((inner, *(round(v, 4) for v in (h.diameter, s.diameter, h.x, h.y))), []).append((outer, h, s))
+        if not 0 < len(fits) <= FITS_MAX:
+            return [names], []
+        more, options = self.pkg.rules["passage_min"], []
+        for (inner, *_), rows in fits.items():
+            walls, (lo, hi) = [], self.bodies[inner].box
+            for outer, h, s in rows:
+                a, b = h.z0 - more, h.z1 + more         # with the chamfer it begins with
+                walls.append(geom.cylinder_z(h.diameter / 2 + more, a, b, h.x, h.y) - geom.cylinder_z(h.diameter / 2 - SEAT_SKIN, a - 1, b + 1, h.x, h.y))
+            options.append(((outer, walls), (inner, [geom.cylinder_z(s.diameter / 2 + SEAT_SKIN, lo[2] - 1, hi[2] + 1, s.x, s.y)])))
+        out = []
+        for k, chosen in enumerate(itertools.product(*options)):
+            pair = [self._less(n, f"{n} without its fits, {k}, {m} {f}", cuts) if (cuts := [c for w, cs in chosen if w == p for c in cs]) else n for p, n in zip((m, f), names)]
+            if all(pair):
+                out.append(tuple(pair))
+        return out, [(h.diameter - s.diameter) / 2 - math.dist((h.x, h.y), (s.x, s.y)) for rows in fits.values() for _, h, s in rows]
 
     def _side_entry(self):
         """The whole lot must get to the specified start along the same line."""
@@ -178,6 +299,16 @@ class Route:
             if result.status != PASS:
                 return result
         return motion.travel(self.parts[m], self.parts[f], f, self.length, 0.0, reach)
+
+    def _room_within(self, m: str, f: str, reach: float) -> bool:
+        """Whether there is `reach` of room, shown without what lies further out than that from the flat sides of the moving part: a wall
+        that runs along the way at one distance is near all the way, and there is no end to looking at it place by place."""
+        if self.side:
+            return False
+        sides = _outer_faces(self.shapes[m])[:SIDES_MAX]
+        size = 4 * max(math.dist(*b.box) + max(abs(v) for c in b.box for v in c) for b in (self.bodies[m], self.bodies[f]))
+        near = self._less(f, f"{f} within {reach} of {m}", [_half(u, far + reach + SIDE_TOL / 2, size) for u, far in sides]) if sides else f
+        return near is None or near != f and motion.travel(self.parts[m], self.parts[near], f, self.length, 0.0, reach).status == PASS
 
     def _first(self, m: str, f: str, hi: float, lo: float, sure: bool) -> tuple:
         """`hi`: they meet with this much to go; `lo`: they did not yet, or it is where the way starts."""
@@ -202,7 +333,7 @@ class Route:
         for t in heights:
             if best and best != checked:
                 checked = best
-                if best[0] <= SIDE_TOL or self.room_proof(m, f, best[0] - SIDE_TOL).status == PASS:
+                if best[0] <= SIDE_TOL or self.room_proof(m, f, best[0] - SIDE_TOL).status == PASS or self._room_within(m, f, best[0] - SIDE_TOL):
                     break
             far = best[0] if best else reach
             if not (lo[2] + t < b[2] and a[2] < hi[2] + t and all(lo[i] - far < b[i] and a[i] < hi[i] + far for i in (0, 1))):
@@ -253,9 +384,53 @@ def check_put(sess, step: Step) -> list[Item]:
                            ("passage", "放进去的路上，旁边留的空够不够", _passage_item)):
         iid = f"{sid}.{key}"
         if key == "path" and not r.way:
-            out.append(unchecked(iid, sid, title, "只看了放到位以后重不重叠，没查放进去的路线" + ("；写了 located_by，没写 path，用不上" if step.raw.get("located_by") else ""), deps))
+            out.append(unchecked(iid, sid, title, "只看了放到位以后重不重叠，没查放进去的路线" + ("；写了靠哪件定位，没写从哪边进，用不上" if step.raw.get("located_by") else ""), deps, [f"steps.{sid}.path"]))
         elif key != "passage" or r.way:
             out.append(guarded(iid, sid, title, deps, lambda: fn(r, iid, title, deps) if not (bad := _bad_parts(r.pkg, deps)) else unchecked(iid, sid, title, "；".join(bad), deps)))
+    return out
+
+
+def _round_walls(shape: bd.Shape, inward: bool) -> list[geom.Bore]:
+    """The cylinders along local Z that go most of the way round, holes or what is round outside. A slot may run into them:
+    unlike in `geom.bores` they only have to hold what is in them from all sides."""
+    walls: dict = {}
+    for face in shape.faces():
+        if face.geom_type != bd.GeomType.CYLINDER:
+            continue
+        surface = BRepAdaptor_Surface(face.wrapped, True).Cylinder()
+        at, way = surface.Axis().Location(), surface.Axis().Direction()
+        if math.hypot(way.X(), way.Y()) > SEAT_TILT:
+            continue
+        p, n, box = face.position_at(0.5, 0.5), face.normal_at(0.5, 0.5), face.bounding_box()
+        if (n.X * (p.X - at.X()) + n.Y * (p.Y - at.Y()) < 0) == inward:
+            walls.setdefault(tuple(round(v, 3) for v in (at.X(), at.Y(), surface.Radius())), []).append((at.X(), at.Y(), surface.Radius(), box.min.Z, box.max.Z, face.area))
+    out = []
+    for rows in walls.values():
+        (x, y, r, *_), lo, hi = rows[0], min(w[3] for w in rows), max(w[4] for w in rows)
+        if sum(w[5] for w in rows) >= MOSTLY * 2 * math.pi * r * (hi - lo):
+            out.append(geom.Bore(x, y, 2 * r, lo, hi, True))
+    return out
+
+
+def _half(u: bd.Vector, far: float, size: float) -> bd.Shape:
+    """All that lies further out than `far` along `u`, as far as `size` goes."""
+    return bd.Plane(origin=u * far, z_dir=u).location * bd.Box(size, size, size, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
+
+
+def _out(shape: bd.Shape, u: bd.Vector) -> float:
+    """How far a shape reaches along the unit vector `u`."""
+    return geom.to_local(bd.Plane(origin=(0, 0, 0), z_dir=u), shape).bounding_box().max.Z
+
+
+def _outer_faces(shape: bd.Shape) -> list[tuple[bd.Vector, float]]:
+    """The flat faces that run along local Z and have the whole part behind them: (which way they look, how far out)."""
+    out = []
+    for face in shape.faces():
+        if face.geom_type != bd.GeomType.PLANE or abs((n := face.normal_at()).Z) > SEAT_TILT or any((n - u).length <= SEAT_TILT for u, _ in out):
+            continue
+        u = bd.Vector(n.X, n.Y, 0).normalized()
+        if (far := _out(shape, u)) <= face.center().dot(u) + SEAT_SKIN:
+            out.append((u, far))
     return out
 
 
@@ -331,9 +506,10 @@ def _passage_item(r: Route, iid: str, title: str, deps: list[str]) -> Item:
     if r.contacts[1] or r.at_home[0]:
         return unchecked(iid, sid, title, "放不进去，量旁边的空没有意义", deps)
     by = r.step.raw.get("located_by", [])
+    shape_of = {}
     if r.access and not r.side:
         return unchecked(iid, sid, title, "到起点的路没查清，不能确认整段侧隙", deps)
-    located, rows, open_ = [], [], []
+    located, rows, open_, rests, teeth, fits = [], [], [], [], [], []
     for f in r.fixed:
         for m in r.moving:
             if f in by:
@@ -341,12 +517,32 @@ def _passage_item(r: Route, iid: str, title: str, deps: list[str]) -> Item:
             bound = r.room_proof(m, f, limit)
             if bound.status == PASS:
                 continue
+            pairs = [(m, f)]
+            if not r.side:              # what it ends up resting on, and the teeth it works with, are not beside the way
+                if (of := r.over(m, f)) != f:
+                    rests.append((m, f))
+                    pairs = [(m, of)] if of else []
+                if of and (apart := r.without_teeth(m, f, of)) is not None:
+                    pairs = apart
+                    teeth.append((m, f))
+                if pairs != [(m, f)]:
+                    pairs = [p for p in pairs if r.room_proof(*p, limit).status != PASS]
+                split = [r.apart_from_fits(m, f, p) for p in pairs]
+                if split and split[0][1]:
+                    fits.append({"part": f, "of": m, "gap_mm": round(min(split[0][1]), 3)})
+                    pairs = [p for ps, _ in split for p in ps]
+                bounds = [(p, b) for p in pairs if (b := r.room_proof(*p, limit)).status != PASS]
+                if not bounds:
+                    continue
+                pairs, bound = [p for p, _ in bounds], bounds[0][1]
             meets = r.rough(m, f) and motion.travel(r.parts[m], r.parts[f], f, r.length, 0.).status == FAIL
-            got = None if meets else r.room(m, f, limit, r.level(m, f, limit))
+            found = [] if meets else [(g, p) for p in pairs if (g := r.room(*p, limit, r.level(*p, limit)))]
+            got, pair = min(found, key=lambda x: x[0][0]) if found else (None, pairs[0])
             if not meets and (not got or got[0] >= limit - motion.EPS):
                 open_.append(f"{r.label(m)} 和 {r.label(f)}：{bound.reason}")
             else:
                 row = {"part": f, "of": m, "gap_mm": round(got[0], 3) if got else 0.0, "remaining_mm": round(got[1], 3) if got else None, "direction": got[2] if got else None}
+                shape_of[f, m] = pair
                 rows.append(row | {"kind": "rough" if r.rough(m, f) else "around_a_fastener" if r.rides_on(m, f, got[1], limit) else "gap"})
     for f in by:
         got = [(g[0], m) for m in r.moving if not r.pieces(m, f, 0.0) and (g := r.room(m, f, LOCATED_REACH, [0.0]))]
@@ -355,27 +551,31 @@ def _passage_item(r: Route, iid: str, title: str, deps: list[str]) -> Item:
     rows.sort(key=lambda x: x["gap_mm"])
     tight, vague, around = ([x for x in rows if x["kind"] == k] for k in ("gap", "rough", "around_a_fastener"))
     details = {"gap_mm": tight[0]["gap_mm"] if tight else limit, "at_least": not tight, "asked_mm": limit,
+               "rests_on": [{"part": f, "of": m} for m, f in rests], "teeth_of": [{"part": f, "of": m} for m, f in teeth], "fits_in": fits,
                "beside": [{k: v for k, v in x.items() if k != "direction"} for x in rows], "located_by": located}
     said = [f"{r.label(x['part'])} 是定位的件，" + (f"缝 {x['gap_mm']:.2f}，不判大小" if x["gap_mm"] is not None else "顶在放入的方向上" if x["stops_along_the_way"] else "可是没挡着它，这条声明没起作用") for x in located]
     said += [f"罩在 {pkg.parts[x['part']].label} 上，周围 {x['gap_mm']:.2f}，没有适用的界限，不判" for x in around]
+    said += [f"贴着 {'、'.join(dict.fromkeys(r.label(f) for _, f in rests))} 滑到位，贴着的那一面不算"] * bool(rests)
+    said += [f"和 {r.label(f)} 是一对齿轮，齿和齿的空归齿轮那几条" for _, f in teeth]
+    said += [f"和 {r.label(x['part'])} 是一轴一孔、同轴套着，一边 {x['gap_mm']:.2f}，那是配合的松紧，这里不判" for x in fits]
     tail = "。" + "；".join(said) if said else ""
     if tight:
         x = tight[0]
         gap, m, f, t, angle = x["gap_mm"], x["of"], x["part"], x["remaining_mm"], x["direction"]
 
         def proof() -> Evidence:
-            both = r._side(m, f, t, gap + 4 * SIDE_TOL, angle)
+            both = r._side(*shape_of[f, m], t, gap + 4 * SIDE_TOL, angle)
             at = geom.inside_point(max(both, key=lambda s: abs(s.volume))) if both else bd.Vector(*r.bodies[m].box[0])
             return Evidence([f], [], [measured("side_gap", f"{pkg.parts[m].label} 和 {pkg.parts[f].label} 之间，一边的空", gap)],
                             [design_limit(pkg, "passage_min", ">=", "side_gap")], [anchor(r.world(at), f"这一边只空 {gap:.2f} mm", f, "side_gap")])
         details["direction"] = [round(v, 4) + 0.0 for v in (r.world(bd.Vector(math.cos(angle), math.sin(angle), 0)) - r.world(bd.Vector(0, 0, 0)))]
         return failed(iid, sid, title, "passage_small", f"{pkg.parts[m].label} 经过 {pkg.parts[f].label} 时一边只空 {gap:.2f} mm，至少要 {limit:g} mm{tail}", details, deps,
                       [advice("wider_opening", f"把这里每边放到 {limit:g} mm 以上", reprint=True),
-                       advice("say_located", f"这里要是有意留小、靠它定位的，在说明里写进 located_by（{f}）", reprint=False)], evidence=proof,
+                       advice("say_located", f"这里要是有意留小、靠它定位的，写明靠 {pkg.parts[f].label} 定位；是两个齿轮的齿咬在一起的，写明它们是一对", reprint=False)], evidence=proof,
                       margin={"value": gap, "limit": limit, "short_by": round(limit - gap, 3), "unit": "mm"})
     if open_:
         details.update(gap_mm=None, at_least=False)
         return Item(iid, sid, title, UNCHECKED, "未查：" + "；".join(open_) + tail, details, deps)
     if vague:
         return Item(iid, sid, title, UNCHECKED, "未查：" + "；".join(f"{r.label(x['of'])} 经过 {r.label(x['part'])} 时按模型一边空 {x['gap_mm']:.2f} mm" for x in vague) + f"，要对实物{tail}", details, deps)
-    return Item(iid, sid, title, PASS, f"路上每边都空 {limit:g} mm 以上{tail}", details, deps)
+    return Item(iid, sid, title, PASS, f"路上{'其余各边' if rests or teeth or fits else '每边'}都空 {limit:g} mm 以上{tail}", details, deps)

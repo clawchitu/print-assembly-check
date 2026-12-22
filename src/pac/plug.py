@@ -61,7 +61,7 @@ def _plug_item(pkg: Package, step: Step, iid: str, title: str, deps: list[str]) 
         return unchecked(iid, sid, title, "；".join(bad), deps)
     dims = {k: pkg.spec_dim(pkg.standard, spec, k, f"standard_parts.{spec}") for k in SIZES}
     if lost := [zh for k, zh in SIZES.items() if dims[k] is None]:
-        return unchecked(iid, sid, title, f"说明里没写插头的{'、'.join(lost)}（standard_parts.{spec}）", deps)
+        return unchecked(iid, sid, title, f"没写插头的{'、'.join(lost)}", deps, [f"standard_parts.{spec}"])
     if guess := [zh for k, zh in SIZES.items() if not dims[k].trusted]:
         return unchecked(iid, sid, title, f"插头的{'、'.join(guess)}是估的又没写误差范围，要量", deps)
     if port["source"] == "estimated":
