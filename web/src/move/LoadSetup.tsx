@@ -70,7 +70,7 @@ export function WireSetup({ name, points, length, grams, onLength, onGrams, onDr
       <h2>{name}</h2>
       <Line name="线长"><Grams value={length} label="线长几毫米" unit="毫米" none="没量" onChange={onLength} /><p className="small muted">从第一个点到最后一个点，拉直了量</p></Line>
       <Line name="多重"><Grams value={grams} label="这根线几克" onChange={onGrams} /><p className="small muted">空着，托着它转的舵机就算没查</p></Line>
-      <div className="mv-acts">{points > 0 && <button className="btn" onClick={onDrop}>不要这根线</button>}<button className="btn solid" onClick={onDone}>好了</button></div>
+      <div className="mv-acts">{(points > 0 || length !== null || grams !== null) && <button className="btn" onClick={onDrop}>不要这根线</button>}<button className="btn solid" onClick={onDone}>好了</button></div>
     </section>
   );
 }

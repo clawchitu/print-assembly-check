@@ -243,6 +243,20 @@ describe('舵机托不托得住、线够不够长', () => {
     expect(t.how).toBe('补上重量，再查');
     expect(t.bad.at(-1)!.text).toBe('线没查：经过的件拿走了');
   });
+  it('自己填的线，引擎说够也不算够：两点之间是拉直了算的；装配包里写的照算', () => {
+    const items = (wire: string) => ({ ...good.checked, complete: true, items: [...base, pull('elbow', 'pass', 0.3), cable('pass', { wire, needs: 175.4 } as object), ...never] }) as MotionReport;
+    const t = say(items('own-1'), good.motion, { ...b, fill: true });
+    expect(t).toMatchObject({ mark: 'unchecked', head: '没查完', why: '整段不碰', how: '要证明够长，在装配包里写走线' });
+    expect(t.bad.at(-1)).toEqual({ mark: 'unchecked', text: '肩线够不够长说不准：最长的一刻至少要 176 mm' });
+    expect(t.items.find((i) => i.id === 'motion.wire.shoulder')).toMatchObject({ status: 'unchecked', summary: expect.stringMatching(/^未查/) });
+    expect(say(items('shoulder'), good.motion, { ...b, fill: true })).toMatchObject({ mark: 'pass', why: expect.stringContaining('线够长') });
+  });
+  it('有线没填全：别的都过也不给绿，说是哪根、差什么', () => {
+    const r = { ...good.checked, complete: true, items: [...base, pull('elbow', 'pass', 0.3), cable('pass'), ...never] } as MotionReport;
+    const t = say(r, good.motion, { ...b, fill: true, gaps: ['foot的线没查：没填线长'] });
+    expect(t).toMatchObject({ mark: 'unchecked', why: '整段不碰', how: '补上没填全的线，再查', fix: { load: true } });
+    expect(t.bad.at(-1)!.text).toBe('foot 的线没查：没填线长');
+  });
   it('按别的重量查的，不能拿来配这一段', () => {
     const m = { ...good.motion, load: { grams: 100, on: 'x' } };
     expect(checkedFor(m, b.poses, b)).toBeNull();

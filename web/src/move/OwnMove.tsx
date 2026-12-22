@@ -19,7 +19,7 @@ import { MoveTable, type Setting } from './MoveTable';
 import { deg } from './result';
 import { layoutOf } from './guess';
 import { LoadSetup, Weights, WireSetup } from './LoadSetup';
-import { dropWire, freshWire, isWhole, setWire, wireName, wireOf, wiresOf } from './wires';
+import { dropWire, freshWire, gapsOf, isSame, lackOf, setWire, wireName, wireOf, wiresOf } from './wires';
 import { SIDES, rowsOf, standOn, voltsOf } from './load';
 import { EMPTY, type Own, addJoint, agree, alone, askMove, assign, dropJoint, editJoint, follow, followJoint, handTo, jointsOf, leadsOf, madeOf, pivotsOf, ratioTo, scattered, standing, turnGuessed, unset, unsure, upOf, withServo, writtenIn } from './own';
 import { sayNow, useMove } from './useMove';
@@ -203,8 +203,8 @@ function Mine({ up, list, over }: { up: Parts; list: BenchPart[]; over: boolean 
           onVolts={(volts) => put({ ...own, burden: { ...burden, volts } })}
           onHand={(g) => { put(handTo(own, g)); setMode({ at: 'load', pointing: false }); }}
           onPoint={(on) => setMode({ at: 'load', pointing: on })}
-          wires={wiresOf(own).map((w) => ({ id: w.id, name: wireName(own, w.id, nameOf), short: !isWhole(w) || w.points.some((p) => !here.includes(p.on)), text: w.points.length < 2 ? '还没点到另一头' : w.length === null ? '没填线长' : w.points.some((p) => !here.includes(p.on)) ? '经过的件拿走了' : `${w.length} 毫米` }))}
-          onWire={(id) => setMode({ at: 'wire', id: id ?? freshWire(own) })}
+          wires={wiresOf(own).map((w) => ({ id: w.id, name: wireName(own, w.id, nameOf), short: lackOf(w, here) !== null, text: lackOf(w, here) ?? `${w.length} 毫米` }))}
+          onWire={(id) => setMode({ at: 'wire', id: id ?? freshWire(own, pack?.wires) })}
           onDone={() => setMode(null)}
         />
       ),
@@ -216,7 +216,11 @@ function Mine({ up, list, over }: { up: Parts; list: BenchPart[]; over: boolean 
     const pose = (id: string) => table.pieces.find((p) => p.id === id)?.pose;
     set = {
       small: title, big: points.length < 2 ? '顺着走线，一个一个点线被固定住的地方' : '点完了就填线长', joint: null, role: () => 'plain', asking: [],
-      onPick: (part, at) => { if (part && at) put(setWire(own, { ...wire, points: [...points, { on: part, at: home(pose(part)!, at) }] })); },
+      onPick: (part, at) => {
+        const last = points.at(-1);
+        const q = last && pose(last.on);
+        if (part && at && !(q && isSame(placed(q, last.at), at))) put(setWire(own, { ...wire, points: [...points, { on: part, at: home(pose(part)!, at) }] }));
+      },
       path: points.flatMap((p) => { const q = pose(p.on); return q && here.includes(p.on) ? [placed(q, p.at)] : []; }),
       left: (
         <aside className="card as-parts mv-joints mv-pick" aria-label="走线点">
@@ -273,7 +277,7 @@ function Mine({ up, list, over }: { up: Parts; list: BenchPart[]; over: boolean 
   return (
     <>
       <MoveTable
-        data={{ name: title, parts, joints, poses: own.poses, motions: [], fill: true, noStall }} motion={own.motion} checked={report}
+        data={{ name: title, parts, joints, poses: own.poses, motions: [], fill: true, noStall, gaps: gapsOf(own, here, nameOf) }} motion={own.motion} checked={report}
         onChange={(motion, poses) => put({ ...own, motion, poses: poses ?? own.poses })}
         own={{
           now, partial: [...unsaid.map((j) => `${j.label}的转轴在哪是猜的，没人看过`), ...guessedTurn.map((j) => `${j.label}跟着转多少是猜的，请看一眼对不对`), ...(left > 0 ? [`还有 ${left} 个件没拼上，没算进去`] : [])], guess: guessed.map((j) => j.label), setting: set, pages: <PageSwitch on="move" />, undo: back, onJoint: open, onLoad: toLoad, onAsk: (ids) => { put({ ...own, lost: [...new Set([...own.lost, ...ids])], fixed: own.fixed.filter((id) => !ids.includes(id)) }); open(jointRows.at(-1)!.id); },

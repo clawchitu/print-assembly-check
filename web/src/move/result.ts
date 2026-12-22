@@ -4,6 +4,7 @@ import type { Mark } from '../model/model';
 import type { Pose, Vec3 } from '../model/types';
 import { type Angles, type Joint, type Leg, type Motion, type Row, driven, legsOf, nameOf } from './motion';
 import { holds, strainOf } from './strain';
+import { MINE } from './wires';
 
 export interface CheckedItem {
   id: string;
@@ -40,6 +41,8 @@ export interface Bundle {
   fill?: boolean;
   /** 舵机资料里没写堵转力矩，页面上补不了 */
   noStall?: boolean;
+  /** 自己填的线，没填全、没交给引擎的，一根一句 */
+  gaps?: string[];
   motions: { motion: Motion; checked: MotionReport }[];
 }
 
@@ -161,16 +164,22 @@ function told(m: Motion, legs: Leg[], b: Bundle, checked: MotionReport | null, n
     const { word, why, how } = now ?? { word: '改过，还没查', why: '动作变了，原来的结果不算数', how: '网站上查不了。在自己电脑上打开，松手就查' };
     return { ...none, mark: 'unchecked', word, head: word, why, how };
   }
-  const { items } = checked;
+  // 页面上填的线，两点之间拉直了算：引擎说够，也只是没发现不够
+  const items = checked.items.map((i) => {
+    const { wire, needs } = i.details as { wire?: string; needs?: number };
+    return i.status === 'pass' && i.id.startsWith('motion.wire') && wire?.startsWith(MINE) ? { ...i, status: 'unchecked' as const, status_zh: '未查', summary: `未查：按点的几处拉直了算，最长的一刻至少要 ${Math.ceil(needs ?? 0)} mm；中间怎么走没写。${PROVE}` } : i;
+  });
+  const gaps = b.gaps ?? [];
   const get = (id: string) => items.find((i) => i.id === `motion.${id}`);
   const label = (p: string) => b.parts[p]?.label ?? p;
   const jointName = (id: string) => nameOf(b.joints.find((j) => j.id === id)!);
   const s = strainOf(items, b.joints, b.fill, holds(m.load), label, b.noStall);
+  if (gaps.length) s.lacks.push('没填全的线');
   /** 库里就没写的，人补不了：单说一行，不算进「还有几项」 */
   const blank = [['travel', '行程'], ['speed', '转速']].filter(([id]) => { const i = get(id); return i?.status === 'unchecked' && i.summary.replace(/^未查：/, '').split('；').every((x) => /没写(行程|.*转速)$/.test(x)); });
   const gears = items.filter((i) => i.id.startsWith('motion.gear.') && i.status === 'unchecked' && /还不会查/.test(i.summary));
   for (const i of [...blank.flatMap(([id]) => get(id) ?? []), ...gears]) s.quiet.add(i);
-  const noNumbers = [...s.reach, ...(s.noWire ? [{ mark: 'unchecked' as const, text: `线没查：${s.noWire}` }] : []), ...(blank.length ? [{ mark: 'unchecked' as const, text: `舵机资料里没写${blank.map(([, w]) => w).join('和')}，${blank.length > 1 ? '这两项' : '这一项'}查不了` }] : [])];
+  const noNumbers = [...s.reach, ...(s.noWire && !(gaps.length && s.noWire === '还没填') ? [{ mark: 'unchecked' as const, text: `线没查：${s.noWire}` }] : []), ...gaps.map((text) => ({ mark: 'unchecked' as const, text })), ...(blank.length ? [{ mark: 'unchecked' as const, text: `舵机资料里没写${blank.map(([, w]) => w).join('和')}，${blank.length > 1 ? '这两项' : '这一项'}查不了` }] : [])];
   const never = [...(s.never ? [s.never] : []), ...(gears.length ? ['齿和齿碰不碰'] : [])].join('、');
   const un = items.filter((i) => i.status === 'unchecked' && !s.quiet.has(i)).length;
   const [clear, over, near] = [get('clear'), get('limits')?.details.over?.[0], get('gap')?.details.near?.[0]];
@@ -239,7 +248,7 @@ function told(m: Motion, legs: Leg[], b: Bundle, checked: MotionReport | null, n
   if (clear?.status === 'pass') {
     const bad = s.most ? [s.most] : [];
     const held = s.holding ? '；手上拿的东西碰不碰没查' : '';
-    if (checked.complete && !held && items.every((i) => i.status === 'pass' || s.spare.has(i))) return { ...none, mark: 'pass', word: '全程不碰', head: '全程不碰', why: s.good.length ? `整段 ${sec(total)} 秒不碰；${s.good.join('，')}` : `整段 ${sec(total)} 秒不碰`, how: '', bad, open: '', segs: allClear, rows: passed, items, ...extra };
+    if (checked.complete && !held && !gaps.length && items.every((i) => i.status === 'pass' || s.spare.has(i))) return { ...none, mark: 'pass', word: '全程不碰', head: '全程不碰', why: s.good.length ? `整段 ${sec(total)} 秒不碰；${s.good.join('，')}` : `整段 ${sec(total)} 秒不碰`, how: '', bad, open: '', segs: allClear, rows: passed, items, ...extra };
     const how = s.lacks.length ? b.fill ? `补上${s.lacks.join('、')}，再查` : `补上${s.lacks.slice(0, 3).join('、')}${s.lacks.length > 3 ? `等 ${s.lacks.length} 样` : ''}，写进装配包再查` : left && !bad.length && !noNumbers.length ? '点开看是哪几项' : s.provable ? PROVE : '';
     return { ...none, mark: 'unchecked', word: '没查完', head: '没查完', why: ['整段不碰', left].filter(Boolean).join('；') + held, how, fix: b.fill && s.lacks.length ? { load: true } : null, bad: [...bad, ...noNumbers], segs: allClear, rows: passed, items, ...extra };
   }

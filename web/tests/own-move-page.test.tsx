@@ -385,6 +385,57 @@ describe('自己填一根线', () => {
     press('好了');
     await until(() => expect(fake.moved.at(-1).table).not.toHaveProperty('wires'));
   }, 30000);
+  /** 引擎对交上去的线都说够长：两个点重合、隔得近的，真引擎就是这么回的 */
+  const reaches = (a: any) => { const wires = a.table.wires ?? []; return report([item('clear', 'pass'), ...wires.map((w: any) => ({ ...item(`wire.${w.id}`, 'pass', { wire: w.id, length: w.length, needs: 0, why: [] }), title: `${w.label}：照写的走法拉直够不够长` })), ...(wires.length ? [item('wire.pinch', 'unchecked')] : [])]); };
+  const first = (): [number, number] => {
+    for (let k = 0; k < 400; k++) {
+      const [x, y] = [300 + (k % 25) * 28, 100 + Math.floor(k / 25) * 40];
+      tap(x, y);
+      if (spots().length) return [x, y];
+    }
+    throw new Error('点不到件');
+  };
+  const begin = async () => {
+    fake.o.move = reaches;
+    await open();
+    await shoulder();
+    press('对，就这些');
+    press('设好了');
+    row(30);
+    await until(() => expect(head()).toBe('全程不碰'));
+    press('重量、电压、线 ›');
+    press('加一根线');
+    await until(() => expect(host()).toBeTruthy());
+  };
+  it('同一处点了两下：不能说线够长', async () => {
+    await begin();
+    const [x, y] = first();
+    tap(x, y);
+    // 双击只算一个点，还差另一头
+    expect(spots()).toHaveLength(1);
+    type('线长几毫米', '180');
+    press('好了');
+    press('好了');
+    await beat(1500);
+    expect(card()).not.toContain('线够长');
+    expect(head()).not.toBe('全程不碰');
+  }, 30000);
+  it('一根填全、一根没填线长：没填的那根要说没查，不能整段算过', async () => {
+    await begin();
+    const [x, y] = first();
+    tap(x, y);
+    type('线长几毫米', '180');
+    press('好了');
+    press('加一根线');
+    tap(x, y);
+    press('好了');
+    expect(document.querySelector('.mv-wires')!.textContent).toContain('还没点到另一头');
+    press('好了');
+    await until(() => expect(card()).toContain('没查：还没点到另一头'));
+    await beat(300);
+    expect(head()).toBe('没查完');
+    expect(card()).toContain('补上没填全的线，再查');
+  }, 30000);
 });
 
 describe('刷新不丢', () => {
