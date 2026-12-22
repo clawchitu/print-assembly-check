@@ -445,6 +445,16 @@
   margin: 0 auto;
   padding: 10px 14px;
 }
+/* 标准件开着：往右让开；窄的屏上放不下，关上标准件再照着拼 */
+.shelved .as-guide {
+  left: 612px;
+  max-width: calc(100% - 1052px);
+}
+@media (max-width: 1300px) {
+  .shelved .as-guide {
+    display: none;
+  }
+}
 .as-guide p {
   display: grid;
 }
@@ -594,7 +604,17 @@
   gap: 8px;
   min-height: 40px;
 }
+/* 件名长的按钮折行，不把卡撑宽 */
+.as-gap .btn {
+  height: auto;
+  min-height: 36px;
+  padding-block: 6px;
+  white-space: normal;
+  text-align: left;
+}
 .as-gap {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   display: grid;
   gap: 4px;
   width: 100%;
@@ -680,4 +700,163 @@
 }
 .as-name {
   text-align: left;
+}
+
+/* 标准件：开在零件清单旁边 */
+.as-library {
+  position: absolute;
+  left: 276px;
+  top: 116px;
+  bottom: 102px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  width: 320px;
+}
+.as-library header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 4px 0 16px;
+}
+.as-library h2,
+.as-library h3 {
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+.as-library input {
+  height: 36px;
+  margin: 0 16px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg);
+  font: inherit;
+}
+.as-kinds,
+.as-lengths {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.as-kinds {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.as-library .chip {
+  min-width: 32px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: var(--fs-small);
+}
+.as-library .chip.on,
+.as-one.on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+  color: var(--accent);
+  font-weight: 600;
+}
+.as-library ul {
+  flex: 1;
+  min-height: 80px;
+  overflow-y: auto;
+  padding: 8px 16px;
+}
+.as-library li + li {
+  margin-top: 8px;
+}
+.as-lengths {
+  margin-top: 4px;
+}
+.as-one {
+  width: 100%;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  text-align: left;
+}
+.as-item {
+  display: grid;
+  gap: 8px;
+  flex: none;
+  max-height: 58%;
+  overflow-y: auto;
+  padding: 12px 16px 14px;
+  border-top: 1px solid var(--line);
+  user-select: text;
+}
+.as-item-head {
+  display: flex;
+  gap: 12px;
+}
+.as-item-head .btn {
+  height: 32px;
+  margin: 6px 0 2px;
+}
+.as-pic {
+  flex: none;
+  width: 74px;
+  height: 74px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  cursor: grab;
+  touch-action: none;
+}
+.as-care {
+  display: flex;
+  gap: 6px;
+}
+.as-care svg {
+  flex: none;
+  margin-top: 2px;
+}
+.as-item table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.as-item th {
+  padding: 3px 8px 3px 0;
+  font-weight: 400;
+  text-align: left;
+}
+.as-item td {
+  padding: 3px 0;
+  vertical-align: top;
+}
+.as-item td b {
+  display: block;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.as-item td .muted {
+  white-space: nowrap;
+}
+.as-item td:last-child {
+  padding-left: 8px;
+  text-align: right;
+  white-space: nowrap;
+}
+.as-item dl {
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+}
+.as-item dt {
+  font-weight: 600;
+}
+.as-item dd {
+  margin-left: 0;
+  overflow-wrap: anywhere;
+}
+.as-ghost {
+  position: fixed;
+  left: -36px;
+  top: -36px;
+  z-index: 9;
+  opacity: 0.85;
+  pointer-events: none;
 }

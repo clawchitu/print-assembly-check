@@ -40,6 +40,10 @@ export interface StageProps {
   marks: { at: Vec3; text: string; slight: boolean }[];
   /** 那一条说的是哪几处：亮出来 */
   faces: Spot[];
+  /** 屏幕上这一点在台上哪里，和现在看着的中间一样远。Stage 自己填 */
+  reach: { current: ((x: number, y: number) => Vec3) | null };
+  /** 人拖过来放下的件：放在手边了，镜头不用动 */
+  calm: string[];
   /** 先拖它试试 */
   hint: { id: string; text: string } | null;
 }
@@ -96,12 +100,13 @@ export function Stage(p: StageProps) {
     spots.current = new Map(table.pieces.map((q) => [q.id, q.pose]));
   }, [viewer, geometry, table.pieces]);
   // 新来了件就退远一点，都看得见；人转好的角度不动
-  const count = useRef(0);
+  const known = useRef<string[]>([]);
   useEffect(() => {
-    if (!viewer || !geometry) return void (count.current = 0);
-    if (!count.current) viewer.flyTo(viewer.fitView(AZ, EL), 0);
-    else if (parts.length > count.current) viewer.flyTo(viewer.fitView(viewer.view.az, viewer.view.el));
-    count.current = parts.length;
+    const was = known.current;
+    known.current = viewer && geometry ? parts.map((q) => q.name) : [];
+    if (!viewer || !geometry) return;
+    if (!was.length) viewer.flyTo(viewer.fitView(AZ, EL), 0);
+    else if (parts.length > was.length && parts.some((q) => !was.includes(q.name) && !now.current.calm.includes(q.name))) viewer.flyTo(viewer.fitView(viewer.view.az, viewer.view.el));
   }, [viewer, geometry, parts.length]);
 
   const deep = useMemo(() => depthNow(table), [table]);
@@ -115,6 +120,12 @@ export function Stage(p: StageProps) {
   }, [viewer, geometry, section, mouth, inward, settled]);
 
   const cam = useMemo((): Cam | null => viewer && { project: (at) => viewer.project(at), span: (x, y) => viewer.span(x, y), get toward() { return basis(viewer.view.az, viewer.view.el).z.toArray(); } }, [viewer]);
+  p.reach.current = viewer && cam && ((x, y) => {
+    const r = host.current!.getBoundingClientRect();
+    const mid = viewer.view.target.toArray();
+    const c = cam.project(mid);
+    return add(mid, cam.span(x - r.left - c.x, y - r.top - c.y));
+  });
   const lookFor = (id: string, t: Table) =>
     groupOf(t, id).length > 1 ? [] : targetsFor(pieceOf(t, id), t.pieces.filter((q) => q.id !== id), (at, out, on) => out.reduce((s, x, i) => s + x * cam!.toward[i], 0) < 0.02 || viewer!.occluded(add(at, out, 0.05), on));
 

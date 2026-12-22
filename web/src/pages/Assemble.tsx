@@ -15,7 +15,7 @@ import { type Said, lotOf } from '../assemble/ask';
 import { brief, doubtsOf, fullText, outcomeOf } from '../assemble/outcome';
 import { useChecks } from '../assemble/useChecks';
 import { drawThumbs } from '../assemble/thumbs';
-import { placed } from '../assemble/pose';
+import { HERE, moved, placed, scale, add, sub } from '../assemble/pose';
 import { withAir } from '../assemble/air';
 import { type Side, marginOf } from '../assemble/margin';
 import { namesOf } from '../assemble/names';
@@ -23,6 +23,7 @@ import { countText, mm2, mmBelow } from '../assemble/words';
 import type { Finish } from '../model/interim';
 import { type Issue, MARK_LABEL, issuesOf } from '../model/model';
 import type { ScenePart } from '../model/scene';
+import type { Vec3 } from '../model/types';
 import type { PartGeometry } from '../three/loader';
 import { openEdges } from '../three/loader';
 import { StatusMark } from '../ui/StatusMark';
@@ -34,9 +35,12 @@ import { AddMore, OwnNeeds, Start, useDrop } from '../assemble/PartsIn';
 import { GUIDE, carries, nextOf, placeNext } from '../assemble/guide';
 import { keyNow } from '../assemble/service';
 import { type BenchPart, type Parts, loadMesh, useParts } from '../assemble/useParts';
+import { LibraryPanel } from '../assemble/LibraryPanel';
 import './assemble.css';
 
 const INSETS = { top: 40, right: 420, bottom: 110, left: 280 };
+/** 标准件开着，左边多盖住一条 */
+const SHELVED = { ...INSETS, left: 612 };
 const FINISH: Record<string, Finish> = { printed: 'printed', bought: 'bought', standard: 'steel' };
 const HOME: [number, number, number] = [0, 0, 0];
 
@@ -55,7 +59,7 @@ export function Assemble() {
     };
   }, [narrow, own]);
   if (narrow) return <Notice title="拼装要在电脑上做"><p>手机上可以看做好的检查报告。</p></Notice>;
-  if (up.list.length) return <Bench list={up.list} up={own ? up : null} over={over} wants={wants} />;
+  if (up.list.length) return <Bench list={up.list} all={up} up={own ? up : null} over={over} wants={wants} />;
   if (own) return <Start up={up} over={over} />;
   if (up.failed) return <Notice title="零件取不到"><p>检查一下网络，再刷新这一页。</p></Notice>;
   return <p className="pad muted" role="status">正在取零件…</p>;
@@ -68,8 +72,8 @@ const isClosed = (g: PartGeometry) => {
   if (!closed.has(g)) closed.set(g, openEdges(g.idx) === 0);
   return closed.get(g)!;
 };
-/** list：该在台上的；up：能放自己的零件时才有 */
-function Bench({ list, up, over, wants }: { list: BenchPart[]; up: Parts | null; over: boolean; wants: boolean }) {
+/** list：该在台上的；all：标准件谁都能放；up：能放自己的零件时才有 */
+function Bench({ list, all, up, over, wants }: { list: BenchPart[]; all: Parts; up: Parts | null; over: boolean; wants: boolean }) {
   // 真的在台上的：新来的等模型好了、手也松开了，才一起放上来
   const [parts, setParts] = useState(list);
   const nameOf = (id: string) => parts.find((p) => p.id === id)!.name;
@@ -96,7 +100,11 @@ function Bench({ list, up, over, wants }: { list: BenchPart[]; up: Parts | null;
     if (!loaded || live) return;
     const fresh = loaded.list.filter((p) => !parts.some((q) => q.id === p.id));
     if (fresh.length) {
-      setHistory((h) => arrive(h, spread(fresh, undefined, everOn(h))));
+      const mid = ({ features: { box } }: BenchPart) => scale(add(box.min, box.max), 0.5);
+      // 人拖过来的放在松手的地方，别的自己找空处
+      const byHand = fresh.filter((p) => p.at).map((p) => ({ id: p.id, features: p.features, pose: moved(HERE, sub(p.at!, mid(p))) }));
+      const rest = fresh.filter((p) => !p.at);
+      setHistory((h) => arrive(h, [...byHand, ...(rest.length ? spread(rest, undefined, [...everOn(h), ...byHand]) : [])]));
       setSay(`放上台 ${fresh.length} 个：${fresh.map((p) => p.name).join('、')}`);
     }
     setParts(loaded.list);
@@ -147,8 +155,9 @@ function Bench({ list, up, over, wants }: { list: BenchPart[]; up: Parts | null;
     return true;
   });
   // 样例才有得照着拼
-  const guide = parts.every((p) => p.sample) ? nextOf(table) : null;
-  const guided = parts.every((p) => p.sample) && steps.length > 0 && !guide;
+  const samples = parts.some((p) => p.sample) && parts.every((p) => p.sample || p.library);
+  const guide = samples ? nextOf(table) : null;
+  const guided = samples && steps.length > 0 && !guide;
   /** 「帮我摆好」摆不上去的那张台面，改了就不算了 */
   const [stuck, setStuck] = useState<{ on: Table; why: string } | null>(null);
   const doNext = () => {
@@ -168,6 +177,9 @@ function Bench({ list, up, over, wants }: { list: BenchPart[]; up: Parts | null;
   const [chosen, setChosen] = useState<{ n: number; id: string | null } | null>(null);
   /** 正在问松紧的那个孔 */
   const [asking, setAsking] = useState<{ instance: string; feature: string } | null>(null);
+  /** 标准件开着没有 */
+  const [shelf, setShelf] = useState(false);
+  const reach = useRef<((x: number, y: number) => Vec3) | null>(null);
   const put = (t: Table, words = '') => {
     setLive(null);
     setBusy(0);
@@ -237,14 +249,14 @@ function Bench({ list, up, over, wants }: { list: BenchPart[]; up: Parts | null;
   };
 
   // 手里还拖着的时候不收这几个键：松手时会把它们改的盖掉
-  const act = { keep, release, back, again, close: closeList, held: !!held, busy: !!live };
+  const act = { keep, release, back, again, close: shelf ? () => setShelf(false) : closeList, held: !!held, busy: !!live };
   const keys = useRef(act);
   keys.current = act;
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const k = keys.current;
       // 正在填数：撤销、回车都是填的那一格自己的
-      if ((e.target as Element).closest?.('input[type=number]')) return;
+      if ((e.target as Element).closest?.('input[type=number], input[type=search]') && e.key !== 'Escape') return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         if (k.busy) return;
@@ -310,13 +322,14 @@ function Bench({ list, up, over, wants }: { list: BenchPart[]; up: Parts | null;
   }, [done.join('\n')]);
   return (
     // 用鼠标点过的按钮不留着焦点：接着按回车是「记下」，不是再点它一次
-    <main className="assemble" onClick={(e) => e.detail > 0 && !(e.target as Element).closest('input[type=number]') && (document.activeElement as HTMLElement | null)?.blur()}>
+    <main className={shelf ? 'assemble shelved' : 'assemble'} onClick={(e) => e.detail > 0 && !(e.target as Element).closest('input') && (document.activeElement as HTMLElement | null)?.blur()}>
       {lost ? (
         <Notice title="零件模型取不到"><p>检查一下网络，再刷新这一页。</p></Notice>
       ) : (
         <Stage
-          table={table} parts={scene} geometry={geometry} insets={INSETS} section={cut}
+          table={table} parts={scene} geometry={geometry} insets={shelf ? SHELVED : INSETS} section={cut}
           picked={aligning ? null : picked} onPick={pick} onLive={setLive} onDrop={drop} onUse={use} point={point ?? (shownNow ? asking : null)} marks={where.marks} faces={where.faces}
+          reach={reach} calm={parts.flatMap((p) => (p.at ? [p.id] : []))}
           aim={align} onAim={aimAt} onSpot={choose}
           onBusy={() => { setBusy((n) => n + 1); setSay('先把这一步记下来，或者松开'); }}
           hint={held || picked || !geometry ? null : !up && guide ? { id: guide.id, text: '　这一步拼它' } : up && try1 && here.split(',').includes(try1.id) && !steps.length ? { id: try1.id, text: '　拖它去对孔' } : null}
@@ -327,7 +340,7 @@ function Bench({ list, up, over, wants }: { list: BenchPart[]; up: Parts | null;
       <header className="card as-head">
         <div>
           <button className="icon-btn" aria-label="回入口" onClick={() => go(homePath())}><Icon name="back" size={20} /></button>
-          <p className="muted">{parts.every((p) => p.sample) ? `样例零件${up ? '' : '，结果是事先查好的'}` : '自己的零件'}</p>
+          <p className="muted">{samples ? `样例零件${up ? '' : '，结果是事先查好的'}` : '自己的零件'}</p>
         </div>
         <h1 className="as-state">{steps.length ? stateText(steps.map((s) => nowOf(s.n))) : '还没拼'}</h1>
       </header>
@@ -341,12 +354,12 @@ function Bench({ list, up, over, wants }: { list: BenchPart[]; up: Parts | null;
               <li key={p.id} className={picked === p.id || held?.id === p.id ? 'on' : undefined}>
                 {thumbs?.[p.id] ? <img src={thumbs[p.id]} width="36" height="36" alt="" /> : <span className="no-pic" aria-hidden="true" />}
                 <div>
-                  <p title={p.name}>{up ? <button className="as-name" aria-pressed={picked === p.id} onClick={() => !held && !aligning && pick(picked === p.id ? null : p.id)}>{p.name}</button> : p.name}</p>
+                  <p title={p.name}>{up || p.library ? <button className="as-name" aria-pressed={picked === p.id} onClick={() => !held && !aligning && pick(picked === p.id ? null : p.id)}>{p.name}</button> : p.name}</p>
                   <p className="small">{status(p.id)}</p>
-                  {up && picked === p.id && !held && !aligning && (
+                  {(up || p.library) && picked === p.id && !held && !aligning && (
                     <p className="as-acts small">
-                      <button className="link" aria-label={`再来一个：${p.name}`} onClick={() => up.again(p.id)}>再来一个</button>
-                      {!p.sample && <button className="link" title="买来的不会建议改它的模型" onClick={() => up.setKind(p.id, p.kind === 'printed' ? 'bought' : 'printed')}>{p.kind === 'printed' ? '是买来的' : '是打印的'}</button>}
+                      <button className="link" aria-label={`再来一个：${p.name}`} onClick={() => all.again(p.id)}>再来一个</button>
+                      {up && !p.sample && !p.library && <button className="link" title="买来的不会建议改它的模型" onClick={() => up.setKind(p.id, p.kind === 'printed' ? 'bought' : 'printed')}>{p.kind === 'printed' ? '是买来的' : '是打印的'}</button>}
                       {canTake(table, p.id) && shownParts.length > 1 && <button className="link" aria-label={`拿走：${p.name}`} onClick={() => { put(takeAway(table, p.id), `拿走了 ${p.name}，能撤销`); pick(null); }}>拿走</button>}
                     </p>
                   )}
@@ -356,8 +369,9 @@ function Bench({ list, up, over, wants }: { list: BenchPart[]; up: Parts | null;
             );
           })}
         </ul>
-        {up ? <AddMore up={up} /> : <OwnNeeds asked={wants} />}
+        {up ? <AddMore up={up} onLibrary={() => setShelf(true)} /> : <OwnNeeds up={all} asked={wants} onLibrary={() => setShelf(true)} />}
       </aside>
+      {shelf && <LibraryPanel onPlace={(i, at) => all.addLibrary(i, at && reach.current?.(at.x, at.y))} onClose={() => setShelf(false)} />}
 
       <aside className="card as-side" aria-label={held ? '这一步' : aligning ? '对位' : shown ? `第 ${shown.n} 步` : '怎么拼'}>
         {aligning && align && (

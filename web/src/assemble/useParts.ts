@@ -3,19 +3,25 @@ import { useRef, useState } from 'react';
 import { type PartGeometry, loadPart } from '../three/loader';
 import { loadParts, meshUrl } from '../pages/source';
 import type { Features } from './features';
-import { ServiceError, partMesh, sendPart } from './service';
+import type { Vec3 } from '../model/types';
+import { type Item, LIBRARY } from './library';
+import { ServiceError, keyNow, partMesh, readLibrary, sendPart } from './service';
 
 export interface BenchPart {
   id: string;
   name: string;
   kind: string;
   features: Features;
-  /** 样例的是文件名，自己传的是 own:指纹 */
+  /** 样例的是文件名，自己传的是 own:指纹，标准件的在 library/ 里 */
   mesh: string;
   sample?: boolean;
+  /** 标准件库里的编号：尺寸和准不准都由库说 */
+  library?: string;
+  /** 人拖过来放在哪：件的正中间。没有就自己找空处 */
+  at?: Vec3;
 }
 const OWN = 'own:';
-export const loadMesh = (mesh: string): Promise<PartGeometry> => (mesh.startsWith(OWN) ? loadPart(mesh, () => partMesh(mesh.slice(OWN.length))) : loadPart(meshUrl(mesh)));
+export const loadMesh = (mesh: string): Promise<PartGeometry> => (mesh.startsWith(OWN) ? loadPart(mesh, () => partMesh(mesh.slice(OWN.length))) : loadPart(mesh.startsWith(LIBRARY) ? import.meta.env.BASE_URL + mesh : meshUrl(mesh)));
 
 /** 正在传、正在读的，和用不了的。读好的不在这里，在台上 */
 export interface Coming {
@@ -33,6 +39,7 @@ export interface Parts {
   addSamples: () => void;
   /** 取不到样例 */
   failed: boolean;
+  addLibrary: (item: Item, at?: Vec3) => void;
   /** 同一个文件再放一个 */
   again: (id: string) => void;
   setKind: (id: string, kind: string) => void;
@@ -96,9 +103,25 @@ export function useParts(): Parts {
     setComing((c) => c.filter((x) => !got.has(x.key)));
     put(good.flatMap((r) => got.get(r.key) ?? []));
   };
+  /** 自己电脑上的：先叫检查程序也把它读好，不然查的时候它不认得 */
+  const addLibrary = async (item: Item, at?: Vec3) => {
+    const key = ++count.current;
+    try {
+      if (keyNow() !== null) {
+        setComing((c) => [...c, { key, name: item.label, at: 'running', why: '' }]);
+        await readLibrary(item);
+      }
+      await loadMesh(LIBRARY + item.mesh);
+      setComing((c) => c.filter((x) => x.key !== key));
+      put([{ name: item.label, kind: item.kind, features: item.features, mesh: LIBRARY + item.mesh, library: item.id, at }]);
+    } catch (e) {
+      setComing((c) => [...c.filter((x) => x.key !== key), { key, name: item.label, at: 'bad', why: why(e) }]);
+    }
+  };
   return {
     list, coming, failed,
     add: (files) => void add(files),
+    addLibrary: (item, at) => void addLibrary(item, at),
     none: () => setComing((c) => [...c, { key: ++count.current, name: '拖进来的文件夹', at: 'bad', why: '里面没找到 STEP 文件' }]),
     addSamples: () => {
       setFailed(false);
@@ -106,7 +129,7 @@ export function useParts(): Parts {
     },
     again: (id) => {
       const p = list.find((x) => x.id === id);
-      if (p) put([p]);
+      if (p) put([{ ...p, at: undefined }]);
     },
     setKind: (id, kind) => setList((l) => l.map((p) => (p.id === id ? { ...p, kind } : p))),
     dismiss: (key) => setComing((c) => c.filter((x) => x.key !== key)),

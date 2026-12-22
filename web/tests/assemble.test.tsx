@@ -823,7 +823,7 @@ it('网站上放自己的零件：不收，直说要装什么，不像坏了', a
   await beat();
   // 浏览器不会把文件打开、把这一页顶掉
   expect(e.defaultPrevented).toBe(true);
-  await vi.waitFor(async () => { await beat(); expect(c.querySelector('.as-more[role=alert]')?.textContent).toContain('没有放进来'); }, { timeout: 5000 });
+  await vi.waitFor(async () => { await beat(); expect(c.querySelector('.as-more [role=alert]')?.textContent).toContain('没有放进来'); }, { timeout: 5000 });
   cleanup();
   history.replaceState(null, '', '/setup');
   const { container } = render(<App />);
