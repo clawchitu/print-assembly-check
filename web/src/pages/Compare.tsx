@@ -11,7 +11,7 @@ import { IssueBody } from '../ui/IssueCard';
 import { type Stop, Sheet } from '../ui/Sheet';
 import { StatusMark } from '../ui/StatusMark';
 import { Switch } from '../ui/Switch';
-import { Agreed, Tallies } from '../ui/Verdict';
+import { Agreed, Fixing, Tallies } from '../ui/Verdict';
 import { Icon } from '../ui/icons';
 import { Notice } from './Notice';
 import { Stage3D } from './Stage3D';
@@ -242,6 +242,7 @@ function Both({ result, left, right, issueId, issueFooter }: Props & { result: C
       <div>{cover && <p>{cover}。</p>}{asked && <p>{asked}。</p>}</div>
     </details>
   );
+  const fixing = <Fixing text={left.fixing || right.fixing} size={narrow ? 16 : 20} />;
   const mini = (s: Side, name = true) => (
     <>
       {name && <p><b>{versionName(model(s), s)}</b>　<span className="small muted">{model(s).versionNote}</span></p>}
@@ -261,7 +262,8 @@ function Both({ result, left, right, issueId, issueFooter }: Props & { result: C
             <h1>退出对比</h1>
             <span className="muted">{stepLabel(step)}</span>
           </div>
-          {coverage}
+          {fixing}
+        {coverage}
           {segments}
           {/* 两版的结论叠在同一格里占地方，切版时框不变高，3D 就不会跳 */}
           <div className="mini-stack">
@@ -287,6 +289,7 @@ function Both({ result, left, right, issueId, issueFooter }: Props & { result: C
       <header className="compare-bar" ref={head}>
         <h1>{right.name}</h1>
         <span className="muted">版本对比　{stepLabel(step)}</span>
+        {fixing}
         {coverage}
         <div className="bar-right">
           <Switch on={section} onChange={setSection}>剖面</Switch>

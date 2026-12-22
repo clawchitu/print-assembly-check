@@ -22,6 +22,9 @@
   font-size: var(--fs-title);
   font-weight: 600;
 }
+.compare-bar .verdict-fixing {
+  flex: none;
+}
 .compare-cover {
   position: relative;
   min-width: 0;

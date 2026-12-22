@@ -19,11 +19,17 @@ export function Tallies({ list, unit = '', size = 20 }: { list: Tally[]; unit?: 
   );
 }
 
+/** 资料有错的样例：写在结论前面，别让人照着去改零件 */
+export function Fixing({ text, size = 20 }: { text: string; size?: number }) {
+  return text ? <p className="verdict-fixing" role="note"><StatusMark mark="unchecked" size={size} />{text}</p> : null;
+}
+
 /** 一句结论 + 按类拆开的数 + 其余几步没查。两段一样大：没查的和查出来的一样要紧。 */
 /** alone：地方小，别的步骤怎么样不写，总览里有 */
 export function Verdict({ model, step, size = 20, showStep = true, alone = false }: { model: Model; step: number; size?: number; showStep?: boolean; alone?: boolean }) {
   return (
     <div className="verdict">
+      <Fixing text={model.fixing} size={size} />
       <p className="verdict-line">
         {showStep && <b>第 {step} 步</b>}
         <span>{headline(model, step)}</span>
@@ -64,6 +70,7 @@ export function Whole({ model, except, size = 20 }: { model: Model; except?: num
 export function WholeVerdict({ model, size = 20 }: { model: Model; size?: number }) {
   return (
     <div className="verdict">
+      <Fixing text={model.fixing} size={size} />
       <Whole model={model} size={size} />
       <Caveats model={model} />
     </div>

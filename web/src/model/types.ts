@@ -142,5 +142,5 @@ export interface Bundle {
   assembly: RawAssembly;
   meshes: MeshMap;
   /** 样例表里的版本名；按编号打开的没有 */
-  version?: { name: string; note?: string };
+  version?: { name: string; note?: string; fixing?: string };
 }
