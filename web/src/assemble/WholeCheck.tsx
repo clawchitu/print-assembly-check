@@ -17,13 +17,14 @@ export function WholeCheck() {
 const Box = ({ name, children }: { name: string; children: ReactNode }) => <section className="as-whole" aria-label="装配包"><h2>{name}</h2>{children}</section>;
 
 function Of({ pack }: { pack: Pack }) {
-  const { now, start, stop } = useWhole(pack.key);
+  const all = useWhole(pack.key);
+  const { now } = all;
   // 包里没写怎么装的（只摆着、会动的），没有步骤可查，不占地方
-  return now.at === 'wait' || (now.at === 'ready' && !now.about.actions) ? null : <Box name={pack.name}><Told now={now} start={start} stop={stop} /></Box>;
+  return now.at === 'wait' || (now.at === 'ready' && !now.about.actions) ? null : <Box name={pack.name}><Told {...all} /></Box>;
 }
-function Told({ now, start, stop }: ReturnType<typeof useWhole>) {
+function Told({ now, start, stop, retry }: ReturnType<typeof useWhole>) {
   if (now.at === 'lost') return <p className="small muted">要查包里写的步骤，把装配包重新放进来。</p>;
-  if (now.at === 'gone') return <p className="small bad-text" role="alert">{now.why}</p>;
+  if (now.at === 'gone') return <p className="as-row small"><span className="bad-text" role="alert">{now.why}</span><button className="btn" onClick={retry}>再试一次</button></p>;
   if (now.at === 'busy') {
     const { at, of } = now.job;
     return <p className="as-row small"><Busy size={14} /><span>{at ? `查到第 ${at} 步，共 ${of} 步` : now.job.status === 'queued' ? '排着队' : '正在读零件'}</span><button className="btn" onClick={stop}>停</button></p>;

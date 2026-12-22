@@ -11,7 +11,7 @@ import { BadBench, LostParts, type Saved, unpack } from './saved';
 import { usable } from './valid';
 import { OWN, ServiceError, addWhole, keyNow, partMesh, readLibrary, sendPart } from './service';
 import type { Pack as Whole } from './whole';
-import { unzip } from './unzip';
+import { placed, unzip } from './unzip';
 
 export interface BenchPart {
   id: string;
@@ -145,7 +145,7 @@ export function useParts(): Parts {
   const openPack = ({ pack, motion, odd, text }: Found, files: File[]) => swapFor(pack.name || '装配包', async (say, cut, rest) => {
     const all = await filesFor(pack, files);
     const uniq = [...new Set(all.map((x) => x.file))];
-    rest.push(...await leftOut(files, uniq, Object.values(pack.parts).map((p) => p.sha256)));
+    rest.push(...await leftOut(files, uniq, Object.values(pack.parts)));
     const got = await readAll(uniq, cut, (n) => say({ name: `${pack.name || '装配包'}（${n} / ${uniq.length}）` }));
     // 步骤里没用到的零件不上台，可是整套查的时候引擎也要
     const used = await Promise.all(uniq.map(shaOf));
@@ -155,7 +155,7 @@ export function useParts(): Parts {
       if (shas.includes(sha) && !used.includes(sha)) await sendPart(f, cut, () => {}).catch(() => {});
     }));
     const name = pack.name || '装配包';
-    const whole = await addWhole(text.assembly, text.agreed).then((a): Whole => ({ key: a.key, name }), (e): Whole => ({ key: '', name, why: why(e) }));
+    const whole = await addWhole(text.assembly, text.agreed).then((a): Whole => ({ key: a.key, name }), (e): Whole => ({ key: '', name, why: e instanceof ServiceError && e.kind === 'refused' ? why(e) : `${why(e)}。把装配包重新放进来再试` }));
     return { ...benchOf(pack, motion, all.map(({ id, file }) => ({ id, ...got.get(file)! })), count.current), whole };
   }, odd);
   /** beside：和它一起放进来的别的文件 */
@@ -269,7 +269,7 @@ export async function filesOf(data: DataTransfer): Promise<File[]> {
   const open = async (e: FileSystemEntry, inside: boolean): Promise<File[]> => {
     if (e.isFile) {
       const f = await new Promise<File>((ok, no) => (e as FileSystemFileEntry).file(ok, no));
-      return inside && !INSIDE.test(f.name) ? [] : [f];
+      return inside && !INSIDE.test(f.name) ? [] : [placed(f, e.fullPath)];
     }
     const reader = (e as FileSystemDirectoryEntry).createReader();
     const all: FileSystemEntry[] = [];

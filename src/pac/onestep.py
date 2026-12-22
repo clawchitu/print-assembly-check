@@ -118,7 +118,10 @@ def whole(root: Path, out: Path, at: Path) -> dict:
     def tell(pkg, s) -> None:
         rows[:] = rows or [r["id"] for r in plan_rows(pkg, [])]
         if (step := pkg.plan_step(s.id)) in rows:
-            write(at, json.dumps({"at": rows.index(step) + 1, "of": len(rows)}).encode())
+            try:
+                write(at, json.dumps({"at": rows.index(step) + 1, "of": len(rows)}).encode())
+            except OSError:
+                pass                # only for whoever is waiting; on Windows somebody may be reading it
     check_assembly(root, out_dir=out, images=False, via="serve", tell=tell)
     return json.loads((out / "report.json").read_bytes())
 

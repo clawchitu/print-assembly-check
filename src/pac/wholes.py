@@ -26,6 +26,7 @@ from .text import canonical, deeper, no_twins
 
 LIMIT = 3600.0          # seconds for a whole package; estimated: the arm with its 28 steps takes three minutes
 AT = "at.json"          # how far it is, in the scratch folder
+DEVICE = re.compile(r"(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])\s*(\.|$)", re.I)      # Windows opens the device, whatever the folder and the ending
 
 
 class Lost(ValueError):
@@ -61,13 +62,24 @@ def _files(assembly: dict) -> dict[str, str]:
             raise ValueError(f"零件 {n[:60]} 要写 file 和 sha256")
         way = PureWindowsPath(name)             # knows both kinds of slash
         if way.anchor or not way.parts or ".." in way.parts or len(name) > 200 or re.search(r'[\x00-\x1f:*?"<>|\\]', name) or not name.lower().endswith((".step", ".stp")) or any(
-                x != x.rstrip(". ") for x in way.parts):
+                x != x.rstrip(". ") or DEVICE.match(x) for x in way.parts):
             raise ValueError(f"零件 {n[:60]} 的 file 要是装配包里面的一个 STEP 文件")
         if way.as_posix().lower() in seen:
             raise ValueError(f"零件 {n[:60]} 和别的零件写了同一个文件")
         seen.add(way.as_posix().lower())
         out[way.as_posix()] = sha
     return out
+
+
+def _wrong(exc: ValueError) -> str:
+    """What the engine says about a package is English, for whoever writes one by hand. The page says where it is, in Chinese."""
+    text = str(exc)
+    if re.search(r"[\u4e00-\u9fff]", text.split(": ", 1)[-1]):
+        return f"装配包写错了：{text}"
+    if m := re.match(r"parts\.(.+?): no step installs it", text):
+        return f"装配包写错了：零件 {m[1]} 没有哪一步装它，要么写上装它的那一步，要么从零件表里去掉"
+    where = text.split(": ", 1)[0] if ": " in text else ""
+    return f"装配包写错了{f'，在 {where}' if re.fullmatch(r'[^ ]{1,120}', where) else ''}。用 pac check 查这个包，会说错在哪"
 
 
 class Wholes:
@@ -201,7 +213,6 @@ class Wholes:
                 if self.closed:
                     break
                 job = self.jobs[self.waiting.pop(0)]
-                self.scratch = Path(tempfile.mkdtemp(dir=self.folder.parent, prefix=".whole-"))
                 job |= {"status": "running", "started": time.monotonic()}
             error = None
             try:
@@ -213,17 +224,19 @@ class Wholes:
             except ChildProcessError:
                 error = "几何内核查到一半崩了，没有报告"
             except ValueError as exc:
-                error = f"装配包写错了：{exc}"
+                error = _wrong(exc)
             except Exception as exc:  # noqa: BLE001 - the thread has to go on with the next one
                 error = f"没查成：{getattr(exc, 'strerror', None) or exc or type(exc).__name__}"
             with self.lock:
                 if job["status"] == "running":
                     job |= {"seconds": round(time.monotonic() - job["started"], 1), "status": "failed" if error else "done", "error": error}
-                shutil.rmtree(self.scratch, ignore_errors=True)
+                if self.scratch:
+                    shutil.rmtree(self.scratch, ignore_errors=True)
                 self.scratch = None
             self.reader.stop()          # 400 MB, and the next one may be a day away
 
     def _work(self, job: dict) -> None:
+        self.scratch = Path(tempfile.mkdtemp(dir=self.folder.parent, prefix=".whole-"))
         at, root = self.folder / job["key"], self.scratch / "package"
         root.mkdir()
         for name, sha in _files(self._said(job["key"])).items():

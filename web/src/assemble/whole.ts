@@ -41,7 +41,7 @@ export function saysOf({ report, assembly }: Pick<Told, 'report' | 'assembly'>):
 }
 
 /** 查到哪了、上次查的怎么样。换一页、刷新都接得上：都问检查程序，不自己记 */
-export function useWhole(key: string): { now: Whole; start: () => void; stop: () => void } {
+export function useWhole(key: string): { now: Whole; start: () => void; stop: () => void; retry: () => void } {
   const [now, set] = useState<Whole>({ at: 'wait' });
   const [turn, again] = useState({ n: 0, ask: false });
   useEffect(() => {
@@ -77,6 +77,8 @@ export function useWhole(key: string): { now: Whole; start: () => void; stop: ()
   return {
     now,
     start: () => again((t) => ({ n: t.n + 1, ask: true })),
+    /** 只是再问一次，不是再查一遍 */
+    retry: () => { set({ at: 'wait' }); again((t) => ({ n: t.n + 1, ask: false })); },
     stop: () => { if (now.at === 'busy') void stopWhole(now.job.id).catch(() => {}); },
   };
 }

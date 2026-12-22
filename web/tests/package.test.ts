@@ -8,6 +8,7 @@ import { snapTo } from '../src/assemble/near';
 import { filesFor, findPackage, benchOf, leftOut, notAsked } from '../src/assemble/package';
 import { moved } from '../src/assemble/pose';
 import { type History, record } from '../src/assemble/table';
+import { placed } from '../src/assemble/unzip';
 import type { BenchPart } from '../src/assemble/useParts';
 import { type Own, askMove, dropJoint, jointsOf } from '../src/move/own';
 import { arm } from './arm-parts';
@@ -162,12 +163,21 @@ describe('对文件', () => {
   it('没读的零件文件说出来：步骤里没用到的、包里没写的；内容一样的读过一份就行', async () => {
     const files = [step('a.step', 'A'), step('b1.step', 'B'), step('b2.step', 'B'), step('s.step', 'S'), ...['x', 'y', 'z', 'w'].map((n) => step(`${n}.step`, n)), json({}, 'geometry.json')];
     const used = [...new Set((await filesFor(pack as any, files)).map((x) => x.file))];
-    const shas = Object.values(pack.parts).map((p) => p.sha256);
+    const shas = Object.values(pack.parts);
+    expect(await leftOut([step('a.step', '新改的')], used, shas)).toEqual([{ name: 'a.step', why: '和装配包里写的不是同一版，没放上台，没查', left: true }]);
     expect(await leftOut(files, used, shas)).toEqual([
       { name: 's.step', why: '装配包的步骤里没用到，没放上台，没查', left: true },
       { name: 'x.step、y.step、z.step 等 4 个文件', why: '装配包里没写到它，没放上台，没查', left: true },
     ]);
     expect(await leftOut(files.slice(0, 3), used, shas)).toEqual([]);
+  });
+  it('确认记录：用和 assembly.json 放在一起的那份；看不出来就不带，说一声', async () => {
+    const at = (path: string, x: unknown) => placed(json(x, path.split('/').pop()), path);
+    const odd = async (files: File[]) => { const f = (await findPackage(files))!; return [f.text.agreed, f.odd.map((o) => o.why)]; };
+    expect(await odd([at('/包/assembly.json', pack), at('/包/baseline.json', { n: 1 }), at('/包/backup/baseline.json', { n: 2 })])).toEqual(['{"n":1}', ['别的文件夹里也有，只用了和 assembly.json 放在一起的那份']]);
+    expect(await odd([at('assembly.json', pack), at('old/baseline.json', { n: 2 })])).toEqual([undefined, ['没和 assembly.json 放在一起，没用上']]);
+    expect(await odd([json(pack), json({ n: 1 }, 'baseline.json')])).toEqual(['{"n":1}', []]);
+    expect(await odd([json(pack), json({ n: 1 }, 'baseline.json'), json({ n: 2 }, 'baseline.json')])).toEqual([undefined, ['有 2 份，不知道是哪一份，都没用上']]);
   });
   it('缺文件、换了版本：说是哪几个', async () => {
     await expect(filesFor(pack as any, [step('a.step', '改过'), step('b1.step', 'B')])).rejects.toThrow('有 1 个零件文件没找到，或者和 assembly.json 写的不是同一版：a.step');

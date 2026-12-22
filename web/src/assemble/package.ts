@@ -8,6 +8,7 @@ import type { Kept } from '../ui/useKept';
 import type { Features } from './features';
 import { HERE, sub } from './pose';
 import { start, type Table } from './table';
+import { folderOf } from './unzip';
 import type { BenchPart } from './useParts';
 
 /** 一对齿轮的一个：绕哪根轴。写 axis 是说轴不晃；写 axis_hole 是套在销上转，会晃，旁边的 axis 是打开时照那个孔补的，只给「动起来」用 */
@@ -82,8 +83,12 @@ export async function findPackage(files: File[]): Promise<Found | null> {
       odd.push({ name, why: `动作读不懂，没用上${e instanceof ScriptError ? `：${e.line ? `第 ${e.line} 行，` : ''}${e.message}` : ''}` });
     }
   }
-  // 要求的确认记录。有两份就不知道是哪一份，不带：报告里会写没有确认过
-  const agreed = said.flatMap((f, i) => (f.name === 'baseline.json' ? [texts[i]] : []));
+  // 要求的确认记录：和 assembly.json 放在一起的那份，pac check 也是这么找的。看不出在哪、又不止一份，就不带：报告里会写没有确认过
+  const main = said[read.indexOf(packs[0])];
+  const records = said.filter((f) => f.name === 'baseline.json');
+  const beside = records.filter((f) => folderOf(f) === folderOf(main));
+  const agreed = beside.length === 1 ? [texts[said.indexOf(beside[0])]] : [];
+  if (records.length > agreed.length) odd.push({ name: 'baseline.json', why: agreed.length ? '别的文件夹里也有，只用了和 assembly.json 放在一起的那份' : beside.length ? `有 ${beside.length} 份，不知道是哪一份，都没用上` : '没和 assembly.json 放在一起，没用上' });
   return { pack: packs[0], text: { assembly: texts[read.indexOf(packs[0])], ...(agreed.length === 1 && { agreed: agreed[0] }) }, motion, odd };
 }
 
@@ -117,14 +122,19 @@ export async function filesFor(pack: Pack, files: File[]): Promise<{ id: string;
 }
 
 const list3 = (names: string[]) => names.slice(0, 3).join('、') + (names.length > 3 ? ` 等 ${names.length} 个文件` : '');
-/** 一起放进来、可是没读的零件文件：不说出来，人会以为都查了。内容一样的读过一份就行。used：读了的；said：写着要的指纹 */
-export async function leftOut(files: File[], used: File[], said: string[], book = '装配包'): Promise<Found['odd']> {
+/** 一起放进来、可是没读的零件文件：不说出来，人会以为都查了。内容一样的读过一份就行。used：读了的；said：写着要的 */
+export async function leftOut(files: File[], used: File[], said: { file: string; sha256: string }[], book = '装配包'): Promise<Found['odd']> {
   const read = new Set(await Promise.all(used.map(shaOf)));
   const rest = await Promise.all(files.filter((f) => /\.(step|stp)$/i.test(f.name) && !used.includes(f)).map(async (f) => ({ name: f.name, sha: await shaOf(f) })));
-  const [known, other] = [rest.filter((r) => !read.has(r.sha) && said.includes(r.sha)), rest.filter((r) => !read.has(r.sha) && !said.includes(r.sha))];
+  const lacks = rest.filter((r) => !read.has(r.sha));
+  const known = lacks.filter((r) => said.some((p) => p.sha256 === r.sha));
+  // 名字对、内容不对：多半是改过的新版，查的可是旧的那份
+  const stale = lacks.filter((r) => !known.includes(r) && said.some((p) => String(p.file).split('/').pop() === r.name));
+  const other = lacks.filter((r) => !known.includes(r) && !stale.includes(r));
   const names = (rows: typeof rest) => list3(rows.map((r) => r.name));
   return [
     ...(known.length ? [{ name: names(known), why: '装配包的步骤里没用到，没放上台，没查', left: true as const }] : []),
+    ...(stale.length ? [{ name: names(stale), why: '和装配包里写的不是同一版，没放上台，没查', left: true as const }] : []),
     ...(other.length ? [{ name: names(other), why: `${book}里没写到它，没放上台，没查`, left: true as const }] : []),
   ];
 }

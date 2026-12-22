@@ -27,7 +27,7 @@ export interface FakeOptions {
   /** 这几个文件还没读完 */
   reading?: string[];
   /** 装配包整套查：几步、查出来的是哪份样例报告；没有就是没查成的原因 */
-  whole?: { steps?: number | null; actions?: number; report?: { report: any; assembly: any }; error?: string; refuse?: string };
+  whole?: { steps?: number | null; actions?: number; report?: { report: any; assembly: any }; error?: string; refuse?: string; broken?: boolean };
   files?: Record<string, { sha256: string; features: unknown; mesh: Uint8Array } | string>;
 }
 export class FakeService {
@@ -93,6 +93,7 @@ export class FakeService {
     }
     const whole = /^\/api\/assemblies\/(\w+)(\/check)?$/.exec(url);
     if (whole && !this.wholes[Number(whole[1]) - 1]) return { status: 404, body: { error: '没有这个' } };
+    if (whole && this.o.whole?.broken) return { status: 500, body: { error: '磁盘读不了' } };
     if (whole?.[2]) {
       const id = `w${whole[1]}`;
       if (!this.#jobs.has(id) || this.#jobs.get(id)!.stop) this.#jobs.set(id, { body: {}, at: Date.now(), stop: false });

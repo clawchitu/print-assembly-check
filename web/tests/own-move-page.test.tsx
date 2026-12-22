@@ -550,6 +550,14 @@ describe('打开装配包', () => {
       await beat(200);
       expect(document.querySelector('.as-whole')).toBeNull();
     });
+    it('一时没问到：能再试一次，不用刷新', async () => {
+      fake.o.whole = { broken: true };
+      await openPack();
+      await until(() => expect(whole()).toContain('没查成：磁盘读不了'));
+      fake.o.whole = {};
+      press('再试一次');
+      await until(() => expect(whole()).toContain('查装配包里的 28 步'));
+    });
     it('检查程序那边没有了，说要重新放进来；清空台面就不提了', async () => {
       await openPack();
       await beat(400);

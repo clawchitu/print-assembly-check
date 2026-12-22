@@ -1,4 +1,5 @@
 """A whole package checked from the page of `pac serve` (docs/serve-check.md): the same as `pac check` says, and nothing when it did not finish."""
+import errno
 import json
 import threading
 import time
@@ -128,7 +129,14 @@ def test_what_is_wrong_in_it_is_said(there):
     assert str(there.work.folder) not in job["error"]
 
 
-@pytest.mark.parametrize("name", ["../a.step", "/a.step", "C:\\a.step", "C:a.step", "a/../../b.step", "a\\b.step", "a.txt", "", "assembly.json", "a\x00.step", "a./b.step", 5])
+def test_what_is_wrong_is_said_in_chinese():
+    assert wholes._wrong(ValueError("parts.extra: no step installs it, so nothing would be checked against it")) == "装配包写错了：零件 extra 没有哪一步装它，要么写上装它的那一步，要么从零件表里去掉"
+    assert wholes._wrong(ValueError("steps[1].fits: unknown fit")) == "装配包写错了，在 steps[1].fits。用 pac check 查这个包，会说错在哪"
+    assert wholes._wrong(ValueError("a.step 引用了别的文件")) == "装配包写错了：a.step 引用了别的文件"
+    assert wholes._wrong(ValueError("steps: x and y are never joined")) == "装配包写错了，在 steps。用 pac check 查这个包，会说错在哪"
+
+
+@pytest.mark.parametrize("name", ["../a.step", "/a.step", "C:\\a.step", "C:a.step", "a/../../b.step", "a\\b.step", "a.txt", "", "assembly.json", "a\x00.step", "a./b.step", "NUL.step", "sub/con.step", "com1.x.step", "aux/b.step", 5])
 def test_a_file_stays_in_the_package(there, name):
     one = said()
     next(iter(one["parts"].values()))["file"] = name
@@ -168,3 +176,32 @@ def test_what_was_agreed_makes_it_another_one(there):
 def test_only_with_the_key(there, method, path):
     assert ask(there, method, path, b"{}" if method == "POST" else None, X_Pac_Key=None)[0] == 401
     assert path == "/api/assemblies" or ask(there, method, path, b"{}" if method == "POST" else None)[0] == 404
+
+
+def test_the_next_one_is_still_looked_at_when_there_was_no_room(tmp_path, monkeypatch):
+    monkeypatch.setenv("PAC_HOME", str(tmp_path / "home"))
+    (tmp_path / "work" / "files").mkdir(parents=True)
+    for p in said()["parts"].values():
+        (tmp_path / "work" / "files" / f"{p['sha256']}.step").write_bytes((STEP14 / p["file"]).read_bytes())
+    w = wholes.Wholes(tmp_path / "work")
+    real, full = wholes.tempfile.mkdtemp, [True]
+
+    def mkdtemp(*a, **k):
+        if full and k.get("prefix") == ".whole-":
+            full.clear()
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return real(*a, **k)
+    monkeypatch.setattr(wholes.tempfile, "mkdtemp", mkdtemp)
+
+    def end(name):
+        job = w.ask(w.add(json.dumps(said() | {"name": name}), None)["key"])
+        until = time.monotonic() + 60
+        while job["status"] in ("queued", "running") and time.monotonic() < until:
+            time.sleep(0.1)
+            job = w.job(job["id"])
+        return job["status"]
+    try:
+        assert end("a") == "failed"
+        assert end("b") == "done"
+    finally:
+        w.close()
