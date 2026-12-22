@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from .checks import blocked_by_these
 from .core import FAIL, MISMATCH, PASS, UNCHECKED, Item, unchecked
+from .names import spoken
 from .package import Package, Step
 from .stackups import CLAMPS, grown, tied
 
@@ -61,7 +62,8 @@ def _in_the_way(pkg: Package, item: Item, on: Item, fits: set[str]) -> Item | No
     if step.action != "insert":
         return None
     vague = [pkg.holes[h] for h in step.raw["through"] if not _for_sure(pkg, pkg.holes[h].part, h, fits)]
-    return blocked_by_these(pkg, step, item, [n for n in pkg.installed_before(step.id) if _for_sure(pkg, n, None, fits)], vague)
+    new = blocked_by_these(pkg, step, item, [n for n in pkg.installed_before(step.id) if _for_sure(pkg, n, None, fits)], vague)
+    return new and spoken(pkg, step, [new])[0]
 
 
 def _for_any(pkg: Package, item: Item, on: Item, fits: set[str], holes: set[str]) -> bool:

@@ -17,7 +17,7 @@ from pathlib import Path
 from . import __version__
 from .core import CATEGORY_ZH, DECIDES_ASSEMBLY, FAIL, NOT_YET, HARD, LOOSE, LOW, MISMATCH, PASS, STATUS_ZH, STUCK, UNCHECKED, CANNOT, Item
 from .later import RULE_KEYS, as_drawn, not_compared, used
-from .names import called
+from .names import SCREW, called
 from .package import Package, Step, nth
 from .requirements import compare, dropped_steps, fingerprint, read, requirements
 from .text import canonical, deeper, no_twins, one_line, tidy
@@ -117,7 +117,7 @@ def _of_which(items: list[Item]) -> str:
 
 def _asked(pkg: Package, step: Step, check: str) -> str:
     return {"final_clear": "到位后碰不碰", "path": "插入路线" if step.action == "insert" else "放入路线", "holes": "孔的位置",
-            "pin": f"{called(pkg, step)}的尺寸", "fits": "配合松紧", "press": "压不压得动", "entry": "找孔", "plug": "插头"}[check]
+            "pin": f"{called(pkg, step)}的尺寸", "fits": "配合松紧", "press": "紧不紧" if called(pkg, step) == SCREW else "压不压得动", "entry": "找孔", "plug": "插头"}[check]
 
 
 def _odds(pkg: Package, items: list[Item]) -> str:

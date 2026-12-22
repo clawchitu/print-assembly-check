@@ -57,7 +57,9 @@ def test_nothing_is_renamed_when_a_part_is_just_called_that(tmp_path):
     assert speak(pkg, pkg.steps[-1], "销尖碰到 销") == "销尖碰到 销"
 
 
-@pytest.mark.parametrize("label, fit, name", [("M2×12 内六角螺丝", "loose", "螺丝"), ("M2 圆头自攻", "slip", "螺丝"), ("定位销", "self_tap", "销"), ("M3 铜螺母", "tight", "铜螺母"), ("件", "loose", "销")])
+@pytest.mark.parametrize("label, fit, name", [("M2×12 内六角螺丝", "loose", "螺丝"), ("M2 圆头自攻", "slip", "螺丝"), ("定位销", "self_tap", "销"), ("M3 铜螺母", "tight", "铜螺母"), ("件", "loose", "销"),
+                                              ("M3×6 螺丝（拧进铜螺母）", "thread", "螺丝"), ("M3 螺丝用的铜螺母", "heat_set", "铜螺母"), ("M3×6 螺丝（拧进铜螺母）", "loose", "销"),
+                                              ("M2 六角螺母", "thread", "销"), ("M2 铜柱", "thread", "销"), ("轴承", "self_tap", "销"), ("螺丝刀定位杆", "tight", "销"), ("装舵盘的 M2 螺丝", "loose", "螺丝")])
 def test_its_label_comes_before_the_holes(tmp_path, label, fit, name):
     pkg = load(put(tmp_path, fit, label=label))
     assert called(pkg, pkg.steps[-1]) == name
@@ -99,3 +101,45 @@ def test_a_step_that_puts_in_a_whole_assembly_has_no_part():
     """A `join` names a sub-assembly only."""
     pkg = load(Path(__file__).parent.parent / "fixtures" / "walle_arm_new")
     assert {called(pkg, s) for s in pkg.steps if s.action == "join"} == {"销"}
+
+
+@pytest.mark.parametrize("label, one, start", [("M2 自攻", None, ""), ("M2 自攻", "M2×8 自攻", "几颗螺丝都靠"), ("M2 自攻", "定位销", "几个件都靠")])
+def test_what_relies_on_a_hold(tmp_path, label, one, start):
+    """Several kinds: the one that is worst off is still called what it is."""
+    hold = {"id": "8b", "action": "hold", "part": "low", "for_holes": ["b"] + (["b2"] if one else [])}
+    more = {"insert": {"aligned_by": "8b"}, "before": [{"id": "8", "action": "place", "part": "low"}, hold]}
+    if one:
+        more["after"] = [{"id": "9c", "action": "insert", "part": "pin2", "axis": {"point": [6, 0, 10], "dir": [0, 0, -1]},
+                          "approach_mm": 10, "through": ["a2", "b2"], "aligned_by": "8b", "removal_tool": "rod"}]
+    top, low = plate(7, 10, 2.4) - cyl(1.2, 6, 11, 6), plate(0, 3, 1.7) - cyl(0.85, -1, 4, 6)
+    two = [{**h, "from": [6, 0, a], "to": [6, 0, b]} for h, a, b in ((hole("a2", "top", 10, 7, 2.4, "loose"), 10, 7), (hole("b2", "low", 3, 0, 1.7, "self_tap"), 3, 0))]
+    build(tmp_path, {"top": top, "low": low, **({"pin2": cyl(1.0, -1, 11, 6)} if one else {})},
+          [hole("a", "top", 10, 7, 2.4, "loose"), hole("b", "low", 3, 0, 1.7, "self_tap"), *(two if one else [])], through=["a", "b"], **more)
+
+    def name(d):
+        d["parts"]["pin"]["label"] = label
+        if one:
+            d["parts"]["pin2"]["label"] = one
+            for n in ("pin", "pin2"):          # as bad as one another: then the first is told
+                d["standard_parts"][n].pop("diameter")
+    pkg = change(tmp_path, name)
+    said = next(i for i in run_checks(pkg) if i.check == "locating").summary
+    assert start in said
+    if one:
+        assert "最差的是 M2 自攻：未查：没写螺丝的直径" in said
+    else:
+        assert "销" not in said
+
+
+def test_what_is_found_afterwards_is_said_the_same_way(tmp_path):
+    """The fit of the first hole is disputed, so the way is looked at once more without it."""
+    root = build(tmp_path, {"top": plate(7, 10, 1.9), "low": plate(0, 3, 1.7), "rib": box(0.5, 5, -2, 2, 4, 6)}, [hole("a", "top", 10, 7, 1.9, "slip"), hole("b", "low", 3, 0, 1.7, "self_tap")])
+    path = next(i for i in run_checks(change(root, lambda d: d["parts"]["pin"].update(label="M2 自攻"))) if i.check == "path")
+    assert path.status == FAIL and "螺丝尖" in path.summary and "销" not in path.title + path.summary
+
+
+def test_holes_may_be_numbered(tmp_path):
+    def number(d):
+        d["holes"][0]["id"], d["holes"][1]["id"], d["steps"][-1]["through"] = 1, 2, [1, 2]
+    pkg = change(put(tmp_path, "self_tap", label="M2 螺丝"), number)
+    assert speak(pkg, pkg.steps[-1], "销尖") == "螺丝尖" and run_checks(pkg)
