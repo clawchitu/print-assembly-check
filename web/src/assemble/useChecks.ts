@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { type Asked, type Fit, type Guessed, type Known, type OutStep, Sent, askFor, fitsKey, withHeld } from './ask';
-import { type Found, type Trying, airGuesses, airSteps, blocked, clashOf, findAir } from './air';
+import { type Found, type Trying, airGuesses, airSteps, clashOf, findAir } from './air';
 import { Checker, type Link, type State, sigOf } from './checker';
 import { type Checked, type Look, check, keyNow, look, readSamples, wait } from './service';
 import type { Table } from './table';
@@ -97,12 +97,11 @@ export function useChecks(table: Table, parts: (Known & { sample?: boolean })[],
     if (!job) return;
     const stop = new AbortController();
     const lane = `air-${Math.random().toString(36).slice(2, 10)}`;
-    const fine = raw.slice(0, table.steps.length).flatMap((s, i) => (s.at === 'done' && !blocked(s.got) ? [i + 1] : []));
     const ask = (t: Table, n: number) => askFor(t, n, parts, sent, guessed);
     findAir(table, job.n, job.clash, ask, async (a) => {
       stop.signal.throwIfAborted();
       return check(a, lane, stop.signal);
-    }, (x) => !stop.signal.aborted && setTrying(x), fine).then((f) => f ?? 'none' as const, () => 'stopped' as const).then((f) => {
+    }, (x) => !stop.signal.aborted && setTrying(x)).then((f) => f ?? 'none' as const, () => 'stopped' as const).then((f) => {
       if (stop.signal.aborted) return;
       tried.set(job.sig, f);
       redraw();

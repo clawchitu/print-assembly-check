@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import sample from '../public/parts/walle_step14.json';
-import { airOf, airSteps, withAir } from '../src/assemble/air';
+import { airOf, airSteps, blocked, withAir } from '../src/assemble/air';
 import { HERE } from '../src/assemble/pose';
 import { takeKey } from '../src/assemble/service';
 import { StepCard } from '../src/assemble/StepCard';
@@ -55,6 +55,11 @@ it('留过空以后又有件贴上来：还是原来那个面的空，不换到�
 });
 
 const until = (ok: () => void) => vi.waitFor(async () => { await act(() => new Promise<void>((x) => setTimeout(x, 20))); ok(); }, { timeout: 5000 });
+it('扶着件压的步拆成 3a、3b，也认得是第 3 步', () => {
+  const got = (status: string) => ({ step: '3', report: { items: [{ id: '3b.path', step: '3b', plan_step: '3', status }] } }) as any;
+  expect([blocked(got('fail')), blocked(got('pass'))]).toEqual([true, false]);
+});
+
 /** clear：这张台面到位后撞不撞 */
 function engine(clear: (at: (id: string) => number, step: string) => boolean, broken = () => false, slow = 0) {
   const jobs = new Map<string, any>();
@@ -107,12 +112,16 @@ it('前面那步贴死了才撞的：退前面那步，取头一个不撞的；�
   expect(all).toHaveLength(1);
 }, 15000);
 it('退开前面那步，会让中间本来放得进去的一步放不进：这种不要', async () => {
+  // 真的引擎一步要几秒：开始试的时候，前面的步还没查完
+  for (const slow of [0, 80]) {
   // 第 2 步要第 1 步贴死，第 3 步要它退开
-  engine((at, n) => (n === '3' ? at(LINK) > 0.15 : n === '2' ? at(LINK) < 0.05 : true));
+  engine((at, n) => (n === '3' ? at(LINK) > 0.15 : n === '2' ? at(LINK) < 0.05 : true), () => false, slow);
   const three: Table = { ...two, steps: [...two.steps, step(3, 'i9', [flush('i9', PALM, 'p9')])] };
   const { all, r } = bench(three);
   await until(() => expect(r.result.current.airOf(3)).toBe('none'));
   expect(all).toEqual([]);
+  cleanup();
+  }
 }, 15000);
 it('怎么留都撞的，照旧说装不上，写明试过；没试成的不说试过', async () => {
   const jobs = engine((_, n) => n === '1');
