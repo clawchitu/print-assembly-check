@@ -20,6 +20,7 @@ CLAMPS = ("thread", "self_tap")                          # and one of these pull
 PRESS = 0.02            # mm: a screw pushed this much further runs into what its head sits on
 STEP = 0.2              # mm between the sizes that are tried, where parts are close
 CLOSER = 0.01           # mm: less than this is no change
+WORK = 400              # distances measured at most, to show that a pair gets no nearer on the way
 
 
 def at_action(pkg: Package, stack: dict) -> Step:
@@ -149,6 +150,25 @@ def _worst(pkg: Package, m: str, f: str, bodies: dict[str, geom.Body], way: bd.V
     return *best, found.reason
 
 
+def _nearer(pkg: Package, m: str, f: str, way: bd.Vector, end: float, target: float) -> tuple[float, float, str] | None:
+    """`target` is there at both ends. None: all the way too. Else (gap, how far moved, what is not shown).
+    Two points that come nearer than that are, at the same height along the way, no further apart; so parts with that much
+    room to the sides wherever they pass each other have it everywhere, or it was missing at an end already."""
+    plane = geom.axis_plane((0, 0, 0), tuple(way))      # there the way runs towards -Z
+    one, other = (motion.Part(geom.to_local(plane, pkg.parts[n].shape)) for n in (m, f))
+    found = motion.travel(one, other, pkg.parts[f].label, 0.0, -end, gap=target, budget=WORK)
+    if found.status == PASS:
+        return None
+    if found.at is not None:
+        t = min(max(-found.at / end, 0.0), 1.0) * end
+        for _ in range(2):          # there, and where the two points that are nearest there pass each other
+            gap, p, q = geom.nearest(pkg.parts[m].shape.moved(bd.Location(way * t)), pkg.parts[f].shape)
+            if gap < target:
+                return gap, t, ""
+            t = min(max((t + (q - p).dot(way)) / end, 0.0), 1.0) * end
+    return math.inf, 0.0, f"{pkg.parts[f].label} 挪动途中会不会比画的更近，证不出"
+
+
 def _stackup_item(pkg: Package, stack: dict, step: Step, iid: str, title: str, deps: list[str]) -> Item:
     dim, limit, label = stack["dim"], pkg.rules["min_gap"], stack["label"]
     if dim.range is None:
@@ -177,6 +197,11 @@ def _stackup_item(pkg: Package, stack: dict, step: Step, iid: str, title: str, d
             now = pkg.parts[m].shape.distance_to(pkg.parts[f].shape)
             for end, d in ends.items():
                 gap, moved, pieces, why = _worst(pkg, m, f, bodies, way, d, asked) if d else (now, 0.0, [], "")
+                target = min(now, asked) - CLOSER
+                # Of two places tried next to each other one is at most half a step away; so far nothing can have come nearer.
+                if d and not own and not pieces and not why and target > 0 and target <= gap and min(now, gap) < target + STEP / 2:
+                    if nearer := _nearer(pkg, m, f, way, d, target):
+                        gap, moved, why = nearer
                 open_ += [f"{pkg.parts[m].label} 和 {why}"] if why else []
                 if pieces or gap < min(now, asked) - CLOSER and not own:
                     rows.append({"part": m, "beside": f, "end": end, "size_mm": round(dim.value + moved, 3), "gap_mm": None if pieces else round(gap, 3), "gap_as_drawn_mm": round(now, 3),
@@ -219,4 +244,4 @@ def _stackup_item(pkg: Package, stack: dict, step: Step, iid: str, title: str, d
         why = open_[:3] + [f"{told(r)}，模型不准，要对实物" for r in vague[:3]] + ([f"等 {len(vague)} 处"] if len(vague) > 3 else []) + ([rest] if rest else [])
         why += [f"{pkg.parts[m].label} 和 {pkg.parts[f].label} 按画的已经重叠，没法比" for m, f in already[:3]] + ([f"第 {'、'.join(plugs)} 步插的插头和线占的地方没算"] if plugs else [])
         return Item(iid, step.id, title, UNCHECKED, f"未查：{'；'.join(why)}", details, deps)
-    return Item(iid, step.id, title, PASS, f"{label} 从 {dim.lo:g} 到 {dim.hi:g} 都不碰，也没有比画的更近、又不到 {limit:g} mm 的地方", details, deps)
+    return Item(iid, step.id, title, PASS, f"{label} 从 {dim.lo:g} 到 {dim.hi:g} 都不碰，也没有比画的更近、又不到 {limit:g} mm 的地方；别的估的尺寸、放进去的路都按画的算", details, deps)

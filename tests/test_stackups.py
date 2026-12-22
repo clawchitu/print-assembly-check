@@ -8,7 +8,7 @@ from synth import box, build, cyl, hole, plate
 from pac.core import FAIL, LOW, PASS, UNCHECKED
 from pac.engine import check_assembly, run_checks
 from pac.geom import digest
-from pac.package import load
+from pac.package import PackageError, load
 
 BASE = {"top": plate(7, 10), "low": plate(0, 3)}
 HOLES = [hole("a", "top", 10, 7), hole("b", "low", 3, 0)]
@@ -219,3 +219,170 @@ def test_link_on_pins(tmp_path, order, both):
     i = stack(tmp_path, (5, 5.5), lid=16, more=more, change=change)
     assert ("link" in i.details["tied_to_neither"]) == both and ("link" in i.details["moves_along"]) != both
     assert i.status == (UNCHECKED if both else PASS)
+
+
+def several(root, parts, sizes, late=(), rules=None, more=(), start=("base",), change=None):
+    """Blocks and guesses {id: (way, moves, from, value, how much either way)}: the item of each, by id."""
+    data = {"schema": "pac.assembly/2", "name": "offset", "units": "mm", "parts": {}, "rules": rules or {},
+            "steps": [{"id": "1", "action": "state", "installed": [*start]}, *({"id": f"2{k}", "action": "place", "part": n} for k, n in enumerate(late)), *more],
+            "stackups": [{"id": k, "label": f"尺寸 {k}", "dir": way, "moves": m, "relative_to": f, "dim": {"value": v, "source": "estimated"} | ({} if up is None else {"range": [v - down, v + up]})}
+                         for k, (way, m, f, v, down, up) in sizes.items()]}
+    for n, part in parts.items():
+        bd.export_step(part, str(root / f"{n}.step"))
+        data["parts"][n] = {"file": f"{n}.step", "sha256": digest(root / f"{n}.step")}
+    if change:
+        change(data)
+    (root / "assembly.json").write_text(json.dumps(data))
+    return {i.id.partition(".")[2]: i for i in run_checks(load(root)) if i.id.startswith("stackup.")}
+
+
+BED = box(-40, 40, -40, 40, -2, 0)
+UP, ALONG, ACROSS = [0, 0, 1], [1, 0, 0], [0, 1, 0]
+
+
+@pytest.mark.parametrize("lid, want", [(30, FAIL), (31.5, FAIL), (32.5, PASS)])
+def test_a_size_measured_from_what_another_one_moves(tmp_path, lid, want):
+    """Each may be 3 more: the arm comes 6 nearer to the lid."""
+    parts = {"base": BED, "lid": box(-20, 20, -20, 20, lid, lid + 3), "horn": box(-5, 5, -5, 5, 2, 10), "arm": box(-5, 5, -5, 5, 15, 25)}
+    r = several(tmp_path, parts, {"a": (UP, "horn", "base", 5, 0, 3), "b": (UP, "arm", "horn", 5, 0, 3)}, ["horn", "arm"], start=("base", "lid"))
+    assert r["a"].status == r["b"].status == PASS and "别的估的尺寸" in r["a"].summary
+    i = r["together"]
+    assert i.status == want and i.step == "21", i.summary
+    if want == FAIL:
+        assert i.category == LOW and i.details["closer"][0]["sizes_mm"] == {"a": 8, "b": 8} and "尺寸 a 取 8、尺寸 b 取 8 时" in i.summary
+        assert i.margin["value"] == (0 if lid == 30 else .5) and i.evidence.measurements
+
+
+def test_flat_on_what_it_slides_over(tmp_path):
+    r = several(tmp_path, {"base": BED, "block": box(-5, 5, -5, 5, 0, 4)}, {"x": (ALONG, "block", "base", 10, 1, 1), "y": (ACROSS, "block", "base", 10, 1, 1)}, ["block"])
+    assert [r[k].status for k in ("x", "y", "together")] == [PASS] * 3
+
+
+@pytest.mark.parametrize("gap, want", [(1.6, FAIL), (3.5, PASS)])
+def test_a_corner_that_only_both_reach(tmp_path, gap, want):
+    parts = {"base": BED, "post": box(gap, 8, gap, 8, -1, 5) - BED, "block": box(-5, 0, -5, 0, 0, 4)}
+    r = several(tmp_path, parts, {"x": (ALONG, "block", "base", 10, 0, 2), "y": (ACROSS, "block", "base", 10, 0, 2)}, ["block"], start=("base", "post"))
+    assert r["x"].status == r["y"].status == PASS and r["together"].status == want
+
+
+def test_what_the_ends_do_not_show(tmp_path):
+    parts = {"base": BED, "post": cyl(.5, 0, 5, 1.7, 1.7), "pin": cyl(.5, 0.5, 5)}
+    i = several(tmp_path, parts, {"x": (ALONG, "pin", "base", 10, 3, 3), "y": (ACROSS, "pin", "base", 10, 3, 3)}, ["pin"], start=("base", "post"), rules={"min_gap": .3})["together"]
+    assert i.status == UNCHECKED and "4 种组合" in i.reason
+
+
+def test_what_moves_both_does_not_count(tmp_path):
+    parts = {"base": BED, "servo": box(-9, 9, -9, 9, 5, 9), "horn": box(-5, 5, -5, 5, 10, 12)}
+    r = several(tmp_path, parts, {"a": (UP, "servo", "base", 5, 1.2, 1.2), "b": (UP, "horn", "servo", 1, .3, .3)}, ["servo", "horn"])
+    assert r["together"].status == PASS, r["together"].summary
+
+
+@pytest.mark.parametrize("far, want", [(8, UNCHECKED), (20, PASS)])
+def test_a_part_nobody_said_what_holds(tmp_path, far, want):
+    parts = {"base": BED, "post": box(-3, 3, far, far + 3, 0.5, 8), "block": box(-5, 5, -5, 5, 3, 6)}
+    sizes = {"x": (ALONG, "block", "base", 10, 0, 3), "y": (ACROSS, "block", "base", 10, 0, 3)}
+    i = several(tmp_path, parts, sizes, ["block"], more=[{"id": "30", "action": "place", "part": "post", "secured_by": "胶"}])["together"]
+    assert i.status == want and ("post" in i.summary) == (want == UNCHECKED)
+
+
+def test_sizes_measured_from_one_another(tmp_path):
+    parts = {"base": BED, "one": box(-5, 5, -5, 5, 2, 4), "two": box(-5, 5, -5, 5, 6, 8)}
+    i = several(tmp_path, parts, {"a": (UP, "one", "two", 5, 1, 1), "b": (UP, "two", "one", 5, 1, 1)}, ["one", "two"])["together"]
+    assert i.status == UNCHECKED and "互相量" in i.reason
+
+
+@pytest.mark.parametrize("travel", [1.2, 1.4, 5])
+def test_along_a_slot(tmp_path, travel):
+    parts = {"base": BED, "walls": box(-30, 30, 5.3, 9, 0, 8) + box(-30, 30, -9, -5.3, 0, 8) + box(29, 30, -9, 9, 0, 8), "rail": box(-6, 6, -5, 5, 1, 5)}
+    i = several(tmp_path, parts, {"x": (ALONG, "rail", "base", 10, travel, travel)}, ["rail"], start=("base", "walls"))
+    assert i["x"].status == PASS and "together" not in i
+
+
+@pytest.mark.parametrize("gap, want", [(.285, FAIL), (.31, PASS)])
+def test_gap_between_two_probes(tmp_path, gap, want):
+    def rib(x, y, sign):
+        return bd.extrude(bd.Polygon((x, y), (x - 2, y + sign * 2), (x + 2, y + sign * 2), align=None), 4, dir=(0, 0, 1))
+    parts = {"base": BED, "stop": rib(.1, gap, 1), "block": rib(0, 0, -1)}
+    i = several(tmp_path, parts, {"x": (ALONG, "block", "base", 10, 0, .2)}, ["block"], start=("base", "stop"), rules={"min_gap": .3})["x"]
+    assert i.status == want, i.summary
+
+
+def test_wall_straight_ahead(tmp_path):
+    parts = {"base": BED, "wall": box(8, 10, -5, 5, 0, 6), "block": box(-5, 5, -5, 5, 0, 4)}
+    assert several(tmp_path, parts, {"x": (ALONG, "block", "base", 10, 0, 2.5)}, ["block"], start=("base", "wall"))["x"].status == FAIL
+
+
+def test_the_name_of_all_of_them_is_taken(tmp_path):
+    with pytest.raises(PackageError, match="together"):
+        several(tmp_path, {"base": BED, "one": box(0, 1, 0, 1, 1, 2)}, {"together": (UP, "one", "base", 5, 1, 1)}, ["one"])
+
+
+def test_a_loose_post_on_what_another_size_moves(tmp_path):
+    parts = {"base": BED, "A": box(-5, 5, -5, 5, 12, 18), "B": box(20, 40, -5, 5, 8, 10), "post": box(6.5, 22, -3, 3, 10, 20)}
+    glued = [{"id": "30", "action": "place", "part": "post", "secured_by": "胶"}]
+    i = several(tmp_path, parts, {"a": (ALONG, "A", "base", 10, 0, 3), "b": (ACROSS, "B", "base", 10, 1, 1)}, ["A", "B"], more=glued)["together"]
+    assert i.status == UNCHECKED and "post 没写固定在哪一边" in i.summary
+
+
+def test_a_size_without_a_range_in_the_chain(tmp_path):
+    """The horn goes up with the servo all the same: 3 and 3 are more than the 5 there are."""
+    parts = {"base": BED, "servo": box(-5, 5, -5, 5, 6, 10), "horn": box(-5, 5, -5, 5, 15, 20), "lid": box(-5, 5, -5, 5, 25, 30)}
+    sizes = {"a": (UP, "servo", "base", 6, 0, 3), "b": (UP, "horn", "servo", 5, 0, None), "c": ([0, 0, -1], "lid", "base", 5, 0, 3)}
+    i = several(tmp_path, parts, sizes, ["servo", "horn", "lid"])["together"]
+    assert i.status == FAIL and i.details["closer"][0]["beside"] == "lid", i.summary
+
+
+def test_measured_from_it_one_way_only(tmp_path):
+    """0.42 are left where 1 is asked for: only one of the two sizes says how near these are."""
+    parts = {"base": BED, "post": box(1.6, 8, 1.6, 8, 0, 5), "block": box(-5, 0, -5, 0, 0, 4)}
+    sizes = {"x": (ALONG, "block", "post", 10, 0, 1.3), "y": (ACROSS, "block", "base", 10, 0, 1.3)}
+    assert several(tmp_path, parts, sizes, ["block"], start=("base", "post"))["together"].status == FAIL
+
+
+@pytest.mark.parametrize("z, down, want", [(.5, .3, PASS), (3, 2.5, PASS), (.5, .52, FAIL)])
+def test_how_high_it_is_is_what_its_own_size_says(tmp_path, z, down, want):
+    """The other one, measured from a wall, only slides it along."""
+    parts = {"base": BED, "wall": box(20, 22, -5, 5, 0, 6), "block": box(-5, 5, -5, 5, z, z + 4)}
+    r = several(tmp_path, parts, {"z": (UP, "block", "base", 5, down, .3), "x": (ALONG, "block", "wall", 10, 1, 1)}, ["block"], start=("base", "wall"))
+    assert r["z"].status == r["together"].status == want and r["x"].status == PASS, r["together"].summary
+
+
+def test_only_the_first_of_a_chain_has_a_range(tmp_path):
+    parts = {"base": BED, "lid": box(-20, 20, -20, 20, 27, 30), "horn": box(-5, 5, -5, 5, 2, 10), "arm": box(-5, 5, -5, 5, 15, 25)}
+    r = several(tmp_path, parts, {"a": (UP, "horn", "base", 5, 0, 3), "b": (UP, "arm", "horn", 5, 0, None)}, ["horn", "arm"], start=("base", "lid"))
+    assert r["together"].status == FAIL and "尺寸 a 取 8" in r["together"].summary
+
+
+def test_what_rides_on_both_sides_of_another_size(tmp_path):
+    """The jaw is on a pin of the horn and on one of the servo; that both go up with the arm does not say what it does as the horn goes up."""
+    def slip(n, at, low, high, fit):
+        return hole(f"{n}{at}", n, 0, 0, 2.05 if fit == "slip" else 1.98, fit) | {"from": [at, 0, high], "to": [at, 0, low]}
+    parts = {"base": BED, "servo": box(-20, 20, -8, 8, 5, 9) - cyl(.99, 4, 10, -14), "horn": box(5, 18, -4, 4, 10, 13) - cyl(.99, 9, 14, 12),
+             "jaw": box(-16, 16, -4, 4, 14, 16) - cyl(1.025, 13, 17, 12) - cyl(1.025, 13, 17, -14), "p1": cyl(1, 10, 16, 12), "p2": cyl(1, 5, 16, -14)}
+
+    def pins(d):
+        d["holes"] = [slip("horn", 12, 10, 13, "tight"), slip("jaw", 12, 14, 16, "slip"), slip("servo", -14, 5, 9, "tight"), slip("jaw", -14, 14, 16, "slip")]
+        d["standard_parts"] = {"p1": {"diameter": {"value": 2, "source": "drawing"}, "length": {"value": 6, "source": "drawing"}},
+                               "p2": {"diameter": {"value": 2, "source": "drawing"}, "length": {"value": 11, "source": "drawing"}}}
+        for n, at, h in (("p1", 12, "horn"), ("p2", -14, "servo")):
+            d["parts"][n].update(kind="standard", spec=n)
+            d["steps"].append({"id": n, "action": "insert", "part": n, "axis": {"point": [at, 0, 16], "dir": [0, 0, -1]}, "through": [f"jaw{at}", f"{h}{at}"]})
+    sizes = {"a": (UP, "servo", "base", 5, 0, .5), "b": (UP, "horn", "servo", 1, .8, .1)}
+    i = several(tmp_path, parts, sizes, ["servo", "horn", "jaw"], change=pins)["together"]
+    assert i.status == UNCHECKED and "jaw 没写固定在哪一边" in i.summary, i.summary
+
+
+@pytest.mark.parametrize("other", [.1, 3])
+def test_a_size_elsewhere_does_not_matter(tmp_path, other):
+    """The post is 4.5 from what comes 3 nearer; how far off another part is, far away, changes nothing."""
+    parts = {"base": BED, "A": box(-5, 5, -5, 5, 2, 6), "B": box(30, 38, -5, 5, 2, 6), "post": box(9.5, 12, -3, 3, .2, 8)}
+    glued = [{"id": "30", "action": "place", "part": "post", "secured_by": "胶"}]
+    i = several(tmp_path, parts, {"a": (ALONG, "A", "base", 10, 0, 3), "b": (ACROSS, "B", "base", 10, other, other)}, ["A", "B"], more=glued)["together"]
+    assert i.status == PASS, i.summary
+
+
+def test_two_lots_nobody_tied_each_moved_by_its_own_size(tmp_path):
+    parts = {"base": BED, "A": box(-5, 5, -5, 5, 5, 9), "post": box(11, 14, -3, 3, 0, 5), "cap": box(10, 15, -5, 5, 5, 9)}
+    glued = [{"id": "30", "action": "place", "part": "post", "secured_by": "胶"}, {"id": "31", "action": "place", "part": "cap"}]
+    i = several(tmp_path, parts, {"a": (ALONG, "A", "base", 10, 0, 3), "c": ([-1, 0, 0], "cap", "post", 10, 0, 3)}, ["A"], more=glued)["together"]
+    assert i.status == UNCHECKED and "A 和 cap 没写是怎么连着的" in i.summary, i.summary
