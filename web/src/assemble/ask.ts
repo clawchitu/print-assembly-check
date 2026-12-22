@@ -19,6 +19,8 @@ export interface Said {
   snug?: string[];
   /** 「件/哪个孔」→ 松紧。unknown：问过，人不知道 */
   fits?: Record<string, Fit | 'unknown'>;
+  /** 认不准的孔是不是给它穿的。说了是，再答松紧才算点了名 */
+  holes?: Record<string, 'yes' | 'no' | 'unknown'>;
 }
 /** 引擎看过台面以后猜得出的：按间隙猜松紧，没固定住的要扶着 */
 export interface Guessed {
@@ -81,7 +83,9 @@ const roomy = (t: Table, s: Step) => {
   const holes = s.mates.filter((m) => m.mine === mine.id).flatMap((m) => find(t.pieces, m.to) ?? []);
   if (!isRound(mine) || !holes.length || !holes.every((h) => isRound(h) && h.drawn_diameter / 2 - widest(t, s, mine) > WIDER)) return false;
   // 从大孔里穿过去、又进了底下的小孔，还是压进去
-  return !throughOf(t, s, [], s.said?.dir ? turned(baseOf(t, s), s.said.dir) : guessWay(t, s)).length;
+  const under = passing(t, s, [], s.said?.dir ? turned(baseOf(t, s), s.said.dir) : guessWay(t, s));
+  // 认不准的也算：猜成放上去，就没人问它了
+  return !under.through.length && !under.vague.length;
 };
 /** 这根轴线上最粗的地方，半径：螺丝算上头 */
 const widest = (t: Table, s: Step, mine: Round) => Math.max(...pieceOf(t, s.id).features.features.flatMap((f) => (isRound(f) && f.kind === 'shaft' && f.line === mine.line ? [f.drawn_diameter] : []))) / 2;
@@ -123,32 +127,37 @@ const refOf = (h: At) => `${h.instance}/${h.feature}`;
 const named = (s: Step) => Object.entries(s.said?.fits ?? {}).flatMap(([k, v]) => (v === 'unknown' ? [] : [k]));
 
 /** 顺着走的方向，这一步的轴走到底时进过哪些孔，先进的在前。said：这几个孔当成答过松紧 */
-export function throughOf(t: Table, s: Step, said = named(s), way = wayOf(t, s)): At[] {
+export const throughOf = (t: Table, s: Step, said = named(s), way = wayOf(t, s)): At[] => passing(t, s, said, way).through;
+/** vague：也穿过，可是认不准、人又没点名的 */
+function passing(t: Table, s: Step, said: string[], way: Vec3): { through: At[]; vague: At[] } {
   const mine = mineOf(t, s);
-  if (!isRound(mine) || mine.kind !== 'shaft') return [];
+  if (!isRound(mine) || mine.kind !== 'shaft') return { through: [], vague: [] };
   const me = pieceOf(t, s.id);
   const shaft = onTable(me.pose, mine);
   const line = unit(shaft.axis.dir);
   const d = scale(line, dot(line, way) < 0 ? -1 : 1);
-  const tip = Math.max(...me.features.features.flatMap((f) => (isRound(f) && f.kind === 'shaft' && f.line === mine.line ? onTable(me.pose, f).ends.map((e) => dot(e.at, d)) : [])));
+  const reach = (to: 'at' | 'mouth') => Math.max(...me.features.features.flatMap((f) => (isRound(f) && f.kind === 'shaft' && f.line === mine.line ? onTable(me.pose, f).ends.map((e) => dot(e[to], d)) : [])));
+  // 只有尖头伸进去的不算；人点了名的算
+  const [tip, point] = [reach('at'), reach('mouth')];
   const wide = widest(t, s, mine);
   const { bases, steps } = lotOf(t, s.n);
-  return [...bases, ...steps.filter((q) => q.n < s.n).map((q) => q.id)]
-    .flatMap((id) => pieceOf(t, id).features.features.flatMap((raw) => {
+  const all = [...bases, ...steps.filter((q) => q.n < s.n).map((q) => q.id)].flatMap((id) => pieceOf(t, id).features.features.flatMap((raw) => {
       if (raw.kind !== 'hole') return [];
       const h = onTable(pieceOf(t, id).pose, raw);
       const from = h.ends.map((e) => e.at).sort((x, y) => dot(x, d) - dot(y, d))[0];
       const at = { instance: id, feature: h.id };
       const known = said.includes(refOf(at));
       const off = len(flat(sub(from, shaft.ends[0].at), d));
-      if (len(cross(unit(h.axis.dir), d)) > TILT || off > ASIDE || dot(from, d) > tip - ENGAGED) return [];
-      if (!known && (!h.certain || h.drawn_diameter / 2 - wide > WIDER)) return [];
-      return [{ ...at, known, wide: h.drawn_diameter, start: dot(from, d) }];
-    }))
+      if (len(cross(unit(h.axis.dir), d)) > TILT || off > ASIDE || dot(from, d) > (known ? point : tip) - ENGAGED) return [];
+      if (!known && h.drawn_diameter / 2 - wide > WIDER) return [];
+      return [{ ...at, known, sure: known || h.certain, wide: h.drawn_diameter, start: dot(from, d) }];
+    }));
+  const through = all.filter((h) => h.sure)
     .sort((x, y) => Math.round((x.start - y.start) * 1e4) || Number(y.known) - Number(x.known) || x.wide - y.wide)
     // 从同一处开始的几个孔，销在最前面那个里，别的是套在外面的
     .filter((h, i, all) => !i || h.start > all[i - 1].start + 1e-4)
     .map(({ instance, feature }) => ({ instance, feature }));
+  return { through, vague: all.filter((h) => !h.sure).map(({ instance, feature }) => ({ instance, feature })) };
 }
 
 /** 人对上的孔引擎却不算数：认不准的、大很多的要人答了松紧才算；还没插进去的，说了也没用 */
@@ -160,7 +169,8 @@ export function lacksOf(t: Table, s: Step): Missing[] {
   const through = passed();
   const step = String(s.n);
   const out = holes.filter((h) => !through.includes(refOf(h)) && passed([refOf(h)]).includes(refOf(h))).map((h) => ({ step, need: 'fit', instance: h.instance, feature: h.feature, text: '没说这个孔要多紧' }));
-  return out.length || through.length ? out : [{ step, need: 'depth', text: '还没插进孔里，往里推一点再查' }];
+  // 只穿过认不准的：交上去，引擎会说要问哪个
+  return out.length || through.length || passing(t, s, named(s), wayOf(t, s)).vague.length ? out : [{ step, need: 'depth', text: '还没插进孔里，往里推一点再查' }];
 }
 
 /** 压的时候要扶着谁：前面放上去、还没有销穿过的 */
