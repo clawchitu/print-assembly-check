@@ -9,6 +9,7 @@ from test_gears import wheel
 from test_turning import far_base, j, package, run
 
 from pac import geom, moves
+from pac.joints import Linkage
 
 ARM = box(20, 60, -1, 1, 0, 4)
 POST = bd.Rot(0, 0, 50) * box(50, 55, -3, 3, 1, 3)
@@ -69,9 +70,9 @@ def test_an_oval_is_further_from_its_triangles_than_TOL(tmp_path):
     c = (q[0] - 60 * n[1], q[1] + 60 * n[0])
     at = bd.Pos(q[0] - 0.035 * n[0], q[1] - 0.035 * n[1], 0) * bd.Rot(0, 0, math.degrees(math.atan2(n[1], n[0])))
     pkg = package(tmp_path / "p", {"base": bd.Pos(*c, 0) * far_base(), "arm": bd.extrude(bd.Ellipse(40, 10).face(), 10), "pin": at * box(0, 5, -.2, .2, 2.8, 3.2), "stand": at * box(5, 9, -3, 3, 0, 6)},
-                  [j(axis={"point": [*c, 0], "dir": [0, 0, 1]})])
+                  [j(axis={"point": [*c, 0], "dir": [0, 0, 1]})], fixed=["pin", "stand"])
     assert geom.common_volume(pkg.parts["arm"].shape, pkg.parts["pin"].shape)[0] > 1e-3         # at j = 0, where the motion ends
-    assert run(pkg, {"j": 0}, {"j": -3})["clear"]["status"] != "pass"
+    assert run(pkg, {"j": 0}, {"j": -3})["clear"]["status"] == "fail"
 
 
 # 6
@@ -153,3 +154,51 @@ def test_where_they_meet_is_where_the_arm_stands_then(tmp_path):
     c, s = math.cos(math.radians(60)), math.sin(math.radians(60))           # 肩抬了 60 度，碰的那一点也跟着转 60 度
     want = [c * a["point"][0] - s * a["point"][1], s * a["point"][0] + c * a["point"][1], a["point"][2]]
     assert np.abs(np.array(b["point"]) - want).max() < 0.01, (b["point"], want)
+
+
+# the second round
+# 1
+def test_what_the_sweep_never_looked_at_is_no_pass(tmp_path):
+    parts = {"base": far_base(), "upper": box(5, 30, -2, 2, 0, 4), "fore": box(34.5, 60, -2, 2, 0, 4)}
+    joints = [j("s", moves_=["upper"], limits=[-5, 5]), j("e", "upper", ["fore"], {"point": [32, 0, 0], "dir": [0, 0, 1]}, limits=[-20, 20])]
+    r = moves.sweep(package(tmp_path / "p", parts, joints, poses={"歪": {"e": 60}}))
+    assert [w["status"] for w in r["ways"]].count("unchecked") == 4
+    assert {i["id"]: i["status"] for i in r["items"]}["motion.clear"] != "pass"
+
+
+# 2
+def cogs(n, x, y, z0, z1, first):
+    tip = math.sqrt((n / 2 + 1) ** 2 - 0.25)
+    out = cyl(n / 2 - 1.4, z0, z1)
+    for k in range(n):
+        out += bd.Rot(0, 0, first + 360 / n * k) * box(n / 2 - 2, tip, -0.5, 0.5, z0, z1)
+    return bd.Pos(x, y, 0) * (out - cyl(2.1, z0 - 1, z1 + 1))
+
+
+def test_a_stepped_cogs(tmp_path):
+    """`two` has 12 teeth below for `one` and 10 above for `three`; `one` is so long that it reaches the upper ones as well."""
+    ax = lambda x, y=0: {"point": [x, y, 0], "dir": [0, 0, 1]}          # noqa: E731
+    gear = lambda i, a, b, n, p, q: {"id": i, "module": 1.0, "pressure_angle": 20, "addendum_coef": 1.0, "a": {"part": a, "teeth": n, "axis": p}, "b": {"part": b, "teeth": n, "axis": q}}       # noqa: E731
+    two = cogs(12, 12, 0, 0, 4, 15) + (cyl(3.6, 3.9, 4.7, 12, 0) - cyl(2.1, 3, 5, 12, 0)) + cogs(10, 12, 0, 4.6, 8, 18)
+    parts = {"base": far_base(), "one": cogs(12, 0, 0, 0, 8, 0), "two": two, "three": cogs(10, 12, 10, 5, 8, 0)}
+    joints = [j("a", moves_=["one"], axis=ax(0)), j("b", moves_=["two"], axis=ax(12), follows={"joint": "a", "ratio": -1}), j("c", moves_=["three"], axis=ax(12, 10), follows={"joint": "a", "ratio": 1})]
+    pkg = package(tmp_path / "p", parts, joints, gears=[gear("g1", "one", "two", 12, ax(0), ax(12)), gear("g2", "two", "three", 10, ax(12), ax(12, 10))])
+    arm = Linkage(pkg.joints, pkg.parts)
+    place = arm.place(arm.angles({"a": 90}))
+    upper = geom.moved(pkg.parts["one"].shape, place["a"]) & box(-30, 40, -30, 30, 5, 8)
+    assert geom.common_volume(upper, geom.moved(pkg.parts["two"].shape, place["b"]))[0] > 2         # in the teeth that are not for `one`
+    assert run(pkg, {"a": 90})["clear"]["status"] != "pass"
+
+
+def test_the_key_changes_when_a_part_is_said_to_stand_still(tmp_path):
+    parts = {"base": far_base(), "arm": ARM, "nut": box(30, 34, 1.1, 4, 0, 4)}
+    a, b = package(tmp_path / "a", parts, [j()]), package(tmp_path / "b", parts, [j()], fixed=["nut"])
+    for n in parts:
+        b.parts[n].sha256_found = a.parts[n].sha256_found
+    ra, rb = run(a, {"j": -30})["all"], run(b, {"j": -30})["all"]
+    assert ra["overall"] != rb["overall"] and ra["key"] != rb["key"]
+
+
+def test_the_shortest_row_there_may_be_is_taken_late_in_the_motion(tmp_path):
+    pkg = package(tmp_path / "p", {"base": far_base(), "arm": ARM}, [j()])
+    assert table(pkg, {"to": {"j": 0}, "seconds": 500}, {"to": {"j": 5}, "seconds": 0.001})["overall"] == "pass"

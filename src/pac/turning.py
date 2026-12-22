@@ -761,10 +761,11 @@ class _Walk:
             pairs, d, shift = (i[hits], j[hits]), d[hits], shift[hits]
             if shift.max() <= FINE:
                 return self.leaf(lo, hi, pairs, d, shift)
-        if self.tired >= TIRED:
-            for names in sorted({pair.names(i, j) for i, j in zip(*pairs)}):
-                self.give_up(lo, hi, names)
-            return False
+            k = pair._may_hit(*pairs) & (d - shift - 2 * TOL <= 0)
+            if self.tired >= TIRED and k.any():         # only what may meet is given up; of what is merely near the narrowest place is still wanted
+                for names in sorted({pair.names(i, j) for i, j in zip(pairs[0][k], pairs[1][k])}):
+                    self.give_up(lo, hi, names)
+                return False
         return self.walk(lo, mid, pairs) or self.walk(mid, hi, pairs)
 
     def cleared(self, hi: float) -> bool:

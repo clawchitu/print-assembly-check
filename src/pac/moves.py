@@ -36,7 +36,7 @@ ONWARD = 30.0                   # degrees further than asked for in which the ne
 ATTACHED = 0.3                  # mm, estimated: parts that are fixed to each other are not further apart than this
 SHOWN = 5                       # places listed in the summary
 CLEAR, ROOM = "动起来碰不碰", "离别的件够不够 {:g} mm"
-TEETH = "|齿"                    # the teeth of a gear are looked at apart from the rest of it
+TEETH = "\0齿"                   # the teeth of a gear are looked at apart from the rest of it
 
 
 class MotionError(ValueError):
@@ -128,8 +128,9 @@ def read(source: dict | Path | str, pkg: Package, arm: Linkage) -> Motion:
             if k in r and (not _number(r[k]) or r[k] < 0 or r[k] == 0 and k != "hold"):
                 raise MotionError(f"{what} 的 {k} 要是一个大于零的数")
         most = max((abs(to[j] - now[j]) for j in drives), default=0.0)
-        end = clock + (float(r["seconds"]) if "seconds" in r else most / r["speed"])
-        if most and end - clock < LEAST_SECONDS:
+        takes = float(r["seconds"]) if "seconds" in r else most / r["speed"]
+        end = clock + takes
+        if most and takes < LEAST_SECONDS:
             raise MotionError(f"{what} 转得太快：会动的一行至少要用 {LEAST_SECONDS:g} 秒")
         until = end + float(r.get("hold", 0.0))
         if until > MOST_SECONDS:
@@ -237,7 +238,7 @@ def _again(arm: Linkage, link: str | None, f: Found, s: Stretch) -> Found:
 
 
 def part_of(name: str) -> str:
-    return name.removesuffix(TEETH)
+    return name.partition(TEETH)[0]
 
 
 class Clear:
@@ -285,9 +286,10 @@ class Clear:
         self.lost = self._lost()
 
     def _teeth(self) -> dict[str, dict[str, bd.Shape]]:
-        """{gear: {its name: all but the teeth, the same with TEETH: the round of the teeth}}, where the models bear out that it is one.
+        """{gear: {its name: all but the teeth, the same with TEETH and a number: a round of teeth}}, where the models bear out that it is one.
         How teeth go past teeth is not looked at; everything else of both is."""
-        rims: dict[str, list] = {}
+        rims: dict[str, list[bd.Shape]] = {}
+        pairs = []
         for g in self.pkg.gears:
             if not (pieces := meshing(self.pkg, g)):
                 continue
@@ -296,16 +298,25 @@ class Clear:
                 plane = bd.Plane(origin=p, z_dir=d)
                 box = geom.to_local(plane, pieces[w["part"]]).bounding_box()
                 rims.setdefault(w["part"], []).append(plane.from_local_coords(geom.cylinder_z(g["module"] * (w["teeth"] / 2 + g["addendum_coef"]) + TIP_TOL, box.min.Z, box.max.Z)))
-            self.meshed.append({g["a"]["part"] + TEETH, g["b"]["part"] + TEETH})
+            pairs.append([(w["part"], len(rims[w["part"]]) - 1) for w in (g["a"], g["b"])])
         out: dict[str, dict[str, bd.Shape]] = {}
-        for n, mine in rims.items():            # a wheel between two others has one for each
-            shape = self.pkg.parts[n].shape
-            rim = mine[0].fuse(*mine[1:]) if len(mine) > 1 else mine[0]
-            rest, wheel = (shape - rim).solids(), (shape & rim).solids()
-            if not wheel or abs(sum(s.volume for s in (*rest, *wheel)) - shape.volume) > 1e-3 * shape.volume:
+        ring: dict[tuple[str, int], str] = {}               # which round of teeth of a wheel a pair is about
+        for n, mine in rims.items():
+            rounds: list[tuple[list[int], bd.Shape]] = []
+            for k, rim in enumerate(mine):                  # a wheel between two others has the same one for both, a double wheel has two
+                same = [r for r in rounds if geom.common_volume(r[1], rim)[0] > 0]
+                rounds = [r for r in rounds if not any(r is x for x in same)]
+                rounds.append(([k, *(i for r in same for i in r[0])], rim.fuse(*(r[1] for r in same)) if same else rim))
+            shape = rest = self.pkg.parts[n].shape
+            cut = {}
+            for m, (which, rim) in enumerate(rounds):
+                cut[f"{n}{TEETH}{m}"], rest = bd.Compound((shape & rim).solids()), bd.Compound((rest - rim).solids())
+                ring |= {(n, k): f"{n}{TEETH}{m}" for k in which}
+            if not all(c.solids() for c in cut.values()) or abs(sum(c.volume for c in (*cut.values(), rest)) - shape.volume) > 1e-3 * shape.volume:
                 self.bad.append(n)              # the kernel could not cut it: nothing can be said of it
                 continue
-            out[n] = {n + TEETH: bd.Compound(wheel)} | ({n: bd.Compound(rest)} if rest else {})
+            out[n] = cut | ({n: rest} if rest.solids() else {})
+        self.meshed = [{ring[a], ring[b]} for a, b in pairs]
         return out
 
     def _lost(self) -> list[str]:
@@ -400,7 +411,7 @@ class Clear:
 def fingerprint(pkg: Package, motion: Any) -> str:
     """The same joints, the same motion, the same parts and the same engine: the same result."""
     said = {"engine": __version__, "rules": RULES, "motion": motion, "gap": min_gap(pkg), "servos": {j.servo: pkg.standard[j.servo] for j in pkg.joints if j.servo},
-            **{k: pkg.data.get(k) for k in ("joints", "gears", "poses")}, "parts": {n: [p.sha256_found, p.model] for n, p in pkg.parts.items()}}
+            **{k: pkg.data.get(k) for k in ("joints", "gears", "poses", "fixed")}, "parts": {n: [p.sha256_found, p.model] for n, p in pkg.parts.items()}}
     return "m-" + hashlib.sha256(canonical(said)).hexdigest()[:16]
 
 
@@ -464,7 +475,7 @@ def sweep(pkg: Package, patience: float = SWEEP_PATIENCE) -> dict:
     if not any(runs):
         items += [_item(k, t, UNCHECKED, "没有一个姿势在限位以内，没查") for k, t in (("clear", CLEAR), ("gap", ROOM.format(clear.gap)))]
     else:
-        items += [*_clear_items(clear, found, runs, until, said), *_gear_items(pkg, arm, runs)]
+        items += [*_clear_items(clear, found, runs, until, said, cut=[w for w, c in zip(said, cut) if c]), *_gear_items(pkg, arm, runs)]
     ways = [w | _way(clear, found, r, runs[r], w["joint"], cut[r]) for r, w in enumerate(said)]
     return _report(pkg, "体检", {"sweep": True}, sum(s.end for r in runs for s in r), items, ways, found.late is None)
 
@@ -503,7 +514,7 @@ def _gear_items(pkg: Package, arm: Linkage, runs: list[list[Stretch]]) -> list[d
     return out
 
 
-def _clear_items(clear: Clear, found: _Result, runs, until: float, said: list[dict] | None, over: float | None = None) -> list[dict]:
+def _clear_items(clear: Clear, found: _Result, runs, until: float, said: list[dict] | None, over: float | None = None, cut: list[dict] = ()) -> list[dict]:
     pkg, arm = clear.pkg, clear.arm
     label = lambda n: one_line(pkg.parts[part_of(n)].label)            # noqa: E731
 
@@ -557,6 +568,8 @@ def _clear_items(clear: Clear, found: _Result, runs, until: float, said: list[di
         return f"从「{one_line(said[r]['pose'])}」单独转{one_line(said[r]['label'])}，{_deg(runs[r][0].at(lo)[j])} 到 {_deg(runs[r][0].at(hi)[j])} 度"
     why += [f"{span(r, n, lo, hi)}，{label(names[0])}和{label(names[1])}贴得太近，分不清碰没碰" for (r, n, names), (lo, hi) in list(seen_open.items())[:SHOWN]]
     why += [f"贴得太近的还有 {len(seen_open) - SHOWN} 处"] if len(seen_open) > SHOWN else []
+    if cut:
+        why.append("有几段超了限位，那以后没查：" + "、".join(f"从「{one_line(w['pose'])}」转{one_line(w['label'])}到 {_deg(w['to'])} 度" for w in cut[:SHOWN]) + (f"，还有 {len(cut) - SHOWN} 段" if len(cut) > SHOWN else ""))
     if over is not None:
         why.append(f"第 {over:.2f} 秒起有关节超了限位，那以后没查")
     if found.late is not None:
