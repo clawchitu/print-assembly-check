@@ -51,3 +51,12 @@ it('认不准、没点名的孔：真的结果是未查；就算别的条目全�
   expect(outcomeOf(all).mark).toBe('unchecked');
   expect(outcomeOf({ ...all, holes: all.holes.map((h: any) => ({ ...h, named: true })) }).mark).toBe('pass');
 });
+
+it('余量小的建议：引擎叫人写明靠谁定位，页面上说的是点哪个按钮', () => {
+  const got = structuredClone((real as any).small);
+  const low = got.report.items.find((i: any) => i.category === 'low_margin');
+  low.suggestions[0].text = '这里要是有意留小、靠它定位的，写明靠 i1 定位；是两个齿轮的齿咬在一起的，写明它们是一对';
+  const text = JSON.stringify(outcomeOf(got).model!.issues ?? outcomeOf(got).model);
+  expect(text).toContain('靠它定位的，点下面「和它之间的空不判」；两个齿轮咬在一起的也这样点');
+  expect(text).not.toContain('写明');
+});
