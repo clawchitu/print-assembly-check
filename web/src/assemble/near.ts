@@ -155,7 +155,7 @@ export const pull = (list: Near[]): Near | null =>
   list.find((n) => n.sure && n.d < (n.target.hidden ? SNAP_HIDDEN : SNAP)) ?? null;
 
 /** 吸上去：几种放法里挑转得最少的 */
-export function snapTo(t: Table, id: string, mine: Feature, target: Pick<Target, 'instance' | 'feature' | 'side'>, picked: boolean): Table {
+export function snapTo(t: Table, id: string, mine: Feature, target: Pick<Target, 'instance' | 'feature' | 'side'> & { exact?: boolean }, picked: boolean): Table {
   const piece = pieceOf(t, id);
   // mine 可能已经是台上的样子，位置一律从件自己的特征重算
   const own = piece.features.features.find((f) => f.id === mine.id)!;
@@ -165,7 +165,8 @@ export function snapTo(t: Table, id: string, mine: Feature, target: Pick<Target,
   if (isRound(m) && isRound(f)) {
     const all = waysOf(m, f);
     // 拖的是轴：人对着哪个孔口就从哪个进。拖的是孔：套轴的哪一头都行，不为了那一头翻过来
-    const here = m.kind === 'shaft' ? all.filter((w) => w.into === target.side) : all;
+    // exact：人点的就是那一头，要翻也照办
+    const here = m.kind === 'shaft' ? all.filter((w) => w.into === target.side) : target.exact ? all.filter((w) => w.tip === target.side) : all;
     const turn = (w: Way) => (w.flip ? -1 : 1) * dot(m.axis.dir, f.axis.dir);
     // 转得一样多的，套人对着的那一头
     const other = (w: Way) => Number(m.kind === 'hole' && w.tip !== target.side);

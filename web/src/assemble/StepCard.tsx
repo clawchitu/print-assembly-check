@@ -113,7 +113,7 @@ export function ConfirmBar({ table, shake, onKeep, onRelease }: { table: Table; 
   return (
     <div className={shake ? 'card as-confirm shake' : 'card as-confirm'} role="group" aria-label="这一步要不要">
       <div>
-        <button className="btn solid" onClick={onKeep}>{left ? '按现在摆的记' : '记成一步'}<kbd>回车</kbd></button>
+        <button className="btn solid" onClick={onKeep}>记成一步<kbd>回车</kbd></button>
         <button className="btn" onClick={onRelease}>不对，松开<kbd>Esc</kbd></button>
       </div>
       {left > 0 && <p className="small muted">还有 {left} 样没定</p>}

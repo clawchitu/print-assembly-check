@@ -20,6 +20,11 @@ export const turned = (p: Pose, v: Vec3): Vec3 => [
   p[4] * v[0] + p[5] * v[1] + p[6] * v[2],
   p[8] * v[0] + p[9] * v[1] + p[10] * v[2],
 ];
+/** placed 反过来：台上的点在零件自己的坐标里是哪 */
+export const home = (p: Pose, v: Vec3): Vec3 => {
+  const [x, y, z] = [v[0] - p[3], v[1] - p[7], v[2] - p[11]];
+  return [p[0] * x + p[4] * y + p[8] * z, p[1] * x + p[5] * y + p[9] * z, p[2] * x + p[6] * y + p[10] * z];
+};
 export const placed = (p: Pose, v: Vec3): Vec3 => add(turned(p, v), [p[3], p[7], p[11]]);
 
 const make = (x: Vec3, y: Vec3, z: Vec3, t: Vec3): Pose => [x[0], y[0], z[0], t[0], x[1], y[1], z[1], t[1], x[2], y[2], z[2], t[2]];
