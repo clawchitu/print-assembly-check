@@ -6,7 +6,8 @@ import { Icon } from './icons';
 import './copy.css';
 
 /** 先看清楚要发出去什么，再复制 */
-export function CopyForAi({ model, issue, link }: { model: Model; issue: Issue; link?: string }) {
+export const CopyForAi = ({ model, issue, link }: { model: Model; issue: Issue; link?: string }) => <CopyButton text={() => copyText(model, issue, link)} />;
+export function CopyButton({ text }: { text: () => string }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -14,7 +15,7 @@ export function CopyForAi({ model, issue, link }: { model: Model; issue: Issue; 
         <Icon name="copy" />
         复制给我的 AI
       </button>
-      {open && <Preview text={copyText(model, issue, link)} onClose={() => setOpen(false)} />}
+      {open && <Preview text={text()} onClose={() => setOpen(false)} />}
     </>
   );
 }
