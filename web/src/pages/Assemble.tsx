@@ -29,7 +29,7 @@ import { openEdges } from '../three/loader';
 import { StatusMark } from '../ui/StatusMark';
 import { Switch } from '../ui/Switch';
 import { Icon } from '../ui/icons';
-import { go, homePath, setupPath } from '../route';
+import { go, homePath, setupPath, movePath } from '../route';
 import { Notice } from './Notice';
 import { useRect } from './useLayout';
 import { AddMore, OwnNeeds, Start, useDrop } from '../assemble/PartsIn';
@@ -59,7 +59,7 @@ export function Assemble() {
       document.title = '装配台';
     };
   }, [narrow, own]);
-  if (narrow) return <Notice title="拼装要在电脑上做"><p>手机上可以看做好的检查报告。</p></Notice>;
+  if (narrow) return <Notice title="拼装要在电脑上做"><p>手机上可以看做好的检查报告，也可以<button className="link" onClick={() => go(movePath())}>看手臂动起来</button>。</p></Notice>;
   if (up.list.length) return <Bench list={up.list} all={up} up={own ? up : null} over={over} wants={wants} />;
   if (own) return <Start up={up} over={over} />;
   if (up.failed) return <Notice title="零件取不到"><p>检查一下网络，再刷新这一页。</p></Notice>;
@@ -366,6 +366,7 @@ function Bench({ list, all: every, up, over, wants }: { list: BenchPart[]; all: 
         <div>
           <button className="icon-btn" aria-label="回入口" onClick={() => go(homePath())}><Icon name="back" size={20} /></button>
           <p className="muted">{samples ? `样例零件${up ? '' : '，结果是事先查好的'}` : '自己的零件'}</p>
+          {samples && !up && <a className="btn as-move" href={movePath()} target="_blank" rel="noreferrer">看手臂动起来</a>}
         </div>
         <h1 className="as-state">{steps.length ? <>{stateText(all)}{doubts && <span className="small muted"> · {doubts}</span>}</> : '还没拼。拖一个零件到台上，拼一步查一步'}</h1>
         {counts.length > 1 && (

@@ -13,6 +13,7 @@ import { CopyForAi } from './ui/CopyForAi';
 
 // 看报告的人用不到，单独一包，不让他们下载
 const Assemble = lazy(() => import('./pages/Assemble').then((m) => ({ default: m.Assemble })));
+const Move = lazy(() => import('./pages/Move').then((m) => ({ default: m.Move })));
 const linkTo = (m: Model, i: Issue) => new URL(reportPath(m.id, i.id), location.href).href;
 const footer = (m: Model, i: Issue) => <CopyForAi model={m} issue={i} link={linkTo(m, i)} />;
 
@@ -29,6 +30,7 @@ export function App() {
   // 资料还在更正的先不列出来
   if (route.page === 'home') return <Home samples={listed} offline={offline} />;
   if (route.page === 'assemble') return <Suspense fallback={<p className="pad muted" role="status">正在打开…</p>}><Assemble /></Suspense>;
+  if (route.page === 'move') return <Suspense fallback={<p className="pad muted" role="status">正在打开…</p>}><Move /></Suspense>;
   if (route.page === 'setup') return <Setup />;
   return <Notice title="打不开">{FAIL_TEXT.bad_link}</Notice>;
 }

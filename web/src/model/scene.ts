@@ -7,7 +7,8 @@ import { type Finish, INTERIM_EXPLODE, interimFinish } from './interim';
 import { lotBase, lotsOf } from './lots';
 import type { Pose, RawStep, Vec3 } from './types';
 
-export type Role = 'plain' | 'new' | 'fail' | 'blocker' | 'ok';
+/** dim：和这一处无关，淡下去 */
+export type Role = 'plain' | 'new' | 'fail' | 'blocker' | 'ok' | 'dim';
 
 export interface ScenePart {
   name: string;

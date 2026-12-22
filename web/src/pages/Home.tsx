@@ -3,7 +3,7 @@ import { type Model, buildModel, firstIssue } from '../model/model';
 import { hasOverview } from '../model/overview';
 import { buildScene, wholeScene } from '../model/scene';
 import { headline, tally } from '../model/verdict';
-import { assemblePath, comparePath, go, parseRoute, reportPath } from '../route';
+import { assemblePath, comparePath, go, movePath, parseRoute, reportPath } from '../route';
 import { Coverage, Fixing, OtherSteps, Tallies, Whole } from '../ui/Verdict';
 import { Icon } from '../ui/icons';
 import { type Recent, dropRecent, readRecent } from './recent';
@@ -75,6 +75,14 @@ export function Home({ samples, offline }: { samples: Sample[]; offline: boolean
             {!wide && <p className="small">拼装要在电脑上打开这个网页。</p>}
           </div>
           {wide && <a className="btn accent" href={assemblePath()} onClick={(e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); go(assemblePath()); }}>开始拼</a>}
+        </section>
+
+        <section className="card to-assemble">
+          <div>
+            <h2>看手臂动起来</h2>
+            <p className="muted">放一段动作，看哪一刻会碰上。</p>
+          </div>
+          <a className="btn" href={movePath()} onClick={(e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); go(movePath()); }}>看</a>
         </section>
 
         <form className="card open-by-id" onSubmit={open}>
