@@ -84,6 +84,9 @@ describe('件多重', () => {
     expect(at(own)).toEqual([['底板 M2×8', 2, ['sha-cover', 'sha-screw'], null], ['底板 M2×8 2', 1, ['sha-pad'], null]]);
     expect(at(madeOf(own, ['sha-cover', 'sha-screw'], { of: 'steel' }))[0][3]).toEqual({ of: 'steel' });
     expect(at(madeOf(own, ['sha-screw'], { of: 'steel' }))[0][3]).toBeNull();
+    // 没写规格：尾巴上的数可能就是大小
+    const bare = parts.map((p): Known => ({ ...p, ...(({ cover: { name: '螺丝 M3', kind: 'standard' }, screw: { name: '螺丝 M8', kind: 'standard' } } as Record<string, Partial<Known>>)[p.id]) }));
+    expect(rowsOf(t, js(), all, bare, [], undefined).filter((r) => r.standard).map((r) => [r.name, r.count])).toEqual([['螺丝 M3', 1], ['螺丝 M8', 1]]);
   });
   it('说了 PLA 再改成买来的：那句不算了，也不交；同一个文件里有一个是买来的，这一行就只能称', () => {
     const o = madeOf(own, ['sha-arm', 'sha-cover'], { of: 'pla' });

@@ -96,6 +96,6 @@ export function strainOf(items: CheckedItem[], joints: Joint[], fill = false, ho
   return {
     fails, most, noWire: !fill || !noWire ? '' : none ? '要写在装配包里，网页上还填不了' : '装配包没写全，或者件不在画的位置了', quiet, never, spare, lacks, good: [...(passed(torques) ? [joints.some((j) => !j.follows && !j.servo) ? '选了舵机的几个托得住（估）' : '舵机托得住（估）'] : []), ...(passed(wires) ? ['线够长'] : [])],
     holding,
-    by: first?.volts && typeof first.load_g === 'number' ? `按 ${first.volts} V、${first.load_g ? `手上拿 ${first.load_g} 克` : '空手'}算；电池快没电时更弱，没算` : '',
+    by: first?.volts && typeof first.load_g === 'number' ? `按 ${first.volts} V、${first.load_g ? `手上拿 ${first.load_g} 克` : '空手'}算` : '',
   };
 }

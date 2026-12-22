@@ -37,9 +37,10 @@ export function LoadSetup({ up, volts, choices, hand, motors, pointing, onVolts,
   const now = choices.find((c) => c.volts === volts);
   return (
     <section className="card mv-setup" aria-label="重量和电压">
-      <Line name="朝下">{up === 'said' ? <p>选好了，点别的圈能换</p> : <Unsaid>{up ? '件转过方向，再点一次' : '还没选'}</Unsaid>}</Line>
+      <Line name="朝下">{up === 'said' ? <p>选好了，点别的圈能换</p> : <Unsaid>{up ? '件转过方向或者拿走了，再点一次' : '还没选'}</Unsaid>}</Line>
       <Line name="舵机接">
         {choices.length ? <>
+          <p className="small muted">用电池的，选快用完时的</p>
           <p className="mv-volts">{choices.map((c) => <button key={c.volts} className="btn" aria-pressed={volts === c.volts} onClick={() => onVolts(c.volts)}>{c.volts} V</button>)}</p>
           {now ? now.lacks.length > 0 && now.lacks.map((x) => <Unsaid key={x.name}>{x.name} 没有 {volts} V 的数，{x.joints.join('、')}查不了</Unsaid>) : volts !== null && <Unsaid>写的是 {volts} V，舵机没有这个数</Unsaid>}
         </> : <p className="small muted">{motors ? '装配包里这几款舵机没写堵转力矩，要写进去才能算' : '先给关节选舵机'}</p>}
@@ -82,6 +83,7 @@ export function Weights({ rows, motors, unknown, onSay }: { rows: Row[]; /** 有
       {!motors ? <p className="small muted mv-note">先给关节选舵机</p> : !rows.length ? <p className="small muted mv-note">{unknown ? '标准件库没取到，不知道哪些没有重量' : '都有重量了'}</p> : <>
         <p className="small muted mv-note">称过最准。只说料的，按空心到实心算，常说不准</p>
         {prints.length > 1 && <div className="mv-note"><Menu label={`这 ${prints.length} 种都是打印的`} value="" items={kinds.filter((k) => k.id !== 'steel' && k.id !== 'brass')} onPick={(id) => onSay(shas(prints), { of: id as Stuff })} /></div>}
+        {unknown && <p className="small mv-note">标准件库没取到，库里的件没列出来</p>}
         {list(big)}
         {small.length > 0 && <div className="mv-note"><button className="link" aria-expanded={open} onClick={() => setOpen(!open)}>螺丝、销 {small.length} 种{left > 0 && `，${left} 种没说`} {open ? '︿' : '›'}</button>{metal.length > 1 && <button className="btn" onClick={() => { onSay(shas(metal), { of: 'steel' }); setOpen(true); }}>这 {metal.length} 种都是钢的</button>}</div>}
         {open && list(small)}

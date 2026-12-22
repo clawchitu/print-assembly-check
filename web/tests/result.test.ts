@@ -167,7 +167,7 @@ describe('舵机托不托得住、线够不够长', () => {
 
   it('只剩引擎永远不会查的两样：能给绿，那句一直看得见；最吃力的说一句', () => {
     expect(at(pull('shoulder', 'pass', 0.2), pull('elbow', 'pass', 0.352), cable('pass'))).toMatchObject({
-      mark: 'pass', head: '全程不碰', why: '整段 9.5 秒不碰；舵机托得住（估），线够长', open: '', never: pinch, by: '按 6 V、空手算；电池快没电时更弱，没算', bad: [{ mark: 'pass', text: '肘最吃力：第 2.97 秒用到 35%（估）' }],
+      mark: 'pass', head: '全程不碰', why: '整段 9.5 秒不碰；舵机托得住（估），线够长', open: '', never: pinch, by: '按 6 V、空手算', bad: [{ mark: 'pass', text: '肘最吃力：第 2.97 秒用到 35%（估）' }],
     });
   });
   it('舵机没写行程转速、齿面还不会查：各说一次，不算进「还有几项」，也不给绿', () => {
@@ -178,7 +178,7 @@ describe('舵机托不托得住、线够不够长', () => {
   });
   it('手上拿着东西：它碰不碰没查，不给绿', () => {
     const t = say({ ...good.checked, complete: true, items: [...base, pull('elbow', 'pass', 0.3, { load_g: 100 }), cable('pass'), ...never] } as MotionReport, { ...good.motion, load: { grams: 100, on: 'palm', at: [0, 0, 0] } });
-    expect(t).toMatchObject({ mark: 'unchecked', head: '没查完', why: '整段不碰；手上拿的东西碰不碰没查', by: '按 6 V、手上拿 100 克算；电池快没电时更弱，没算' });
+    expect(t).toMatchObject({ mark: 'unchecked', head: '没查完', why: '整段不碰；手上拿的东西碰不碰没查', by: '按 6 V、手上拿 100 克算' });
   });
   it('说不准的排在过了的前面，说过的不再数一遍；夹爪不当主角', () => {
     const t = at(pull('elbow', 'pass', 0.95), pull('wrist', 'unchecked', 0.94), pull('shoulder', 'unchecked', 0.79), pull('grip', 'unchecked', 0.99, { why: ['只算了托住重量的力，夹东西的力、连杆的摩擦没算'] }), cable('pass'));

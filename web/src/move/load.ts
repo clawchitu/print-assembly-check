@@ -83,7 +83,7 @@ export interface Row {
   standard: boolean;
 }
 const sameSaid = (x: Made | null, y: Made | null) => JSON.stringify(x) === JSON.stringify(y);
-/** 还要人说多重的，一个文件一行；螺丝这类同名同规格、只差尾巴上编号的也并成一行。装配包里写了的、库里有的不列 */
+/** 还要人说多重的，一个文件一行；螺丝这类写了规格又同规格、名字只差尾巴上编号的也并成一行：没写规格的不并，「M3」「M8」也像编号。装配包里写了的、库里有的不列 */
 export function rowsOf(t: Table, joints: Joint[], ids: string[], parts: Known[], items: Item[], b: Burden | undefined): Row[] {
   const out = new Map<string, Row>();
   for (const id of carried(joints, ids)) {
@@ -96,7 +96,7 @@ export function rowsOf(t: Table, joints: Joint[], ids: string[], parts: Known[],
     const { sha256: sha } = t.pieces.find((p) => p.id === id)!.features;
     const [said, plain] = [saidOf(p, sha, t, items, b), plainOf(p, item)];
     const kin = name.replace(/ [a-z]?\d*$/i, '');
-    const key = kind === 'standard' && !library ? `${kin}|${extra?.spec ?? ''}` : sha;
+    const key = kind === 'standard' && extra?.spec !== undefined ? `${kin}|${extra.spec}` : sha;
     const was = out.get(key);
     if (was) {
       was.count++;
