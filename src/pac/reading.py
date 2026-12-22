@@ -1,0 +1,147 @@
+"""One uploaded STEP file, looked at in a process of its own: whether it can be used, what it looks like, what is on it.
+
+A broken file can hang the geometry kernel or bring it down. It only takes this process with it, and what was asked for
+gets an answer all the same.
+"""
+from __future__ import annotations
+
+import json
+import multiprocessing as mp
+import struct
+import sys
+import time
+from pathlib import Path
+
+SCHEMA = "pac.part/1"
+TOL_MM, TOL_RAD = 0.03, 0.2             # how far the triangles may be from the part: as in web/tools/export_samples.py
+WORDS = {
+    "no valid solids": "里面没有实体，或者不是 STEP 文件",
+    "has surfaces that do not belong to a solid": "有不属于任何实体的面，要在 CAD 里缝成实体再导出",
+    "a solid is not valid": "有一个实体是坏的，要在 CAD 里修好再导出",
+    "a face cannot be drawn": "有一个面画不出来，要在 CAD 里修好再导出",
+    "a solid runs through itself": "有一个实体自己穿过了自己，要在 CAD 里修好再导出",
+    "a solid is too tangled to tell whether it runs through itself": "面挤得太密，看不出有没有自己穿过自己，不敢用",
+    "cannot tell whether a solid runs through itself": "看不出有没有自己穿过自己，不敢用",
+}
+
+
+def read(step: Path, sha: str) -> tuple[dict, bytes | None]:
+    """What docs/serve.md calls a part, without its names, and its mesh. A part that cannot be used is still drawn if it can be."""
+    import build123d as bd
+
+    from . import __version__
+    from .features import features
+    from .text import reason
+    out = {"schema": SCHEMA, "sha256": sha, "engine": __version__, "bytes": step.stat().st_size, "usable": False, "problem": None,
+           "features": None, "mesh": None}
+    try:
+        found = features(step)
+        if found["sha256"] != sha:
+            raise ValueError("存下来的文件被改过了")
+        out |= {"usable": True, "features": found}
+    except Exception as exc:  # noqa: BLE001 - whatever is wrong with it, it is this file that cannot be used
+        said = reason(exc, step.parent)
+        out["problem"] = WORDS.get(said, said)
+    try:
+        glb, out["mesh"] = mesh(bd.import_step(str(step)))
+    except Exception as exc:  # noqa: BLE001
+        glb = None
+        if out["usable"]:
+            out |= {"usable": False, "problem": f"画不出来：{reason(exc, step.parent)}"}
+    return out, glb
+
+
+def mesh(shape) -> tuple[bytes, dict]:
+    """(a plain .glb in mm and in the part's own coordinates, which triangles belong to which face)."""
+    import numpy as np
+
+    from OCP.BRepMesh import BRepMesh_IncrementalMesh
+
+    from .geom import triangles
+    BRepMesh_IncrementalMesh(shape.wrapped, TOL_MM, False, TOL_RAD, False)      # finer round a corner than `triangles` asks for
+    skin = triangles(shape, TOL_MM)
+    if not skin:
+        raise ValueError("有一个面画不出来")
+    # corners that several faces share become one, so that the mesh is closed
+    corners, at = np.unique(np.round(np.concatenate(skin).reshape(-1, 3), 5), axis=0, return_inverse=True)
+    index = at.reshape(-1, 3)
+    of = np.repeat(np.arange(len(skin)), [len(f) for f in skin])
+    good = (index[:, 0] != index[:, 1]) & (index[:, 1] != index[:, 2]) & (index[:, 2] != index[:, 0])
+    index, count = index[good], np.bincount(of[good], minlength=len(skin))
+    if not len(index):
+        raise ValueError("没有三角形")
+    first = np.cumsum(count) - count
+    pos, idx = corners.astype("<f4"), index.astype("<u4")
+    blob = pos.tobytes() + idx.tobytes()
+    doc = {
+        "asset": {"version": "2.0", "generator": "print-assembly-check"},
+        "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0}],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "indices": 1}]}],
+        "accessors": [
+            {"bufferView": 0, "componentType": 5126, "count": len(pos), "type": "VEC3", "min": pos.min(0).tolist(), "max": pos.max(0).tolist()},
+            {"bufferView": 1, "componentType": 5125, "count": int(idx.size), "type": "SCALAR"}],
+        "bufferViews": [
+            {"buffer": 0, "byteOffset": 0, "byteLength": pos.nbytes, "target": 34962},
+            {"buffer": 0, "byteOffset": pos.nbytes, "byteLength": idx.nbytes, "target": 34963}],
+        "buffers": [{"byteLength": len(blob)}],
+    }
+    text = json.dumps(doc).encode()
+    text += b" " * (-len(text) % 4)
+    glb = (struct.pack("<4sII", b"glTF", 2, 28 + len(text) + len(blob)) + struct.pack("<I4s", len(text), b"JSON") + text
+           + struct.pack("<I4s", len(blob), b"BIN\0") + blob)
+    return glb, {"triangles": len(index), "faces": [[int(a), int(n)] for a, n in zip(first, count)]}
+
+
+def _serve(pipe) -> None:
+    import os
+    import signal
+    signal.signal(signal.SIGINT, signal.SIG_IGN)        # Ctrl-C is for the one who started us; it ends us too
+    os.dup2(2, 1)                                       # the kernel prints what it thinks of a file
+    try:
+        from . import features  # noqa: F401 - takes seconds: now, not when the first file is waiting
+        pipe.send("ready")
+        while True:
+            step, sha = pipe.recv()
+            pipe.send(read(Path(step), sha))
+    except (EOFError, BrokenPipeError):
+        sys.exit(0)
+
+
+class Reader:
+    """A process that reads files one after the other, and is replaced when it hangs or dies. For one thread at a time."""
+
+    def __init__(self):
+        self.process = None
+        self.pipe = None
+
+    def start(self) -> None:
+        here, there = mp.get_context("spawn").Pipe()
+        self.process = mp.get_context("spawn").Process(target=_serve, args=(there,), daemon=True)
+        self.process.start()
+        there.close()                                   # so that its end of the pipe closes with it
+        self.pipe = here
+
+    def read(self, step: Path, sha: str, limit: float) -> tuple[dict, bytes | None]:
+        """TimeoutError: it took longer than `limit` seconds. ChildProcessError: the kernel crashed."""
+        if self.process is None or not self.process.is_alive():
+            self.start()
+        try:
+            until = time.monotonic() + limit
+            self.pipe.send((str(step), sha))
+            while True:
+                if not self.pipe.poll(max(0.0, until - time.monotonic())):
+                    raise TimeoutError
+                if (got := self.pipe.recv()) != "ready":
+                    return got
+        except (EOFError, OSError) as exc:
+            self.stop()
+            if isinstance(exc, TimeoutError):
+                raise
+            raise ChildProcessError from exc
+
+    def stop(self) -> None:
+        if self.process is not None:
+            self.process.kill()
+            self.process.join()
+            self.pipe.close()
+            self.process = None
