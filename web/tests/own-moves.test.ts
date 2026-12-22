@@ -195,7 +195,7 @@ describe('人来改', () => {
     const out = dropJoint(own, 'j2');
     expect(of(out, 'j1').moves).toContain('fore');
     expect(out.poses).toEqual({ 举: { j1: 10 } });
-    expect(out.motion).toMatchObject({ start: {}, rows: [{ to: { j1: 1 } }, { to: '举' }] });
+    expect(out.motion).toMatchObject({ start: {}, rows: [{ to: {} }, { to: { j1: 1 } }, { to: '举' }] });
   });
   it('选舵机：行程先填上，算猜的；人定过的不动', () => {
     const servos = { sts3215: { travel_deg: { value: 360, source: 'estimated' } }, none: {} };
@@ -395,10 +395,10 @@ describe('跟着别的关节转的', () => {
     const at = anglesOf([a, b], { j1: 30 });
     expect(at.j1 * (same ? 1 : -1) + at.j2).toBeCloseTo(0);
   });
-  it('动作和姿势里单独写它的去掉；只写了它的那行整行没了', () => {
+  it('动作和姿势里单独写它的去掉；只写了它的那行变成不动', () => {
     const own = followJoint(t(), { ...two(), poses: { 举: { j1: 5, j2: 9 } }, motion: { ...EMPTY.motion, start: { j2: 3 }, rows: [{ to: { j1: 1, j2: 2 } }, { to: { j2: 4 } }, { to: '举' }] } }, 'j2', 'j1');
     expect(own.poses).toEqual({ 举: { j1: 5 } });
-    expect(own.motion).toMatchObject({ start: {}, rows: [{ to: { j1: 1 } }, { to: '举' }] });
+    expect(own.motion).toMatchObject({ start: {}, rows: [{ to: { j1: 1 } }, { to: {} }, { to: '举' }] });
   });
   it('不能跟着一个也在跟着别人的；已经有人跟着的，自己得转', () => {
     const own = followJoint(t(), two(), 'j2', 'j1');
@@ -418,6 +418,14 @@ describe('跟着别的关节转的', () => {
     const back = of(followJoint(t(), followJoint(t(), two(), 'j2', 'j1'), 'j2', null), 'j2');
     expect(back.follows).toBeUndefined();
     expect(back.from).toEqual({ axis: 'person', moves: 'guess' });
+  });
+  it('设成跟着转、去掉关节：只写了它的那行还在，时间一样长；按转多快写的改成几秒', () => {
+    const rows: Own['motion']['rows'] = [{ to: { j2: 30 }, seconds: 5, hold: 2 }, { to: { j1: 60 }, seconds: 3 }, { to: { j2: 0, j1: 50 }, speed: 10 }, { to: { j1: 0 }, speed: 10 }];
+    const own = { ...two(), motion: { ...EMPTY.motion, rows } };
+    const now = [{ to: {}, seconds: 5, hold: 2 }, { to: { j1: 60 }, seconds: 3 }, { to: { j1: 50 }, seconds: 3 }, { to: { j1: 0 }, speed: 10 }];
+    expect(followJoint(t(), own, 'j2', 'j1').motion.rows).toEqual(now);
+    expect(dropJoint(own, 'j2').motion.rows).toEqual(now);
+    expect(dropJoint(dropJoint(own, 'j2'), 'j1').motion.rows).toEqual([]);
   });
   it('转多少看过以后，件翻了面：又算没看过；翻回来还算', () => {
     const own = ratioTo(t(), followJoint(t(), two(), 'j2', 'j1'), 'j2', 1);

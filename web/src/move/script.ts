@@ -15,7 +15,7 @@ const SHORTEST = 0.001;
 /** 没说用几秒、多快的，先给这么多秒 */
 const SECONDS = 2;
 
-const WORDS = /到|再转|同时|等|速度|重复|用|从|不动|[\s\d「」、，,。.+\-−:：#＃]/;
+const WORDS = /到|再转|同时|等|速度|重复|用|从|不动|[\s\d０-９「」、，,。.．+＋\-－−–—:：#＃]/;
 const quoted = (name: string) => (WORDS.test(name) ? `「${name}」` : name);
 /** 全角的数字、空格、减号都认 */
 const plain = (s: string) => s.replace(/[０-９．－＋]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/[−–—]/g, '-').replace(/[\u3000\t]/g, ' ');
@@ -35,8 +35,9 @@ function hide(text: string): { text: string; name: (s: string) => string } {
 export function fromText(text: string, { joints, poses }: Known): Pick<Motion, 'start' | 'rows'> {
   const own = driven(joints);
   const list = text.split(/\r?\n/).map((raw, i) => {
-    const s = raw.replace(/[#＃].*$/, '');
-    return { n: i + 1, in: /^\s/.test(s), ...hide(plain(s).trim()) };
+    // # 后面是给人看的；引号里的是名字，原样留着
+    const { text: s, name } = hide(raw.replace(/「[^」]*」|[#＃].*$/g, (m) => (m.startsWith('「') ? m : '')));
+    return { n: i + 1, in: /^\s/.test(s), text: plain(s).trim(), name };
   }).filter((l) => l.text);
   let at: Angles = Object.fromEntries(own.map((j) => [j.id, j.drawn ?? 0]));
   let speed: number | null = null;

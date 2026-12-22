@@ -108,6 +108,13 @@ describe('「时间, 角度」和文件', () => {
   ])('文件写错了：%s', (text, message) => {
     expect(wrong(() => fromFile(text, known))[1]).toBe(message);
   });
+  it('名字里有 #、全角数字、长横，写成字读得回来；# 后面的话照样不算', () => {
+    for (const name of ['夹爪#1', '关节２', 'a—b', '#', '左＃到 3']) {
+      const k = { joints: [joint('j1', name)], poses: {} };
+      const r = [{ to: { j1: 5 }, seconds: 1 }];
+      expect(fromText(`${toText({ rows: r }, k)} # 说一句「别的」`, k).rows).toEqual(r);
+    }
+  });
   it('手上拿的读了再写还在；两个关节同名就不猜；自己存的表自己读得了；行号从文件开头数', () => {
     const load = { grams: 500, on: 'arm', at: [0, 0, 0] as [number, number, number] };
     const m: Motion = { schema: 'pac.motion/1', name: 'a', rows: [{ to: { j1: 5 }, seconds: 1 }], load };

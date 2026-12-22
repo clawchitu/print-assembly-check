@@ -8,7 +8,7 @@ import { type Table, groupOf } from '../assemble/table';
 import type { Servo } from '../assemble/library';
 import { type Axis, type Layout, guessMoves, sameLine } from './guess';
 import type { Vec3 } from '../model/types';
-import type { Angles, Joint, Motion, Row } from './motion';
+import { type Angles, type Joint, type Motion, type Row, legsOf } from './motion';
 
 /** 人设的一个关节。轴记的是件上的哪个孔、哪根轴：件挪了，轴跟着走 */
 export interface OwnJoint {
@@ -203,11 +203,16 @@ export function alone(own: Own, id: string): Own {
 }
 
 const without = (a: Angles, id: string): Angles => Object.fromEntries(Object.entries(a).filter(([k]) => k !== id));
-/** 姿势和动作里不再有它：一行里只写了它的，整行去掉 */
+/** 姿势和动作里不再有它。行都留着，时间一样长：只写了它的那行变成「不动」，按它转多快算时间的改成写几秒 */
 function unwritten(own: Own, id: string): Pick<Own, 'poses' | 'motion'> {
   const trim = (to: Row['to']) => (typeof to === 'string' ? to : without(to, id));
   const { start } = own.motion;
-  const rows = own.motion.rows.map((r) => ({ ...r, to: trim(r.to) })).filter((r) => typeof r.to === 'string' || Object.keys(r.to).length);
+  const legs = legsOf(own.joints as unknown as Joint[], own.poses, own.motion);
+  const rows = own.motion.rows.map((r, i): Row => {
+    const { speed, ...rest } = r;
+    const takes = Math.round((legs[i].t1 - legs[i].t0) * 1e6) / 1e6;
+    return { ...(speed !== undefined && takes > 0 && legs[i].to[id] !== legs[i].from[id] ? { ...rest, seconds: takes } : r), to: trim(r.to) };
+  });
   return {
     poses: Object.fromEntries(Object.entries(own.poses).map(([k, a]) => [k, without(a, id)])),
     motion: { ...own.motion, rows, ...(start !== undefined && { start: trim(start) }) },
@@ -289,7 +294,7 @@ export function dropJoint(own: Own, id: string): Own {
   const now = joints.find((x) => x.id === home?.id)?.moves ?? [];
   const settled = joints.some((x) => now.includes(x.base)) ? [] : now;
   return {
-    ...own, joints, ...unwritten(own, id),
+    ...own, joints, ...unwritten(own, id), ...(!joints.length && { motion: { ...own.motion, rows: [], start: undefined } }),
     lost: joints.length ? own.lost.filter((p) => !settled.includes(p)) : [],
   };
 }
