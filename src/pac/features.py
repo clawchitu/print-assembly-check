@@ -302,14 +302,15 @@ class _Part:
         end, shut = w.ends[side], ("bottom", "narrows", "shoulder")
         if end["kind"] in shut:
             return 0
-        a, d = end["mouth" if w.inward else "at"], _go((0.0, 0.0, 0.0), w.dir, side)
+        a, d = end["at"], _go((0.0, 0.0, 0.0), w.dir, side)
         far = max(_dot(_sub(corner, a), d) for corner in itertools.product(*zip(self.box.min, self.box.max))) + 1
         r0, r1 = self._round(w)
 
         def clear(z: float) -> bool:
             return z <= 0.01 or not self._near(a, _go(a, d, z), r1) or self._material(self.body, a, d, r0, r1, 0.005, z) <= geom.VOLUME_EPS * min(1.0, w.r) ** 3
         try:
-            if not clear(min(far, w.hi - w.lo)):
+            # the chamfer of a hole is looked through too, and is not room before it
+            if not clear(min(far, w.hi - w.lo + (math.dist(a, end["mouth"]) if w.inward else 0.0))):
                 return 1
             if w.inward and w.ends[-side]["kind"] in shut:      # more than that is all there is to know
                 return 2

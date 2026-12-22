@@ -179,6 +179,12 @@ def test_in_a_file_of_several_solids_no_hole_or_shaft_is_certain():
         assert all(f["certain"] for f in r["features"] if f["kind"] == "plane")
 
 
+@pytest.mark.parametrize("z0,z1", [(5.5, 6.5), (7, 8)])
+def test_a_countersunk_hole_with_a_bar_across_the_sink_is_closed(z0, z1):
+    f, = of(BLOCK - cyl(2, 2, 5) - cone(2, 7, 5, 10) + box(-8, 8, -1, 1, z0, z1), "hole")
+    assert codes(f) == ["closed"]
+
+
 def test_a_countersunk_hole_with_a_narrow_slit_before_it_is_closed():
     part = box(-10, 10, -10, 10, 0, 12) - cyl(2, 2, 5) - cone(2, 7, 5, 10) - box(-9, 20, -9, 9, 10, 10.3)
     f, = of(part, "hole")
