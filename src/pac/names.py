@@ -16,8 +16,7 @@ FAMILY = {"screw": "螺丝", "tapping": "螺丝", "insert": "铜螺母", "pin": 
 PIN, SCREW, BRASS = FAMILY["pin"], FAMILY["screw"], FAMILY["insert"]
 LABEL = ((PIN, "销"), (BRASS, "铜螺母|(热熔|滚花|嵌入)螺母"), (SCREW, "螺丝(?!刀)|螺钉|自攻|圆柱头"))         # the page has nearly the same words (web/src/model/fastener.ts)
 OTHER = "(?<!铜)螺母|轴承|铜柱|螺柱|舵机|舵盘"          # a label with none of the words above, but one of these, is no screw
-KEEP = ("螺丝或销", "销或螺丝",
-        "没有哪根靠这一步对位的销穿过")           # the page looks for this sentence, to put labels for the ids before it, and then puts the name itself
+KEEP = ("螺丝或销", "销或螺丝")
 # words that do not come out right by putting one name for the other; `{}` is the name
 WORDS = {"一根销": {SCREW: "一颗{}", BRASS: "一个{}"}, "几根销": {SCREW: "几颗{}", BRASS: "几个{}"}, "哪根靠": {SCREW: "哪颗靠", BRASS: "哪个靠"},
          "销轴": "{}轴线", "销径": "{}直径", "销长是": "{}长度是", "量销长": "量{}长度", "销长和": "{}长度和", "销头": "{}前端", "离销端": "离{}末端", "销端": "{}末端", "一根圆销": "圆的", "圆销": "圆的",

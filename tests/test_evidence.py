@@ -45,7 +45,7 @@ def complete(i):
     assert len(set(keys)) == len(keys) and {a["measurement"] for a in ev.anchors if "measurement" in a} <= set(keys)
 
 
-MORE["mesh_shallow"] = lambda root: pair(root, coef=0.85)["gear.g.mesh"]
+MORE["mesh_shallow"] = lambda root: pair(root, coef=0.85, change=lambda d: d.update(rules={"gear_min_depth_coef": 2.0}))["gear.g.mesh"]
 MORE["floats"] = lambda root: pair(root, above=1.25)["gear.g.float"]
 MORE["range_too_close"] = lambda root: stack(root, (4.9, 6.5), lid=12.3)
 MORE["adrift"] = lambda root: check(build(root, {**PARTS, "x": box(15, 19, -2, 2, 2, 8)}, HOLES, after=[{"id": "10", "action": "place", "part": "x"}]), "10")["held"]

@@ -34,7 +34,7 @@ LONG = ("test_exam.py", "test_kept.py")          # some of these take as long as
 
 
 def pytest_collection_modifyitems(config, items):
-    """PAC_TEST_PART=2/6: only the second sixth of the tests. CI runs all of them, each on its own machine."""
+    """PAC_TEST_PART=2/8: only the second eighth of the tests. CI runs all of them, each on its own machine."""
     part = os.environ.get("PAC_TEST_PART")
     if part:
         k, n = map(int, part.split("/"))

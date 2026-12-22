@@ -289,9 +289,9 @@ def _locating_item(sess: Session, step: Step, ins: Step, iid: str, title: str, d
     # every hole of this part on this pin has to line up, listed in for_holes or not
     listed = [pkg.holes[h] for h in step.raw["for_holes"]]
     known = {h for s in _inserts_for_hold(pkg, step) for h in s.raw["through"]}
-    stray = [h.id for h in listed if h.id not in known]
+    stray = [f"{h.label}（{h.id}）" for h in listed if h.id not in known]
     if stray:
-        return unchecked(iid, step.id, title, f"{'、'.join(stray)} 没有哪根靠这一步对位的销穿过", deps)
+        return unchecked(iid, step.id, title, f"{'、'.join(stray)}没有哪根靠这一步对位的销穿过", deps)
     holes = [h for h in ctx.through if h.part == step.part]
     why = _untrusted(pin, holes)
     if why:
@@ -313,7 +313,7 @@ def _locating_item(sess: Session, step: Step, ins: Step, iid: str, title: str, d
         if m and m.gap:
             return unchecked(iid, step.id, title, f"{h.label}（{h.id}）{m.gap}", deps)
         if m is None or not m.found:
-            return unchecked(iid, step.id, title, f"{h.id} 在模型里没找到，算不出容许量", deps)
+            return unchecked(iid, step.id, title, f"{h.label}（{h.id}）在模型里没找到，算不出容许量", deps)
         if m.problems:
             return unchecked(iid, step.id, title, f"{h.label}（{h.id}）本身就不对（{'；'.join(m.problems)}），对不对得正没有意义", deps)
     free = play["max_free_mm"]

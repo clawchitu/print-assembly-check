@@ -15,11 +15,11 @@ concurrency:
 jobs:
   part:           # every test runs in exactly one of the parts (tests/conftest.py)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        part: ["1/6", "2/6", "3/6", "4/6", "5/6", "6/6"]
+        part: ["1/8", "2/8", "3/8", "4/8", "5/8", "6/8", "7/8", "8/8"]
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6

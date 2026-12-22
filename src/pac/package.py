@@ -34,7 +34,7 @@ FIT_DEFAULTS = {"tight_max_clearance": 0.05, "slip_max_clearance": 0.4, "tight_m
                 "self_tap_max_interference": 0.7}
 HEAT_SET = {"heat_set_max_interference": 0.4}       # only in pac.assembly/2
 RULE_DEFAULTS = {"tip_min_gap": 1.0, "passage_min": 1.0, "head_recess_extra": 1.5, "min_gap": 1.0,
-                 "gear_min_depth_coef": 2.0, "gear_min_contact_ratio": 1.2, "axial_float_max": 0.6}                # design rules that are not about fits
+                 "gear_min_depth_coef": 1.7, "gear_min_contact_ratio": 1.2, "axial_float_max": 0.6}                # design rules that are not about fits
 MOTION_RULES = {"motion_min_gap", "servo_share"}                   # only for what moves (moves.py); not among the defaults, so that a package without joints asks for the same as before
 WRAP_TOL = 10.0         # degrees, estimated: how far off it may be said how much of a round a wire makes ...
 WIRE_ROUND_TOL = 1.0    # mm, estimated: ... and how much nearer to the axis it may be at one end of it
@@ -271,6 +271,13 @@ class Package:
         return parse_dim(table[key][field_], f"{where}.{field_}")
 
 
+def gear_depth(gear: dict, rules: dict | None = None) -> float:
+    """How many modules deep the teeth have to reach: what the package says, or the default, more for teeth that are longer
+    than usual. Shorter ones get no discount: whether they carry with less is not known."""
+    said = (rules or {}).get("gear_min_depth_coef")
+    return said if said is not None else RULE_DEFAULTS["gear_min_depth_coef"] * max(1.0, gear["addendum_coef"])
+
+
 def _vec3(raw: Any, where: str) -> tuple[float, float, float]:
     if (not isinstance(raw, list) or len(raw) != 3 or
             not all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in raw)):
@@ -361,7 +368,9 @@ def _gears(raw: Any, parts: dict[str, Part], holes: dict[str, Hole]) -> list[dic
         need = {"id", "module", "pressure_angle", "addendum_coef", "a", "b"}
         if not need <= g.keys():
             raise PackageError(f"{where}: needs {', '.join(sorted(need))}")
-        _known_keys(g, need | {"label", "note"}, where)
+        _known_keys(g, need | {"label", "note", "full_turn"}, where)
+        if "full_turn" in g and not isinstance(g["full_turn"], bool):
+            raise PackageError(f"{where}.full_turn: must be true or false")
         _check_id(g["id"], where)
         if g["id"] in [o["id"] for o in raw[:i]]:
             raise PackageError(f"{where}: duplicate id {g['id']!r}")

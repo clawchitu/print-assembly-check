@@ -22,7 +22,7 @@ from . import __version__
 from . import geom, later
 from .holes import POSITION_TOL, _chamfer
 from .locating import Session
-from .package import APPROACH, MOTION_RULES, MOVES, Hole, Package, parse_dim
+from .package import APPROACH, MOTION_RULES, MOVES, Hole, Package, gear_depth, parse_dim
 from .text import canonical, deeper, no_twins, one_line, tidy
 
 SCHEMA = "pac.baseline/1"
@@ -40,6 +40,8 @@ def requirements(pkg: Package) -> dict[str, dict | list | None]:
     """{reference: what is asked there}, with the references the items of a report depend on."""
     out: dict = {"plan": [s["id"] for s in pkg.plan] if pkg.plan is not None else None,
                  "limits": {k: float(v) for k, v in (pkg.fit_rules | (pkg.rules if pkg.data["schema"] != "pac.assembly/1" else {})).items()}}
+    if "gear_min_depth_coef" not in (pkg.data.get("rules") or {}) and any(g["addendum_coef"] > 1 for g in pkg.gears):          # the default is more for long teeth
+        out["limits"]["gear_min_depth_coef"] = {g["id"]: gear_depth(g) for g in pkg.gears}
     sess, fixed = Session(pkg), {}
     for s in pkg.steps:
         r = s.raw
