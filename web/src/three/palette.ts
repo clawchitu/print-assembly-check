@@ -15,6 +15,7 @@ export const ROLE: Record<Role, { tint?: string; amount?: number; lighten?: numb
   new: { tint: '#2563EB', amount: 0.55, lighten: 0.3, edge: '#1E3A8A', edgeOpacity: 0.75 },
   fail: { tint: '#D92D20', amount: 0.78, edge: '#7A1A12', edgeOpacity: 0.8 },
   blocker: { edge: '#D92D20', edgeOpacity: 1, edgeWidth: 2.2 },
+  along: { tint: '#2457D6', amount: 0.35, lighten: 0.15, edge: '#1E3A8A', edgeOpacity: 0.7 },
   dim: { tint: '#A9AEB4', amount: 0.9, edgeOpacity: 0.3, alpha: 0.25 },
   ok: { tint: '#1A7F4B', amount: 0.4, lighten: 0.12, edge: '#0E4D2C', edgeOpacity: 0.75 },
 };

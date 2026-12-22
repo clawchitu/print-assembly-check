@@ -51,7 +51,8 @@ function turn({ point, dir }: Joint['axis'], deg: number): Pose {
   const [x, y, z, t] = [rot([1, 0, 0]), rot([0, 1, 0]), rot([0, 0, 1]), sub(point, rot(point))];
   return [x[0], y[0], z[0], t[0], x[1], y[1], z[1], t[1], x[2], y[2], z[2], t[2]];
 }
-const times = (a: Pose, b: Pose): Pose => {
+/** 先做 b 再做 a */
+export const times = (a: Pose, b: Pose): Pose => {
   const at = (r: number, c: number) => a[r * 4] * b[c] + a[r * 4 + 1] * b[4 + c] + a[r * 4 + 2] * b[8 + c] + (c === 3 ? a[r * 4 + 3] : 0);
   return [0, 1, 2].flatMap((r) => [0, 1, 2, 3].map((c) => at(r, c))) as unknown as Pose;
 };

@@ -54,7 +54,7 @@ export function Whole({ model, except, size = 20 }: { model: Model; except?: num
   return (
     <>
       <p className="tallies verdict-whole">
-        <span>{except === undefined ? (model.planKnown ? `整套 ${rows.length} 步：` : `报告里的 ${rows.length} 步：`) : `其余 ${rows.length} 步：`}</span>
+        <span className={except === undefined ? 'verdict-of' : undefined}>{except === undefined ? (model.planKnown ? `整套 ${rows.length} 步：` : `报告里的 ${rows.length} 步：`) : `其余 ${rows.length} 步：`}</span>
         {countKinds(rows).map(({ kind, n }) => (
           <span key={kind} className={KIND_MARK[kind] === 'unchecked' ? 'tally muted' : 'tally'}>
             <StatusMark mark={KIND_MARK[kind]} size={size} />

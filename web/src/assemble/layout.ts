@@ -62,6 +62,27 @@ function around(parts: { id: string; features: Features }[], mid: { c: Vec3; w: 
   });
 }
 
+/** 画面上的一块：左、上、右、下 */
+export type Frame = [number, number, number, number];
+/** 正好挨着的，不因为小数最后一位算压着 */
+const EVEN = 1e-6;
+/** 这么大的件放得进露出来的哪一处：不压着别的，离画面中间最近的。放不下是 null。单位都是像素 */
+export function roomFor([w, h]: [number, number], [left, top, right, bottom]: Frame, busy: Frame[], gap = 16): [number, number] | null {
+  const [cx, cy] = [(left + right) / 2, (top + bottom) / 2];
+  let best: [number, number] | null = null;
+  let near = Infinity;
+  // 离中间最近的空处，要么正对着中间，要么紧挨着哪个件或者边：只试这些，窄缝也不漏
+  const tries = (mid: number, half: number, lo: number, hi: number, sides: number[][]) =>
+    [mid, lo + half + gap, hi - half - gap, ...sides.flatMap(([a, b]) => [a - gap - half, b + gap + half])].filter((v) => v - half - gap >= lo - EVEN && v + half + gap <= hi + EVEN);
+  for (const x of tries(cx, w / 2, left, right, busy.map((b) => [b[0], b[2]]))) {
+    for (const y of tries(cy, h / 2, top, bottom, busy.map((b) => [b[1], b[3]]))) {
+      const far = Math.hypot(x - cx, y - cy);
+      if (far < near && busy.every((b) => x + w / 2 + gap <= b[0] + EVEN || x - w / 2 - gap >= b[2] - EVEN || y + h / 2 + gap <= b[1] + EVEN || y - h / 2 - gap >= b[3] - EVEN)) [best, near] = [[x, y], far];
+    }
+  }
+  return best;
+}
+
 /**
  * 先拖哪个试手：身上有轴、对得上底座某个孔的件里，吸上以后要人定的最少的，再挑最小的。
  * 都没有轴就是 null，引导退回泛泛的那句话

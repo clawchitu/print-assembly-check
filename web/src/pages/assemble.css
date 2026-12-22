@@ -160,7 +160,6 @@
   min-height: 40px;
   margin-left: -14px;
 }
-/* 新开一页：台上拼的还没地方存，走开就没了 */
 .as-move {
   margin-left: auto;
   white-space: nowrap;
@@ -881,3 +880,9 @@
   opacity: 0.85;
   pointer-events: none;
 }
+
+/* 同一张台面的两页 */
+.as-head p:has(+ .pages) { margin-right: 16px; white-space: nowrap; }
+.pages { display: grid; grid-template-columns: 1fr 1fr; width: 168px; height: 36px; margin-left: auto; padding: 2px; box-sizing: border-box; flex: none; border-radius: var(--r); background: var(--track); }
+.pages button { text-align: center; border-radius: calc(var(--r) - 2px); color: var(--muted); }
+.pages [aria-current] { background: var(--surface); color: var(--ink); font-weight: 600; }

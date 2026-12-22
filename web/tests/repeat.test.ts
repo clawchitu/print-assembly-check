@@ -1,6 +1,7 @@
 // 成组的螺丝：说明里写一条，报告里一颗一颗。三份都是真引擎跑出来的（两块板、四颗销；four 的第 3 个孔小一圈）。
 import fs from 'node:fs';
 import path from 'node:path';
+import { laterText } from '../src/model/words';
 import { describe, expect, it } from 'vitest';
 import { copyText } from '../src/model/copy';
 import { buildModel, forHumans } from '../src/model/model';
@@ -118,4 +119,11 @@ describe('页面上', () => {
     expect(m.steps[1].name).toBe('压销（1/2）');
     expect(m.bundle.assembly.holes![6].label).toBe('b');
   });
+});
+
+it('只因为模型不准没查的，直接说是怎么回事；还有别的写法就照列', () => {
+  expect(laterText('未查：用到了本版还不会查的写法：model')).toBe('未查：这一步用到的件，有的没照真的量过，画的只是大概样子，装不装得上说不准');
+  // 靠别的件对位的销，写法是那个件带进来的：不能说成是销没量过
+  expect(laterText('用到了本版还不会查的写法：model')).not.toContain('这个件');
+  expect(laterText('用到了本版还不会查的写法：model、in')).toBe('用到了本版还不会查的写法：零件模型和实物像不像、在哪一摊上装');
 });
