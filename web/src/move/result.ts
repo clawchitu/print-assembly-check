@@ -147,7 +147,7 @@ export function tell(m: Motion, legs: Leg[], b: Bundle, checked: MotionReport | 
     // 证明到哪一刻，才画到哪一刻：每一处都有自己证明到的时刻，取最早的；没写的、还有没查清的，一刻都不算
     const sure = !clear!.details.unknowns?.length && !clear!.details.open?.length;
     const proven = sure ? Math.min(...clear!.details.hits!.map((h) => h.clear?.seconds ?? 0)) : 0;
-    const last = !raw.clear ? '一开始就碰着，先改开始的姿势' : ids.length === 1 && raw.clear.seconds > (legs[raw.row - 1]?.t0 ?? 0) ? `${jointName(ids[0])}到 ${deg(raw.clear.angles[ids[0]])} 之前不碰，少转一点` : '改这一行转到的角度';
+    const last = !raw.clear ? '一开始就碰着，先改开始的姿势' : ids.length === 1 && raw.clear.seconds > (legs[raw.row - 1]?.t0 ?? 0) ? `${jointName(ids[0])}到 ${deg(raw.clear.angles[ids[0]])} 之前这两个件不碰，少转一点` : '改这一行转到的角度';
     const better = betterThan(m, b, hit);
     return {
       mark: 'fail', word: '会碰', head: `会碰：${hit.names[0]}碰${hit.names[1]}`,

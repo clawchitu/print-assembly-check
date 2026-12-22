@@ -19,7 +19,7 @@ it('碰了：谁碰谁、在哪、改成多少不碰（查过的才说），后�
   expect(t.segs.map((s) => [s.from, s.to, s.kind])).toEqual([[0, 6.299, 'clear'], [6.299, 9.5, 'open']]);
 });
 it('没有查过的改法，就说到几度为止不碰；一开始就碰的说改开始的姿势', () => {
-  expect(say(bad.checked, bad.motion, { ...b, motions: [bad] })).toMatchObject({ how: '肘到 −118.7° 之前不碰，少转一点', better: null });
+  expect(say(bad.checked, bad.motion, { ...b, motions: [bad] })).toMatchObject({ how: '肘到 −118.7° 之前这两个件不碰，少转一点', better: null });
   const hits = bad.checked.items.find((i) => i.id === 'motion.clear')!.details.hits!.map(({ clear: _, ...h }) => h);
   expect(say(changed({ clear: { status: 'fail', details: { hits } } }), bad.motion, { ...b, motions: [bad] }).how).toBe('一开始就碰着，先改开始的姿势');
 });
