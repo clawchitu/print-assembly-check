@@ -841,6 +841,9 @@ it('照着拼的那个件上已经装了别的：「帮我摆好」不扯散，�
   const guide = () => c.querySelector('.as-guide')!.textContent;
   expect(guide()).toContain('夹爪舵机 SC09 上已经装了别的，单独搬会散开');
   expect(c.querySelectorAll('.as-rail li')).toHaveLength(2);
+  // 记成一步、吸上去，各撤销一次
+  fireEvent.click(screen.getByRole('button', { name: '撤销' }));
+  await beat();
   fireEvent.click(screen.getByRole('button', { name: '撤销' }));
   await beat();
   expect(guide()).not.toContain('已经装了别的');
