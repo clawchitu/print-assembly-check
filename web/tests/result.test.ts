@@ -16,7 +16,7 @@ it('碰了：谁碰谁、在哪、改成多少不碰（查过的才说），后�
   const t = say(bad.checked);
   expect(t).toMatchObject({ mark: 'fail', head: '会碰：手掌底板碰肩模块', why: '肘转到 −118.8°，手掌底板碰到肩模块（第 2 行，第 6.30 秒）', how: '肘只转到 −115°（查过：整段不碰）', open: '还有 4 项没查，6.30 秒以后的也没查', rows: ['pass', 'fail', 'unchecked'] });
   expect(t.better).toBe(good.motion);
-  expect(t.segs.map((s) => [s.from, s.to, s.kind])).toEqual([[0, 6.301, 'clear'], [6.301, 9.5, 'open']]);
+  expect(t.segs.map((s) => [s.from, s.to, s.kind])).toEqual([[0, 6.299, 'clear'], [6.299, 9.5, 'open']]);
 });
 it('没有查过的改法，就说到几度为止不碰；一开始就碰的说改开始的姿势', () => {
   expect(say(bad.checked, bad.motion, { ...b, motions: [bad] })).toMatchObject({ how: '肘到 −118.7° 之前不碰，少转一点', better: null });
@@ -29,13 +29,29 @@ it('碰之前还有没查清的：前面那段不画成不碰，那几行也不�
   expect(t.segs.every((s) => s.kind === 'open')).toBe(true);
   expect(t.rows).toEqual(['unchecked', 'fail', 'unchecked']);
 });
+it('绿的只画到引擎证明过的那一刻，每一处都算', () => {
+  const [one] = bad.checked.items.find((i) => i.id === 'motion.clear')!.details.hits!;
+  const hitAs = (...hits: object[]) => changed({ clear: { status: 'fail', details: { hits: hits.map((h) => ({ ...one, ...h })) } } });
+  const at = (seconds: number) => ({ clear: { seconds, angles: one.clear!.angles } });
+  const t = say(hitAs(at(1)));
+  expect(t.segs).toEqual([{ from: 0, to: 1, kind: 'clear' }, { from: 1, to: 9.5, kind: 'open' }]);
+  expect(t.rows).toEqual(['unchecked', 'fail', 'unchecked']);
+  expect(say(hitAs({}, at(1))).segs[0].to).toBe(1);
+  // 先停两秒，一开始就碰着；头一行不花时间也不算过
+  for (const hold of [2, 0]) {
+    const m: Motion = { ...bad.motion, start: { shoulder: 10, elbow: -122 }, rows: [{ to: { elbow: -122 }, speed: 30, hold }, { to: { elbow: -90 }, seconds: 2 }] };
+    const s = say(hitAs({ row: 2, seconds: hold, clear: undefined }), m);
+    expect(s.segs.every((x) => x.kind === 'open')).toBe(true);
+    expect(s.rows).toEqual(['unchecked', 'fail']);
+  }
+});
 it('整段不碰但有没查的：先说不碰，顶上写没查完，不给绿勾', () => {
   const t = say(good.checked, good.motion);
-  expect(t).toMatchObject({ mark: 'unchecked', head: '没查完', why: '整段不碰，最近也隔 0.95 mm 以上；还有 3 项没查', how: '补上舵机的行程和转速再查；齿面还不会查' });
+  expect(t).toMatchObject({ mark: 'unchecked', head: '没查完', why: '整段不碰；还有 3 项没查', how: '补上舵机的行程和转速再查；齿面还不会查' });
   expect(t.segs).toEqual([{ from: 0, to: 9.5, kind: 'clear' }]);
 });
 it('都查了都过了才是绿勾；时间到了没查完的不是', () => {
-  expect(say(changed({}), good.motion)).toMatchObject({ mark: 'pass', head: '全程不碰', why: '整段 9.5 秒都查了，最近也隔 0.95 mm 以上', open: '' });
+  expect(say(changed({}), good.motion)).toMatchObject({ mark: 'pass', head: '全程不碰', why: '整段 9.5 秒都查了', open: '' });
   expect(say(changed({}, undefined, false), good.motion).mark).toBe('unchecked');
   const late = say(changed({ clear: { status: 'unchecked', summary: '未查：时间到了没查完：只查完前 3.20 秒', details: { unknowns: ['时间到了没查完：只查完前 3.20 秒'] } } }, undefined, false), good.motion);
   expect(late).toMatchObject({ mark: 'unchecked', why: '时间到了没查完：只查完前 3.20 秒', how: '再查一次，或者把动作分成两段' });
@@ -52,11 +68,12 @@ it('空隙小：再转多少就碰；碰不碰没查清的要说出来', () => {
   const gap = { status: 'fail' as const, category_zh: '余量小', details: { near } };
   expect(say(changed({ gap }), good.motion)).toMatchObject({ mark: 'low_margin', why: '肘 −115° 时手掌底板离肩模块只有 0.20 mm', how: '肘再多转 3.7° 就碰，往回收一点', open: '', spot: { t: 6.5, mark: 'low_margin' } });
   const t = say(changed({ gap: { ...gap, details: { near: [{ ...near[0], onward: { elbow: null } }] } }, clear: { status: 'unchecked', details: { unknowns: ['x'] } } }), good.motion);
-  expect(t).toMatchObject({ how: '往回收一点', open: '碰不碰还没查清，还有 1 项没查' });
+  expect(t).toMatchObject({ mark: 'unchecked', head: '没查完', why: 'x', open: '另外有一处空隙小，还有 1 项没查', spot: { t: 6.5, mark: 'low_margin' } });
   expect(t.segs[0].kind).toBe('open');
 });
 it('舵机转不到、不认识的检查没过：不碰也不能说没事', () => {
   expect(say(changed({ travel: { status: 'fail', summary: '肘要 250 度，舵机最多 180' } }), good.motion)).toMatchObject({ mark: 'fail', head: '舵机转不到', why: '肘要 250 度，舵机最多 180' });
+  expect(say(changed({ gap: { status: 'fail', summary: '不够' } }), good.motion)).toMatchObject({ mark: 'fail', why: '不够' });
   const odd = changed({});
   odd.items.push({ id: 'motion.cable', title: '线够不够长', status: 'fail', status_zh: '不通过', category_zh: null, summary: '线短了 3 mm', details: {} });
   expect(say(odd, good.motion)).toMatchObject({ mark: 'fail', head: '不行', why: '线短了 3 mm' });
@@ -67,8 +84,11 @@ it('模型不准的那一刻标出来，还是没查', () => {
 });
 it('动作改了一个数，原来的结果就不算了；改回来又算', () => {
   const m: Motion = { ...bad.motion, rows: bad.motion.rows.map((r, i) => (i === 1 ? { ...r, seconds: 5 } : r)) };
-  expect(checkedFor(m, b.motions)).toBeNull();
-  expect(checkedFor(structuredClone(bad.motion), b.motions)).toBe(bad.checked);
+  expect(checkedFor(m, b.poses, b)).toBeNull();
+  expect(checkedFor(structuredClone(bad.motion), b.poses, b)).toBe(bad.checked);
+  // 名字没变，代表的角度变了，也不算；换个写法、角度一样，还算
+  expect(checkedFor(good.motion, { ...b.poses, 歇手: { ...b.poses['歇手'], elbow: -125 } }, b)).toBeNull();
+  expect(checkedFor({ ...bad.motion, start: b.poses['举平'] }, b.poses, b)).toBe(bad.checked);
   const t = say(null, m);
   expect(t).toMatchObject({ mark: 'unchecked', head: '改过，还没查', rows: ['unchecked', 'unchecked', 'unchecked'], items: [] });
   expect(t.segs.every((s) => s.kind === 'open')).toBe(true);
