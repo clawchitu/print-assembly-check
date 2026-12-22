@@ -81,10 +81,10 @@ export interface Trying {
 export async function findAir(t: Table, n: number, clash: string[], ask: (t: Table, n: number) => Asked, check: (a: Asked) => Promise<Checked>, tell: (x: Trying) => void = () => {}): Promise<Found | null> {
   const steps = airSteps(t, n, clash);
   let no = 0;
-  // 退回来的（引擎查不了这一步）不算挡住，它自己会写没查成；连不上的照旧停下
-  const stops = async (table: Table, k: number) => {
+  // 放得进去、引擎也没退回来。连不上的照旧停下
+  const fine = async (table: Table, k: number) => {
     try {
-      return blocked(await check(ask(table, k)));
+      return !blocked(await check(ask(table, k)));
     } catch (e) {
       if (e instanceof ServiceError && e.kind === 'refused') return false;
       throw e;
@@ -102,8 +102,8 @@ export async function findAir(t: Table, n: number, clash: string[], ask: (t: Tab
         if (!clear) break;
       }
       for (const k of clear ? t.steps.map((x) => x.n).filter((x) => x > s.n && x !== n) : []) {
-        // 退开以前就放不进的，不怪退开；查过的引擎马上就回
-        clear = !(await stops(table, k)) || (await stops(t, k));
+        // 退开以前就放不进、查不成的，不怪退开；查过的引擎马上就回
+        clear = (await fine(table, k)) || !(await fine(t, k));
         if (!clear) break;
       }
       if (clear) return { step: s.n, mm };

@@ -39,3 +39,15 @@ it('没查成的原话：件号换成名字，换完还有字段名的就不写'
   expect(plainWords('超过 120 秒', name)).toBe('超过 120 秒');
   expect(plainWords('第 1 步：i9 的轴 s1 没有穿过任何孔。不穿孔的件用 place', name)).toBe('');
 });
+
+// 真引擎回的：销穿过一个好孔、一个开了槽的孔，后一个没点名
+it('认不准、没点名的孔：真的结果是未查；就算别的条目全过，也不写通过', () => {
+  const got = (real as any).vague;
+  expect(got.holes.map((h: any) => h.named)).toEqual([true, false]);
+  const three = got.report.items.filter((i: any) => /\.(holes|press|entry)$/.test(i.id));
+  expect(three.map((i: any) => i.status)).toEqual(['unchecked', 'unchecked', 'unchecked']);
+  expect(outcomeOf(got).mark).toBe('unchecked');
+  const all = { ...got, report: { ...got.report, items: got.report.items.map((i: any) => ({ ...i, status: 'pass', reason: null })) } };
+  expect(outcomeOf(all).mark).toBe('unchecked');
+  expect(outcomeOf({ ...all, holes: all.holes.map((h: any) => ({ ...h, named: true })) }).mark).toBe('pass');
+});

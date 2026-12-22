@@ -81,12 +81,12 @@ export interface CheckCardProps {
   onAsk: (at: { instance: string; feature: string } | null) => void;
 }
 
-/** 有缺口的孔：说清答什么都没用，别让人来回改 */
+/** 没法按整圆判的孔：说清答什么都没用，别让人来回改 */
 export function ByEye({ got, table, nameOf }: { got: Checked } & Pick<CheckCardProps, 'table' | 'nameOf'>) {
   const all = gapped(got).filter((k) => table.pieces.some((p) => p.id === spotIn(k).instance));
   if (!all.length) return null;
   const name = namer(table, got.holes, nameOf);
-  return <p className="as-note small">{all.map(name).join('、')}有缺口，检查程序没法按整圆判。松紧、压装、找孔这几项要你自己看实物或模型，在这里怎么改都还是未查。</p>;
+  return <p className="as-note small">检查程序没法按整圆判 {all.map(name).join('、')}。松紧、压装、找孔这几项要你自己看实物或模型，在这里怎么改都还是未查。</p>;
 }
 /** 查完了的一步，最上面一行 */
 export function Result({ got, n }: { got: Checked; n: number }) {
@@ -202,7 +202,7 @@ export function Question({ need: all, holes, table, step, nameOf, onSay, onAsk }
         <fieldset>
           <legend><b>{name}</b> 是不是要穿过 <b>{holeName(at)}</b>？图上亮着的就是它。</legend>
           <div><button className="btn" onClick={() => pass('yes')}>是，要穿过</button><button className="btn" onClick={() => pass('no')}>不穿过</button><button className="btn" onClick={() => pass('unknown')}>不知道</button></div>
-          <p className="small muted">{why(at)}没答就是未查。说了要穿过，会查挡不挡路；有缺口的孔，松紧那几项查不了，得人自己看。{later}</p>
+          <p className="small muted">{why(at)}没答就是未查。说了要穿过，会查挡不挡路；它要不是个完整的圆孔，松紧那几项查不了，得人自己看。{later}</p>
         </fieldset>
       ) : (
         <fieldset>

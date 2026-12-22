@@ -5,7 +5,7 @@ import type { State } from './checker';
 import type { Checked, Hole } from './service';
 import { dia } from './words';
 
-/** 引擎说「有缺口，没法按整圆判」的孔：改说明、重新答都消不掉，要人自己看。「件/哪个孔」 */
+/** 引擎说「没法按整圆判」的孔（有缺口的，或者不是圆柱面画的）：改说明、重新答都消不掉，要人自己看。「件/哪个孔」 */
 export function gapped(got: Checked): string[] {
   const all = got.report?.items.flatMap((i) => (i.id.endsWith('.holes') && (i.plan_step ?? i.step) === got.step ? (i.details as { holes?: { hole?: unknown; problems?: unknown }[] } | null)?.holes ?? [] : [])) ?? [];
   return all.filter((h) => Array.isArray(h.problems) && h.problems.some((p) => /没法按整圆判/.test(String(p)))).map((h) => String(h.hole).replace(/~.*/, ''));
@@ -98,8 +98,8 @@ function read(got: Checked): Outcome {
   }
   const n = Number(got.step);
   const step = model.steps.find((s) => s.n === n);
-  // 还缺东西的，查出来的都过了也不能写通过
-  const mark = worst([step?.mark ?? 'unchecked', ...(got.missing.some((m) => m.step === got.step) ? (['unchecked'] as const) : [])]);
+  // 还缺东西的、有孔等人点名的，查出来的都过了也不能写通过。引擎自己多半也报未查，这里再保一道：页面写了「没答就是未查」
+  const mark = worst([step?.mark ?? 'unchecked', ...(got.missing.some((m) => m.step === got.step) || got.holes.some((h) => h.named === false) ? (['unchecked'] as const) : [])]);
   const first = issuesOf(model, n)[0];
   return { mark, model, text: first && markOf(first) === mark && first.status === 'fail' ? failText(first) : mark === 'unchecked' && step?.checked ? '查了一部分' : MARK_LABEL[mark], guessed: got.guessed.length, waived: got.report.items.filter((i) => i.step === got.step).flatMap((i) => waivedIn(i.details)) };
 }

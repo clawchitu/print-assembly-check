@@ -4618,5 +4618,1110 @@
   "after": [
    "0"
   ]
+ },
+ "vague": {
+  "schema": "pac.check/1",
+  "key": "9207a6e81a1fcbe00eafc04555406dbadebeb1797bbed6ada49d1ecd04050918",
+  "step": "1",
+  "engine": "0.1.0+d18b5350",
+  "report": {
+   "schema": "pac.report/2",
+   "report_id": "r-074b9782b1faf58b",
+   "versions": {
+    "engine": "0.1.0",
+    "rules": 1,
+    "assembly_schema": "pac.assembly/2"
+   },
+   "fingerprints": {
+    "assembly": "a2a37197d06eb2b4e69156264abdda53f4c1eac29756a5f5f301abb7c1d07532",
+    "package": "27166cbcd366ae101fe2307b3961fd8385d3a44ff5632272bfc76ac172611d92",
+    "requirements": "cbd03bfd719b47f11355c1ff6bad9b731e51312e16a7fcd8555e494998908dba",
+    "baseline": null
+   },
+   "run": {
+    "checked_at": "2026-12-22T06:53:20+00:00",
+    "via": "serve",
+    "client": null,
+    "by": null
+   },
+   "package": {
+    "name": "拼装",
+    "folder": "package",
+    "version": null,
+    "frame": "拼装页的台面坐标",
+    "source": null
+   },
+   "step_filter": "1",
+   "inputs": {
+    "own-3": {
+     "file": "001_own-3.step",
+     "label": "bracket",
+     "kind": "printed",
+     "sha256_expected": "593d37294d752c6c3283479b72a0c9d243273a8e9e0cbdb62cb803aa174c5fdf",
+     "sha256": "593d37294d752c6c3283479b72a0c9d243273a8e9e0cbdb62cb803aa174c5fdf",
+     "usable": true,
+     "problem": null
+    },
+    "own-4": {
+     "file": "002_own-4.step",
+     "label": "pin20",
+     "kind": "standard",
+     "sha256_expected": "46a17267557a03a31aafd440684b9c436d31aa61dbff91d0c2a2c75dda6011ac",
+     "sha256": "46a17267557a03a31aafd440684b9c436d31aa61dbff91d0c2a2c75dda6011ac",
+     "usable": true,
+     "problem": null
+    }
+   },
+   "requirements": {
+    "entries": {
+     "plan": null,
+     "limits": {
+      "tight_max_clearance": 0.05,
+      "slip_max_clearance": 0.4,
+      "tight_max_interference": 0.1,
+      "self_tap_max_interference": 0.7,
+      "heat_set_max_interference": 0.4,
+      "tip_min_gap": 1.0,
+      "passage_min": 1.0,
+      "head_recess_extra": 1.5,
+      "min_gap": 1.0,
+      "gear_min_depth_coef": 2.0,
+      "gear_min_contact_ratio": 1.2,
+      "axial_float_max": 0.6
+     },
+     "steps.0": {
+      "action": "state",
+      "part": null,
+      "installed": [
+       "own-3"
+      ]
+     },
+     "steps.1": {
+      "action": "insert",
+      "part": "own-4",
+      "through": [
+       "own-3/h1"
+      ],
+      "aligned_by": [],
+      "removal_tool": null,
+      "approach_mm": 20.0,
+      "direction": [
+       0.0,
+       0.0,
+       -1.0
+      ],
+      "off_axis": {
+       "own-3/h1": 0.0
+      }
+     },
+     "before.1": {
+      "own-3": "fixed"
+     },
+     "parts.own-3": {
+      "file": "001_own-3.step",
+      "kind": "printed",
+      "spec": null,
+      "fixed": "state"
+     },
+     "parts.own-4": {
+      "file": "002_own-4.step",
+      "kind": "standard",
+      "spec": "own-4",
+      "fixed": "inserted",
+      "sha256": "46a17267557a03a31aafd440684b9c436d31aa61dbff91d0c2a2c75dda6011ac"
+     },
+     "holes.own-3/h1": {
+      "part": "own-3",
+      "fit": "slip",
+      "purpose": "",
+      "diameter": {
+       "source": "model",
+       "range": null
+      },
+      "bore": 1,
+      "reaches": [
+       1
+      ],
+      "at": null,
+      "ends": [
+       "open",
+       "open"
+      ],
+      "beyond": [
+       0.0,
+       0.0
+      ]
+     },
+     "standard_parts.own-4": {
+      "diameter": {
+       "value": 2.0,
+       "source": "model",
+       "range": null
+      },
+      "length": {
+       "value": 20.0,
+       "source": "model",
+       "range": null
+      }
+     }
+    }
+   },
+   "baseline": {
+    "status": "none",
+    "fingerprint": null,
+    "accepted_by": null,
+    "accepted_at": null,
+    "changes": []
+   },
+   "coverage": {
+    "total_steps": null,
+    "checked_steps": 1,
+    "unchecked_steps": null,
+    "text": "总步数未知（装配包里没有完整计划），查了 1 步：第 1 步",
+    "unchecked_kinds": [
+     "视线",
+     "打印后松紧"
+    ],
+    "standing_unchecked": {
+     "total": 2,
+     "by_check": {
+      "sight": 1,
+      "print_fit": 1
+     }
+    }
+   },
+   "plan": {
+    "known": false,
+    "steps": [
+     {
+      "n": null,
+      "id": "0",
+      "name": "0",
+      "desc": "",
+      "actions": [
+       "0"
+      ],
+      "checked": false,
+      "status": "unchecked",
+      "worst_category": null,
+      "counts": {
+       "pass": 0,
+       "fail": 0,
+       "unchecked": 0
+      },
+      "counts_by_category": {
+       "cannot_assemble": 0,
+       "hard_to_assemble": 0,
+       "cannot_remove": 0,
+       "low_margin": 0
+      },
+      "conclusion": "未查",
+      "reason": "只写了装完的状态，没有检查"
+     },
+     {
+      "n": null,
+      "id": "1",
+      "name": "1",
+      "desc": "",
+      "actions": [
+       "1"
+      ],
+      "checked": true,
+      "status": "unchecked",
+      "worst_category": null,
+      "counts": {
+       "pass": 3,
+       "fail": 0,
+       "unchecked": 6
+      },
+      "counts_by_category": {
+       "cannot_assemble": 0,
+       "hard_to_assemble": 0,
+       "cannot_remove": 0,
+       "low_margin": 0
+      },
+      "conclusion": "还不能下结论：pin20 孔的位置等 6 项没查",
+      "reason": null
+     }
+    ]
+   },
+   "actions": {
+    "0": {
+     "title": "0",
+     "action": "state",
+     "part": null,
+     "repeat_of": null,
+     "as_drawn": [],
+     "not_compared": {}
+    },
+    "1": {
+     "title": "1",
+     "action": "insert",
+     "part": "own-4",
+     "repeat_of": null,
+     "as_drawn": [],
+     "not_compared": {}
+    }
+   },
+   "headline": "还不能下结论：pin20 孔的位置等 6 项没查（有 4 处是猜的，没有人确认）",
+   "verdict": {
+    "checked": "unchecked",
+    "whole": "unchecked",
+    "whole_zh": "未查",
+    "why_not_pass": [
+     "有 6 条未查",
+     "总步数未知",
+     "基准未确认"
+    ],
+    "first_line": "总步数未知（装配包里没有完整计划），查了 1 步：第 1 步｜不通过 0｜未查 6（其中视线、打印后松紧 2）｜通过 3｜基准未确认，结果只供探索"
+   },
+   "overall": "unchecked",
+   "overall_zh": "未查",
+   "counts": {
+    "pass": 3,
+    "fail": 0,
+    "unchecked": 6
+   },
+   "counts_by_category": {
+    "cannot_assemble": 0,
+    "hard_to_assemble": 0,
+    "cannot_remove": 0,
+    "low_margin": 0
+   },
+   "items": [
+    {
+     "id": "1.pin",
+     "check": "pin",
+     "step": "1",
+     "plan_step": "1",
+     "title": "销的模型和说明对得上",
+     "status": "pass",
+     "status_zh": "通过",
+     "category": null,
+     "category_zh": null,
+     "summary": "模型里的销在说明写的轴线上，直径和长度也一致",
+     "reason": null,
+     "suggestions": [],
+     "unknowns": [],
+     "subject": {
+      "part": "own-4",
+      "holes": [
+       "own-3/h1"
+      ]
+     },
+     "where": null,
+     "measurements": [],
+     "limits": [],
+     "margin": null,
+     "anchors": [],
+     "images": [],
+     "depends_on": [
+      "parts.own-4",
+      "steps.1",
+      "before.1",
+      "holes.own-3/h1",
+      "standard_parts.own-4"
+     ],
+     "details": {}
+    },
+    {
+     "id": "1.holes",
+     "check": "holes",
+     "step": "1",
+     "plan_step": "1",
+     "title": "孔和说明对得上（逐段）",
+     "status": "unchecked",
+     "status_zh": "未查",
+     "category": null,
+     "category_zh": null,
+     "summary": "未查：销还穿过说明里没写的孔：bracket Ø2.20（只有 328°，认不准）。要在 through 里补上，不然配合和找孔算不全",
+     "reason": "销还穿过说明里没写的孔：bracket Ø2.20（只有 328°，认不准）。要在 through 里补上，不然配合和找孔算不全",
+     "suggestions": [],
+     "unknowns": [],
+     "subject": {
+      "part": "own-4",
+      "holes": [
+       "own-3/h1"
+      ]
+     },
+     "where": null,
+     "measurements": [],
+     "limits": [],
+     "margin": null,
+     "anchors": [],
+     "images": [],
+     "depends_on": [
+      "parts.own-3",
+      "parts.own-4",
+      "steps.1",
+      "before.1",
+      "holes.own-3/h1",
+      "standard_parts.own-4"
+     ],
+     "details": {
+      "holes": [
+       {
+        "hole": "own-3/h1",
+        "label": "bracket 的孔",
+        "found": true,
+        "diameter": 2.2,
+        "z": [
+         -5.0,
+         0.0
+        ],
+        "offset_mm": 0.0,
+        "open": true,
+        "entry_chamfer_mm": 0.0,
+        "problems": []
+       }
+      ],
+      "undeclared": [
+       {
+        "part": "own-3",
+        "diameter": 2.2,
+        "z": [
+         -16.0,
+         -11.0
+        ],
+        "offset_mm": 0.0,
+        "open": "只有 328°"
+       }
+      ]
+     }
+    },
+    {
+     "id": "1.path",
+     "check": "path",
+     "step": "1",
+     "plan_step": "1",
+     "title": "整段直插：沿销轴一路压到底",
+     "status": "pass",
+     "status_zh": "通过",
+     "category": null,
+     "category_zh": null,
+     "summary": "按模型尺寸，从入口上方 20 mm 一路压到底（说明写 20 mm），沿途和到位后都不碰（说明写了紧配合、自攻的孔壁除外）",
+     "reason": null,
+     "suggestions": [],
+     "unknowns": [],
+     "subject": {
+      "part": "own-4",
+      "holes": [
+       "own-3/h1"
+      ]
+     },
+     "where": null,
+     "measurements": [],
+     "limits": [],
+     "margin": null,
+     "anchors": [],
+     "images": [],
+     "depends_on": [
+      "parts.own-4",
+      "parts.own-3",
+      "steps.1",
+      "before.1",
+      "holes.own-3/h1",
+      "limits",
+      "standard_parts.own-4"
+     ],
+     "details": {
+      "resolution_mm": 0.005,
+      "travel_mm": 34.5,
+      "approach_mm": 20.0,
+      "sample_step_mm": 0.5,
+      "final_position_clear": true,
+      "passed_through": [],
+      "clearance_lower_mm": 0.0
+     }
+    },
+    {
+     "id": "1.fits",
+     "check": "fits",
+     "step": "1",
+     "plan_step": "1",
+     "title": "每层配合（按设计值）",
+     "status": "pass",
+     "status_zh": "通过",
+     "category": null,
+     "category_zh": null,
+     "summary": "bracket 的孔 Ø2.20 插入 5.00：滑配合（单边 +0.100～+0.100）",
+     "reason": null,
+     "suggestions": [],
+     "unknowns": [],
+     "subject": {
+      "part": "own-4",
+      "holes": [
+       "own-3/h1"
+      ]
+     },
+     "where": null,
+     "measurements": [],
+     "limits": [],
+     "margin": null,
+     "anchors": [],
+     "images": [],
+     "depends_on": [
+      "parts.own-4",
+      "parts.own-3",
+      "steps.1",
+      "before.1",
+      "holes.own-3/h1",
+      "limits",
+      "standard_parts.own-4"
+     ],
+     "details": {
+      "layers": [
+       {
+        "hole": "own-3/h1",
+        "label": "bracket 的孔",
+        "part": "own-3",
+        "diameter": 2.2,
+        "diameter_max": 2.2,
+        "hole_length_mm": 5.0,
+        "length_mm": 5.0,
+        "clearance_mm": [
+         0.2,
+         0.2
+        ],
+        "fit": "slip",
+        "fit_at_loosest": "slip",
+        "declared_fit": "slip",
+        "same_size": true,
+        "guides_mm": 2.2,
+        "entry_chamfer_mm": 0.0,
+        "allowed_offset_mm": 0.1,
+        "offset_mm": 0.0,
+        "open": true,
+        "thicker_mm": 0.0,
+        "short_mm": 5.0,
+        "measured": true,
+        "tight_parts": [],
+        "surely_tight_parts": [],
+        "reached": true,
+        "z": [
+         -5.0,
+         0.0
+        ],
+        "mouth": 0.0
+       }
+      ],
+      "pin_diameter": "2（模型）"
+     }
+    },
+    {
+     "id": "1.press",
+     "check": "press",
+     "step": "1",
+     "plan_step": "1",
+     "title": "压不压得动：一根销几处紧配合",
+     "status": "unchecked",
+     "status_zh": "未查",
+     "category": null,
+     "category_zh": null,
+     "summary": "未查：销还穿过说明里没写的孔（bracket Ø2.20（只有 328°，认不准）），紧配合可能不止这些",
+     "reason": "销还穿过说明里没写的孔（bracket Ø2.20（只有 328°，认不准）），紧配合可能不止这些",
+     "suggestions": [],
+     "unknowns": [],
+     "subject": {
+      "part": "own-4",
+      "holes": [
+       "own-3/h1"
+      ]
+     },
+     "where": null,
+     "measurements": [],
+     "limits": [],
+     "margin": null,
+     "anchors": [],
+     "images": [],
+     "depends_on": [
+      "parts.own-4",
+      "parts.own-3",
+      "steps.1",
+      "before.1",
+      "holes.own-3/h1",
+      "limits",
+      "standard_parts.own-4"
+     ],
+     "details": {
+      "tight_layers": [],
+      "maybe_tight_layers": [],
+      "tight_length_mm": 0,
+      "press_force": "未查：没有试片压入数据，不猜力气"
+     }
+    },
+    {
+     "id": "1.entry",
+     "check": "entry",
+     "step": "1",
+     "plan_step": "1",
+     "title": "找孔：每层入口容许偏多少、实际会偏多少（含导向）",
+     "status": "unchecked",
+     "status_zh": "未查",
+     "category": null,
+     "category_zh": null,
+     "summary": "未查：销还穿过说明里没写的孔（bracket Ø2.20（只有 328°，认不准）），要找的孔可能不止这些",
+     "reason": "销还穿过说明里没写的孔（bracket Ø2.20（只有 328°，认不准）），要找的孔可能不止这些",
+     "suggestions": [],
+     "unknowns": [],
+     "subject": {
+      "part": "own-4",
+      "holes": [
+       "own-3/h1"
+      ]
+     },
+     "where": null,
+     "measurements": [],
+     "limits": [],
+     "margin": null,
+     "anchors": [],
+     "images": [],
+     "depends_on": [
+      "parts.own-3",
+      "parts.own-4",
+      "steps.1",
+      "before.1",
+      "holes.own-3/h1",
+      "limits",
+      "standard_parts.own-4"
+     ],
+     "details": {
+      "layers": [
+       {
+        "hole": "own-3/h1",
+        "kind": "hand",
+        "allowed_mm": 0.1,
+        "guide_chamfer_mm": 0.0,
+        "source": "第一层：手送销对孔（看得见），不算盲装",
+        "expected_offset_mm": null,
+        "status": "pass"
+       }
+      ],
+      "pin_tip_chamfer": "模型里的销倒角是示意，不算导向"
+     }
+    },
+    {
+     "id": "1.removal",
+     "check": "removal",
+     "step": "1",
+     "plan_step": "1",
+     "title": "反向顶出：刚装完这一步时能不能把销顶出来",
+     "status": "unchecked",
+     "status_zh": "未查",
+     "category": null,
+     "category_zh": null,
+     "summary": "未查：说明里没写顶销用什么工具（tools 的直径、长度）",
+     "reason": "说明里没写顶销用什么工具（tools 的直径、长度）",
+     "suggestions": [],
+     "unknowns": [],
+     "subject": {
+      "part": "own-4",
+      "holes": [
+       "own-3/h1"
+      ]
+     },
+     "where": null,
+     "measurements": [],
+     "limits": [],
+     "margin": null,
+     "anchors": [],
+     "images": [],
+     "depends_on": [
+      "parts.own-4",
+      "parts.own-3",
+      "steps.1",
+      "before.1",
+      "holes.own-3/h1",
+      "limits",
+      "standard_parts.own-4"
+     ],
+     "details": {
+      "reason": "说明里没写顶销用什么工具（tools 的直径、长度）"
+     }
+    },
+    {
+     "id": "1.sight",
+     "check": "sight",
+     "step": "1",
+     "plan_step": "1",
+     "title": "视线：压销时看不看得见下面的孔",
+     "status": "unchecked",
+     "status_zh": "未查",
+     "category": null,
+     "category_zh": null,
+     "summary": "未查：视线本轮不做（第二轮做）",
+     "reason": "视线本轮不做（第二轮做）",
+     "suggestions": [],
+     "unknowns": [],
+     "subject": {
+      "part": "own-4",
+      "holes": [
+       "own-3/h1"
+      ]
+     },
+     "where": null,
+     "measurements": [],
+     "limits": [],
+     "margin": null,
+     "anchors": [],
+     "images": [],
+     "depends_on": [
+      "steps.1",
+      "before.1"
+     ],
+     "details": {
+      "reason": "视线本轮不做（第二轮做）"
+     }
+    },
+    {
+     "id": "1.print_fit",
+     "check": "print_fit",
+     "step": "1",
+     "plan_step": "1",
+     "title": "打印出来以后的松紧",
+     "status": "unchecked",
+     "status_zh": "未查",
+     "category": null,
+     "category_zh": null,
+     "summary": "未查：没有同机同料的试片数据，只报了设计值",
+     "reason": "没有同机同料的试片数据，只报了设计值",
+     "suggestions": [],
+     "unknowns": [],
+     "subject": {
+      "part": "own-4",
+      "holes": [
+       "own-3/h1"
+      ]
+     },
+     "where": null,
+     "measurements": [],
+     "limits": [],
+     "margin": null,
+     "anchors": [],
+     "images": [],
+     "depends_on": [
+      "parts.own-4",
+      "parts.own-3",
+      "steps.1",
+      "before.1",
+      "holes.own-3/h1",
+      "limits",
+      "standard_parts.own-4"
+     ],
+     "details": {
+      "reason": "没有同机同料的试片数据，只报了设计值"
+     }
+    }
+   ],
+   "notes": [
+    "这些是网页猜的，没有人确认：steps.0.installed、steps.1.action、steps.1.way.dir、steps.1.fits.own-3/h1"
+   ],
+   "images": [],
+   "image_problems": [],
+   "image_sha256": {}
+  },
+  "assembly": {
+   "schema": "pac.assembly/2",
+   "name": "拼装",
+   "units": "mm",
+   "frame": "拼装页的台面坐标",
+   "parts": {
+    "own-3": {
+     "file": "001_own-3.step",
+     "sha256": "593d37294d752c6c3283479b72a0c9d243273a8e9e0cbdb62cb803aa174c5fdf",
+     "kind": "printed",
+     "label": "bracket"
+    },
+    "own-4": {
+     "file": "002_own-4.step",
+     "sha256": "46a17267557a03a31aafd440684b9c436d31aa61dbff91d0c2a2c75dda6011ac",
+     "kind": "standard",
+     "label": "pin20",
+     "spec": "own-4"
+    }
+   },
+   "standard_parts": {
+    "own-4": {
+     "label": "pin20",
+     "diameter": {
+      "value": 2.0,
+      "source": "model"
+     },
+     "length": {
+      "value": 20.0,
+      "source": "model"
+     }
+    }
+   },
+   "holes": [
+    {
+     "id": "own-3/h1",
+     "part": "own-3",
+     "label": "bracket 的孔",
+     "from": [
+      0.0,
+      0.0,
+      16.0
+     ],
+     "to": [
+      0.0,
+      0.0,
+      11.0
+     ],
+     "diameter": 2.2,
+     "fit": "slip"
+    }
+   ],
+   "steps": [
+    {
+     "id": "0",
+     "action": "state",
+     "installed": [
+      "own-3"
+     ]
+    },
+    {
+     "part": "own-4",
+     "id": "1",
+     "action": "insert",
+     "axis": {
+      "point": [
+       0.0,
+       0.0,
+       16.0
+      ],
+      "dir": [
+       0.0,
+       0.0,
+       -1.0
+      ]
+     },
+     "approach_mm": 20.0,
+     "through": [
+      "own-3/h1"
+     ]
+    }
+   ],
+   "guessed": [
+    "steps.0.installed",
+    "steps.1.action",
+    "steps.1.way.dir",
+    "steps.1.fits.own-3/h1"
+   ],
+   "notes": [
+    "这些是网页猜的，没有人确认：steps.0.installed、steps.1.action、steps.1.way.dir、steps.1.fits.own-3/h1"
+   ]
+  },
+  "other_ways": [],
+  "missing": [],
+  "holes": [
+   {
+    "instance": "own-3",
+    "feature": "h1",
+    "certain": true,
+    "drawn_diameter": 2.2,
+    "fit": "slip",
+    "named": true,
+    "gap_mm": 0.2,
+    "suggest": {
+     "fit": "slip",
+     "text": "孔比轴大 0.20 mm，像是能转、能滑的"
+    },
+    "secured": true,
+    "held": false
+   },
+   {
+    "instance": "own-3",
+    "feature": "h2",
+    "certain": false,
+    "drawn_diameter": 2.2,
+    "fit": null,
+    "gap_mm": 0.2,
+    "suggest": null,
+    "named": false,
+    "secured": true,
+    "held": false
+   }
+  ],
+  "inputs": [
+   {
+    "ref": "steps.0.action",
+    "value": "state",
+    "from": "unsaid",
+    "items": [
+     "1.pin",
+     "1.holes",
+     "1.path",
+     "1.fits",
+     "1.press",
+     "1.entry",
+     "1.removal",
+     "1.sight",
+     "1.print_fit"
+    ]
+   },
+   {
+    "ref": "steps.0.installed",
+    "value": [
+     "own-3"
+    ],
+    "from": "guess",
+    "items": [
+     "1.pin",
+     "1.holes",
+     "1.path",
+     "1.fits",
+     "1.press",
+     "1.entry",
+     "1.removal",
+     "1.sight",
+     "1.print_fit"
+    ]
+   },
+   {
+    "ref": "steps.1.action",
+    "value": "insert",
+    "from": "guess",
+    "items": [
+     "1.pin",
+     "1.holes",
+     "1.path",
+     "1.fits",
+     "1.press",
+     "1.entry",
+     "1.removal",
+     "1.sight",
+     "1.print_fit"
+    ]
+   },
+   {
+    "ref": "steps.1.part",
+    "value": "own-4",
+    "from": "unsaid",
+    "items": [
+     "1.pin",
+     "1.holes",
+     "1.path",
+     "1.fits",
+     "1.press",
+     "1.entry",
+     "1.removal",
+     "1.sight",
+     "1.print_fit"
+    ]
+   },
+   {
+    "ref": "steps.1.shaft",
+    "value": "s1",
+    "from": "unsaid",
+    "items": [
+     "1.pin",
+     "1.holes",
+     "1.path",
+     "1.fits",
+     "1.press",
+     "1.entry",
+     "1.removal",
+     "1.sight",
+     "1.print_fit"
+    ]
+   },
+   {
+    "ref": "steps.1.way.dir",
+    "value": [
+     0,
+     0,
+     -1
+    ],
+    "from": "guess",
+    "items": [
+     "1.pin",
+     "1.holes",
+     "1.path",
+     "1.fits",
+     "1.press",
+     "1.entry",
+     "1.removal",
+     "1.sight",
+     "1.print_fit"
+    ]
+   },
+   {
+    "ref": "steps.1.way.approach_mm",
+    "value": 20.0,
+    "from": "default",
+    "items": [
+     "1.pin",
+     "1.holes",
+     "1.path",
+     "1.fits",
+     "1.press",
+     "1.entry",
+     "1.removal",
+     "1.sight",
+     "1.print_fit"
+    ]
+   },
+   {
+    "ref": "steps.1.fits.own-3/h1",
+    "value": "slip",
+    "from": "guess",
+    "items": [
+     "1.pin",
+     "1.holes",
+     "1.path",
+     "1.fits",
+     "1.press",
+     "1.entry",
+     "1.removal",
+     "1.print_fit"
+    ]
+   },
+   {
+    "ref": "steps.1.hold",
+    "value": [],
+    "from": "default",
+    "items": [
+     "1.pin",
+     "1.holes",
+     "1.path",
+     "1.fits",
+     "1.press",
+     "1.entry",
+     "1.removal",
+     "1.sight",
+     "1.print_fit"
+    ]
+   },
+   {
+    "ref": "instances.own-3.pose",
+    "value": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0
+    ],
+    "from": "unsaid",
+    "items": [
+     "1.holes",
+     "1.path",
+     "1.fits",
+     "1.press",
+     "1.entry",
+     "1.removal",
+     "1.print_fit"
+    ]
+   },
+   {
+    "ref": "instances.own-3.kind",
+    "value": "printed",
+    "from": "unsaid",
+    "items": [
+     "1.holes",
+     "1.path",
+     "1.fits",
+     "1.press",
+     "1.entry",
+     "1.removal",
+     "1.print_fit"
+    ]
+   },
+   {
+    "ref": "instances.own-4.pose",
+    "value": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0,
+     1.5
+    ],
+    "from": "unsaid",
+    "items": [
+     "1.pin",
+     "1.holes",
+     "1.path",
+     "1.fits",
+     "1.press",
+     "1.entry",
+     "1.removal",
+     "1.print_fit"
+    ]
+   },
+   {
+    "ref": "instances.own-4.kind",
+    "value": "standard",
+    "from": "unsaid",
+    "items": [
+     "1.pin",
+     "1.holes",
+     "1.path",
+     "1.fits",
+     "1.press",
+     "1.entry",
+     "1.removal",
+     "1.print_fit"
+    ]
+   },
+   {
+    "ref": "instances.own-4.size.diameter",
+    "value": {
+     "value": 2.0,
+     "source": "model"
+    },
+    "from": "default",
+    "items": [
+     "1.pin",
+     "1.holes",
+     "1.path",
+     "1.fits",
+     "1.press",
+     "1.entry",
+     "1.removal",
+     "1.print_fit"
+    ]
+   },
+   {
+    "ref": "instances.own-4.size.length",
+    "value": {
+     "value": 20.0,
+     "source": "model"
+    },
+    "from": "default",
+    "items": [
+     "1.pin",
+     "1.holes",
+     "1.path",
+     "1.fits",
+     "1.press",
+     "1.entry",
+     "1.removal",
+     "1.print_fit"
+    ]
+   }
+  ],
+  "guessed": [
+   "steps.0.installed",
+   "steps.1.action",
+   "steps.1.way.dir",
+   "steps.1.fits.own-3/h1"
+  ],
+  "after": [
+   "0"
+  ]
  }
 }

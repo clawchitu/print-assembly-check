@@ -61,15 +61,15 @@ it('扶着件压的步拆成 3a、3b，也认得是第 3 步', () => {
 });
 
 /** clear：这张台面到位后撞不撞 */
-function engine(clear: (at: (id: string) => number, step: string) => boolean, broken: (n: string) => boolean = () => false, slow = 0) {
+function engine(clear: (at: (id: string) => number, step: string) => boolean, broken: (n: string, at: (id: string) => number) => boolean = () => false, slow = 0) {
   const jobs = new Map<string, any>();
   vi.stubGlobal('fetch', async (url: string, init: any = {}) => {
     const reply = (x: unknown, status = 200) => new Response(JSON.stringify(x), { status });
     if (init.body) {
       const { table, step: n } = JSON.parse(init.body);
       if (url === '/api/tables') return reply({ steps: { [n ?? table.steps.at(-1).id]: { missing: [], holes: [] } } });
-      if (broken(n) && jobs.size) return reply({ error: '坏了' }, 400);
       const at = (id: string) => table.instances.find((x: any) => x.id === id).pose[11];
+      if (broken(n, at) && jobs.size) return reply({ error: '坏了' }, 400);
       if (slow) await new Promise((x) => setTimeout(x, slow));
       const ok = clear(at, n);
       const id = `j${jobs.size}`;
@@ -128,6 +128,13 @@ it('后面有一步引擎总是退回：不拖累整次试', async () => {
   const three: Table = { ...two, steps: [...two.steps, step(3, 'i9', [flush('i9', PALM, 'p9')])] };
   const { all } = bench(three);
   await until(() => expect(all).toMatchObject([{ f: { step: 1, mm: 0.2 }, n: 3 }]));
+}, 15000);
+it('退开以前查得成、一退开就被退回的步：这种也不要', async () => {
+  engine((at, n) => n !== '3' || at(LINK) > 0.15, (n, at) => n === '2' && at(LINK) > 0.05);
+  const three: Table = { ...two, steps: [...two.steps, step(3, 'i9', [flush('i9', PALM, 'p9')])] };
+  const { all, r } = bench(three);
+  await until(() => expect(r.result.current.airOf(3)).toBe('none'));
+  expect(all).toEqual([]);
 }, 15000);
 it('怎么留都撞的，照旧说装不上，写明试过；没试成的不说试过', async () => {
   const jobs = engine((_, n) => n === '1');
