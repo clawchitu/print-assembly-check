@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { spread } from '../assemble/layout';
 import { type Group, loadLibrary, servosOf } from '../assemble/library';
 import { AddMore, Start, useDrop } from '../assemble/PartsIn';
+import { WholeCheck } from '../assemble/WholeCheck';
 import { HERE, add, dot, home, placed, scale } from '../assemble/pose';
 import { type History, arrive, commit, redo, type Table, start, tableOf, undo } from '../assemble/table';
 import { type BenchPart, type Parts, useParts } from '../assemble/useParts';
@@ -213,6 +214,7 @@ function Mine({ up, list, over }: { up: Parts; list: BenchPart[]; over: boolean 
       pivots: { list: mine, onHover: (id) => id !== part && setMode({ at: 'add', part: id }), onChoose: choose, lit: spot },
       left: (
         <aside className="card as-parts mv-joints mv-pick" aria-label="零件">
+          {!joints.length && <WholeCheck />}
           <h2>会转的是哪个件</h2>
           <ul>
             {here.map((id) => (
@@ -222,6 +224,7 @@ function Mine({ up, list, over }: { up: Parts; list: BenchPart[]; over: boolean 
               </li>
             ))}
           </ul>
+          {!scattered(table) && history.past.length > 0 && scattered(history.past.at(-1)!) && <div className="as-more"><button className="btn" onClick={() => setHistory(undo)}><Icon name="undo" />放回我摆的</button></div>}
           {scattered(table) && <div className="as-more"><button className="btn solid" onClick={() => setHistory((h) => commit(h, { ...h.now, pieces: h.now.pieces.map((p) => ({ ...p, pose: HERE })) }))}>照文件里的位置摆</button></div>}
           {joints.length ? <div className="as-more"><button className="btn" onClick={() => setMode(null)}>不加了</button></div> : <AddMore up={up} />}
         </aside>
@@ -245,7 +248,7 @@ function Mine({ up, list, over }: { up: Parts; list: BenchPart[]; over: boolean 
         own={{
           now, partial: [...unsaid.map((j) => `${j.label}的转轴在哪是猜的，没人看过`), ...guessedTurn.map((j) => `${j.label}跟着转多少是猜的，请看一眼对不对`), ...(left > 0 ? [`还有 ${left} 个件没拼上，没算进去`] : [])], guess: guessed.map((j) => j.label), setting: set, pages: <PageSwitch on="move" />, undo: back, onJoint: open, onLoad: toLoad, onAsk: (ids) => { put({ ...own, lost: [...new Set([...own.lost, ...ids])], fixed: own.fixed.filter((id) => !ids.includes(id)) }); open(jointRows.at(-1)!.id); },
           act: lost.length > 0 && own.motion.rows.length > 0 ? <button className="btn" onClick={() => open(jointRows.at(-1)!.id)}>去说</button> : blank.length > 0 && own.motion.rows.length > 0 ? <button className="btn" onClick={() => open(blank[0].id)}>去说</button> : busy && asked ? <button className="link" onClick={moving.stop}>不查了</button> : now && asked ? <button className="btn" onClick={moving.again}>再查一次</button> : report && !report.complete ? <button className="btn" onClick={moving.again}>再查一次</button> : report && see ? <button className="btn" onClick={() => open(see.id)}>去看</button> : null,
-          foot: <><div className="as-more"><button className="btn" onClick={() => { setSaid(''); setMode({ at: 'add', part: null }); }}>加一个关节</button><button className="link" onClick={toLoad}>重量和电压 ›</button>{left > 0 && <p className="small muted">还有 {left} 个没拼上的，没画出来</p>}</div><AddMore up={up} /></>,
+          top: <WholeCheck />, foot: <><div className="as-more"><button className="btn" onClick={() => { setSaid(''); setMode({ at: 'add', part: null }); }}>加一个关节</button><button className="link" onClick={toLoad}>重量和电压 ›</button>{left > 0 && <p className="small muted">还有 {left} 个没拼上的，没画出来</p>}</div><AddMore up={up} /></>,
         }}
       />
       {over && <div className="as-over-all" aria-hidden="true"><p>松手就放进来</p></div>}

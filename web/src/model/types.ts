@@ -144,4 +144,6 @@ export interface Bundle {
   meshes: MeshMap;
   /** 样例表里的版本名；按编号打开的没有 */
   version?: { name: string; note?: string; fixing?: string };
+  /** 在这台电脑上查的：什么时候 */
+  here?: string;
 }

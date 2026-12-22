@@ -684,6 +684,20 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* 从装配包打开的：查的是包里写的，和台上的分开 */
+.as-whole {
+  display: grid;
+  gap: 6px;
+  flex: none;
+  padding: 0 16px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.as-parts .as-whole h2 {
+  padding: 10px 0 0;
+}
+.as-whole .btn {
+  justify-self: start;
+}
 .as-more {
   display: grid;
   gap: 8px;

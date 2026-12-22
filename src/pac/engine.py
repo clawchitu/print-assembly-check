@@ -40,12 +40,14 @@ def select_steps(pkg: Package, step: str | None):
     return pref
 
 
-def run_checks(pkg: Package, step: str | None = None, unsaid: frozenset[str] = frozenset()) -> list[Item]:
+def run_checks(pkg: Package, step: str | None = None, unsaid: frozenset[str] = frozenset(), tell=lambda action: None) -> list[Item]:
+    """`tell` hears which action is next."""
     sess = Session(pkg)
     items: list[Item] = []
     steps = select_steps(pkg, step)
     tables = [(mod.at_action(pkg, row).id, fn, row) for mod, fn, rows in ((gears, gears.check_gear, pkg.gears), (stackups, stackups.check_stackup, pkg.stackups)) for row in rows]
     for s in steps:
+        tell(s)
         if s.id in pkg.later:
             items.append(unchecked(f"{s.id}.not_yet", s.id, "这一步的写法", f"用到了本版还不会查的写法：{'、'.join(pkg.later[s.id])}", []))
         elif s.action in ("place", "join"):
@@ -107,11 +109,11 @@ def _is_report(path: Path) -> bool:
 
 
 def check_assembly(package_dir: str | Path, step: str | None = None, out_dir: str | Path | None = None,
-                   images: bool = True, *, store: bool = True, via: str = "python", client: str | None = None, by: str | None = None) -> dict:
+                   images: bool = True, *, store: bool = True, via: str = "python", client: str | None = None, by: str | None = None, tell=lambda pkg, action: None) -> dict:
     """Check an assembly package. Writes report.json, summary.md and section images to out_dir
     (default: <package>/report) and returns the report with `summary_zh` and file paths added.
     `store`: also keep it under its id on this computer ($PAC_HOME, default ~/.pac).
-    `via`, `client` and `by` only say who asked; the result does not depend on them."""
+    `via`, `client` and `by` only say who asked, `tell` hears how far it is; the result does not depend on them."""
     package_dir = _folder(package_dir)
     out = _folder(out_dir) if out_dir else package_dir / "report"
     if out_dir:
@@ -123,7 +125,7 @@ def check_assembly(package_dir: str | Path, step: str | None = None, out_dir: st
     if there and not out_dir:   # no report folder next to a package that is not there
         _prepare(out)
     pkg = load(package_dir)
-    items = run_checks(pkg, step)
+    items = run_checks(pkg, step, tell=lambda s: tell(pkg, s))
     report = build_report(pkg, items, step, run_info(via, client, by))
     drawn = []
     if images:

@@ -34,6 +34,7 @@ from .reading import ENGINE, Reader
 from .store import home, write
 from .table import PartsMissing, Table, TableError
 from .text import deeper, no_twins, one_line
+from .wholes import Lost, Wholes
 
 HOST = "127.0.0.1"
 PORT = 47612                        # the usual one: what a browser keeps for a page belongs to the port too
@@ -86,7 +87,7 @@ class Work:
         self.waiting: queue.Queue = queue.Queue()
         self.readers = [Reader() for _ in range(readers)]
         self.closed = False
-        self.checks = Checks(folder)
+        self.checks, self.wholes = Checks(folder), Wholes(folder)
         self.threads = [threading.Thread(target=self._run, args=(r,), daemon=True) for r in self.readers]
         for t in self.threads:
             t.start()
@@ -195,6 +196,7 @@ class Work:
     def close(self) -> None:
         self.closed = True
         self.checks.close()
+        self.wholes.close()
         for _ in self.threads:
             self.waiting.put(None)
         for r in self.readers:
@@ -284,7 +286,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/state":
             return self._send(200, {"engine": ENGINE, "part_schema": PART, "features_schema": FEATURES, "max_bytes": MAX_BYTES, "moved": self.server.moved})
         if m := re.fullmatch(r"/api/jobs/([0-9a-f]{16})", path):
-            if job := work.job(m[1]) or work.checks.job(m[1]):
+            if job := work.job(m[1]) or work.checks.job(m[1]) or work.wholes.job(m[1]):
                 return self._send(200, job)
         if (m := re.fullmatch(r"/api/checks/([0-9a-f]{64})", path)) and (found := work.checks.result(m[1])):
             return self._send(200, found)
@@ -292,6 +294,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, found)
         if (m := re.fullmatch(r"/api/packages/([0-9a-f]{64})\.zip", path)) and (data := work.checks.zip(m[1])):
             return self._send(200, data, "application/zip")
+        if (m := re.fullmatch(r"/api/assemblies/([0-9a-f]{64})", path)) and (found := work.wholes.about(m[1])):
+            return self._send(200, found)
+        if (m := re.fullmatch(r"/api/reports/(r-[0-9a-f]{16})", path)) and (found := work.wholes.report(m[1])):
+            return self._send(200, found)
         if m := re.fullmatch(r"/api/parts/([0-9a-f]{64})(/mesh\.glb)?", path):
             if part := work.part(m[1]):
                 if not m[2]:
@@ -349,14 +355,30 @@ class Handler(BaseHTTPRequestHandler):
             raise Refused(400, "bench 要是一个对象，files 要是零件指纹的列表")
         self._send(200, self.server.work.bundle(said["bench"], files), "application/zip")
 
+    def _assembly(self) -> None:
+        said = self._json({"assembly", "agreed"}, "assembly")
+        assembly, agreed = said["assembly"], said.get("agreed")
+        if not isinstance(assembly, str) or not (agreed is None or isinstance(agreed, str)):
+            raise Refused(400, "assembly 要是 assembly.json 的原文，agreed 要是确认记录的原文")
+        try:
+            self._send(200, self.server.work.wholes.add(assembly, agreed))
+        except Lost as exc:
+            raise Refused(409, str(exc), parts=exc.files) from exc
+        except ValueError as exc:
+            raise Refused(400, str(exc)) from exc
+
     def _post(self, url) -> None:
         work = self.server.work
         if url.path == "/api/benches":
             return self._bench()
+        if url.path == "/api/assemblies":
+            return self._assembly()
+        if (m := re.fullmatch(r"/api/assemblies/([0-9a-f]{64})/check", url.path)) and (job := work.wholes.ask(m[1])):
+            return self._send(202, job)
         if url.path in ("/api/checks", "/api/packages", "/api/tables", "/api/motions"):
             return self._ask(url)
         if m := re.fullmatch(r"/api/jobs/([0-9a-f]{16})/cancel", url.path):
-            if job := work.checks.cancel(m[1]):
+            if job := work.checks.cancel(m[1]) or work.wholes.cancel(m[1]):
                 return self._send(200, job)
         if (m := re.fullmatch(r"/api/samples/([a-z0-9_]{1,40})", url.path)) and (sample := work.sample(m[1])):
             return self._send(202, sample)

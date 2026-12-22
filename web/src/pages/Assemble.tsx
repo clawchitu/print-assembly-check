@@ -2,6 +2,7 @@
 // 从 pac serve 给的地址打开才能放自己的零件、随便摆都查得了；网站上打开只有样例零件，照着拼的几步有事先查好的结果（kept.ts），别的摆法是没查。
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 import { AlignPanel } from '../assemble/AlignPanel';
+import { WholeCheck } from '../assemble/WholeCheck';
 import { Busy, whyNot } from '../assemble/CheckCard';
 import type { State } from '../assemble/checker';
 import { Stage, type StageProps } from '../assemble/Stage';
@@ -398,6 +399,7 @@ function Bench({ list, all: every, up, over, wants }: { list: BenchPart[]; all: 
       </header>
 
       <aside className="card as-parts" aria-label="零件">
+        {up && <WholeCheck />}
         <h2>零件</h2>
         <ul ref={list1}>
           {shownParts.map((p) => {

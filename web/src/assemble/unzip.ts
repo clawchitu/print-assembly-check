@@ -2,6 +2,12 @@
 /** 一个文件最多解这么大：写错了大小的、坏心的 zip 不让它撑满内存 */
 const MOST = 500 * 1024 * 1024;
 
+/** 文件原来在哪个文件夹：File 自己只记得名字 */
+const where = new WeakMap<File, string>();
+export const placed = (f: File, path: string): File => { where.set(f, path.replace(/^\/|\/?[^/]*$/g, '')); return f; };
+/** 不知道是 undefined；最外面是空的 */
+export const folderOf = (f: File): string | undefined => where.get(f);
+
 export async function unzip(f: File): Promise<File[]> {
   const buf = await f.arrayBuffer();
   const v = new DataView(buf);
@@ -37,7 +43,7 @@ export async function unzip(f: File): Promise<File[]> {
       }
       data = parts;
     }
-    const file = new File(data, path.split('/').pop()!);
+    const file = placed(new File(data, path.split('/').pop()!), path);
     if (file.size !== whole) throw bad;
     out.push(file);
   }

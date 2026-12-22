@@ -66,6 +66,8 @@ export interface MoveTableProps {
     onAsk: (parts: string[]) => void;
     /** 去填重量和电压 */
     onLoad: () => void;
+    /** 左栏最上面 */
+    top: ReactNode;
     foot: ReactNode;
     undo: ReactNode;
     setting: Setting | null;
@@ -315,6 +317,7 @@ export function MoveTable({ data, motion, onChange, checked, onOwn, own: mine }:
       {header}
 
       <aside className="card as-parts mv-joints" aria-label="关节">
+        {mine?.top}
         <h2>关节</h2>
         <ul>
           {own.map((j) => {

@@ -9,6 +9,7 @@ import type { Book } from './package';
 import type { Pose } from './pose';
 import { ServiceError, bundle, keyNow, readLibrary, readPart } from './service';
 import { type History, type Step, start } from './table';
+import type { Pack as Whole } from './whole';
 import { matesThere, usable } from './valid';
 import { type BenchPart, OWN, loadMesh, stopComing } from './useParts';
 
@@ -21,6 +22,8 @@ export interface Saved {
   steps: Step[];
   book?: Book;
   own: Own | null;
+  /** 从哪个装配包打开的 */
+  whole?: Whole;
 }
 function pack(): Saved | null {
   const parts = keptNow<BenchPart[]>('parts') ?? [];
@@ -34,7 +37,7 @@ function pack(): Saved | null {
     schema: 'pac.bench/1', count: keptNow<{ current: number }>('count')?.current ?? 0,
     parts: parts.filter((p) => !gone(p.id)).map(({ id, name, kind, features, library, extra }) => ({ id, name, kind, sha256: features.sha256, ...(library && { library }), ...(extra && { extra }) })),
     pieces: (now?.pieces ?? []).map((p) => ({ id: p.id, pose: now!.held?.id === p.id ? now!.held.before : p.pose })),
-    steps: now?.steps ?? [], ...(now?.book && { book: now.book }), own: own ?? null,
+    steps: now?.steps ?? [], ...(now?.book && { book: now.book }), own: own ?? null, ...(keptNow<Whole | null>('whole') && { whole: keptNow<Whole>('whole') }),
   };
 }
 
@@ -98,7 +101,7 @@ export function forgetSaved() {
 export function clearBench() {
   forgetSaved();
   stopComing();
-  keepAll({ parts: [], coming: [], swap: null, table: undefined, own: undefined, [VIEW_KEY]: undefined });
+  keepAll({ parts: [], coming: [], swap: null, table: undefined, own: undefined, whole: undefined, [VIEW_KEY]: undefined });
 }
 
 /** 检查程序那边没有了的零件，按人看见的名字 */
@@ -145,7 +148,7 @@ export async function unpack(s: Saved): Promise<Kept> {
   const parts = got.map((g) => (g as PromiseFulfilledResult<BenchPart>).value);
   const found = (id: string) => parts.find((p) => p.id === id)!.features;
   if (!matesThere(s.steps, found)) throw new BadBench();
-  const all: Kept = { count: { current: s.count }, parts };
+  const all: Kept = { count: { current: s.count }, parts, ...(s.whole && { whole: s.whole }) };
   if (s.pieces.length) all.table = start({ pieces: s.pieces.map((p) => ({ ...p, features: found(p.id) })), held: null, steps: s.steps, ...(s.book && { book: s.book }) });
   if (s.own) all.own = start(asked(s.own, s.pieces.map((p) => p.id)));
   return all;

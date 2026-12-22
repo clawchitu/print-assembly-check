@@ -5,6 +5,7 @@ import type { Features } from './features';
 import { keptCheck, keptLook } from './kept';
 import type { AskedMove } from '../move/own';
 import type { MotionReport } from '../move/result';
+import type { About, Told, WholeJob } from './whole';
 
 const KEY = 'pac.key';
 /** 只有它自己端出来的页面才认口令：别的网站上的，拿了也不能往外发 */
@@ -192,7 +193,17 @@ export async function readLibrary({ id, sha256 }: { id: string; sha256: string }
   }), new AbortController().signal);
   if (job.sha256 !== sha256) throw old;
 }
+/** 自己传的零件，模型的名字前面带这个，后面是指纹 */
+export const OWN = 'own:';
 export const partMesh = async (sha256: string) => (await ask(`/api/parts/${sha256}/mesh.glb`)).arrayBuffer();
+
+/** 记下一个装配包的原文，零件要先传过。只记，不查 */
+export const addWhole = (assembly: string, agreed?: string) => post<About>('/api/assemblies', { assembly, ...(agreed !== undefined && { agreed }) });
+export const wholeOf = (key: string, signal: AbortSignal) => call<About>(`/api/assemblies/${key}`, { signal });
+export const startWhole = (key: string) => post<WholeJob>(`/api/assemblies/${key}/check`);
+export const wholeJob = (id: string, signal: AbortSignal) => call<WholeJob>(`/api/jobs/${id}`, { signal });
+export const stopWhole = (id: string) => post<WholeJob>(`/api/jobs/${id}/cancel`);
+export const wholeReport = (id: string, signal: AbortSignal) => call<Told>(`/api/reports/${id}`, { signal });
 
 /** 马上就回，用来先知道该问什么 */
 export async function look(asked: Asked, signal: AbortSignal): Promise<Look> {
