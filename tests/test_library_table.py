@@ -104,10 +104,29 @@ def test_what_is_guessed_of_a_hole_is_not_what_the_sizes_say_is_wrong(server, la
     t = copy.deepcopy(laid)
     t["steps"][2]["fits"] = {k: v for k, v in t["steps"][2]["fits"].items() if k.startswith("base/")}
     cover = next(h for h in said(server, {"table": t}, "/api/tables", status=200)["steps"]["3"]["holes"] if h["instance"] == "cover")
-    assert cover["gap_mm"] == pytest.approx(0.4) and cover["suggest"] == {"fit": "loose", "text": "孔比轴大 0.47 mm，像是只让它穿过去的"}
+    assert cover["gap_mm"] == pytest.approx(0.4) and cover["suggest"] == {"fit": "loose", "text": "孔比轴大 0.42–0.53 mm，像是只让它穿过去的"}
     t["steps"][2]["fits"][f"cover/{cover['feature']}"] = "loose"
     assert {i["id"]: i["status"] for i in result(server, t, "3")["report"]["items"]}["3.fits"] == "pass"
 
+
+
+@pytest.mark.parametrize("hole, fit", [
+    ({"value": 3.3, "source": "model"}, None),                                                 # 0.32 to 0.43 wider: slides or goes through
+    ({"value": 3.2, "source": "model"}, "slip"), ({"value": 3.4, "source": "model"}, "loose"),
+    ({"value": 3.2, "range": [3.0, 3.25], "source": "measured"}, None),                        # the hole may be tighter than it is drawn
+    ({"value": 3.4, "range": [3.3, 3.5], "source": "measured"}, None),
+])
+def test_nobody_guesses_where_the_two_ends_are_not_one_fit(hole, fit):
+    t = Table.__new__(Table)
+    t.raw, t._said_size = {}, lambda *_: {"value": 3.0, "range": [2.874, 2.98], "source": "drawing"}
+    got = t._gap("screw", {"d": 3.0}, {"size": hole, "ref": "cover/h1"})["suggest"]
+    assert (got and got["fit"]) == fit
+
+
+def test_a_gap_of_just_the_limit_is_on_the_tight_side():
+    t = Table.__new__(Table)
+    t.raw, t._said_size = {}, lambda *_: None
+    assert t._gap("pin", {"d": 1.5}, {"size": {"value": 1.55, "source": "model"}, "ref": "a/h1"})["suggest"] is None
 
 def test_one_more_on_the_table_leaves_the_answers_as_they_are(server, laid):  # noqa: F811
     keys = lambda t: {k: v["key"] for k, v in said(server, {"table": t}, "/api/tables", status=200)["steps"].items()}  # noqa: E731

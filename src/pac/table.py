@@ -211,7 +211,7 @@ class Table:
                 raise TableError(f"{where} 的 size 和 spec 只能写一个")
             bought = Table._library(r, where) if "library" in r else {}
             if not bought and (it := next((i for i in items().values() if i.sha256 == r["file"] and i.model != "exact"), None)):
-                raise TableError(f"{where} 的文件是库里的 {it.label}，画得是示意：写上 library: \"{it.id}\"，它没量过，写上编号才会照未查报")
+                raise TableError(f"{where} 的文件是库里的 {it.label}，画的是示意：写上 library: \"{it.id}\"，它没量过，写上编号才会照未查报")
             for h in r.get("holes") or []:
                 _known(_obj(h, f"{where} 的 holes"), {"id", "from", "to", "diameter", "fit", "label"}, f"{where} 的 holes")
                 if not isinstance(h.get("id"), str) or not REF.fullmatch(f"{r['id']}/{h['id']}"):
@@ -446,9 +446,10 @@ class Table:
             return "loose" if gap > rules["slip_max_clearance"] else None
 
         # as tight and as wide as they may be: where that is not one fit, one of the two would be said to be wrong
-        near, far = hole.lo - pin.hi, hole.hi - pin.lo
+        near, far = round(hole.lo - pin.hi, 6), round(hole.hi - pin.lo, 6)
         fit = meant(near) if meant(near) == meant(far) else None
-        size = f"{abs(near + far) / 2:.2f} mm"
+        least, most = sorted(f"{abs(g):.2f}" for g in (near, far))
+        size = f"{least} mm" if least == most else f"{least}–{most} mm"
         why = {"tight": f"孔比轴小 {size}，像是压紧的", "slip": f"孔比轴大 {size}，像是能转、能滑的", "loose": f"孔比轴大 {size}，像是只让它穿过去的"}
         return {"gap_mm": round(gap, 4) + 0.0, "suggest": {"fit": fit, "text": why[fit]} if fit else None}
 
