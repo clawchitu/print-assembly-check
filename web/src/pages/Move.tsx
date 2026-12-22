@@ -1,5 +1,6 @@
 // 动起来：自己的零件要从 pac serve 给的地址打开，松手就查；别处打开的是样例手臂，结果是事先查好的。
 import { useEffect, useState } from 'react';
+import { Reopen } from '../assemble/Reopen';
 import { keyNow } from '../assemble/service';
 import { MoveTable } from '../move/MoveTable';
 import { OwnMove } from '../move/OwnMove';
@@ -21,7 +22,7 @@ export function Move() {
       document.title = '装配台';
     };
   }, []);
-  return own && !narrow && !sample ? <OwnMove onSample={() => setSample(true)} /> : <SampleMove onOwn={own && !narrow ? () => setSample(false) : undefined} />;
+  return own && !narrow && !sample ? <Reopen><OwnMove onSample={() => setSample(true)} /></Reopen> : <SampleMove onOwn={own && !narrow ? () => setSample(false) : undefined} />;
 }
 
 function SampleMove({ onOwn }: { onOwn?: () => void }) {

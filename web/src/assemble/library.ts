@@ -13,7 +13,7 @@ export interface Size {
 }
 /** 舵机的数，写法和装配包里的一样，照抄着交给引擎 */
 interface Figure { value: number; source: string; range?: [number, number]; note?: string }
-export interface Servo { travel_deg?: Figure; speed_dps?: Record<string, Figure> }
+export interface Servo { travel_deg?: Figure; stall_kgcm?: Record<string, Figure>; speed_dps?: Record<string, Figure> }
 export interface Item {
   id: string;
   label: string;

@@ -28,6 +28,8 @@ export interface Motion {
   name: string;
   start?: string | Angles;
   rows: Row[];
+  /** 手上拿多重、拿在哪个件上：照文件里写的交 */
+  load?: { grams: unknown; on?: string; at?: Vec3; [k: string]: unknown };
 }
 
 /** 人能动的：自己不跟着别人转的 */

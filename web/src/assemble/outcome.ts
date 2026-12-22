@@ -88,7 +88,7 @@ function humanly({ report, assembly, holes }: Checked): Pick<Checked, 'report' |
 }
 
 /** 还缺东西的、有孔等人点名的，查出来的都过了也不能写通过。引擎自己多半也报未查，这里再保一道：页面写了「没答就是未查」 */
-export const lacks = (got: Checked) => got.missing.some((m) => m.step === got.step) || got.holes.some((h) => h.named === false);
+export const lacks = (got: Checked) => got.missing.some((m) => m.step === got.step) || got.holes.some((h) => h.named === false) || !!got.skipped?.length;
 const NONE: Outcome = { mark: 'unchecked', model: null, text: MARK_LABEL.unchecked, open: true, guessed: 0, waived: [] };
 function read(got: Checked): Outcome {
   if (!got.report || !got.assembly) return NONE;

@@ -1,8 +1,10 @@
 // 台上有哪些零件：样例的，或者自己传给这台电脑上的检查程序的。
-import { useKept } from '../ui/useKept';
+import { VIEW_KEY, keepAll, keptNow, useKept } from '../ui/useKept';
 import { type PartGeometry, loadPart } from '../three/loader';
 import { loadParts, meshUrl } from '../pages/source';
+import type { Extra } from './ask';
 import type { Features } from './features';
+import { type Found, PackError, benchOf, filesFor, findPackage } from './package';
 import type { Vec3 } from '../model/types';
 import { type Item, LIBRARY } from './library';
 import { ServiceError, keyNow, partMesh, readLibrary, sendPart } from './service';
@@ -17,10 +19,12 @@ export interface BenchPart {
   sample?: boolean;
   /** 标准件库里的编号：尺寸和准不准都由库说 */
   library?: string;
+  /** 装配包里写的，照抄着交给引擎 */
+  extra?: Extra;
   /** 人拖过来放在哪：件的正中间。没有就自己找空处 */
   at?: Vec3;
 }
-const OWN = 'own:';
+export const OWN = 'own:';
 export const loadMesh = (mesh: string): Promise<PartGeometry> => (mesh.startsWith(OWN) ? loadPart(mesh, () => partMesh(mesh.slice(OWN.length))) : loadPart(mesh.startsWith(LIBRARY) ? import.meta.env.BASE_URL + mesh : meshUrl(mesh)));
 
 /** 正在传、正在读的，和用不了的。读好的不在这里，在台上 */
@@ -34,6 +38,8 @@ export interface Parts {
   list: BenchPart[];
   coming: Coming[];
   add: (files: File[]) => void;
+  /** 要打开一个装配包，可台上有东西：等人说换不换 */
+  swap: { name: string; yes: () => void; no: () => void } | null;
   /** 拖进来的里面一个 STEP 都没有 */
   none: () => void;
   addSamples: () => void;
@@ -50,6 +56,8 @@ export interface Parts {
 /** 一次传几个 */
 const LANES = 4;
 const KINDS = /\.(step|stp)$/i;
+/** 文件夹里只看这几种 */
+const INSIDE = /\.(step|stp|json)$/i;
 /** 细长、没有孔、车出来的小件多半是销、螺丝，别的先当打印的（盖子也是圆的，可是不细长）。只影响建议里说不说改模型 */
 export function guessKind({ features, lines, box: { min, max } }: Features): 'standard' | 'printed' {
   const [long, wide] = max.map((v, i) => v - min[i]).sort((a, b) => b - a);
@@ -65,6 +73,10 @@ export function freshName(name: string, taken: string[]): string {
   for (let n = 2; ; n++) if (!taken.includes(`${root}（第 ${n} 个）`)) return `${root}（第 ${n} 个）`;
 }
 
+/** 还在传、还在读的都不要了，传完也不上台 */
+let era = new AbortController();
+export const stopComing = () => { era.abort(); era = new AbortController(); };
+
 export function useParts(): Parts {
   const [list, setList] = useKept<BenchPart[]>('parts', []);
   const [coming, setComing] = useKept<Coming[]>('coming', []);
@@ -75,7 +87,67 @@ export function useParts(): Parts {
     const ids = some.map(() => `own-${++count.current}`);
     setList((l) => some.reduce((all, p, i) => [...all, { ...p, id: ids[i], name: freshName(p.name, all.map((x) => x.name)) }], l));
   };
+  const [swap, setSwap] = useKept<Parts['swap']>('swap', null);
+  /** 读一批 STEP，几个一起读。有一个用不了就停 */
+  const readAll = async (files: File[], cut: AbortSignal, tell: (done: number) => void) => {
+    const [left, got, stop] = [[...files], new Map<File, { features: Features; mesh: string }>(), new AbortController()];
+    cut.addEventListener('abort', () => stop.abort());
+    await Promise.all(Array.from({ length: LANES }, async () => {
+      for (let f = left.shift(); f; f = left.shift()) {
+        try {
+          const { sha256, features } = await sendPart(f, stop.signal, () => {});
+          await loadMesh(OWN + sha256);
+          got.set(f, { features, mesh: OWN + sha256 });
+        } catch (e) {
+          stop.abort();
+          throw new PackError(`${f.name} ${why(e)}`);
+        }
+        tell(got.size);
+      }
+    }));
+    return got;
+  };
+  /** 打开一个装配包：都读好了才换，读坏一个台上还是原来的 */
+  const openPack = async ({ pack, motion, odd }: Found, files: File[]) => {
+    const key = ++count.current;
+    const cut = era.signal;
+    const was = keptNow<BenchPart[]>('parts');
+    const name = pack.name || '装配包';
+    const say = (now: Partial<Coming>) => setComing((c) => c.map((x) => (x.key === key ? { ...x, ...now } : x)));
+    setComing((c) => [...c, { key, name, at: 'running', why: '' }]);
+    try {
+      const all = await filesFor(pack, files);
+      const uniq = [...new Set(all.map((x) => x.file))];
+      const got = await readAll(uniq, cut, (n) => say({ name: `${name}（${n} / ${uniq.length}）` }));
+      if (cut.aborted) return;
+      const go = () => {
+        setSwap(null);
+        const rest = odd.map((o) => ({ key: ++count.current, at: 'bad' as const, ...o }));
+        keepAll({ table: undefined, own: undefined, ...benchOf(pack, motion, all.map(({ id, file }) => ({ id, ...got.get(file)! })), count.current), coming: [...(keptNow<Coming[]>('coming') ?? []).filter((c) => c.key !== key && c.at !== 'bad'), ...rest], [VIEW_KEY]: undefined, round: key });
+      };
+      // 读的时候人又放了别的：先问，不悄悄换掉
+      const now = keptNow<BenchPart[]>('parts');
+      if (now === was || !now?.length) return go();
+      setComing((c) => c.filter((x) => x.key !== key));
+      setSwap({ name, yes: go, no: () => setSwap(null) });
+    } catch (e) {
+      if (cut.aborted) return;
+      say({ name, at: 'bad', why: e instanceof PackError ? e.message : why(e) });
+    }
+  };
   const add = async (files: File[]) => {
+    let found: Found | null;
+    try {
+      // 平常的 STEP 不用等，马上就列出来
+      found = files.some((f) => /\.json$/i.test(f.name)) ? await findPackage(files) : null;
+    } catch (e) {
+      return setComing((c) => [...c, { key: ++count.current, name: '装配包', at: 'bad', why: (e as Error).message }]);
+    }
+    if (found) {
+      const go = () => { setSwap(null); void openPack(found, files); };
+      return keptNow<BenchPart[]>('parts')?.length ? setSwap({ name: found.pack.name || '装配包', yes: go, no: () => setSwap(null) }) : go();
+    }
+    files = files.filter((f) => !/\.json$/i.test(f.name) || files.length === 1);
     const rows = files.map((file) => ({ file, key: ++count.current }));
     if (!rows.length) return;
     const mark = (key: number, now: Partial<Coming>) => setComing((c) => c.map((x) => (x.key === key ? { ...x, ...now } : x)));
@@ -83,7 +155,7 @@ export function useParts(): Parts {
     const good = rows.filter((r) => KINDS.test(r.file.name));
     const got = new Map<number, Omit<BenchPart, 'id'>>();
     const left = [...good];
-    const stop = new AbortController().signal;
+    const stop = era.signal;
     await Promise.all(Array.from({ length: LANES }, async () => {
       for (let r = left.shift(); r; r = left.shift()) {
         const { key, file } = r;
@@ -99,6 +171,7 @@ export function useParts(): Parts {
         }
       }
     }));
+    if (stop.aborted) return;
     // 一批读完一起摆，不然边读边挪
     setComing((c) => c.filter((x) => !got.has(x.key)));
     put(good.flatMap((r) => got.get(r.key) ?? []));
@@ -106,20 +179,23 @@ export function useParts(): Parts {
   /** 自己电脑上的：先叫检查程序也把它读好，不然查的时候它不认得 */
   const addLibrary = async (item: Item, at?: Vec3) => {
     const key = ++count.current;
+    const cut = era.signal;
     try {
       if (keyNow() !== null) {
         setComing((c) => [...c, { key, name: item.label, at: 'running', why: '' }]);
         await readLibrary(item);
       }
       await loadMesh(LIBRARY + item.mesh);
+      if (cut.aborted) return;
       setComing((c) => c.filter((x) => x.key !== key));
       put([{ name: item.label, kind: item.kind, features: item.features, mesh: LIBRARY + item.mesh, library: item.id, at }]);
     } catch (e) {
+      if (cut.aborted) return;
       setComing((c) => [...c.filter((x) => x.key !== key), { key, name: item.label, at: 'bad', why: why(e) }]);
     }
   };
   return {
-    list, coming, failed,
+    list, coming, failed, swap,
     add: (files) => void add(files),
     addLibrary: (item, at) => void addLibrary(item, at),
     none: () => setComing((c) => [...c, { key: ++count.current, name: '拖进来的文件夹', at: 'bad', why: '里面没找到 STEP 文件' }]),
@@ -143,7 +219,7 @@ export async function filesOf(data: DataTransfer): Promise<File[]> {
   const open = async (e: FileSystemEntry, inside: boolean): Promise<File[]> => {
     if (e.isFile) {
       const f = await new Promise<File>((ok, no) => (e as FileSystemFileEntry).file(ok, no));
-      return inside && !KINDS.test(f.name) ? [] : [f];
+      return inside && !INSIDE.test(f.name) ? [] : [f];
     }
     const reader = (e as FileSystemDirectoryEntry).createReader();
     const all: FileSystemEntry[] = [];

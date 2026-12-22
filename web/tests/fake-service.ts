@@ -20,6 +20,8 @@ export interface FakeOptions {
   /** 查一段动作，回什么报告 */
   move?: (asked: any) => unknown;
   /** 传上来的文件叫什么 → 读出来是什么；字符串是用不了的原因 */
+  /** 这几个文件还没读完 */
+  reading?: string[];
   files?: Record<string, { sha256: string; features: unknown; mesh: Uint8Array } | string>;
 }
 export class FakeService {
@@ -48,10 +50,11 @@ export class FakeService {
       this.#files.set(id, decodeURIComponent(url.split('=')[1]));
       return { status: 202, body: { id, status: 'queued' } };
     }
-    if (this.#files.has(url.slice('/api/jobs/'.length))) return { status: 200, body: { id: url.slice(10), status: 'done', sha256: this.#shaOf(this.#files.get(url.slice(10))!) } };
+    if (this.#files.has(url.slice('/api/jobs/'.length))) return { status: 200, body: { id: url.slice(10), status: this.o.reading?.includes(this.#files.get(url.slice(10))!) ? 'running' : 'done', sha256: this.#shaOf(this.#files.get(url.slice(10))!) } };
     const part = /^\/api\/parts\/([0-9a-f]+)(\/mesh\.glb)?$/.exec(url);
     if (part) {
-      const [, f] = Object.entries(this.o.files ?? {}).find(([name]) => this.#shaOf(name) === part[1])!;
+      const [, f] = Object.entries(this.o.files ?? {}).find(([name]) => this.#shaOf(name) === part[1]) ?? [];
+      if (!f) return { status: 404, body: { error: '没有这个' } };
       if (typeof f === 'string') return { status: 200, body: { schema: 'pac.part/1', sha256: part[1], usable: false, problem: f, features: null, mesh: null } };
       return { status: 200, body: part[2] ? f.mesh : { schema: 'pac.part/1', sha256: part[1], usable: true, problem: null, features: f.features, mesh: {} } };
     }

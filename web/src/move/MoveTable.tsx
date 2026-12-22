@@ -51,6 +51,8 @@ export interface MoveTableProps {
     now: Now | null;
     /** 查的时候少算了什么，一句一行；有就不给绿勾 */
     partial: string[];
+    /** 跟着转的件还是猜的那几个关节；有就不给绿勾 */
+    guess: string[];
     act: ReactNode;
     /** 头里右边的「拼装｜动起来」 */
     pages: ReactNode;
@@ -92,7 +94,7 @@ export function MoveTable({ data, motion, onChange, checked, onOwn, own: mine }:
     if (fresh !== null && fresh >= motion.rows.length) setFresh(null);
   }, [motion.rows.length]);
   const total = secondsOf(legs);
-  const told = useMemo(() => tell(motion, legs, data, checked, mine?.now, mine?.partial), [motion, legs, data, checked, mine?.now?.word, mine?.now?.why, mine?.partial.join()]);
+  const told = useMemo(() => tell(motion, legs, data, checked, mine?.now, mine?.partial, mine?.guess), [motion, legs, data, checked, mine?.now?.word, mine?.now?.why, mine?.partial.join(), mine?.guess.join()]);
   const { hit } = told;
   /** 一行都没有的，停在开始的姿势 */
   const start = useMemo(() => legsOf(joints, data.poses, { start: motion.start, rows: [{ to: {} }] })[0].to, [joints, data.poses, motion.start]);

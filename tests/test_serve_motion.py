@@ -121,6 +121,29 @@ def test_the_steps_do_not_ask_about_joints(server, table):
     assert steps[0] == steps[1]
 
 
+def test_weights_volts_and_wires_reach_the_engine(server, table):
+    """An arm of 100 g whose middle is 20 mm from its axis, on its side: 0.2 kg·cm, and at most 0.4."""
+    grams, spec = {"value": 100, "source": "measured"}, {"stall_kgcm": {"6": {"value": 9, "source": "measured"}}}
+    foot, arm = table["instances"]
+    t = table | {"joints": [table["joints"][0] | {"servo": "s"}], "standard_parts": {"s": spec}, "up": [0, 1, 0], "volts": 6,
+                 "instances": [foot, arm | {"mass_g": grams}],
+                 "wires": [{"id": "w", "label": "线", "length": {"value": 50, "source": "measured"}, "mass_g": {"value": 0.001, "source": "measured"},
+                            "points": [{"on": "foot", "at": [0, 0, 20]}, {"on": "arm", "at": [30, 0, 20]}]}]}
+    empty = go(0) | {"load": {"grams": 0}}
+    report = look(server, t, empty)
+    held = item(report, "torque.turn")
+    assert held["status"] == "pass" and held["details"]["volts"] == "6" and held["details"]["needs_kgcm"] == pytest.approx(0.2, abs=0.01), held
+    assert item(report, "wire.w")["status"] == "pass"
+
+    def key(t):
+        return said(server, {"table": t, "motion": empty}, "/api/motions")["key"]
+    for change in ({"up": [1, 0, 0]}, {"volts": 7.4}, {"wires": []}, {"instances": [foot, arm | {"density_gcm3": grams}]}):
+        assert key(t | change) != key(t)
+    # taking them away does not make a step another question
+    steps = [said(server, {"table": x}, "/api/tables", 200)["steps"]["2"]["key"] for x in (t, {k: v for k, v in t.items() if k not in ("up", "volts", "wires")} | {"instances": [foot, arm]})]
+    assert steps[0] == steps[1]
+
+
 def test_a_newer_question_ends_the_older_one_and_a_known_one_is_there_at_once(server, table):
     look(server, table, go(30))
     assert said(server, {"table": table, "motion": go(30)}, "/api/motions")["status"] == "done"

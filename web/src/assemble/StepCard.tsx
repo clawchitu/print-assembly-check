@@ -176,7 +176,7 @@ export function StepCard({ link, state, out, onAgain, onUndo, air = null, onTabl
     const stuck = !g.lead.length && got.other_ways?.length ? o.model?.issues.find((i) => i.step === step.n && i.check === 'path' && i.status === 'unchecked') : undefined;
     return (
       <GistCard
-        {...g} {...shared} doubts={doubtsOf(o)} ask={ask}
+        {...g} {...shared} doubts={doubtsOf(o)} ask={ask} bad={got.skipped?.map((text) => ({ mark: 'unchecked', text }))}
         {...(need === 'ask' && g.mark === 'unchecked' && { word: '等你答一个问题', why: '', open: g.open && `${g.open}，有的等你答` })}
         {...(stuck && { word: '没查完', why: first(stuck.reason), how: { text: '换成走得通的方向，再查一次', tried: '' } })}
         {...(leadMargin && g.how && actionOf(table, step) === 'place' && { how: { text: `要是本来就想让它靠着 ${nameOf(leadMargin.sides[0].instance)} 定位，点下面这个。不是的话要改模型，点开看`, tried: '' } })}
