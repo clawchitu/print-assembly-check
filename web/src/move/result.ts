@@ -1,0 +1,184 @@
+// 一段动作查出来怎么样，先说哪几句。判的是引擎（docs/motion-format.md），这里只挑和换说法。
+// 没对上结果的、有一项没查的，绝不说成没事。
+import type { Mark } from '../model/model';
+import type { Pose, Vec3 } from '../model/types';
+import { type Angles, type Joint, type Leg, type Motion, type Row, driven, nameOf } from './motion';
+
+export interface CheckedItem {
+  id: string;
+  title: string;
+  status: 'pass' | 'fail' | 'unchecked';
+  status_zh: string;
+  category_zh: string | null;
+  summary: string;
+  details: { hits?: RawHit[]; near?: RawNear[]; rough?: { seconds: number }[]; over?: { row: number; joint: string; label: string; asked: number; limits: [number, number] }[]; unknowns?: string[]; open?: unknown[]; [k: string]: unknown };
+}
+interface RawHit {
+  row: number;
+  seconds: number;
+  angles: Angles;
+  parts: [string, string];
+  point: Vec3;
+  matrices?: Record<string, number[][]>;
+  clear?: { seconds: number; angles: Angles };
+}
+interface RawNear { row: number; seconds: number; angles: Angles; parts: [string, string]; apart: number; onward?: Record<string, number | null> }
+export interface MotionReport {
+  schema: string;
+  name: string;
+  seconds: number;
+  complete: boolean;
+  items: CheckedItem[];
+}
+export interface Bundle {
+  name: string;
+  parts: Record<string, { label: string; kind: string | null; mesh: string; box: [Vec3, Vec3] }>;
+  joints: Joint[];
+  poses: Record<string, Angles>;
+  motions: { motion: Motion; checked: MotionReport }[];
+}
+
+/** 整数不带小数，别的一位；减号用真的减号 */
+export const deg = (v: number) => {
+  const r = Math.round(v * 10) / 10 || 0;
+  return `${r < 0 ? '−' : ''}${Math.abs(r)}°`;
+};
+export const sec = (t: number, exact = false) => (exact ? t.toFixed(2) : `${Math.round(t * 10) / 10}`);
+
+export interface Hit {
+  row: number;
+  t: number;
+  /** 动的那个在前 */
+  parts: [string, string];
+  names: [string, string];
+  /** 「肘 −118.8°」 */
+  at: string;
+  /** 这一刻在转的关节 */
+  joints: string[];
+  point: Vec3;
+  /** 引擎算的位置：那一刻就用它摆 */
+  poses: Map<string, Pose>;
+}
+/** 时间条上的一段：只有证明过不碰的才是 clear */
+export interface Seg { from: number; to: number; kind: 'clear' | 'open' }
+export interface Told {
+  mark: Mark;
+  word: string;
+  /** 顶上那句：碰了的再说是谁碰谁 */
+  head: string;
+  why: string;
+  how: string;
+  /** 只差一个数、查过整段不碰的那一段，点一下就换成它 */
+  better: Motion | null;
+  open: string;
+  segs: Seg[];
+  hit: Hit | null;
+  /** 时间条上另外要标的一刻 */
+  spot: { t: number; mark: Mark } | null;
+  /** 每一行怎么样，和动作表一样长 */
+  rows: Mark[];
+  items: CheckedItem[];
+}
+
+const same = (a: Row['to'] | undefined, b: Row['to'] | undefined) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
+const alike = (a: Motion, b: Motion) => same(a.start, b.start) && a.rows.length === b.rows.length && a.rows.every((r, i) => same(r.to, b.rows[i].to) && r.seconds === b.rows[i].seconds && r.speed === b.rows[i].speed && (r.hold ?? 0) === (b.rows[i].hold ?? 0));
+/** 事先查好的里面，有没有一模一样的这一段 */
+export const checkedFor = (m: Motion, all: Bundle['motions']) => all.find((x) => alike(x.motion, m))?.checked ?? null;
+
+/** 这一行动了哪几个关节：「肘 −125°」 */
+export const turnsOf = (js: Joint[], leg: Leg) => driven(js).filter((j) => Math.abs(leg.to[j.id] - leg.from[j.id]) > 1e-9);
+export const turnsText = (js: Joint[], leg: Leg) => turnsOf(js, leg).map((j) => `${nameOf(j)} ${deg(leg.to[j.id])}`).join('　');
+
+/** 离底座隔几个关节：远的那个是动的 */
+function depth(js: Joint[], part: string): number {
+  const j = js.find((x) => x.moves.includes(part));
+  return j ? 1 + depth(js, j.base) : 0;
+}
+/** 只差一个数、查过不碰的那一段，拿来当办法。是查过的才说 */
+function betterThan(m: Motion, { joints, motions }: Bundle, hit: Hit): { text: string; motion: Motion } | null {
+  for (const { motion, checked } of motions) {
+    if (!same(m.start, motion.start) || m.rows.length !== motion.rows.length || checked.items.find((i) => i.id === 'motion.clear')?.status !== 'pass') continue;
+    const other = m.rows.flatMap((r, i) => (same(r.to, motion.rows[i].to) ? [] : [i]));
+    const [mine, theirs] = [m.rows[hit.row - 1]?.to, motion.rows[hit.row - 1]?.to];
+    if (other.join() !== `${hit.row - 1}` || typeof mine !== 'object' || typeof theirs !== 'object') continue;
+    const ids = Object.keys(theirs).filter((k) => theirs[k] !== mine[k]);
+    if (ids.length === 1) return { text: `${nameOf(joints.find((j) => j.id === ids[0])!)}只转到 ${deg(theirs[ids[0]])}（查过：整段不碰）`, motion };
+  }
+  return null;
+}
+
+export function tell(m: Motion, legs: Leg[], b: Bundle, checked: MotionReport | null, live = false): Told {
+  const total = legs.at(-1)?.t2 ?? 0;
+  const none = { hit: null, spot: null, segs: [{ from: 0, to: total, kind: 'open' as const }], rows: legs.map((): Mark => 'unchecked'), items: [], open: '', better: null };
+  if (!checked) {
+    const word = '改过，还没查';
+    return { ...none, mark: 'unchecked', word, head: word, why: '动作变了，原来的结果不算数', how: live ? '' : '网站上查不了。在自己电脑上打开，松手就查' };
+  }
+  const { items } = checked;
+  const get = (id: string) => items.find((i) => i.id === `motion.${id}`);
+  const label = (p: string) => b.parts[p]?.label ?? p;
+  const jointName = (id: string) => nameOf(b.joints.find((j) => j.id === id)!);
+  const un = items.filter((i) => i.status === 'unchecked').length;
+  const [clear, over, near] = [get('clear'), get('limits')?.details.over?.[0], get('gap')?.details.near?.[0]];
+  const left = un ? `还有 ${un} 项没查` : '';
+  /** 顶上没说到的不过，也得提一句 */
+  const failed = (but: string) => { const n = items.filter((i) => i.status === 'fail' && i.id !== `motion.${but}`).length; return n ? `另外 ${n} 项也不行` : ''; };
+  const also = (...all: string[]) => all.filter(Boolean).join('，');
+  const raw = clear?.details.hits?.[0];
+  const where = (row: number, angles: Angles) => {
+    const leg = legs[row - 1];
+    const js = leg ? turnsOf(b.joints, leg) : [];
+    return { ids: js.map((j) => j.id), text: js.map((j) => `${nameOf(j)} ${deg(angles[j.id])}`).join('、') };
+  };
+  const rowsTo = (t: number, bad: number | null): Mark[] => legs.map((l, i) => (i + 1 === bad ? 'fail' : l.t2 <= t + 1e-9 ? 'pass' : 'unchecked'));
+  if (raw) {
+    const parts = [...raw.parts].sort((x, y) => depth(b.joints, y) - depth(b.joints, x)) as [string, string];
+    const { ids, text } = where(raw.row, raw.angles);
+    const hit: Hit = {
+      row: raw.row, t: raw.seconds, parts, names: [label(parts[0]), label(parts[1])], at: text, joints: ids, point: raw.point,
+      poses: new Map(Object.entries(raw.matrices ?? {}).map(([k, x]) => [k, x.flat() as unknown as Pose])),
+    };
+    // 别的件也都证明到了这一刻，才画成不碰
+    const sure = !clear!.details.unknowns?.length && !clear!.details.open?.length;
+    const last = !raw.clear ? '一开始就碰着，先改开始的姿势' : ids.length === 1 ? `${jointName(ids[0])}到 ${deg(raw.clear.angles[ids[0]])} 之前不碰，少转一点` : '改这一行转到的角度';
+    const better = betterThan(m, b, hit);
+    return {
+      mark: 'fail', word: '会碰', head: `会碰：${hit.names[0]}碰${hit.names[1]}`,
+      why: `${text && `${text.replaceAll(' ', '转到 ')}，`}${hit.names[0]}碰到${hit.names[1]}（第 ${raw.row} 行，第 ${sec(raw.seconds, true)} 秒）`,
+      how: better?.text ?? last, better: better?.motion ?? null,
+      open: also(failed('clear'), left, `${sec(raw.seconds, true)} 秒以后的${un ? '也' : ''}没查`),
+      segs: [{ from: 0, to: raw.seconds, kind: sure ? 'clear' : 'open' }, { from: raw.seconds, to: total, kind: 'open' }],
+      hit, spot: { t: raw.seconds, mark: 'fail' }, rows: rowsTo(sure ? raw.seconds : 0, raw.row), items,
+    };
+  }
+  const allClear: Seg[] = clear?.status === 'pass' && !over ? [{ from: 0, to: total, kind: 'clear' }] : none.segs;
+  const passed = rowsTo(allClear[0].kind === 'clear' ? total : 0, null);
+  if (over) {
+    const max = over.asked > over.limits[1] ? over.limits[1] : over.limits[0];
+    const at = over.row ? `第 ${over.row} 行` : '开始的姿势';
+    return { ...none, mark: 'fail', word: '转过头', head: `转过头：${jointName(over.joint)}`, why: `${at}${jointName(over.joint)}要到 ${deg(over.asked)}，最多只能到 ${deg(max)}`, how: `把${over.row ? '这一行' : '开始'}的${jointName(over.joint)}改到 ${deg(max)} 以内`, open: also(failed('limits'), left, '转过头以后的没查'), rows: rowsTo(0, over.row || null), items };
+  }
+  const no = items.find((i) => i.status === 'fail' && i !== get('gap'));
+  if (no) {
+    const [word, how] = { 'motion.travel': ['舵机转不到', '少转一点，或者换行程大的舵机'], 'motion.speed': ['舵机跟不上', '这一行多给几秒，或者换快的舵机'] }[no.id] ?? ['不行', '点开看细节'];
+    return { ...none, mark: 'fail', word, head: word, why: no.summary, how, open: also(failed(no.id.slice(7)), left), segs: allClear, rows: passed, items };
+  }
+  if (near && get('gap')!.status === 'fail') {
+    const { ids, text } = where(near.row, near.angles);
+    const more = ids.length === 1 && near.onward?.[ids[0]];
+    return { ...none, mark: 'low_margin', word: '空隙小', head: '空隙小', why: `${text ? `${text} 时` : '停着时'}${label(near.parts[0])}离${label(near.parts[1])}只有 ${near.apart.toFixed(2)} mm`, how: more ? `${jointName(ids[0])}再多转 ${deg(Math.abs(more))} 就碰，往回收一点` : '往回收一点', open: also(clear?.status === 'pass' ? '' : '碰不碰还没查清', left), segs: allClear, spot: { t: near.seconds, mark: 'low_margin' }, rows: passed, items };
+  }
+  if (clear?.status === 'pass') {
+    const far = /最近也有 ([\d.]+) 以上/.exec(get('gap')?.summary ?? '')?.[1];
+    const said = far ? `最近也隔 ${far} mm 以上` : '';
+    if (!un && checked.complete) return { ...none, mark: 'pass', word: '全程不碰', head: '全程不碰', why: [`整段 ${sec(total)} 秒都查了`, said].filter(Boolean).join('，'), how: '', open: '', segs: allClear, rows: passed, items };
+    const servo = [get('travel'), get('speed')].some((i) => i?.status === 'unchecked' && /没写/.test(i.summary));
+    return { ...none, mark: 'unchecked', word: '没查完', head: '没查完', why: `${['整段不碰', said].filter(Boolean).join('，')}；${left}`, how: servo ? `补上舵机的行程和转速再查${items.some((i) => i.id.startsWith('motion.gear.') && i.status === 'unchecked') ? '；齿面还不会查' : ''}` : '点开看是哪几项', segs: allClear, rows: passed, items };
+  }
+  const [first, ...rest] = clear?.details.unknowns?.length ? clear.details.unknowns : [(clear?.summary ?? '碰不碰没有结果').replace(/^未查：/, '')];
+  const rough = clear?.details.rough?.[0];
+  return { ...none, mark: 'unchecked', word: '没查完', head: '没查完', why: `${first}${rest.length ? `；没查清的还有 ${rest.length} 处` : ''}`, how: checked.complete ? '点开看是哪几项' : '再查一次，或者把动作分成两段', open: left, spot: rough ? { t: rough.seconds, mark: 'unchecked' } : null, items };
+}
+
+/** 细节里的一行用什么记号 */
+export const itemMark = (i: CheckedItem): Mark => (i.status === 'fail' ? (i.category_zh === '余量小' ? 'low_margin' : 'fail') : i.status);
