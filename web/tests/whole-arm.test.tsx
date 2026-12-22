@@ -41,16 +41,18 @@ describe('总览', () => {
   it('画出来的勾只有通过的那一步，和各行里「通过几条」的数', () => {
     const { container } = render(<StepTable model={five()} step={null} onStep={() => {}} />);
     const mark = (n: number) => container.querySelectorAll('.all-steps li')[n].querySelector('button > svg')!.getAttribute('data-mark');
-    expect([0, 1, 2, 3, 4].map(mark)).toEqual(['unchecked', 'cannot_assemble', 'unchecked', 'unchecked', 'pass']);
+    expect([0, 1, 2, 3, 4].map(mark)).toEqual(['cannot_assemble', 'unchecked', 'unchecked', 'unchecked', 'pass']);
+    // 不通过的排最前，每一行还写着自己是第几步
+    expect([...container.querySelectorAll('.all-steps-n')].map((e) => e.textContent)).toEqual(['2', '1', '3', '4', '5']);
     fireEvent.click(screen.getByRole('button', { name: '不通过' }));
     expect(container.querySelectorAll('.all-steps li')).toHaveLength(1);
-    expect(screen.getByText(/另有 3 步没查或没查全/)).toBeTruthy();
+    expect(screen.getByText(/另有 3 步没查或只查了一部分/)).toBeTruthy();
   });
   it('只剩引擎不查的两样的那一行，写的是「未查」，不是「通过」', () => {
     const { container } = render(<StepTable model={five()} step={null} onStep={() => {}} />);
-    expect([...container.querySelectorAll('.all-steps li')].map((li) => li.querySelector('.all-steps-name + span')!.textContent)).toEqual(['没查全', '装不上', '未查', '没查', '通过']);
+    expect([...container.querySelectorAll('.all-steps li')].map((li) => li.querySelector('.all-steps-name + span')!.textContent)).toEqual(['装不上', '查了一部分', '未查', '没查', '通过']);
   });
-  it('有结果的条条都过，但有动作一条结果都没有：是没查全', () => {
+  it('有结果的条条都过，但有动作一条结果都没有：是只查了一部分', () => {
     const passed = item('1b.path', '1b', '1', 'pass');
     const sight = item('1b.sight', '1b', '1', 'unchecked', { reason: '视线本轮不做（第二轮做）' });
     for (const list of [[passed], [passed, sight]]) {
@@ -71,7 +73,7 @@ describe('总览', () => {
   it('整套的结论：每种几步，记号和总览里一样，没查的不画勾', () => {
     const { container } = render(<WholeVerdict model={five()} />);
     expect([...container.querySelectorAll('.verdict-whole .tally')].map((t) => [t.textContent!.trim(), t.querySelector('svg')!.getAttribute('data-mark')])).toEqual([
-      ['不通过 1', 'fail'], ['没查全 1', 'unchecked'], ['只剩视线、打印后松紧没查 1', 'unchecked'], ['没查 1', 'unchecked'], ['通过 1', 'pass'],
+      ['不通过 1', 'fail'], ['查了一部分 1', 'unchecked'], ['只剩视线、打印后松紧没查 1', 'unchecked'], ['没查 1', 'unchecked'], ['通过 1', 'pass'],
     ]);
   });
   it('件名里有换行：总览照样打得开，那句话还在', () => {
@@ -103,7 +105,7 @@ describe('没查的按原因合', () => {
     expect(byReason(m, m.issues).map((r) => [r.text, r.issues.length])).toEqual([['螺丝的头是估的', 2], ['还差 1 mm', 1], ['还差 2 mm', 1]]);
   });
   it('一组的牌子：每个件指一次，写明没查，多的只报个数；说到的件在别的一摊上也画出来', () => {
-    const on = (id: string, step: string, part: string) => item(id, step, '1', 'unchecked', { reason: '销不是整根圆的', subject: { part } });
+    const on = (id: string, step: string, part: string) => item(id, step, '1', 'unchecked', { reason: '尺寸没写', subject: { part } });
     const b = arm([on('1b.a', '1b', 'screw'), on('1b.b', '1b', 'screw'), on('1c.a', '1c', 'board')]);
     b.assembly.steps.splice(3, 0, { id: '1c', action: 'hold', title: '扶板', part: 'board' } as never);
     const g = (m = buildModel(b)) => ({ m, list: byReason(m, m.issues)[0].issues });

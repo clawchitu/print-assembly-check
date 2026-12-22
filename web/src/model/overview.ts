@@ -1,11 +1,11 @@
 // 全部步骤的总览：每一步算哪一种、一句原因。原因都是引擎写的话，这里只挑哪一句、数有几条。
-import { CATEGORY_LABEL, type Mark, type Model, type Step, issuesOf } from './model';
+import { CATEGORY_LABEL, type Mark, type Model, type Step, failText, issuesOf, severity } from './model';
 import { type Tally, tally } from './verdict';
 import { reasonsOf } from './unchecked';
 
 /** 一步的结果分五种。`rest`：引擎会查的都通过，只剩它不查的那两样，还是未查，只是和大半没查的分开 */
 export type Kind = 'fail' | 'gap' | 'rest' | 'none' | 'pass';
-export const KIND_LABEL: Record<Kind, string> = { fail: '不通过', gap: '没查全', rest: '只剩视线、打印后松紧没查', none: '没查', pass: '通过' };
+export const KIND_LABEL: Record<Kind, string> = { fail: '不通过', gap: '查了一部分', rest: '只剩视线、打印后松紧没查', none: '没查', pass: '通过' };
 export const KIND_MARK: Record<Kind, Mark> = { fail: 'fail', gap: 'unchecked', rest: 'unchecked', none: 'unchecked', pass: 'pass' };
 
 export interface Row {
@@ -30,7 +30,7 @@ export function rowOf(m: Model, step: Step): Row {
     // 件名里可以有换行，点号要连换行一起认
     const [, core, part] = /^(.*?)(（只查了动作 .*）)?$/s.exec(said)!;
     // 只说了是哪一类、没说为什么（或者被什么挡住）时，把最重那一条的标题和原话接上
-    const bare = core.split('，').every((t) => !t || t === '被挡住' || Object.values(CATEGORY_LABEL).includes(t.replace(/^装上后/, '')));
+    const bare = core.split('，').every((t) => !t || t === '被挡住' || [...Object.values(CATEGORY_LABEL), ...bad.map(failText)].includes(t.replace(/^装上后/, '')));
     return { ...base, kind: 'fail', why: bare ? `${bad[0].heading}：${bad[0].summary}${part ?? ''}` : said, share: bad.length > 1 ? `${bad.length} 条里最重的一条` : '' };
   }
   const reasons = reasonsOf(m, step.n);
@@ -47,6 +47,8 @@ export function rowOf(m: Model, step: Step): Row {
 export const overviewOf = (m: Model): Row[] => m.steps.map((s) => rowOf(m, s));
 
 const KINDS: Kind[] = ['fail', 'gap', 'rest', 'none', 'pass'];
+/** 列出来时不通过的在最前（装不上的先），通过的在最后；一样的按步骤的先后 */
+export const worstFirst = (rows: Row[]) => [...rows].sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || severity(a.step.mark) - severity(b.step.mark));
 export const countKinds = (rows: Row[]) => KINDS.map((kind) => ({ kind, n: rows.filter((r) => r.kind === kind).length })).filter((x) => x.n);
 
 /** 查过不止一步的报告，打开先看总览；只查了一步的直接看那一步 */

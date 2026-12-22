@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { alike, whichText } from '../model/alike';
-import { CATEGORY_LABEL, type Issue, type Model, issuesOf, markOf } from '../model/model';
+import { type Issue, type Model, failText, issuesOf, markOf } from '../model/model';
 import { hasOverview } from '../model/overview';
 import { byReason } from '../model/unchecked';
 import { comparePath, go, homePath, isBack, push, reportPath } from '../route';
@@ -328,7 +328,7 @@ function Glance({ model, p, onMore, hint }: { model: Model; p: Player; onMore: (
             <button className="issue-head" onClick={onMore}>
               <StatusMark mark={markOf(i)} />
               <span className="issue-title">
-                {i.category && <b className="issue-cat">{CATEGORY_LABEL[i.category]}</b>}
+                {i.category && <b className="issue-cat">{failText(i)}</b>}
                 <span className="on">{i.heading}</span>
               </span>
               {i.action > 0 && <span className="small muted">{at < 0 ? `动作 ${i.action}` : whichText(model, bad[at])}</span>}
@@ -358,7 +358,7 @@ function Glance({ model, p, onMore, hint }: { model: Model; p: Player; onMore: (
         <button key={n.id} className="issue-head glance-next" onClick={() => p.open(n)}>
           <StatusMark mark={markOf(n)} />
           <span className="issue-title">
-            {n.category && <b className="issue-cat">{CATEGORY_LABEL[n.category]}</b>}
+            {n.category && <b className="issue-cat">{failText(n)}</b>}
             {n.heading}
           </span>
           {n.action > 0 && <span className="small muted">{whichText(model, same)}</span>}

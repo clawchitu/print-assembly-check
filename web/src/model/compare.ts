@@ -1,7 +1,7 @@
 // 两版对比。归到哪一组、要求变没变、要不要停下来，都照引擎 `pac compare --json` 写的（见 docs/report-format.md「对比两份报告」），
 // 页面不自己比；这里只换成人话，并核对结果和两份报告对得上。
 import { detailOf, playText } from './detail';
-import { CATEGORY_LABEL, type Issue, type Model, isDropped, spaced, stepNumbers } from './model';
+import { type Issue, type Model, failText, isDropped, spaced, stepNumbers } from './model';
 import { changeText } from './requirements';
 import type { Change } from './types';
 import { same } from './words';
@@ -191,7 +191,7 @@ function noteOf(group: Group, marks: string[], asked: string[], l?: Issue, r?: I
   const now = has('dropped') ? '新的这份报告里没有这一条' : '这次没查成';
   return [
     has('was_unchecked') && `原来那版没${l ? '查' : '有'}这一项，不能说是这次改坏的，但一样要处理。`,
-    has('worse') && `比原来更严重：原来${CATEGORY_LABEL[l?.category ?? 'other']}，现在${CATEGORY_LABEL[r?.category ?? 'other']}。`,
+    has('worse') && `比原来更严重：原来${failText(l) || '不通过'}，现在${failText(r) || '不通过'}。`,
     has('moved') && '牵涉到的零件或孔比原来多了。',
     has('regressed') && `原来通过，${now}，不能当它还通过。`,
     has('lost') && `原来不通过，${now}，不算解决。`,
@@ -282,6 +282,16 @@ export const versionName = (m: Model, side: 'left' | 'right') => (m.versionKnown
 /** 一条都没查出结果的动作：报告里没有它，或者有、条条都是未查。和引擎说「只查了一部分」是同一个意思 */
 const untouched = (m: Model, step: number) =>
   m.actions.filter((a) => a.step === step && !m.issues.some((i) => i.raw.step === a.raw.id && i.status !== 'unchecked')).map((a) => a.n);
+
+/** 顶上放得下的一句：有几步没查，或者有动作没查。换过号的只算一次。哪几步在 compareCoverage 里 */
+export function coverageShort(left: Model, right: Model): string {
+  if (!compareCoverage(left, right)) return '';
+  if (!left.planKnown || !right.planKnown) return '有步骤没查';
+  const gaps = (m: Model, none: boolean) => m.steps.filter((s) => (none ? !s.checked : s.checked && untouched(m, s.n).length)).map((s) => s.n);
+  const here = (n: number) => movedTo(left, right, n) ?? (goneSteps(left, right).includes(n) ? -n : (sameStep(left, right, n) ?? -n));
+  const [none, part] = [true, false].map((k) => [...gaps(right, k), ...gaps(left, k).map(here)]);
+  return `${new Set([...none, ...part]).size} 步没查${part.length ? '，或有动作没查' : ''}`;
+}
 
 /** 哪些步骤两版都查了、有没有只查了一边的 */
 export function compareCoverage(left: Model, right: Model): string {

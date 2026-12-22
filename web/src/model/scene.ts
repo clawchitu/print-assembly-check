@@ -1,6 +1,7 @@
 // 选中一个动作、展开一条问题以后，3D 里摆哪些件、什么颜色、标哪里。
-import { type Action, CATEGORY_LABEL, type Issue, type Model, forHumans, partLabel } from './model';
+import { type Action, type Issue, type Model, failText, forHumans, partLabel } from './model';
 import { cutOut } from './cut';
+import { callAll, callIt, fastenerOf } from './fastener';
 import { entryLayer, fitText, playText } from './detail';
 import { type Finish, INTERIM_EXPLODE, interimFinish } from './interim';
 import { lotBase, lotsOf } from './lots';
@@ -227,12 +228,19 @@ function twoLines(text: string): string[] {
 
 /** 这一条问题在 3D 上标哪里。不通过的用引擎给的点；通过和未查的它不给，按说明里的孔标。 */
 export function labelsOf(m: Model, issue: Issue, off: (part: string) => Vec3 = () => HOME): Label[] {
+  const { assembly } = m.bundle;
+  const kind = fastenerOf(assembly, m.actions.find((a) => a.raw.id === issue.raw.step)?.raw);
   const tone = issue.status === 'fail' ? 'bad' : 'ink';
   if (issue.raw.anchors?.length) {
+    // 先换叫法再分行：分行会动名字里的空格和标点，就认不出来了
     // 一条里有几层时，引擎只给出问题的那几处写对应哪个数
     const some = issue.raw.anchors.some((a) => a.measurement);
-    return issue.raw.anchors.map((a) => ({ at: a.at, ...(a.to && { to: a.to }), lines: twoLines(forHumans(m.bundle, a.text)), tone: some && !a.measurement ? 'ink' : tone }));
+    return issue.raw.anchors.map((a) => ({ at: a.at, ...(a.to && { to: a.to }), lines: twoLines(callIt(assembly, kind, forHumans(m.bundle, a.text))), tone: some && !a.measurement ? 'ink' : tone }));
   }
+  return callAll(assembly, kind, labelsRaw(m, issue, off));
+}
+function labelsRaw(m: Model, issue: Issue, off: (part: string) => Vec3): Label[] {
+  const tone = issue.status === 'fail' ? 'bad' : 'ink';
 
   const plain = pointAt(m, issue, off);
   // 没查的，引擎没给位置：只指着说的那个件，不拿说明里的孔当成查出来的地方
@@ -286,7 +294,7 @@ export function labelsOf(m: Model, issue: Issue, off: (part: string) => Vec3 = (
 /** 牌子指着一个件：销和螺丝指头上，插头指插口，别的指中间 */
 function pointAt(m: Model, issue: Issue, off: (part: string) => Vec3): Label[] {
   const step = m.actions.find((a) => a.raw.id === issue.raw.step)?.raw;
-  const said = issue.status === 'unchecked' ? '没查，引擎没给位置' : issue.category ? CATEGORY_LABEL[issue.category] : '这一项通过';
+  const said = issue.status === 'unchecked' ? '没查，引擎没给位置' : issue.category ? failText(issue) : '这一项通过';
   const tone = issue.status === 'fail' ? 'bad' : 'ink';
   if (step?.port && !seenWhole(issue)) return [{ at: step.port.point, lines: ['插口', said], tone }];
   const part = partsOf(m, issue).find((p) => m.bundle.meshes[p]?.box);
