@@ -55,6 +55,14 @@
 
 `tool`、`removal_tool`（配台面顶层的 `tools`）、`with`、`located_by`、`in`、`join`、`hold` 和 `connect` 步骤、`fit_rules`、`rules`、`gears`、`stackups` 也收，写法和装配包一样，网页第一版可以不用。
 
+### 每个输入从哪来
+
+步骤和件都可以写 `from`，说自己的哪个字段是怎么定的：`{"way": "guess", "fits.palm/h2": "person", "size.diameter": "data"}`。三种：`person` 人选的，`guess` 网页猜的，`data` 资料里的（图纸、规格表）。没写的算 `unsaid`，没说。
+
+- 来源不改变怎么查，也不会把猜的当成确认过：照样查，但结果里写明每一条靠了哪些猜的值（`inputs[]`、`guessed[]`）。引擎自己取的默认值（从 20 mm 外开始、按画的直径）记 `default`。
+- 猜的值也写进报告的 `notes` 和导出的装配包，离开网页也看得到。
+- 尺寸另有自己的 `source`（实测、图纸、模型、估的），那个会影响判断：估的又没写范围，相关项报未查。
+
 ## 结果（pac.check/1）
 
 | 字段 | 说明 |
@@ -63,6 +71,8 @@
 | `report` | `pac.report/2`，只含这一步，`step_filter` 就是它。结论看 `overall` 和 `items[]`，原因看 `summary`、`reason`，撞在哪看 `where`、`anchors[]`（台面坐标）。没有剖面图。缺东西没法查时是 `null`，页面写未查 |
 | `missing[]` | 缺什么：`step`、`need`（`fit` / `way` / `shaft`）、`instance`、`feature`、`text` 一句话 |
 | `holes[]` | 引擎找到这根销穿过的孔，按先后：`instance`、`feature`、`certain`、`drawn_diameter`、`fit`（没填是 `null`） |
+| `inputs[]` | 这一步用到的每个输入：`ref`（比如 `steps.3.way`、`steps.3.fits.palm/h2`、`instances.pin_a.size.diameter`）、`value`、`from`、`items` 靠它的问题号。前面的步里影响到这一步的也在里面 |
+| `guessed[]` | `inputs` 里 `from` 是 `guess` 的 `ref`。不是空的，页面要写「有 N 处是猜的」；每条问题卡按 `items` 对 |
 | `after[]` | 这一步的结果靠前面哪几步 |
 
 - 任务 `done` 只表示有结果，不表示通过。
