@@ -8,7 +8,7 @@ import pytest
 from synth import box
 from test_turning import far_base, j, package
 
-from pac import moves, requirements, strain
+from pac import moves, requirements, strain, turning
 from pac.joints import Joint, Linkage
 from pac.package import Dim, PackageError, load
 from pac.strain import Weight, looks, torque
@@ -178,6 +178,23 @@ def test_a_part_that_cannot_be_read_may_ride_along(tmp_path):
     assert go(edit(tmp_path / "p", lambda d: d.update(fixed=["rider"])), -80)["torque.j"]["status"] == "pass"
 
 
+def test_something_may_ride_on_a_part_that_cannot_be_drawn(tmp_path, monkeypatch):
+    """The rider touches only the hand, and the hand has no triangles, so nobody sees that they touch."""
+    parts = {"base": far_base(), "arm": box(-2, 2, 90, 110, 10, 14), "hand": box(-2, 2, 110, 120, 10, 15), "rider": box(-2, 2, 110, 120, 15.1, 30)}
+    package(tmp_path / "p", parts, [j(axis=X, moves_=["arm", "hand"], servo="s")], up=[0, 0, 1], volts=6, standard_parts={"s": {"stall_kgcm": {"6": num(30.0)}}})
+    pkg = edit(tmp_path / "p", lambda d: [d["parts"][n].update(mass_g=num(10)) for n in parts])
+    assert "rider" in go(pkg, -80)["torque.j"]["summary"]
+    draw = turning.draw
+
+    def not_the_hand(shape):
+        if shape.volume == pytest.approx(200):
+            raise ValueError
+        return draw(shape)
+    monkeypatch.setattr(turning, "draw", not_the_hand)
+    t = go(pkg, -80)["torque.j"]
+    assert t["status"] == "unchecked" and "hand" in t["summary"]
+
+
 def test_when_the_time_is_up(tmp_path, monkeypatch):
     monkeypatch.setattr(strain, "TORQUE_TIME", -1.0)
     r = go(arm(tmp_path / "p", num(30.0)), -80, patience=1e-6)
@@ -269,6 +286,7 @@ def test_whatever_is_in_the_ring_leaves_it_open(tmp_path, on, status):
     r = moves.check(pkg, {"schema": "pac.motion/1", "rows": [{"to": {"s1": 5}, "seconds": 1}], "load": HAND})
     w = next(i for i in r["items"] if i["id"] == "motion.wire.w")
     assert w["status"] == status and ("rod" in w["summary"]) == (status == "unchecked")
+    assert ("请人看一眼" in w["summary"]) == (on in ("base", "k")) and ("多写几个走线点" in w["summary"]) == (on == "a")
 
 
 def test_only_the_plug_is_let_off_however_short_the_piece_is_at_some_moment(tmp_path):

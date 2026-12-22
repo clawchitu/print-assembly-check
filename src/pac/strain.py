@@ -397,8 +397,8 @@ def _holds(shapes: dict, x: np.ndarray) -> str | None:
     return None
 
 
-def blocked(clear, arm: Linkage, w: Wire, stretches: list[Stretch], until: float) -> tuple[str, int, float] | None:
-    """The first piece of the wire that is not shown to stay out of every part all the time: (part, row, seconds). The pieces are as
+def blocked(clear, arm: Linkage, w: Wire, stretches: list[Stretch], until: float) -> tuple[str, int, float, bool] | None:
+    """The first piece of the wire that is not shown to stay out of every part all the time: (part, row, seconds, whether only the ball around a joint is what it came into). The pieces are as
     thin as a line; one that goes around a joint is taken as all of that ring, and against what neither side of the joint carries as a ball. Raises Late."""
     at = [(on, arm.link_of[on], np.array(p), how) for on, p, how in w.points]
     first = stretches[0]
@@ -418,9 +418,9 @@ def blocked(clear, arm: Linkage, w: Wire, stretches: list[Stretch], until: float
                 shape = turning._profile(skin, way, axis)               # no turn changes it
                 hit = (shape[:, 0] < hi + room) & (shape[:, 1] > lo - room) & (shape[:, 2] < max(radii) + room) & (shape[:, 3] > min(radii) - room)
                 if hit.any():
-                    return names[skin.owner[skin.face[int(hit.argmax())]]], begin.row, begin.start
+                    return names[skin.owner[skin.face[int(hit.argmax())]]], begin.row, begin.start, False
                 if part := _holds(shapes, ring[0]):
-                    return part, begin.row, begin.start
+                    return part, begin.row, begin.start, False
                 continue
             if how:
                 a, b, p, q = j.id, j.id, ring[1], ring[1]
@@ -443,7 +443,7 @@ def blocked(clear, arm: Linkage, w: Wire, stretches: list[Stretch], until: float
                 mine = set(owner[which])
                 near = {k: v for k, v in shapes.items() if k.partition("\0")[0] in mine}
                 if not skip + stop and (part := _holds(near, x)):
-                    return part, begin.row, begin.start
+                    return part, begin.row, begin.start, bool(how)
                 tri, mid, rad = skin.tri[which], skin.mid[:count][which], skin.rad[:count][which]
 
                 def open_(s: Stretch, lo: float, hi: float) -> tuple[str, int, float] | None:
@@ -458,7 +458,7 @@ def blocked(clear, arm: Linkage, w: Wire, stretches: list[Stretch], until: float
                     run = np.linalg.norm(y - x)
                     if skip + stop:                                                                                 # noqa: B023
                         if run + 2 * shift <= skip + stop or run <= skip + stop and shift <= turning.FINE:          # noqa: B023
-                            return None                     # all of it is in the plug
+                            return None                     # all of it is in the plug, or sticks out by less than a few FINE for a moment: that bit is not looked at
                         if run <= skip + stop:                                                                      # noqa: B023
                             return open_(s, lo, t) or open_(s, t, hi)                                               # noqa: B023
                         shift *= 3                          # what is left out is as long when the piece is not: its new end slides along it as well
@@ -473,7 +473,7 @@ def blocked(clear, arm: Linkage, w: Wire, stretches: list[Stretch], until: float
                 for s in (begin, *stretches):
                     moves = s is begin or any(s.angles[j] != s.to[j] for chain, _ in ways for j in chain)
                     if moves and (found := open_(s, s.start, s.end)):
-                        return found
+                        return *found, bool(how)
     return None
 
 
@@ -503,9 +503,9 @@ def wire_items(pkg: Package, arm: Linkage, stretches: list[Stretch], over: float
         if not why:
             try:
                 if stop := blocked(clear, arm, w, stretches, until):
-                    part, row, t = stop
+                    part, row, t, ball = stop
                     details["blocked"] = {"part": part, "row": row, "seconds": round(t, 3)}
-                    why.append(f"有一段照直线走会穿过或贴着{one_line(pkg.parts[part].label)}（第 {row} 行第 {t:.2f} 秒），真的线要绕，会更长：在那里多写几个走线点")
+                    why.append(f"绕着转轴的那一段，没能证明{one_line(pkg.parts[part].label)}不挡着（第 {row} 行第 {t:.2f} 秒离得近）：引擎只会粗看，请人看一眼" if ball else f"有一段照直线走会穿过或贴着{one_line(pkg.parts[part].label)}（第 {row} 行第 {t:.2f} 秒），真的线要绕，会更长：在那里多写几个走线点")
             except Late:
                 late = True
                 why.append("时间到了，没查完每一段直线穿不穿过零件")
@@ -524,8 +524,9 @@ def strain(pkg: Package, arm: Linkage, load: Load | None, stretches: list[Stretc
         doubts.append("不知道跟谁走的件没算：" + "、".join(one_line(pkg.parts[n].label) for n in clear.lost[:SHOWN]))
     if clear is not None and clear.torn:
         doubts.append("跟着转的关节（follows）多半写错了，件的位置不可靠")
-    # what cannot be read cannot be seen to touch anything that moves, either
-    stray = [n for n in clear.bad if arm.link_of[n] is None and n not in pkg.fixed and n not in {j.base for j in arm.joints.values()}] if clear else []
-    held, slow = torque_items(pkg, arm, load, stretches, over, doubts + ([f"读不了、又没写跟谁走的件没算：{'、'.join(one_line(pkg.parts[n].label) for n in stray[:SHOWN])}"] if stray else []), until)
+    # what cannot be read or drawn is not seen to touch anything: it may ride along, and when it moves something nobody put on a joint may ride on it
+    stands = {*pkg.fixed, *(j.base for j in arm.joints.values())}
+    stray = [n for n in clear.bad if arm.link_of[n] is not None or n not in stands] if clear else []
+    held, slow = torque_items(pkg, arm, load, stretches, over, doubts + ([f"读不了、画不准的件，看不出它跟着谁、上面还带着什么：{'、'.join(one_line(pkg.parts[n].label) for n in stray[:SHOWN])}"] if stray else []), until)
     wires, late = wire_items(pkg, arm, stretches, over, clear, until, doubts + ([f"读不了、画不准的件没算进去：{'、'.join(one_line(pkg.parts[n].label) for n in clear.bad[:SHOWN])}"] if clear and clear.bad else []))
     return [*held, *wires], late or slow
