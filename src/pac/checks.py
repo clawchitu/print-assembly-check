@@ -107,9 +107,10 @@ def _pin_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: str, 
         if faults := washer_faults(ctx, d):
             own = compare(pkg, step, step.part).faults          # with a head that is off, too wide a washer may still be right
             wont = any(f.key in (WHATEVER_HEAD if own else WONT_FIT) for f in faults)
+            who = step.part if own else under[0]
             about, texts = {"screw_off": True} if own else {"only": list(under)}, [f.text for f in (*own, *faults)]
             return failed(iid, step.id, title, "washer_misfit" if wont else "pin_mismatch", "；".join(texts), {"problems": texts} | about, deps, [FIX_DESCRIPTION],
-                          evidence=lambda: of_faults([(f, None) for f in (*own, *faults)], pkg.parts[under[0]].shape.bounding_box().center(), under[0]))
+                          evidence=lambda: of_faults([(f, None) for f in (*own, *faults)], pkg.parts[who].shape.bounding_box().center(), who))
     sized = {n: compare(pkg, step, n) for n in (step.part, *(under or []))}
     if wrong := [(n, f) for n, s in sized.items() for f in s.faults]:
         texts, who = [f.text for _, f in wrong], wrong[0][0]

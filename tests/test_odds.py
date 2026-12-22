@@ -174,7 +174,7 @@ def test_the_rest_of_a_part_stands_when_one_hole_of_it_is_disputed(tmp_path, sai
     r = check(build(tmp_path, {"top": top, "low": plate(0, 3)}, [hole("a", "top", 10, 7, said, fit), HOLES[1]]))
     assert (MISMATCH in (r["fits"].category, r["holes"].category)) == (drawn == 1.9)
     if ear:
-        assert r["path"].category == CANNOT and "a" not in r["path"].evidence.holes or said == 2.4
+        assert r["path"].category == CANNOT and r["path"].evidence.parts == ["top"]
     elif fit == "loose":
         assert waits(r["path"], "9.fits")
 
