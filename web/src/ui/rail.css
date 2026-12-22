@@ -88,7 +88,14 @@
 }
 .rail.compact .cell.on {
   min-width: 124px;
+  /* 整格放得进那一条里，名字太长用省略号，不拦腰切断 */
+  max-width: calc(100vw - 254px);
+}
+.rail.compact .cell-text {
+  min-width: 0;
 }
 .rail.compact .cell-text b {
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 14px;
 }
