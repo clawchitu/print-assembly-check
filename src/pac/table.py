@@ -14,6 +14,7 @@ import math
 import re
 from dataclasses import dataclass, field
 
+from . import joints
 from .context import ENGAGE_MIN
 from .holes import SEARCH_RADIUS
 from .locating import Session
@@ -34,6 +35,7 @@ OTHERS = 12             # ways in that are tried when the one that was guessed i
 SAME_WAY = math.cos(math.radians(2))
 OURS = {"mates", "open", "page", "name"}                    # the page's own: may be there, are not looked at
 TOP = {"schema", "name", "instances", "steps", "page"}
+TURNS = {"joints", "poses", "fixed"}                         # as in assembly.json (docs/motion-format.md): only for what moves, no step asks for them
 AS_IT_IS = {"tools", "standard_parts", "fit_rules", "rules", "gears", "stackups"}          # as in assembly.json
 INSTANCE = {"id", "file", "pose", "label", "kind", "model", "size", "spec", "library", "holes", "from"} | OURS
 SAME = {"title", "note", "in", "part", "installed", "secured_by", "located_by", "tool", "removal_tool", "with", "sub", "for_holes", "aligned_by",
@@ -158,7 +160,7 @@ class Table:
             raise TableError("台面有字段的类型写错了（该写文字、数、列表还是对象，照接口文档）") from exc
 
     def _read(self, raw: dict, parts: dict[str, dict | None]) -> None:
-        _known(raw, TOP | AS_IT_IS, "台面")
+        _known(raw, TOP | AS_IT_IS | TURNS, "台面")
         if raw.get("schema") != SCHEMA:
             raise TableError(f"台面的 schema 要是 {SCHEMA}")
         if not isinstance(raw.get("name", ""), str):
@@ -574,7 +576,7 @@ class Table:
         guessed = [x["ref"] for x in inputs if x["from"] == "guess"]
         data = {"schema": "pac.assembly/2", "name": one_line(self.raw.get("name") or "")[:200] or "没起名字", "units": "mm", "frame": "拼装页的台面坐标",
                 "parts": parts, "standard_parts": specs, "holes": holds, "steps": [a for i in rows for a in acts[i]]}
-        data |= {k: self.raw[k] for k in AS_IT_IS - {"standard_parts"} if k in self.raw}
+        data |= {k: self.raw[k] for k in (AS_IT_IS | TURNS if step is None else AS_IT_IS) - {"standard_parts"} if k in self.raw}
         if guessed:
             data["guessed"] = guessed
         data["notes"] = ([f"这些是网页猜的，没有人确认：{'、'.join(guessed)}"] if guessed else []) + [
@@ -591,6 +593,32 @@ class Table:
         return {"step": step, "key": d.key, "data": d.data, "places": d.places, "missing": d.missing, "holes": d.holes, "inputs": d.inputs, "after": d.after,
                 "actions": d.actions, "guessed_ways": [s["id"] for s in self._guessed_ways(step)] if step is not None else [], "others": self.others(step) if step is not None else [],
                 "widths": {h: w for r, x in zip(self.steps, self.done) if step is not None and belongs(r["id"], step) for h, w in x.widths.items()}}
+
+    def motion(self, raw) -> dict:
+        """What the process that looks at a motion is told: the parts that were put together, where they are, what turns, and the motion.
+        How they were put together has no part in it, nor what a pose is called: change either and the answer still holds."""
+        if not self.raw.get("joints"):
+            raise TableError("还没设哪里会转（joints）")
+        d = self.package()
+        try:
+            turns = joints.read(self.raw.get("joints", []), d.data["parts"], d.data["standard_parts"])
+            poses = joints.read_poses(self.raw.get("poses", {}), turns)
+            joints.read_fixed(self.raw.get("fixed", []), d.data["parts"], turns)
+        except joints.JointError as exc:
+            raise TableError(str(exc)) from exc
+
+        def angles(x):
+            if isinstance(x, str) and x not in poses:
+                raise TableError(f"动作里要到「{one_line(x)[:60]}」，可是没有这个姿势")
+            x = poses[x] if isinstance(x, str) else x
+            return {k: float(v) if type(v) is int and abs(v) < 1e9 else v for k, v in x.items()} if isinstance(x, dict) else x
+        raw = _obj(raw, "motion")
+        rows = raw.get("rows")
+        raw = raw | {k: angles(raw[k]) for k in ("start",) if k in raw} | (
+            {"rows": [r | {"to": angles(r["to"])} if isinstance(r, dict) and "to" in r else r for r in rows]} if isinstance(rows, list) else {})
+        data = {k: d.data[k] for k in ("schema", "name", "units", "frame", "parts", "standard_parts", "rules", "gears", "joints", "fixed") if k in d.data} | {
+            "holes": [], "steps": [{"id": "1", "action": "state", "installed": list(d.data["parts"])}]}
+        return {"key": hashlib.sha256(canonical(["motion", data, d.places, raw])).hexdigest(), "data": data, "places": d.places, "motion": raw}
 
     def _guessed_ways(self, step: str) -> list[dict]:
         return [s for s in self.steps if belongs(s["id"], step) and "way" in s and (s["from"].get("way.dir") or s["from"].get("way")) == "guess"]

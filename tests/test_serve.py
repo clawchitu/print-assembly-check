@@ -272,7 +272,7 @@ def test_stopping_it_while_it_reads_leaves_no_process(tmp_path, how):
                          stderr=subprocess.PIPE, text=True, start_new_session=True)
     try:
         p.stdout.readline()
-        port, key = re.search(r":(\d+)/#key=(\S+)", p.stdout.readline()).groups()
+        port, key = re.search(r":(\d+)/(?:assemble)?#key=(\S+)", p.stdout.readline()).groups()
         big = tmp_path / "big.step"                             # some seconds of work
         bd.export_step(bd.Box(200, 200, 5) - bd.GridLocations(9, 9, 20, 20) * bd.Cylinder(2, 5), str(big))
         c = http.client.HTTPConnection("127.0.0.1", int(port), timeout=30)

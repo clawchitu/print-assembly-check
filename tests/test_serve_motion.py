@@ -1,0 +1,132 @@
+"""The page asks about a motion (docs/serve-check.md, 查一段动作)."""
+import copy
+import json
+import threading
+import time
+
+import pytest
+
+from pac import checking
+from pac.cli import main
+from pac.serve import Server, Work
+from pac.table import Table, TableError
+from synth import box
+from test_onestep import said
+from test_serve import ask, put, wait
+
+HERE = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]
+UP = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 100]
+
+
+@pytest.fixture(scope="module")
+def server(tmp_path_factory):
+    s = Server(Work(tmp_path_factory.mktemp("motions") / "work", readers=2))
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    yield s
+    s.shutdown()
+    s.server_close()
+
+
+@pytest.fixture(scope="module")
+def table(server, tmp_path_factory):
+    """A foot with a post, and an arm that turns above it around Z and meets the post at 90° but for its width."""
+    import build123d as bd
+    d = tmp_path_factory.mktemp("parts")
+    foot, arm = box(-5, 5, -5, 30, -10, -1) + box(-2, 2, 20, 24, -10, 8), box(0, 40, -2, 2, 0, 5)
+    out = {}
+    for n, shape, pose in (("foot", foot.moved(bd.Pos(0, 0, -100)), UP), ("arm", arm, HERE)):
+        bd.export_step(shape, str(d / f"{n}.step"))
+        job = wait(server, put(server, f"{n}.step", (d / f"{n}.step").read_bytes()))
+        out[n] = {"id": n, "file": job["sha256"], "pose": pose, "label": {"foot": "底座", "arm": "臂"}[n]}
+    return {"schema": "pac.table/1", "name": "转台", "instances": list(out.values()),
+            "steps": [{"id": "1", "action": "state", "installed": ["foot"]}, {"id": "2", "action": "place", "part": "arm"}],
+            "joints": [{"id": "turn", "label": "转", "axis": {"point": [0, 0, 0], "dir": [0, 0, 1]}, "base": "foot", "moves": ["arm"], "limits": [-170, 170]}],
+            "poses": {"收": {"turn": -60}}}
+
+
+def go(to, start="收", **more):
+    return {"schema": "pac.motion/1", "name": "扫", "start": start, "rows": [{"to": to if isinstance(to, str) else {"turn": to}, "seconds": 2} | more]}
+
+
+def look(server, table, motion, **more):
+    job = wait(server, said(server, {"table": table, "motion": motion} | more, "/api/motions"), 200)
+    assert job["status"] == "done", job
+    status, out = ask(server, "GET", f"/api/motions/{job['key']}")
+    assert (status, out["schema"], out["key"]) == (200, "pac.move/1", job["key"])
+    return out["report"]
+
+
+def item(report, name):
+    return next(i for i in report["items"] if i["id"] == f"motion.{name}")
+
+
+def test_it_says_what_the_command_line_says_of_the_package(server, table, tmp_path, capsys):
+    import io
+    import zipfile
+    report = look(server, table, go(120))
+    hit = item(report, "clear")["details"]["hits"][0]
+    assert set(hit["parts"]) == {"foot", "arm"} and 78 < hit["angles"]["turn"] < 90
+    job = wait(server, said(server, {"table": table}, "/api/packages"), 60)
+    zipfile.ZipFile(io.BytesIO(ask(server, "GET", f"/api/packages/{job['key']}.zip")[1])).extractall(tmp_path)
+    d = json.loads((tmp_path / "package" / "assembly.json").read_text(encoding="utf-8"))
+    assert d["joints"] == table["joints"] and d["poses"] == table["poses"]
+    (tmp_path / "m.json").write_text(json.dumps(go(120)), encoding="utf-8")
+    capsys.readouterr()
+    assert main(["motion", "check", str(tmp_path / "package"), str(tmp_path / "m.json"), "--json"]) == 1
+    there = json.loads(capsys.readouterr().out)
+    assert [(i["id"], i["status"], i["summary"], i["details"]) for i in there["items"]] == [(i["id"], i["status"], i["summary"], i["details"]) for i in report["items"]]
+
+
+def test_only_what_it_rests_on_makes_it_another_question(server, table):
+    def key(t, m):
+        return said(server, {"table": t, "motion": m}, "/api/motions")["key"]
+    first = key(table, go(60))
+    same = copy.deepcopy(table)
+    same["poses"] = {"别的名字": {"turn": -60}}
+    same["steps"][1]["way"] = {"dir": [0, 0, -1]}
+    assert key(same, go(60, start="别的名字")) == first == key(table, go(60, start={"turn": -60}))
+    for change in ({"joints": [table["joints"][0] | {"limits": [-90, 90]}]}, {"poses": {"收": {"turn": -50}}},
+                   {"instances": [table["instances"][0], table["instances"][1] | {"pose": UP}]}):
+        assert key(table | change, go(60)) != first
+    assert key(table, go(61)) != first
+
+
+def test_the_steps_do_not_ask_about_joints(server, table):
+    bare = {k: v for k, v in table.items() if k not in ("joints", "poses")}
+    steps = [said(server, {"table": t}, "/api/tables", 200)["steps"]["2"]["key"] for t in (table, bare)]
+    assert steps[0] == steps[1]
+
+
+def test_a_newer_question_ends_the_older_one_and_a_known_one_is_there_at_once(server, table):
+    look(server, table, go(30))
+    assert said(server, {"table": table, "motion": go(30)}, "/api/motions")["status"] == "done"
+    old = said(server, {"table": table, "motion": go(31), "lane": "a"}, "/api/motions")
+    new = said(server, {"table": table, "motion": go(32), "lane": "a"}, "/api/motions")
+    assert ask(server, "GET", f"/api/jobs/{old['id']}")[1]["status"] == "cancelled"
+    assert wait(server, new, 200)["status"] == "done"
+
+
+def test_one_that_was_not_finished_is_looked_at_again(server, table, monkeypatch):
+    monkeypatch.setattr(checking, "PATIENCE", 0.0)
+    assert look(server, table, go(33))["complete"] is False
+    monkeypatch.undo()
+    job = said(server, {"table": table, "motion": go(33)}, "/api/motions")
+    assert job["status"] != "done"
+    wait(server, job, 200)
+    assert look(server, table, go(33))["complete"] is True
+
+
+@pytest.mark.parametrize("change, motion, words", [
+    ({"joints": []}, go(1), "还没设哪里会转"),
+    ({"joints": [{"id": "a", "axis": {"point": [0, 0, 0], "dir": [0, 0, 1]}, "base": "foot", "moves": ["nobody"]}]}, go(1), "nobody"),
+    ({}, go("没有的"), "没有这个姿势"),
+    ({}, None, "motion"),
+    ({"joints": 5}, go(1), ""),
+])
+def test_what_cannot_be_asked_is_refused_at_the_door(server, table, change, motion, words):
+    assert words in said(server, {"table": table | change, "motion": motion}, "/api/motions", 400)["error"]
+
+
+def test_a_motion_that_is_written_wrong_says_so(server, table):
+    job = wait(server, said(server, {"table": table, "motion": go(10, fast=1)}, "/api/motions"), 60)
+    assert job["status"] == "failed" and "fast" in job["error"]
