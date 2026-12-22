@@ -35,7 +35,7 @@ FIT_DEPTH = 0.5         # mm, estimated: a round part has to be this deep in a r
 MOSTLY = 0.75           # share, estimated: a round wall with this much of it there still holds from all sides
 SIDES_MAX = 8           # flat sides of a part that are used to tell what is near it
 FITS_MAX = 3            # a part with more of them than this is looked at as if it had none: every one doubles the work
-SEATS_APART = 135       # degrees, estimated: two such faces that look further apart than this have the part between them, like a wedge
+SEATS_APART = 135       # degrees, estimated: two such faces that look this far apart or more have the part between them, like a wedge
 SEAT_CUT = 1e-5         # mm: how far above the face the cut is when it is about whether the part gets past at all
 LOCATED_REACH = 2.0     # mm: looked this far for what a part is said to be located by
 
@@ -206,7 +206,7 @@ class Route:
                         out.setdefault((m, f), []).append((u, far))
         angles = sorted(math.atan2(u.Y, u.X) for rows in out.values() for u, _ in rows)
         gaps = [b - a for a, b in zip(angles, [*angles[1:], angles[0] + 2 * math.pi])] if angles else []
-        opposite = any(math.pi - abs(abs(a - b) - math.pi) > math.radians(SEATS_APART) for a in angles for b in angles)
+        opposite = any(math.pi - abs(abs(a - b) - math.pi) >= math.radians(SEATS_APART) - SEAT_TILT for a in angles for b in angles)
         return out if gaps and max(gaps) > math.pi + 1e-3 and not opposite else {}
 
     def _flats(self, f: str) -> list[tuple[bd.Vector, bd.Vector]]:

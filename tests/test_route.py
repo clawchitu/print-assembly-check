@@ -319,7 +319,7 @@ def test_the_room_of_a_fit_is_that_on_its_nearer_side(tmp_path):
     assert i.status == PASS and i.details["fits_in"][0]["gap_mm"] == pytest.approx(0.055, abs=0.002) and "其余各边" in i.summary
 
 
-@pytest.mark.parametrize("tilt", [0, 1, 5])
+@pytest.mark.parametrize("tilt", [0, 1, 5, 22.5])
 def test_a_wedge_between_two_faces_does_not_rest_on_either(tmp_path, tilt):
     def prism(a, b, z0, z1):
         x, y = (4 + math.tan(math.radians(tilt)) * (v + 5) for v in (a, b))
