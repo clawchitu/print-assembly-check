@@ -28,7 +28,10 @@
 .mv-items p { display: grid; }
 .mv-items b { font-weight: 600; }
 .mv-table { flex: none; padding: 12px 16px 16px; }
-.mv-table header { display: flex; align-items: center; justify-content: space-between; }
+.mv-table header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.mv-table header > :first-child { margin-right: auto; }
+.mv-table header p { width: 100%; }
+.mv-table .menu-list { left: auto; right: 0; }
 .mv-table table { width: 100%; margin: 8px 0 12px; border-collapse: collapse; }
 .mv-table th { padding: 2px 4px; font-weight: 400; text-align: left; }
 .mv-table td { height: 40px; padding: 0 4px; border-top: 1px solid var(--line); }
