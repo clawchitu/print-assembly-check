@@ -1,7 +1,7 @@
 // 装配包里写的步骤整套查一遍（docs/serve-check.md「整个装配包」）：和 pac check 同一段代码、同一种报告。台上摆的、改的不算在里面。
 import { useEffect, useState } from 'react';
-import { type Mark, buildModel } from '../model/model';
-import { KIND_MARK, countKinds, overviewOf } from '../model/overview';
+import { buildModel } from '../model/model';
+import { KIND_LABEL, countKinds, overviewOf } from '../model/overview';
 import type { RawAssembly, RawReport } from '../model/types';
 import { ServiceError, keyNow, wait, wholeOf, wholeJob, wholeReport, startWhole, stopWhole } from './service';
 
@@ -34,12 +34,10 @@ export function whenText(iso: string): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? '' : `${d.getMonth() + 1} 月 ${d.getDate()} 日 ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
-/** 数的是步，和报告页顶上是同一套数。没查的几种并成一句 */
+/** 数的是步，和报告页顶上一样 */
 export function saysOf({ report, assembly }: Pick<Told, 'report' | 'assembly'>): string {
   const model = buildModel({ id: report.report_id ?? '', report, assembly, meshes: {} });
-  const n: Partial<Record<Mark, number>> = {};
-  for (const k of countKinds(overviewOf(model))) n[KIND_MARK[k.kind]] = (n[KIND_MARK[k.kind]] ?? 0) + k.n;
-  return [n.fail && `有问题 ${n.fail}`, n.low_margin && `空隙小 ${n.low_margin}`, n.unchecked && `没查完 ${n.unchecked}`, n.pass && `能装 ${n.pass}`, !model.planKnown && '一共几步没写'].filter(Boolean).join('，');
+  return [...countKinds(overviewOf(model)).map(({ kind, n }) => `${KIND_LABEL[kind]} ${n}`), ...(model.planKnown ? [] : ['一共几步没写'])].join('，');
 }
 
 /** 查到哪了、上次查的怎么样。换一页、刷新都接得上：都问检查程序，不自己记 */

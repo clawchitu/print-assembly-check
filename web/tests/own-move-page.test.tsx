@@ -508,7 +508,7 @@ describe('打开装配包', () => {
       await until(() => expect(whole()).toContain('查到第 9 步，共 28 步'));
       await until(() => expect(whole()).toContain('查完了'));
       expect(location.pathname).toBe('/move');
-      expect(whole()).toMatch(/有问题 \d+，.*没查完 \d+/);
+      expect(whole()).toMatch(/有问题 \d+，.*没查完 \d+，没查 \d+/);
       await beat(400);
       cleanup();
       forget();
@@ -537,15 +537,18 @@ describe('打开装配包', () => {
       expect(whole()).not.toMatch(/查完了|看报告/);
       expect(screen.getByRole('button', { name: '查装配包里的 28 步' })).toBeTruthy();
     }, 20000);
-    it.each([
-      ['检查程序不收', { refuse: '零件 foot 要写 file 和 sha256' }, '包里写的步骤查不了：零件 foot 要写 file 和 sha256'],
-      ['包里没写步骤', { actions: 0 }, '包里没写怎么装，没有步骤可查'],
-    ])('%s：照实说，件照样上台', async (_, o, text) => {
-      fake.o.whole = o;
+    it('检查程序不收：照实说，件照样上台；包里没写步骤的不占地方', async () => {
+      fake.o.whole = { refuse: '零件 foot 要写 file 和 sha256' };
       await openPack();
-      await until(() => expect(whole()).toContain(text));
+      await until(() => expect(whole()).toContain('包里写的步骤查不了：零件 foot 要写 file 和 sha256'));
       expect(screen.queryByRole('button', { name: /查装配包里/ })).toBeNull();
       expect(screen.getByLabelText('肩')).toBeTruthy();
+      fake.o.whole = { actions: 0 };
+      drop(pack('大臂', ['foot', 'arm']), ...steps(['foot', 'arm']));
+      press(await screen.findByRole('button', { name: '换掉' }).then(() => '换掉'));
+      await until(() => expect(document.querySelector('.mv-head')!.textContent).toContain('大臂'));
+      await beat(200);
+      expect(document.querySelector('.as-whole')).toBeNull();
     });
     it('检查程序那边没有了，说要重新放进来；清空台面就不提了', async () => {
       await openPack();
