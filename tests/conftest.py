@@ -31,7 +31,7 @@ def results(tmp_path_factory):
 
 
 def pytest_collection_modifyitems(config, items):
-    """PAC_TEST_PART=2/4: only the second quarter of the tests. CI runs all the quarters, each on its own machine."""
+    """PAC_TEST_PART=2/6: only the second sixth of the tests. CI runs all of them, each on its own machine."""
     part = os.environ.get("PAC_TEST_PART")
     if part:
         k, n = map(int, part.split("/"))
