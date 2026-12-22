@@ -56,7 +56,18 @@ def check_insert(sess: Session, step: Step) -> list[Item]:
 
     def path(iid, title, deps):
         try:
-            return _path_item(pkg, ctx, iid, title, deps)
+            item = _path_item(pkg, ctx, iid, title, deps)
+            if item.status == PASS and any(h.fit in ("thread", "self_tap") for h in ctx.through):
+                wide = pkg.spec_dim(pkg.standard, spec, "head_diameter", f"standard_parts.{spec}")
+                height = pkg.spec_dim(pkg.standard, spec, "head_height", f"standard_parts.{spec}")
+                if (wide and wide.range) or (height and height.range):
+                    r = max(geom.reach_from_axis(ctx.pin), wide.hi / 2 if wide else 0.)
+                    for n in ctx.installed:
+                        wall = motion.Part(ctx.local(n))
+                        pad = MODEL_SLACK if pkg.parts[n].model == "schematic" else 0.
+                        if motion.rod(n, wall, r + pad, ctx.seat, min(wall.body.box[1][2] + 1, ctx.seat + item.details["travel_mm"])).status != PASS:
+                            return unchecked(iid, sid, title, f"头取最大时，经过 {pkg.parts[n].label} 过不过得去证不出，要量头多大", deps)
+            return item
         except motion.Unproved as exc:
             return unchecked(iid, sid, title, f"沿销轴从起点平移，{exc}", deps)
 
@@ -78,7 +89,11 @@ def check_insert(sess: Session, step: Step) -> list[Item]:
         iid, title = f"{sid}.overrun", "螺丝会不会太长：尖前面还有多远"
         items.append(guarded(iid, sid, title, everything + dims, lambda: overrun_item(sess, step, iid, title, everything + dims)))
         head = (f"{sid}.head", "螺丝头周围放不放得下")
-        items.append(guarded(head[0], sid, head[1], everything + dims, lambda: head_item(sess, step, *head, everything + dims)))
+        item = guarded(head[0], sid, head[1], everything + dims, lambda: head_item(sess, step, *head, everything + dims))
+        first = ctx.through[0]
+        if item.status == PASS and not step.raw.get("with") and first.fit in ("slip", "loose") and first.diameter.hi >= min(item.details["head_diameter_mm"], pkg.spec_dim(pkg.standard, spec, "head_diameter", f"standard_parts.{spec}").lo):
+            item.summary += f"；提醒：{first.label} 的孔可能比头还大，未判断头能否压住盖板"
+        items.append(item)
     if step.raw.get("tool") or any(h.fit in ("thread", "self_tap") for h in ctx.through):
         turn, turned = (f"{sid}.tool", "工具够不够得着螺丝头"), everything + [f"tools.{step.raw.get('tool')}"]
         items.append(guarded(turn[0], sid, turn[1], turned, lambda: tool_item(sess, step, *turn, turned)))

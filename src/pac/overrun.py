@@ -51,6 +51,11 @@ def _overrun_item(sess, step: Step, iid: str, title: str, deps: list[str], open_
         return unchecked(iid, sid, title, f"{'、'.join(lost)} 和说明对不上", deps)
     need = pkg.rules["tip_min_gap"]
     more = max(0.0, max(long_.hi, long_.value) - ctx.pin_box.size.Z)        # how much longer than drawn it may be
+    # Length includes the head. With the seat fixed, a thinner head puts
+    # the tip further forward even if total length is held constant.
+    height = pkg.spec_dim(pkg.standard, spec, "head_height", f"standard_parts.{spec}")
+    if height and height.range:
+        more = max(more, long_.hi - height.lo - (ctx.seat - ctx.pin_box.min.Z))
     far = max(need, more) + TIP_REACH
     low, top = ctx.pin_box.min.Z, ctx.seat
     d = pkg.spec_dim(pkg.standard, spec, "diameter", f"standard_parts.{spec}")
@@ -109,7 +114,7 @@ def _overrun_item(sess, step: Step, iid: str, title: str, deps: list[str], open_
         if pkg.parts[last.part].model != "exact" and last.modelled:
             return Item(iid, sid, title, UNCHECKED, f"未查：{last.label} 所在的件不是准确的模型，螺丝会不会顶到孔底要对实物", details, deps)
         if t > BISECT_TOL:
-            return Item(iid, sid, title, UNCHECKED, f"未查：离 {last.label} 的底只有 {t:.2f} mm，最长的螺丝比画的长 {more:.2f} mm，可能顶到底、拧不紧，要量螺丝长度", details, deps)
+            return Item(iid, sid, title, UNCHECKED, f"未查：离 {last.label} 的底只有 {t:.2f} mm，按总长上限和头高下限，尖可能多伸 {more:.2f} mm，可能顶到底、拧不紧，要量螺丝长度", details, deps)
         who, room = last.part, t
         return failed(iid, sid, title, "bottoms_out", f"螺丝尖顶到 {last.label} 的底了，拧不紧", details, deps,
                       [advice("shorter_screw", "换短一号的螺丝，或者在头下加垫片", reprint=False)],
@@ -117,7 +122,7 @@ def _overrun_item(sess, step: Step, iid: str, title: str, deps: list[str], open_
     if others:
         t, n = others[0]
         why = (f"{pkg.parts[n].label} 是{KIND_ZH['schematic']}，按模型离螺丝尖 {t:.2f} mm，要对实物" if pkg.parts[n].model == "schematic" else
-               f"螺丝尖到 {pkg.parts[n].label} {t:.2f} mm，最长的螺丝比画的长 {more:.2f} mm，可能不到 {need:g} mm，要量螺丝长度")
+               f"螺丝尖到 {pkg.parts[n].label} {t:.2f} mm，按总长上限和头高下限，尖可能多伸 {more:.2f} mm，可能不到 {need:g} mm，要量螺丝长度")
         return Item(iid, sid, title, UNCHECKED, f"未查：{why}", details, deps)
     text = f"螺丝尖离 {last.label} 的底还有 {room:.2f} mm" if who == last.part else f"螺丝尖往前到 {pkg.parts[who].label} 还有 {room:.2f} mm"
     return Item(iid, sid, title, PASS, text, details, deps)

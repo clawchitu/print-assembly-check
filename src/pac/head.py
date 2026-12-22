@@ -41,6 +41,8 @@ def head_item(sess, step: Step, iid: str, title: str, deps: list[str]) -> Item:
     if any(c.wide_up and abs(c.z1 - ctx.seat) < 0.02 and c.r_max - c.r_min > 0.1 for c in geom.cones(ctx.pin)):
         return unchecked(iid, sid, title, "这是沉头螺丝，头本来就贴着锥面坐，这条界限不适用；坐不坐得平没查", deps)
     need, z0, z1 = pkg.rules["head_recess_extra"], ctx.seat + OFF_SEAT, ctx.pin_box.max.Z
+    height = pkg.spec_dim(pkg.standard, spec, "head_height", f"standard_parts.{spec}")
+    tall = max(z1, ctx.seat + height.hi) if height else z1
     reach = max(HEAD_REACH, need / 2 + MODEL_SLACK + 1.0)
     r = max(wide.hi / 2, wide.value / 2, geom.reach_from_axis(ctx.pin))        # what is drawn wider goes in with it, a washer or a hexagon
 
@@ -58,8 +60,15 @@ def head_item(sess, step: Step, iid: str, title: str, deps: list[str]) -> Item:
             lo, hi = (lo, mid) if meets(n, mid) else (mid, hi)
         return lo
     near = sorted((2 * c, n) for n in ctx.installed if (c := room(n)) is not None)
+    def higher() -> bool:
+        """Whether something is beside a head as high as it may be, above the one that is drawn."""
+        return tall > z1 + OFF_SEAT and any(geom.common_pieces(ctx.local(n), geom.cylinder_z(r + need / 2 + (MODEL_SLACK if pkg.parts[n].model == "schematic" else 0.0), z1, tall), keep_small=True)
+                                            for n in ctx.installed)
+    taller = "头比画的高时，旁边的空可能不够，要量头多高"
     details: dict = {"head_diameter_mm": round(2 * r, 3), "head_height_mm": round(z1 - ctx.seat, 3), "asked_mm": need, "room_diameter_mm": 2 * reach, "at_least": True, "beside": None}
     if not near:
+        if higher():
+            return unchecked(iid, sid, title, taller, deps)
         return Item(iid, sid, title, PASS, f"螺丝头周围 {reach:g} mm 以内没有东西", details, deps)
     more, who = near[0]
     details |= {"room_diameter_mm": round(more, 3), "at_least": False, "beside": who,
@@ -86,6 +95,8 @@ def head_item(sess, step: Step, iid: str, title: str, deps: list[str]) -> Item:
     if vague:
         more, who = vague[0]
         return Item(iid, sid, title, UNCHECKED, f"未查：{pkg.parts[who].label} 是{KIND_ZH[pkg.parts[who].model]}，按模型比螺丝头大 {more:.2f} mm（直径），要对实物", details, deps)
+    if higher():
+        return unchecked(iid, sid, title, taller, deps)
     return Item(iid, sid, title, PASS, f"螺丝头 Ø{2 * r:g}，周围最近的是 {pkg.parts[who].label}，比它大 {more:.2f} mm（直径）", details, deps)
 
 
@@ -101,12 +112,21 @@ def tool_item(sess, step: Step, iid: str, title: str, deps: list[str]) -> Item:
     d, reach, handle = (pkg.spec_dim(pkg.tools, key, k, f"tools.{key}") for k in ("diameter", "reach", "handle_diameter"))
     if lost := [zh for x, zh in ((d, "直径"), (reach, "能伸多长")) if x is None or not x.trusted] + (["手柄直径"] if handle and not handle.trusted else []):
         return unchecked(iid, sid, title, f"{name} 的{'、'.join(lost)}没写，或是估的又没写误差范围", deps)
+    spec = pkg.parts[step.part].spec
+    height = pkg.spec_dim(pkg.standard, spec, "head_height", f"standard_parts.{spec}")
+    wide = pkg.spec_dim(pkg.standard, spec, "head_diameter", f"standard_parts.{spec}")
     top, long_ = ctx.pin_box.max.Z, min(reach.lo, reach.value)
+    low = min(top, ctx.seat + height.lo) if height else top
+    high = max(top, ctx.seat + height.hi) if height else top
+    head = 2 * geom.reach_from_axis(ctx.pin)
+    # A socket goes around the head, down to the seat. Any other tool stops on top of it, however thick its rod is.
+    socket = row.get("socket")
+    start, best = (ctx.seat, ctx.seat) if socket else (low, high)
     fixed = {n: motion.Part(ctx.local(n)) for n in ctx.installed}
     outside_z = max([top + long_, *(p.body.box[1][2] + 1.0 for p in fixed.values())])
-    rods = [(max(d.hi, d.value) / 2, top, outside_z)]
-    if handle and top + long_ < outside_z:
-        rods.append((max(handle.hi, handle.value) / 2, top + long_, outside_z))
+    rods = [(max(d.hi, d.value) / 2, start, outside_z)]
+    if handle and start + long_ < outside_z:
+        rods.append((max(handle.hi, handle.value) / 2, start + long_, outside_z))
     rough = {r["part"]: r for r in ctx.rough(ctx.installed, rods, f"{name} 伸进来的路")}
     details: dict = {"tool": key, "diameter_mm": round(2 * rods[0][0], 3), "reach_mm": round(long_, 3), "blocked_by": []} | ({"rough_models": list(rough.values())} if rough else {})
     details["outside_above_head_mm"] = round(outside_z - top, 3)
@@ -130,6 +150,15 @@ def tool_item(sess, step: Step, iid: str, title: str, deps: list[str]) -> Item:
         details["blocked_segments"] = blocked
         details["blocked_by"] = [{"part": n, "above_head_mm": round(a, 3)} for a, n in hits]
         names = "、".join(pkg.parts[n].label for _, n in hits)
+        if d.lo < d.hi or best > start + motion.EPS or handle and (handle.lo < handle.hi or reach.hi > long_):
+            smallest = [(d.lo / 2, best)]
+            if handle:
+                smallest.append((handle.lo / 2, best + reach.hi))
+            least = min(head, wide.lo) / 2 if wide else head / 2         # the higher head has to be clear of them too
+            if all(pkg.parts[n].model == "exact" and not any(motion.rod(n, fixed[n], r, z, outside_z).pieces for r, z in smallest)
+                   and not geom.common_pieces(ctx.local(n), geom.cylinder_z(least, ctx.seat + OFF_SEAT, max(best, top)), keep_small=True) for _, n in hits):
+                open_ = [zh for zh, x in (("杆径", d), ("杆长", reach), ("柄径", handle), ("头高", height), ("头径", wide)) if x and x.lo < x.hi]
+                return Item(iid, sid, title, UNCHECKED, f"未查：{'、'.join(open_) or '头高（写的和画的不一样）'} 取有利的一头能避开 {names}，取另一头会挡住，要量准", details, deps)
         widest = min(handle.lo, handle.value) if handle else min(d.lo, d.value)
         # all of it fits below what is in the way: only the straight way in is shut, unless there is no other
         if away >= long_ + HANDLE and not motion.shut_in([s for n in ctx.installed if pkg.parts[n].model == "exact" for s in ctx.local(n).solids()] + ctx.pin.solids(),
@@ -148,9 +177,15 @@ def tool_item(sess, step: Step, iid: str, title: str, deps: list[str]) -> Item:
         return unchecked(iid, sid, title, "；".join(doubts), deps)
     if unsure := [r for r in rough.values() if r["verdict"] == "unsure"]:
         return Item(iid, sid, title, UNCHECKED, "未查：" + "；".join(doubt(pkg, r) for r in unsure), details, deps)
-    around = [] if handle else [n for n in ctx.installed if motion.rod(n, fixed[n], HANDLE_REACH, top + long_, outside_z).status != PASS]
+    around = [] if handle else [n for n in ctx.installed if motion.rod(n, fixed[n], HANDLE_REACH, start + long_, outside_z).status != PASS]
     if around:
         return Item(iid, sid, title, UNCHECKED, f"未查：{name} 伸得到螺丝头，可它只伸 {long_:g} mm，再往外还有 {'、'.join(pkg.parts[n].label for n in around[:3])}，没写手柄多粗", details | {"fields": [f"tools.{key}.handle_diameter"]}, deps)
+    if socket is None and d.hi > (min(head, wide.lo) if wide else head):
+        beside = [n for n in ctx.installed if motion.rod(n, fixed[n], rods[0][0] + (MODEL_SLACK if pkg.parts[n].model == "schematic" else 0.0), ctx.seat, start).status != PASS]
+        if beside:
+            return Item(iid, sid, title, UNCHECKED, f"未查：{name} 比头粗，如果是套筒，头旁边放不下（有 {'、'.join(pkg.parts[n].label for n in beside[:3])}）；没写它是不是套筒", details | {"fields": [f"tools.{key}.socket"]}, deps)
+    if socket and d.lo <= (min(head, wide.lo) if wide else head):
+        return Item(iid, sid, title, UNCHECKED, f"未查：{name} 写的是套筒，可外径不比螺丝头大，套不住，核对一下", details | {"fields": [f"tools.{key}.diameter"]}, deps)
     if not row.get("straight"):
         return Item(iid, sid, title, UNCHECKED, f"未查：{name} 伸得到螺丝头，但没写它是不是直杆，弯的扳手转不转得开没查", details | {"fields": [f"tools.{key}.straight"]}, deps)
     details["clearance_lower_mm"] = 0.0
