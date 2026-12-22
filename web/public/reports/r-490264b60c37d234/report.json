@@ -1,19 +1,19 @@
 {
  "schema": "pac.report/2",
- "report_id": "r-05aa0865e0699a28",
+ "report_id": "r-490264b60c37d234",
  "versions": {
   "engine": "0.1.0",
   "rules": 1,
   "assembly_schema": "pac.assembly/2"
  },
  "fingerprints": {
-  "assembly": "90f94b13941645e5cd677114c2753f5163a985c21d5015f7944cc8b97aab5228",
-  "package": "c7bf9d3cb6dd67dcd0dfa08986a1439416e7540c8a489a09536b338e4c68d2ef",
-  "requirements": "00ce43b239b6ec2fe3ce25ef6442408d71c80afe80cd9091e86be49bdd02d35f",
+  "assembly": "a3c209be5bb439a37dd1084c25afd89eac888817543db4b20624918eef9a0e89",
+  "package": "f9f1c8d076f95147e090b17706e229b8342dc07021e9e73a95101de6f0fb3472",
+  "requirements": "32456f7c5afed82172f44c77cb7a46258a563f3de794182329a0984b123998c1",
   "baseline": null
  },
  "run": {
-  "checked_at": "2026-12-22T20:44:17+00:00",
+  "checked_at": "2026-12-22T22:59:12+00:00",
   "via": "cli",
   "client": null,
   "by": null
@@ -9249,7 +9249,8 @@
       100.0
      ]
     },
-    "straight": true
+    "straight": true,
+    "socket": false
    },
    "gears": [
     {
@@ -10014,7 +10015,7 @@
     "counts": {
      "pass": 1,
      "fail": 1,
-     "unchecked": 15
+     "unchecked": 16
     },
     "counts_by_category": {
      "cannot_assemble": 0,
@@ -10024,7 +10025,7 @@
      "cannot_remove": 0,
      "low_margin": 1
     },
-    "conclusion": "余量小；肩主舵盘到位后碰不碰等 15 项没查",
+    "conclusion": "余量小；肩主舵盘到位后碰不碰等 16 项没查",
     "reason": null
    },
    {
@@ -14588,28 +14589,28 @@
    }
   }
  },
- "headline": "第 9 步：说明和模型对不上（配合松紧），先对齐资料；另有 19 项没查；第 11 步：说明和模型对不上（配合松紧），先对齐资料；另有 19 项没查；第 15 步：难装，装上后拆不出；另有 8 项没查；第 16 步：难装，装上后拆不出；放入路线等 16 项没查；第 27 步：USB-C 线的插头被桌面支架挡住，装不上；另有 38 项没查；另有 4 步有不通过；其他步骤还有 371 项没查（其中视线、打印后松紧 90）；其余 4 步未查",
+ "headline": "第 9 步：说明和模型对不上（配合松紧），先对齐资料；另有 19 项没查；第 11 步：说明和模型对不上（配合松紧），先对齐资料；另有 19 项没查；第 15 步：难装，装上后拆不出；另有 8 项没查；第 16 步：难装，装上后拆不出；放入路线等 16 项没查；第 27 步：USB-C 线的插头被桌面支架挡住，装不上；另有 38 项没查；另有 4 步有不通过；其他步骤还有 372 项没查（其中视线、打印后松紧 90）；其余 4 步未查",
  "verdict": {
   "checked": "fail",
   "whole": "fail",
   "whole_zh": "不通过",
   "why_not_pass": [
    "有 41 条不通过",
-   "有 471 条未查",
+   "有 472 条未查",
    "其余 4 步未查",
    "第 6、10 步只查了一部分",
    "说明里的 rules.hands_max 本版没有查",
    "有 22 个标准件的尺寸没和模型核对，或对不上",
    "基准未确认"
   ],
-  "first_line": "共 28 步，查了 24 步（第 1、2、3、5、6、7、8、9 …… 步），其余 4 步未查，其中第 6 步只查了 6b、第 10 步只查了 10a｜不通过 41（装不上 1、资料对不上 4、难装 19、拆不出 9、余量小 8）｜未查 471（其中视线、打印后松紧 122）｜通过 273｜基准未确认，结果只供探索"
+  "first_line": "共 28 步，查了 24 步（第 1、2、3、5、6、7、8、9 …… 步），其余 4 步未查，其中第 6 步只查了 6b、第 10 步只查了 10a｜不通过 41（装不上 1、资料对不上 4、难装 19、拆不出 9、余量小 8）｜未查 472（其中视线、打印后松紧 122）｜通过 273｜基准未确认，结果只供探索"
  },
  "overall": "fail",
  "overall_zh": "不通过",
  "counts": {
   "pass": 273,
   "fail": 41,
-  "unchecked": 471
+  "unchecked": 472
  },
  "counts_by_category": {
   "cannot_assemble": 1,
@@ -23151,7 +23152,7 @@
     "room_mm": 1.301,
     "ahead": "pod",
     "asked_mm": 1.0,
-    "longest_adds_mm": 0.0,
+    "longest_adds_mm": 0.14,
     "in_front": [
      {
       "part": "pod",
@@ -23951,7 +23952,7 @@
     "room_mm": 1.301,
     "ahead": "pod",
     "asked_mm": 1.0,
-    "longest_adds_mm": 0.0,
+    "longest_adds_mm": 0.14,
     "in_front": [
      {
       "part": "pod",
@@ -24760,7 +24761,7 @@
     "room_mm": 1.301,
     "ahead": "pod",
     "asked_mm": 1.0,
-    "longest_adds_mm": 0.0,
+    "longest_adds_mm": 0.14,
     "in_front": [
      {
       "part": "pod",
@@ -25578,7 +25579,7 @@
     "room_mm": 1.301,
     "ahead": "pod",
     "asked_mm": 1.0,
-    "longest_adds_mm": 0.0,
+    "longest_adds_mm": 0.14,
     "in_front": [
      {
       "part": "pod",
@@ -28890,7 +28891,7 @@
     "room_mm": 2.0,
     "ahead": null,
     "asked_mm": 1.0,
-    "longest_adds_mm": 0.0,
+    "longest_adds_mm": 0.14,
     "at_least": true
    }
   },
@@ -29809,7 +29810,7 @@
     "room_mm": 1.301,
     "ahead": "servo_el",
     "asked_mm": 1.0,
-    "longest_adds_mm": 0.0,
+    "longest_adds_mm": 0.14,
     "in_front": [
      {
       "part": "servo_el",
@@ -30743,7 +30744,7 @@
     "room_mm": 2.0,
     "ahead": null,
     "asked_mm": 1.0,
-    "longest_adds_mm": 0.0,
+    "longest_adds_mm": 0.14,
     "at_least": true
    }
   },
@@ -31680,7 +31681,7 @@
     "room_mm": 2.0,
     "ahead": null,
     "asked_mm": 1.0,
-    "longest_adds_mm": 0.0,
+    "longest_adds_mm": 0.14,
     "at_least": true
    }
   },
@@ -45166,6 +45167,17 @@
      "basis_zh": "自己推的"
     },
     {
+     "key": "handle",
+     "label": "工具的手柄多长",
+     "op": "<=",
+     "value": 60.0,
+     "unit": "mm",
+     "source": "engine",
+     "ref": "engine:head.HANDLE",
+     "basis": "guess",
+     "basis_zh": "自己估的：挡路的东西比杆长加这么多还远，工具就可能从侧面拿进来"
+    },
+    {
      "key": "start_out",
      "label": "工具至少从最外面的件再往外这么远开始伸",
      "op": ">=",
@@ -48380,6 +48392,17 @@
      "basis_zh": "自己推的"
     },
     {
+     "key": "handle",
+     "label": "工具的手柄多长",
+     "op": "<=",
+     "value": 60.0,
+     "unit": "mm",
+     "source": "engine",
+     "ref": "engine:head.HANDLE",
+     "basis": "guess",
+     "basis_zh": "自己估的：挡路的东西比杆长加这么多还远，工具就可能从侧面拿进来"
+    },
+    {
      "key": "start_out",
      "label": "工具至少从最外面的件再往外这么远开始伸",
      "op": ">=",
@@ -50687,6 +50710,17 @@
      "basis_zh": "自己推的"
     },
     {
+     "key": "handle",
+     "label": "工具的手柄多长",
+     "op": "<=",
+     "value": 60.0,
+     "unit": "mm",
+     "source": "engine",
+     "ref": "engine:head.HANDLE",
+     "basis": "guess",
+     "basis_zh": "自己估的：挡路的东西比杆长加这么多还远，工具就可能从侧面拿进来"
+    },
+    {
      "key": "start_out",
      "label": "工具至少从最外面的件再往外这么远开始伸",
      "op": ">=",
@@ -52985,6 +53019,17 @@
      "basis_zh": "自己推的"
     },
     {
+     "key": "handle",
+     "label": "工具的手柄多长",
+     "op": "<=",
+     "value": 60.0,
+     "unit": "mm",
+     "source": "engine",
+     "ref": "engine:head.HANDLE",
+     "basis": "guess",
+     "basis_zh": "自己估的：挡路的东西比杆长加这么多还远，工具就可能从侧面拿进来"
+    },
+    {
      "key": "start_out",
      "label": "工具至少从最外面的件再往外这么远开始伸",
      "op": ">=",
@@ -54084,6 +54129,17 @@
      "ref": "engine:removal.HAND_ROOM",
      "basis": "guess",
      "basis_zh": "自己推的"
+    },
+    {
+     "key": "handle",
+     "label": "工具的手柄多长",
+     "op": "<=",
+     "value": 60.0,
+     "unit": "mm",
+     "source": "engine",
+     "ref": "engine:head.HANDLE",
+     "basis": "guess",
+     "basis_zh": "自己估的：挡路的东西比杆长加这么多还远，工具就可能从侧面拿进来"
     },
     {
      "key": "start_out",
@@ -55187,6 +55243,17 @@
      "ref": "engine:removal.HAND_ROOM",
      "basis": "guess",
      "basis_zh": "自己推的"
+    },
+    {
+     "key": "handle",
+     "label": "工具的手柄多长",
+     "op": "<=",
+     "value": 60.0,
+     "unit": "mm",
+     "source": "engine",
+     "ref": "engine:head.HANDLE",
+     "basis": "guess",
+     "basis_zh": "自己估的：挡路的东西比杆长加这么多还远，工具就可能从侧面拿进来"
     },
     {
      "key": "start_out",
@@ -57535,6 +57602,17 @@
      "basis_zh": "自己推的"
     },
     {
+     "key": "handle",
+     "label": "工具的手柄多长",
+     "op": "<=",
+     "value": 60.0,
+     "unit": "mm",
+     "source": "engine",
+     "ref": "engine:head.HANDLE",
+     "basis": "guess",
+     "basis_zh": "自己估的：挡路的东西比杆长加这么多还远，工具就可能从侧面拿进来"
+    },
+    {
      "key": "start_out",
      "label": "工具至少从最外面的件再往外这么远开始伸",
      "op": ">=",
@@ -58659,6 +58737,17 @@
      "ref": "engine:removal.HAND_ROOM",
      "basis": "guess",
      "basis_zh": "自己推的"
+    },
+    {
+     "key": "handle",
+     "label": "工具的手柄多长",
+     "op": "<=",
+     "value": 60.0,
+     "unit": "mm",
+     "source": "engine",
+     "ref": "engine:head.HANDLE",
+     "basis": "guess",
+     "basis_zh": "自己估的：挡路的东西比杆长加这么多还远，工具就可能从侧面拿进来"
     },
     {
      "key": "start_out",
@@ -59787,6 +59876,17 @@
      "ref": "engine:removal.HAND_ROOM",
      "basis": "guess",
      "basis_zh": "自己推的"
+    },
+    {
+     "key": "handle",
+     "label": "工具的手柄多长",
+     "op": "<=",
+     "value": 60.0,
+     "unit": "mm",
+     "source": "engine",
+     "ref": "engine:head.HANDLE",
+     "basis": "guess",
+     "basis_zh": "自己估的：挡路的东西比杆长加这么多还远，工具就可能从侧面拿进来"
     },
     {
      "key": "start_out",
@@ -73516,6 +73616,223 @@
    }
   },
   {
+   "id": "stackup.together",
+   "check": "stackup",
+   "step": "22a",
+   "plan_step": "22",
+   "title": "几个估的尺寸一起偏会不会碰",
+   "status": "unchecked",
+   "status_zh": "未查",
+   "category": null,
+   "category_zh": null,
+   "summary": "未查：第 27c 步插的插头和线占的地方没算；右夹板、右外连杆框、右硅胶垫 等 6 个件 没写固定在哪一边，没参与比；肩盖 没写固定在哪一边，没参与比",
+   "reason": "第 27c 步插的插头和线占的地方没算；右夹板、右外连杆框、右硅胶垫 等 6 个件 没写固定在哪一边，没参与比；肩盖 没写固定在哪一边，没参与比",
+   "suggestions": [],
+   "unknowns": [],
+   "subject": {
+    "part": "horn_sh",
+    "holes": []
+   },
+   "where": null,
+   "measurements": [],
+   "limits": [],
+   "margin": null,
+   "anchors": [],
+   "images": [],
+   "depends_on": [
+    "parts.bracket",
+    "parts.br_inserts#1",
+    "parts.br_inserts#2",
+    "parts.br_inserts#3",
+    "parts.br_inserts#4",
+    "parts.shoulder_module",
+    "parts.servo_sh",
+    "parts.sh_pa2#1",
+    "parts.sh_pa2#2",
+    "parts.sh_pa2#3",
+    "parts.sh_pa2#4",
+    "parts.horn_sh",
+    "parts.horn_sh_screw",
+    "parts.shoulder_cap",
+    "parts.upper_arm",
+    "parts.servo_el",
+    "parts.el_pa2#1",
+    "parts.el_pa2#2",
+    "parts.el_pa2#3",
+    "parts.el_pa2#4",
+    "parts.pod",
+    "parts.pod_inserts#1",
+    "parts.pod_inserts#2",
+    "parts.pod_inserts#3",
+    "parts.pod_inserts#4",
+    "parts.pod_screws#1",
+    "parts.pod_screws#2",
+    "parts.pod_screws#3",
+    "parts.pod_screws#4",
+    "parts.horn_el",
+    "parts.horn_el_screw",
+    "parts.forearm",
+    "parts.el_m3x20#1",
+    "parts.el_m3x20#2",
+    "parts.el_m3x20#3",
+    "parts.el_m3x20#4",
+    "parts.elbow_cap",
+    "parts.servo_wr",
+    "parts.wr_screws#1",
+    "parts.wr_screws#2",
+    "parts.horn_wr",
+    "parts.horn_wr_screw",
+    "parts.palm",
+    "parts.servo_gr",
+    "parts.gr_screws#1",
+    "parts.gr_screws#2",
+    "parts.horn_gr",
+    "parts.horn_gr_screw",
+    "parts.link_a_r",
+    "parts.la_screw_1",
+    "parts.la_washer_1",
+    "parts.la_screw_2",
+    "parts.la_washer_2",
+    "parts.link_a_l",
+    "parts.pin_al",
+    "parts.link_b_r",
+    "parts.pin_b_top_r",
+    "parts.link_b_l",
+    "parts.pin_b_top_l",
+    "parts.jaw_r",
+    "parts.pad_r",
+    "parts.pin_jaw_r_a",
+    "parts.pin_jaw_r_top",
+    "parts.pin_jaw_r_bot",
+    "parts.jaw_l",
+    "parts.pad_l",
+    "parts.pin_jaw_l_a",
+    "parts.pin_jaw_l_top",
+    "parts.pin_jaw_l_bot",
+    "parts.palm_plate",
+    "parts.plate_screws#1",
+    "parts.plate_screws#2",
+    "parts.plate_screws#3",
+    "parts.pin_b_bot_r",
+    "parts.pin_b_bot_l",
+    "parts.wr_m2x6",
+    "parts.wr_washer",
+    "parts.wrist_cap",
+    "parts.sh_m3x30#1",
+    "parts.sh_washers#1",
+    "parts.sh_m3x30#2",
+    "parts.sh_washers#2",
+    "parts.sh_m3x30#3",
+    "parts.sh_washers#3",
+    "parts.sh_m3x30#4",
+    "parts.sh_washers#4",
+    "parts.mod_screws#1",
+    "parts.mod_screws#2",
+    "parts.mod_screws#3",
+    "parts.mod_screws#4",
+    "parts.adapter",
+    "parts.adapter_screws#1",
+    "parts.adapter_screws#2",
+    "parts.adapter_screws#3",
+    "parts.adapter_screws#4",
+    "stackups",
+    "limits",
+    "steps.1a",
+    "steps.1b#1",
+    "steps.1b#2",
+    "steps.1b#3",
+    "steps.1b#4",
+    "steps.1c",
+    "steps.1d#1",
+    "steps.1d#2",
+    "steps.1d#3",
+    "steps.1d#4",
+    "steps.2a",
+    "steps.2c",
+    "steps.3a",
+    "steps.3c#1",
+    "steps.3c#2",
+    "steps.3c#3",
+    "steps.3c#4",
+    "steps.5b#1",
+    "steps.5b#2",
+    "steps.5b#3",
+    "steps.5b#4",
+    "steps.6b",
+    "steps.7b#1",
+    "steps.7b#2",
+    "steps.7b#3",
+    "steps.7b#4",
+    "steps.9b#1",
+    "steps.9b#2",
+    "steps.10b",
+    "steps.11a",
+    "steps.11c#1",
+    "steps.11c#2",
+    "steps.12b",
+    "steps.13b",
+    "steps.13c",
+    "steps.14c",
+    "steps.15c",
+    "steps.15f",
+    "steps.16c",
+    "steps.16d",
+    "steps.16e",
+    "steps.16h",
+    "steps.16i",
+    "steps.16j",
+    "steps.19b#1",
+    "steps.19b#2",
+    "steps.19b#3",
+    "steps.19c",
+    "steps.19d",
+    "steps.20a",
+    "steps.21a",
+    "steps.21c#1",
+    "steps.21c#2",
+    "steps.21c#3",
+    "steps.21c#4",
+    "steps.22b",
+    "steps.24b#1",
+    "steps.24b#2",
+    "steps.24b#3",
+    "steps.24b#4",
+    "steps.26b#1",
+    "steps.26b#2",
+    "steps.26b#3",
+    "steps.26b#4",
+    "steps.27b#1",
+    "steps.27b#2",
+    "steps.27b#3",
+    "steps.27b#4",
+    "steps.22a",
+    "before.22a"
+   ],
+   "details": {
+    "sizes": {
+     "sc09_horn_top": [
+      4.3,
+      4.45
+     ],
+     "sts_horn_face_sh": [
+      4.3,
+      5.2
+     ],
+     "sts_horn_face_el": [
+      4.3,
+      5.2
+     ]
+    },
+    "pairs": 0,
+    "holds_both": [
+     "horn_el_screw",
+     "horn_gr_screw",
+     "horn_sh_screw"
+    ],
+    "closer": []
+   }
+  },
+  {
    "id": "22a.held",
    "check": "held",
    "step": "22a",
@@ -77035,7 +77352,7 @@
     "room_mm": 2.0,
     "ahead": null,
     "asked_mm": 1.0,
-    "longest_adds_mm": 0.0,
+    "longest_adds_mm": 0.14,
     "at_least": true
    }
   },
@@ -78549,7 +78866,7 @@
     "room_mm": 2.0,
     "ahead": null,
     "asked_mm": 1.0,
-    "longest_adds_mm": 0.0,
+    "longest_adds_mm": 0.14,
     "at_least": true
    }
   },
@@ -80081,7 +80398,7 @@
     "room_mm": 2.0,
     "ahead": null,
     "asked_mm": 1.0,
-    "longest_adds_mm": 0.0,
+    "longest_adds_mm": 0.14,
     "at_least": true
    }
   },
@@ -81631,7 +81948,7 @@
     "room_mm": 1.602,
     "ahead": "servo_sh",
     "asked_mm": 1.0,
-    "longest_adds_mm": 0.0,
+    "longest_adds_mm": 0.14,
     "in_front": [
      {
       "part": "servo_sh",
@@ -83964,7 +84281,7 @@
     "room_mm": 2.0,
     "ahead": null,
     "asked_mm": 1.0,
-    "longest_adds_mm": 0.0,
+    "longest_adds_mm": 0.14,
     "at_least": true
    }
   },
@@ -85545,7 +85862,7 @@
     "room_mm": 2.0,
     "ahead": null,
     "asked_mm": 1.0,
-    "longest_adds_mm": 0.0,
+    "longest_adds_mm": 0.14,
     "at_least": true
    }
   },
@@ -87138,7 +87455,7 @@
     "room_mm": 2.0,
     "ahead": null,
     "asked_mm": 1.0,
-    "longest_adds_mm": 0.0,
+    "longest_adds_mm": 0.14,
     "at_least": true
    }
   },
@@ -88737,7 +89054,7 @@
     "room_mm": 2.0,
     "ahead": null,
     "asked_mm": 1.0,
-    "longest_adds_mm": 0.0,
+    "longest_adds_mm": 0.14,
     "at_least": true
    }
   },
@@ -91016,7 +91333,7 @@
     "room_mm": 0.0,
     "ahead": "adapter",
     "asked_mm": 1.0,
-    "longest_adds_mm": 0.0,
+    "longest_adds_mm": 0.14,
     "in_front": [
      {
       "part": "adapter",
@@ -92543,7 +92860,7 @@
     "room_mm": 0.0,
     "ahead": "adapter",
     "asked_mm": 1.0,
-    "longest_adds_mm": 0.0,
+    "longest_adds_mm": 0.14,
     "in_front": [
      {
       "part": "adapter",
@@ -94079,7 +94396,7 @@
     "room_mm": 0.0,
     "ahead": "adapter",
     "asked_mm": 1.0,
-    "longest_adds_mm": 0.0,
+    "longest_adds_mm": 0.14,
     "in_front": [
      {
       "part": "adapter",
@@ -95624,7 +95941,7 @@
     "room_mm": 0.0,
     "ahead": "adapter",
     "asked_mm": 1.0,
-    "longest_adds_mm": 0.0,
+    "longest_adds_mm": 0.14,
     "in_front": [
      {
       "part": "adapter",

@@ -1,19 +1,19 @@
 {
  "schema": "pac.report/2",
- "report_id": "r-acad2518ff44e33d",
+ "report_id": "r-fcf20f62e169bd32",
  "versions": {
   "engine": "0.1.0",
   "rules": 1,
   "assembly_schema": "pac.assembly/2"
  },
  "fingerprints": {
-  "assembly": "0c47f53361ad7aace38fac78715ea3882ed6fd3cb62819cf3e95871c248427c9",
-  "package": "3550777f200d9f3d4dc87d87909500bcc14dddd596c28a3b11ea62ef6212cd9d",
+  "assembly": "7d583facd5df0bd9c406c81db17bdf673410c66b63d42952deef1d5ccb83ba6f",
+  "package": "b94d098444bd8bf70e6924a983b7060c3049b7963be08712c553f48d0ace4a80",
   "requirements": "20bb6b10905468e4ef3592e316477368aac18c67c71f05e9f65a561b75dc91f9",
   "baseline": null
  },
  "run": {
-  "checked_at": "2026-12-22T20:47:44+00:00",
+  "checked_at": "2026-12-22T23:02:33+00:00",
   "via": "python",
   "client": null,
   "by": null
@@ -38,8 +38,8 @@
    "file": "palm.step",
    "label": "手掌 v3",
    "kind": "printed",
-   "sha256_expected": "120bf0fa715d0024b13e7284958b02627870cd275d7d6ce4db104ad3bdf852e0",
-   "sha256": "120bf0fa715d0024b13e7284958b02627870cd275d7d6ce4db104ad3bdf852e0",
+   "sha256_expected": "851205a0f62c6ba3ccdf02e1b9ec77caa0d594142af6c2f52e37971f63ce923f",
+   "sha256": "851205a0f62c6ba3ccdf02e1b9ec77caa0d594142af6c2f52e37971f63ce923f",
    "usable": true,
    "problem": null
   },
@@ -101,8 +101,8 @@
    "file": "link_a_l.step",
    "label": "左内连杆",
    "kind": "printed",
-   "sha256_expected": "63f175e50ae4cf50049b040419928ca705d4347ef957a78e143e3c67d79214bf",
-   "sha256": "63f175e50ae4cf50049b040419928ca705d4347ef957a78e143e3c67d79214bf",
+   "sha256_expected": "11b2787a4805b46f0f7c91ed4f3aeccff44cbb04fce20cbf7bdfac2d4957a8a9",
+   "sha256": "11b2787a4805b46f0f7c91ed4f3aeccff44cbb04fce20cbf7bdfac2d4957a8a9",
    "usable": true,
    "problem": null
   },
@@ -2230,6 +2230,17 @@
      "ref": "engine:removal.HAND_ROOM",
      "basis": "guess",
      "basis_zh": "自己推的"
+    },
+    {
+     "key": "handle",
+     "label": "工具的手柄多长",
+     "op": "<=",
+     "value": 60.0,
+     "unit": "mm",
+     "source": "engine",
+     "ref": "engine:head.HANDLE",
+     "basis": "guess",
+     "basis_zh": "自己估的：挡路的东西比杆长加这么多还远，工具就可能从侧面拿进来"
     },
     {
      "key": "start_out",

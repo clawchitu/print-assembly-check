@@ -1,19 +1,19 @@
 {
  "schema": "pac.report/2",
- "report_id": "r-6960c12941ca8545",
+ "report_id": "r-21d941b1cef48e0f",
  "versions": {
   "engine": "0.1.0",
   "rules": 1,
   "assembly_schema": "pac.assembly/2"
  },
  "fingerprints": {
-  "assembly": "b76a2a071efd3d03ef5aa5e522672ff636d23cbfb3c1bcac7392b7e1cb0815e2",
-  "package": "ced177d363f39d7001e5c73ce9f5092528080706e2cde865e1f11e99fae51a95",
+  "assembly": "14877a0c8a46222199c75a2690ece19c254f7b375467f97333fb09dc23ca50c7",
+  "package": "89693ab575b5b9722fe6f8beb985d5b6ad95cea8725591d8cb94e263b7ebe0e8",
   "requirements": "9241870ea6bc5b20e59988bf1b9d7e4e48493d431c6b3d0718d859bbcdf704ee",
   "baseline": null
  },
  "run": {
-  "checked_at": "2026-12-22T20:47:37+00:00",
+  "checked_at": "2026-12-22T23:02:26+00:00",
   "via": "python",
   "client": null,
   "by": null
@@ -38,8 +38,8 @@
    "file": "palm.step",
    "label": "手掌 v3",
    "kind": "printed",
-   "sha256_expected": "079e741e17e196e2de5eea1fb82ffec4cd339a826de533ab201a4a0ff0199131",
-   "sha256": "079e741e17e196e2de5eea1fb82ffec4cd339a826de533ab201a4a0ff0199131",
+   "sha256_expected": "1576983de09a9b3096bf07405b5a3ff1a0b04004a08b273f7b6fd83580cfd47c",
+   "sha256": "1576983de09a9b3096bf07405b5a3ff1a0b04004a08b273f7b6fd83580cfd47c",
    "usable": true,
    "problem": null
   },
@@ -2243,6 +2243,17 @@
      "ref": "engine:removal.HAND_ROOM",
      "basis": "guess",
      "basis_zh": "自己推的"
+    },
+    {
+     "key": "handle",
+     "label": "工具的手柄多长",
+     "op": "<=",
+     "value": 60.0,
+     "unit": "mm",
+     "source": "engine",
+     "ref": "engine:head.HANDLE",
+     "basis": "guess",
+     "basis_zh": "自己估的：挡路的东西比杆长加这么多还远，工具就可能从侧面拿进来"
     },
     {
      "key": "start_out",
