@@ -123,7 +123,7 @@ export function StepRail({ model, step, onStep, onHold, compact }: {
                 {on ? (
                   <span className="cell-text">
                     <span className="small muted">
-                      第 {s.n} 步 <b className={s.mark === 'unchecked' || s.mark === 'pass' ? undefined : `bad${slightMark(s.mark)}`}>{MARK_LABEL[s.mark]}</b>
+                      第 {s.n} 步 {/* 手机上这一格窄，哪一类下面大字就写着 */}<b className={compact ? 'sr-only' : s.mark === 'unchecked' || s.mark === 'pass' ? undefined : `bad${slightMark(s.mark)}`}>{MARK_LABEL[s.mark]}</b>
                     </span>
                     <b>{s.name}</b>
                   </span>

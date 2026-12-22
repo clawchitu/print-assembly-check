@@ -23,6 +23,7 @@ function shape(mark: Mark) {
         </>
       );
     case 'cannot_assemble':
+    case 'mismatch':
     case 'other':
     case 'fail':
       return (

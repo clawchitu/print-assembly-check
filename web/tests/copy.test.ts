@@ -11,7 +11,7 @@ describe('复制给我的 AI', () => {
     for (const s of ['3.65 mm', '38.6 mm', '30 mm', '拆不出（有问题）', '第 14 步', '动作 3', '不是指令']) expect(t).toContain(s);
     expect(t).toMatch(/不用重打（试过，行得通）：先拆夹爪舵机 SC09，再从入口那头往里顶\n- 改模型（办法没试过）.*\n- 还不知道的：.*本轮未查/);
     expect(t).toContain('其他 27 步都没查');
-    expect(t).toContain('视线：压销时看不看得见下面的孔');
+    expect(t).toContain('视线：装的时候看不看得见下面的孔');
     expect(t).toContain('「护板」的孔径 2 mm：模型');
     expect(t).toContain('报告编号：r-');
   });

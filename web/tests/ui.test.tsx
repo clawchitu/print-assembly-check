@@ -37,11 +37,11 @@ describe('结论和问题卡', () => {
     expect(t).not.toMatch(/link_a|palm|servo_gr|pin_al|14[abc]|\.step|undefined|NaN/);
   });
 
-  it('缺销径那份：8 条未查各有原因，画出来的勾只有「通过」那一组的', () => {
+  it('缺销径那份：9 条未查各有原因，画出来的勾只有「通过」那一组的', () => {
     const { container } = render(<IssueList model={design('missing_pin_diameter')} step={14} openId={null} onOpen={() => {}} onGroup={() => {}} />);
     const rows = container.querySelectorAll('.unchecked-row');
-    // 原因一样的合成一行，条数加起来还是 8
-    expect([...rows].map((r) => Number(/(\d+) 条$/.exec(r.textContent!)?.[1] ?? 1)).reduce((a, b) => a + b)).toBe(8);
+    // 原因一样的合成一行，条数加起来还是 9
+    expect([...rows].map((r) => Number(/(\d+) 条$/.exec(r.textContent!)?.[1] ?? 1)).reduce((a, b) => a + b)).toBe(9);
     for (const r of rows) {
       expect(r.querySelector('[data-mark="unchecked"]')).toBeTruthy();
       expect(r.textContent).toContain('为什么没查：');

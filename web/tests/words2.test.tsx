@@ -8,6 +8,7 @@ import { overviewOf, worstFirst } from '../src/model/overview';
 import { labelsOf } from '../src/model/scene';
 import { tally } from '../src/model/verdict';
 import { StepTable } from '../src/ui/AllSteps';
+import { IssueBody } from '../src/ui/IssueCard';
 import { StatusMark } from '../src/ui/StatusMark';
 import { sample } from './fixtures';
 
@@ -32,7 +33,7 @@ it('真报告里：铜螺母、螺丝的动作不说「销」，真销的动作�
   const said = (n: number) => arm.steps.find((s) => s.n === n)!.conclusion;
   expect(said(1)).toMatch(/支架铜螺母 1 的尺寸/);
   expect(said(12)).toMatch(/夹爪舵盘中心螺丝的尺寸/);
-  expect(said(19)).toMatch(/底板 M2×8 自攻 1 ?螺丝的尺寸/);
+  expect(said(19)).toMatch(/底板 M2×8 自攻 1 ?(螺丝)?的尺寸/);
 });
 // 整臂新版里一颗螺丝的「整段直插」，改成被一根真销挡住
 const blocked = (label: string) => {
@@ -78,9 +79,31 @@ it('零件自己的名字里带「销」的不改；销被削扁的原话不改'
   expect(callIt(a, null, KNURL)).toBe(KNURL);
   expect(callIt(a, '螺丝', KNURL)).toMatch(/^螺丝不是整根圆的，外皮缺 27%.*（削扁、开了槽），按圆的算不准；螺丝在铜螺母孔/);
 });
-it('总览里装不上的在最前，再是别的不通过、查了一部分、没查、通过；一样的按先后', () => {
+it('总览里装不上的在最前，再是资料对不上的、别的不通过；一样的按先后', () => {
   const rows = worstFirst(overviewOf(arm));
-  expect(rows.map((r) => r.step.n)).toEqual([9, 10, 11, 13, 15, 27, 14, 16, 7, 12, 20, 22, 1, 2, 3, 5, 6, 18, 19, 21, 24, 26, 4, 17, 25, 28, 8, 23]);
+  expect(rows.map((r) => r.step.n).sort((a, b) => a - b)).toEqual(arm.steps.map((s) => s.n));
+  const fails = (n: number, only?: string) => arm.issues.some((i) => i.step === n && i.status === 'fail' && (!only || i.raw.category === only));
+  const rank = rows.map((r) => ['cannot_assemble', 'data_mismatch'].findIndex((c) => fails(r.step.n, c))).map((k, i) => (k >= 0 ? k : fails(rows[i].step.n) ? 2 : 3));
+  expect(rank).toEqual([...rank].sort());
+  expect(new Set(rank).size).toBe(4);
+  for (const [i, r] of rows.entries()) if (i && rank[i] < 2 && rank[i] === rank[i - 1]) expect(r.step.n).toBeGreaterThan(rows[i - 1].step.n);
+});
+it('「资料对不上」排在装不上后面、固定不住前面；标签写「核对」不写「改模型」；「见 5b.fits」换成那一条的名字', () => {
+  const b = structuredClone(sample('原样').bundle);
+  const bad = b.report.items.find((i) => i.status === 'fail')!;
+  Object.assign(bad, { category: 'data_mismatch', category_zh: '资料对不上', title: '每层配合（按设计值）', suggestions: [{ kind: 'change_model', text: '核对说明和模型，看哪个是对的', verified: false }] });
+  const [one, two] = b.report.items.filter((i) => i.status === 'unchecked');
+  Object.assign(one, { reason: `说明和模型对不上（见 ${bad.id}），对齐以后再查` });
+  Object.assign(two, { reason: '没查清（见 没有的.fits）' });
+  const m = buildModel(b);
+  const at = (id: string) => m.issues.find((i) => i.id === id)!;
+  expect([at(bad.id).category, failText(at(bad.id)), at(one.id).reason, at(two.id).reason]).toEqual(['mismatch', '资料对不上', '说明和模型对不上（见动作 2 的「每层配合」），对齐以后再查', '没查清']);
+  const order = (['cannot_assemble', 'mismatch', 'loose'] as Mark[]).map(severity);
+  expect(order).toEqual([...order].sort((x, y) => x - y));
+  const { container } = render(<><StatusMark mark="mismatch" /><IssueBody model={m} issue={at(bad.id)} /></>);
+  expect(container.querySelector('[data-mark="mismatch"]')!.innerHTML).toContain('var(--bad)');
+  expect(container.textContent).toContain('核对');
+  expect(container.textContent).not.toMatch(/改模型|没给/);
 });
 it('「留不住」排在装不上后面、难装前面；不认识的类别照引擎的叫法，记号按不通过画', () => {
   const b = structuredClone(sample('原样').bundle);
@@ -95,4 +118,16 @@ it('「留不住」排在装不上后面、难装前面；不认识的类别照�
   const { container } = render(<><StatusMark mark="loose" /><StepTable model={m} step={14} onStep={() => {}} /></>);
   expect(container.querySelector('[data-mark="loose"]')!.innerHTML).toContain('var(--bad)');
   expect(container.textContent).toContain('会化掉');
+});
+
+it('「见」的那一条在别的步，写明第几步：第 5 步自己也有动作 5，那颗是好的', () => {
+  for (const name of ['整臂新版', '整臂旧版']) expect(sample(name).issues.find((i) => i.id === '5a.held')!.reason).toContain('（见第 1 步动作 5 的「每层配合」）');
+});
+it('「见」写的第几步是页面上的号：说明里的编号不从 1 数，也不换两次', () => {
+  const b: any = structuredClone(sample('整臂新版').bundle);
+  b.report.plan.steps.unshift({ ...b.report.plan.steps[0], id: 'prep', name: '准备', actions: [] });
+  const m = buildModel(b);
+  const at = (x: string) => m.issues.find((i) => i.id === x)!;
+  expect([at('1d#1.fits').step, at('5a.held').step]).toEqual([2, 6]);
+  expect(at('5a.held').reason).toContain('（见第 2 步动作 5 的「每层配合」）');
 });

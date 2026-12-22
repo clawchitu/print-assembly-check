@@ -7,7 +7,7 @@ import { laterText, plainWords } from './words';
 import type { Bundle, Change, PlanRow, RawAssembly, RawItem, RawStep } from './types';
 
 /** 引擎的五类，和页面还不认识的 */
-export type Category = 'cannot_assemble' | 'loose' | 'hard' | 'cannot_remove' | 'low_margin' | 'other';
+export type Category = 'cannot_assemble' | 'mismatch' | 'loose' | 'hard' | 'cannot_remove' | 'low_margin' | 'other';
 
 export type Status = 'pass' | 'fail' | 'unchecked';
 
@@ -97,6 +97,7 @@ export interface Model {
 
 export const CATEGORY_LABEL: Record<Category, string> = {
   cannot_assemble: '装不上',
+  mismatch: '资料对不上',
   loose: '固定不住',
   hard: '难装',
   cannot_remove: '拆不出',
@@ -108,10 +109,10 @@ export const failText = (i: Issue | null | undefined): string => (!i?.category ?
 /** 说一条结果的：一条没问题，不等于整步能装 */
 export const ITEM_LABEL = { pass: '没问题', fail: '有问题', unchecked: '没查' } as const;
 /** 引擎自己的叫法，只用来认它的句子 */
-export const ENGINE_WORDS = ['装不上', '留不住', '难装', '拆不出', '余量小', '不通过'];
+export const ENGINE_WORDS = ['装不上', '资料对不上', '留不住', '难装', '拆不出', '余量小', '不通过'];
 export const MARK_LABEL: Record<Mark, string> = { ...CATEGORY_LABEL, fail: '有问题', unchecked: '没查', pass: '能装' };
 
-const ORDER: Mark[] = ['cannot_assemble', 'other', 'fail', 'loose', 'hard', 'cannot_remove', 'low_margin', 'unchecked', 'pass'];
+const ORDER: Mark[] = ['cannot_assemble', 'other', 'fail', 'mismatch', 'loose', 'hard', 'cannot_remove', 'low_margin', 'unchecked', 'pass'];
 export const severity = (m: Mark) => ORDER.indexOf(m);
 /** 比别的不通过轻一档：装得上，只是紧巴 */
 export const slightMark = (m: Mark | null | undefined) => (m === 'low_margin' ? ' slight' : '');
@@ -120,7 +121,7 @@ export const markOf = (i: Issue): Mark => i.category ?? i.status;
 export const worst = (marks: Mark[]): Mark =>
   marks.reduce<Mark>((a, b) => (severity(b) < severity(a) ? b : a), marks.length ? 'pass' : 'unchecked');
 
-const CATEGORIES = new Map<unknown, Category>([['cannot_assemble', 'cannot_assemble'], ['comes_loose', 'loose'], ['hard_to_assemble', 'hard'], ['cannot_remove', 'cannot_remove'], ['low_margin', 'low_margin']]);
+const CATEGORIES = new Map<unknown, Category>([['cannot_assemble', 'cannot_assemble'], ['data_mismatch', 'mismatch'], ['comes_loose', 'loose'], ['hard_to_assemble', 'hard'], ['cannot_remove', 'cannot_remove'], ['low_margin', 'low_margin']]);
 /** 哪种检查：问题号的最后一段。估的尺寸是 `stackup.<说明里起的名>`，最后一段是名字不是检查 */
 const checkOf = (id: string) => (id.startsWith('stackup.') ? 'stackup' : (id.split('.').pop() ?? id));
 
@@ -325,9 +326,25 @@ export function buildModel(given: Bundle): Model {
     places.set(s.id, { step, n });
   }
 
+  const headOf = (item: { id: string; title: string }) => (TITLE[checkOf(item.id)] ?? item.title).split('：')[0].replace(/（.*）$/, '');
+  /** 「见 5b.fits」：换成那一条在页面上叫什么；在别的步写明第几步，动作号每步从 1 数，不写会认成这一步的；这一步有几条同名的写明是哪个动作；报告里没有那一条就不说 */
+  const seeing = (text: string, here: number, rest: (x: string) => string) => {
+    // 先占住位置，别的字换完再填：这里写的已经是页面上的号，不能当成说明里的编号再换一次
+    const said: string[] = [];
+    const held = text.replace(/（见 ([^（）\s]+)）/g, (_, id: string) => {
+      const at = report.items.find((i) => i.id === id);
+      if (!at) return '';
+      const step = stepOf(at.step, at.plan_step);
+      const twins = report.items.filter((i) => stepOf(i.step, i.plan_step) === step && headOf(i) === headOf(at)).length > 1;
+      const where = [step !== here && `第 ${step} 步`, (twins || step !== here) && places.has(at.step) && `动作 ${places.get(at.step)!.n} `].filter(Boolean).join('');
+      said.push(`（见${where && `${where}的`}「${headOf(at)}」）`);
+      return String.fromCharCode(0xe000 + said.length - 1);
+    });
+    return rest(held).replace(/[\ue000-\uf8ff]/g, (c) => said[c.charCodeAt(0) - 0xe000] ?? c);
+  };
   const issues = report.items.map((item): Issue => {
     const kind = fastenerOf(assembly, actionSteps.find((s) => s.id === item.step));
-    const say = (text: string) => callIt(assembly, kind, forHumans(bundle, text, names));
+    const say = (text: string) => callIt(assembly, kind, seeing(text, stepOf(item.step, item.plan_step), (x) => forHumans(bundle, x, names)));
     const title = TITLE[checkOf(item.id)] ?? callIt(assembly, kind, item.title);
     const status = toStatus(item.status);
     const [heading, ...rest] = title.split('：');

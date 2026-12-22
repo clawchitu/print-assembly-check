@@ -107,7 +107,7 @@ it('a 孔号是 1、2、3：句子里的数不能变成孔名', () => {
   for (const h of b.assembly.holes) h.id = at[h.id];
   const m = buildModel(b);
   expect.soft(m.firstLine).toBe(b.report.verdict.first_line);
-  expect.soft(headline(m, 14)).toContain('等 3 项没查');
+  expect.soft(headline(m, 14)).toContain('等 4 项没查');
   const press = m.issues.find((i) => i.id === '14c.press')!;
   expect.soft(press.summary).toMatch(/^2 处紧配合/);
   expect.soft(press.suggestions![0].text).toContain('里的 1 处孔');

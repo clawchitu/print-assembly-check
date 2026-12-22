@@ -91,6 +91,7 @@ export interface RawAssembly {
   stackups?: { id: string; label: string; moves: string | string[]; relative_to: string }[];
   tools?: Record<string, { label?: string; diameter?: Quantity; reach?: Quantity }>;
   fit_rules?: Record<string, number>;
+  rules?: Record<string, number>;
   holes?: { id: string; part: string; label: string; from: Vec3; to: Vec3; fit?: string; diameter?: Quantity; purpose?: string; repeat?: string }[];
   /** 成组的螺丝：一组偏移，毫米 */
   patterns?: Record<string, Vec3[]>;

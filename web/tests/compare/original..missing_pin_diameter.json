@@ -1,286 +1,298 @@
 {
- "base": "r-f7ee4147c496e50a",
- "head": "r-4747e404cdaa92c4",
- "comparable": true,
- "not_comparable_reason": null,
- "counts": {
-  "new": 0,
-  "still": 1,
-  "resolved": 0,
-  "requirement_changed": 0,
-  "unchecked": 8,
-  "always_pass": 3
- },
- "new": [],
- "still": [
-  {
-   "id": "14c.removal",
-   "title": "反向顶出：刚装完这一步时能不能把销顶出来",
-   "base_status": "fail",
-   "base_category": "cannot_remove",
-   "head_status": "fail",
-   "head_category": "cannot_remove",
-   "marks": [
-    "requirements_changed"
-   ],
-   "marks_zh": [
-    "要求也变了"
-   ],
-   "requirements": [
-    "standard_parts.pin_d2x12"
-   ],
-   "summary": "不能直接顶出：从另一头顶，夹爪舵机 SC09 挡住工具（离销端 3.65 mm），工具要伸 38.6 mm，1.5 内六角扳手 最短只有 30 mm；从入口那头顶，夹爪舵机 SC09 挡住销（销只能走 3.66 mm）"
-  }
- ],
- "resolved": [],
- "requirement_changed": [],
- "unchecked": [
-  {
-   "id": "14a.path",
-   "title": "放得进去吗：从外面放到位的路线",
-   "base_status": "unchecked",
-   "base_category": null,
-   "head_status": "unchecked",
-   "head_category": null,
-   "marks": [],
-   "marks_zh": [],
-   "requirements": [],
-   "summary": "未查：只看了放到位以后重不重叠，没查放进去的路线"
+  "base": "r-7286c1b214af3d80",
+  "head": "r-3620c1ac68299481",
+  "comparable": true,
+  "not_comparable_reason": null,
+  "counts": {
+    "new": 0,
+    "still": 1,
+    "resolved": 0,
+    "requirement_changed": 0,
+    "unchecked": 9,
+    "always_pass": 3
   },
-  {
-   "id": "14b.locating",
-   "title": "定位：不扶的时候孔会跑多远",
-   "base_status": "fail",
-   "base_category": "hard_to_assemble",
-   "head_status": "unchecked",
-   "head_category": null,
-   "marks": [
-    "lost",
-    "requirements_changed"
-   ],
-   "marks_zh": [
-    "以前不通过，不算解决",
-    "要求也变了"
-   ],
-   "requirements": [
-    "standard_parts.pin_d2x12"
-   ],
-   "summary": "未查：缺销的直径（standard_parts），算不出孔能容许偏多少"
-  },
-  {
-   "id": "14c.pin",
-   "title": "销的模型和说明对得上",
-   "base_status": "pass",
-   "base_category": null,
-   "head_status": "unchecked",
-   "head_category": null,
-   "marks": [
-    "regressed",
-    "requirements_changed"
-   ],
-   "marks_zh": [
-    "以前通过",
-    "要求也变了"
-   ],
-   "requirements": [
-    "standard_parts.pin_d2x12"
-   ],
-   "summary": "未查：说明里没写销的直径（standard_parts）"
-  },
-  {
-   "id": "14c.fits",
-   "title": "每层配合（按设计值）",
-   "base_status": "pass",
-   "base_category": null,
-   "head_status": "unchecked",
-   "head_category": null,
-   "marks": [
-    "regressed",
-    "requirements_changed"
-   ],
-   "marks_zh": [
-    "以前通过",
-    "要求也变了"
-   ],
-   "requirements": [
-    "standard_parts.pin_d2x12"
-   ],
-   "summary": "未查：缺销的直径（standard_parts）"
-  },
-  {
-   "id": "14c.press",
-   "title": "压不压得动：一根销几处紧配合",
-   "base_status": "fail",
-   "base_category": "hard_to_assemble",
-   "head_status": "unchecked",
-   "head_category": null,
-   "marks": [
-    "lost",
-    "requirements_changed"
-   ],
-   "marks_zh": [
-    "以前不通过，不算解决",
-    "要求也变了"
-   ],
-   "requirements": [
-    "standard_parts.pin_d2x12"
-   ],
-   "summary": "未查：缺销的直径（standard_parts）"
-  },
-  {
-   "id": "14c.entry",
-   "title": "找孔：每层入口容许偏多少、实际会偏多少（含导向）",
-   "base_status": "fail",
-   "base_category": "hard_to_assemble",
-   "head_status": "unchecked",
-   "head_category": null,
-   "marks": [
-    "lost",
-    "requirements_changed"
-   ],
-   "marks_zh": [
-    "以前不通过，不算解决",
-    "要求也变了"
-   ],
-   "requirements": [
-    "standard_parts.pin_d2x12"
-   ],
-   "summary": "未查：缺销的直径（standard_parts）"
-  },
-  {
-   "id": "14c.sight",
-   "title": "视线：压销时看不看得见下面的孔",
-   "base_status": "unchecked",
-   "base_category": null,
-   "head_status": "unchecked",
-   "head_category": null,
-   "marks": [],
-   "marks_zh": [],
-   "requirements": [],
-   "summary": "未查：视线本轮不做（第二轮做）"
-  },
-  {
-   "id": "14c.print_fit",
-   "title": "打印出来以后的松紧",
-   "base_status": "unchecked",
-   "base_category": null,
-   "head_status": "unchecked",
-   "head_category": null,
-   "marks": [
-    "requirements_changed"
-   ],
-   "marks_zh": [
-    "要求也变了"
-   ],
-   "requirements": [
-    "standard_parts.pin_d2x12"
-   ],
-   "summary": "未查：没有同机同料的试片数据，只报了设计值"
-  }
- ],
- "always_pass": [
-  "14a.final_clear",
-  {
-   "id": "14c.holes",
-   "title": "孔和说明对得上（逐段）",
-   "base_status": "pass",
-   "base_category": null,
-   "head_status": "pass",
-   "head_category": null,
-   "marks": [
-    "requirements_changed"
-   ],
-   "marks_zh": [
-    "要求也变了"
-   ],
-   "requirements": [
-    "standard_parts.pin_d2x12"
-   ],
-   "summary": "3 段孔都在销轴上找到了，孔径和位置和说明一致"
-  },
-  {
-   "id": "14c.path",
-   "title": "整段直插：沿销轴一路压到底",
-   "base_status": "pass",
-   "base_category": null,
-   "head_status": "pass",
-   "head_category": null,
-   "marks": [
-    "requirements_changed"
-   ],
-   "marks_zh": [
-    "要求也变了"
-   ],
-   "requirements": [
-    "standard_parts.pin_d2x12"
-   ],
-   "summary": "按模型尺寸，从入口上方 20 mm 一路压到底，沿途和到位后都不碰（说明写了紧配合、自攻的孔壁除外）"
-  }
- ],
- "coverage_change": {
-  "total_steps": [
-   28,
-   28
-  ],
-  "checked_steps": [
-   1,
-   1
-  ],
-  "dropped_steps": [],
-  "dropped_items": []
- },
- "requirement_changes": [
-  {
-   "ref": "standard_parts.pin_d2x12",
-   "kind": "modified",
-   "before": {
-    "diameter": {
-     "value": 2.0,
-     "source": "drawing",
-     "range": [
-      2.002,
-      2.008
-     ]
-    },
-    "length": {
-     "value": 12.0,
-     "source": "drawing",
-     "range": [
-      11.8,
-      12.0
-     ]
-    },
-    "tip_chamfer": {
-     "value": 0.24,
-     "source": "estimated",
-     "range": null
+  "new": [],
+  "still": [
+    {
+      "id": "14c.removal",
+      "title": "反向顶出：刚装完这一步时能不能把销顶出来",
+      "base_status": "fail",
+      "base_category": "cannot_remove",
+      "head_status": "fail",
+      "head_category": "cannot_remove",
+      "marks": [
+        "requirements_changed"
+      ],
+      "marks_zh": [
+        "要求也变了"
+      ],
+      "requirements": [
+        "standard_parts.pin_d2x12"
+      ],
+      "summary": "不能直接顶出：从另一头顶，夹爪舵机 SC09 挡住工具（离销端 3.65 mm），工具要伸 38.6 mm，1.5 内六角扳手 最短只有 30 mm；从入口那头顶，夹爪舵机 SC09 挡住销（销只能走 3.65 mm）"
     }
-   },
-   "after": {
-    "length": {
-     "value": 12.0,
-     "source": "drawing",
-     "range": [
-      11.8,
-      12.0
-     ]
+  ],
+  "resolved": [],
+  "requirement_changed": [],
+  "unchecked": [
+    {
+      "id": "14a.path",
+      "title": "放得进去吗：从外面放到位的路线",
+      "base_status": "unchecked",
+      "base_category": null,
+      "head_status": "unchecked",
+      "head_category": null,
+      "marks": [],
+      "marks_zh": [],
+      "requirements": [],
+      "summary": "未查：只看了放到位以后重不重叠，没查放进去的路线"
     },
-    "tip_chamfer": {
-     "value": 0.24,
-     "source": "estimated",
-     "range": null
+    {
+      "id": "14a.held",
+      "title": "留不留得住",
+      "base_status": "unchecked",
+      "base_category": null,
+      "head_status": "unchecked",
+      "head_category": null,
+      "marks": [],
+      "marks_zh": [],
+      "requirements": [],
+      "summary": "未查：左内连杆 套在 左 A 销 Φ2×12 上，能不能掉出来还没法证明，请人看一眼：装好以后拽一拽、歪一歪 左内连杆"
+    },
+    {
+      "id": "14b.locating",
+      "title": "定位：不扶的时候孔会跑多远",
+      "base_status": "fail",
+      "base_category": "hard_to_assemble",
+      "head_status": "unchecked",
+      "head_category": null,
+      "marks": [
+        "lost",
+        "requirements_changed"
+      ],
+      "marks_zh": [
+        "以前不通过，不算解决",
+        "要求也变了"
+      ],
+      "requirements": [
+        "standard_parts.pin_d2x12"
+      ],
+      "summary": "未查：没写销的直径，算不出孔能容许偏多少"
+    },
+    {
+      "id": "14c.pin",
+      "title": "销的模型和说明对得上",
+      "base_status": "pass",
+      "base_category": null,
+      "head_status": "unchecked",
+      "head_category": null,
+      "marks": [
+        "regressed",
+        "requirements_changed"
+      ],
+      "marks_zh": [
+        "以前通过",
+        "要求也变了"
+      ],
+      "requirements": [
+        "standard_parts.pin_d2x12"
+      ],
+      "summary": "未查：没写销的直径"
+    },
+    {
+      "id": "14c.fits",
+      "title": "每层配合（按设计值）",
+      "base_status": "pass",
+      "base_category": null,
+      "head_status": "unchecked",
+      "head_category": null,
+      "marks": [
+        "regressed",
+        "requirements_changed"
+      ],
+      "marks_zh": [
+        "以前通过",
+        "要求也变了"
+      ],
+      "requirements": [
+        "standard_parts.pin_d2x12"
+      ],
+      "summary": "未查：没写销的直径"
+    },
+    {
+      "id": "14c.press",
+      "title": "压不压得动：一根销几处紧配合",
+      "base_status": "fail",
+      "base_category": "hard_to_assemble",
+      "head_status": "unchecked",
+      "head_category": null,
+      "marks": [
+        "lost",
+        "requirements_changed"
+      ],
+      "marks_zh": [
+        "以前不通过，不算解决",
+        "要求也变了"
+      ],
+      "requirements": [
+        "standard_parts.pin_d2x12"
+      ],
+      "summary": "未查：没写销的直径"
+    },
+    {
+      "id": "14c.entry",
+      "title": "找孔：每层入口容许偏多少、实际会偏多少（含导向）",
+      "base_status": "fail",
+      "base_category": "hard_to_assemble",
+      "head_status": "unchecked",
+      "head_category": null,
+      "marks": [
+        "lost",
+        "requirements_changed"
+      ],
+      "marks_zh": [
+        "以前不通过，不算解决",
+        "要求也变了"
+      ],
+      "requirements": [
+        "standard_parts.pin_d2x12"
+      ],
+      "summary": "未查：没写销的直径"
+    },
+    {
+      "id": "14c.sight",
+      "title": "视线：装的时候看不看得见下面的孔",
+      "base_status": "unchecked",
+      "base_category": null,
+      "head_status": "unchecked",
+      "head_category": null,
+      "marks": [],
+      "marks_zh": [],
+      "requirements": [],
+      "summary": "未查：视线本轮不做（第二轮做）"
+    },
+    {
+      "id": "14c.print_fit",
+      "title": "打印出来以后的松紧",
+      "base_status": "unchecked",
+      "base_category": null,
+      "head_status": "unchecked",
+      "head_category": null,
+      "marks": [
+        "requirements_changed"
+      ],
+      "marks_zh": [
+        "要求也变了"
+      ],
+      "requirements": [
+        "standard_parts.pin_d2x12"
+      ],
+      "summary": "未查：没有同机同料的试片数据，只报了设计值"
     }
-   }
-  }
- ],
- "baseline_changed": false,
- "same_version": false,
- "engine_differs": false,
- "stop": true,
- "stop_reasons": [
-  "以前通过，这次没查成：14c.pin、14c.fits",
-  "以前不通过，这次没查成：14b.locating、14c.press、14c.entry",
-  "要求变了 1 处，要人确认"
- ],
- "summary_zh": "新增 0｜仍在 1｜解决 0｜要求变化 0｜未查 8｜一直通过 3｜停：先让人看\n- 以前通过，这次没查成：14c.pin、14c.fits\n- 以前不通过，这次没查成：14b.locating、14c.press、14c.entry\n- 要求变了 1 处，要人确认\n- 仍在｜14c.removal 反向顶出：刚装完这一步时能不能把销顶出来（要求变了：standard_parts.pin_d2x12）：不能直接顶出：从另一头顶，夹爪舵机 SC09 挡住工具（离销端 3.65 mm），工具要伸 38.6 mm，1.5 内六角扳手 最短只有 30 mm；从入口那头顶，夹爪舵机 SC09 挡住销（销只能走 3.66 mm）\n- 未查｜14a.path 放得进去吗：从外面放到位的路线\n- 未查｜14b.locating 定位：不扶的时候孔会跑多远（以前不通过，不算解决）：未查：缺销的直径（standard_parts），算不出孔能容许偏多少\n- 未查｜14c.pin 销的模型和说明对得上（以前通过）：未查：说明里没写销的直径（standard_parts）\n- 未查｜14c.fits 每层配合（按设计值）（以前通过）：未查：缺销的直径（standard_parts）\n- 未查｜14c.press 压不压得动：一根销几处紧配合（以前不通过，不算解决）：未查：缺销的直径（standard_parts）\n- 未查｜14c.entry 找孔：每层入口容许偏多少、实际会偏多少（含导向）（以前不通过，不算解决）：未查：缺销的直径（standard_parts）\n- 未查｜14c.sight 视线：压销时看不看得见下面的孔\n- 未查｜14c.print_fit 打印出来以后的松紧"
+  ],
+  "always_pass": [
+    "14a.final_clear",
+    {
+      "id": "14c.holes",
+      "title": "孔和说明对得上（逐段）",
+      "base_status": "pass",
+      "base_category": null,
+      "head_status": "pass",
+      "head_category": null,
+      "marks": [
+        "requirements_changed"
+      ],
+      "marks_zh": [
+        "要求也变了"
+      ],
+      "requirements": [
+        "standard_parts.pin_d2x12"
+      ],
+      "summary": "3 段孔都在销轴上找到了，孔径和位置和说明一致"
+    },
+    {
+      "id": "14c.path",
+      "title": "整段直插：沿销轴一路压到底",
+      "base_status": "pass",
+      "base_category": null,
+      "head_status": "pass",
+      "head_category": null,
+      "marks": [
+        "requirements_changed"
+      ],
+      "marks_zh": [
+        "要求也变了"
+      ],
+      "requirements": [
+        "standard_parts.pin_d2x12"
+      ],
+      "summary": "按模型尺寸，从入口上方 20 mm 一路压到底（说明写 20 mm），沿途和到位后都不碰（说明写了紧配合、自攻的孔壁除外）"
+    }
+  ],
+  "coverage_change": {
+    "total_steps": [
+      28,
+      28
+    ],
+    "checked_steps": [
+      1,
+      1
+    ],
+    "dropped_steps": [],
+    "dropped_items": []
+  },
+  "requirement_changes": [
+    {
+      "ref": "standard_parts.pin_d2x12",
+      "kind": "modified",
+      "before": {
+        "diameter": {
+          "value": 2.0,
+          "source": "drawing",
+          "range": [
+            2.002,
+            2.008
+          ]
+        },
+        "length": {
+          "value": 12.0,
+          "source": "drawing",
+          "range": [
+            11.8,
+            12.0
+          ]
+        },
+        "tip_chamfer": {
+          "value": 0.24,
+          "source": "estimated",
+          "range": null
+        }
+      },
+      "after": {
+        "length": {
+          "value": 12.0,
+          "source": "drawing",
+          "range": [
+            11.8,
+            12.0
+          ]
+        },
+        "tip_chamfer": {
+          "value": 0.24,
+          "source": "estimated",
+          "range": null
+        }
+      }
+    }
+  ],
+  "baseline_changed": false,
+  "same_version": false,
+  "engine_differs": false,
+  "stop": true,
+  "stop_reasons": [
+    "以前通过，这次没查成：14c.pin、14c.fits",
+    "以前不通过，这次没查成：14b.locating、14c.press、14c.entry",
+    "要求变了 1 处，要人确认"
+  ],
+  "summary_zh": "新增 0｜仍在 1｜解决 0｜要求变化 0｜未查 9｜一直通过 3｜停：先让人看\n- 以前通过，这次没查成：14c.pin、14c.fits\n- 以前不通过，这次没查成：14b.locating、14c.press、14c.entry\n- 要求变了 1 处，要人确认\n- 仍在｜14c.removal 反向顶出：刚装完这一步时能不能把销顶出来（要求变了：standard_parts.pin_d2x12）：不能直接顶出：从另一头顶，夹爪舵机 SC09 挡住工具（离销端 3.65 mm），工具要伸 38.6 mm，1.5 内六角扳手 最短只有 30 mm；从入口那头顶，夹爪舵机 SC09 挡住销（销只能走 3.65 mm）\n- 未查｜14a.path 放得进去吗：从外面放到位的路线\n- 未查｜14a.held 留不留得住\n- 未查｜14b.locating 定位：不扶的时候孔会跑多远（以前不通过，不算解决）：未查：没写销的直径，算不出孔能容许偏多少\n- 未查｜14c.pin 销的模型和说明对得上（以前通过）：未查：没写销的直径\n- 未查｜14c.fits 每层配合（按设计值）（以前通过）：未查：没写销的直径\n- 未查｜14c.press 压不压得动：一根销几处紧配合（以前不通过，不算解决）：未查：没写销的直径\n- 未查｜14c.entry 找孔：每层入口容许偏多少、实际会偏多少（含导向）（以前不通过，不算解决）：未查：没写销的直径\n- 未查｜14c.sight 视线：装的时候看不看得见下面的孔\n- 未查｜14c.print_fit 打印出来以后的松紧"
 }
