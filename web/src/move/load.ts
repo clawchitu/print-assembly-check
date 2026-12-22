@@ -25,8 +25,8 @@ export interface Burden {
   up?: { dir: Vec3; stood: Record<string, Pose> };
   /** 舵机接几伏 */
   volts?: number;
-  /** 零件文件的指纹 → 多重，或者什么料：同一个文件的一样重 */
-  made?: Record<string, Made>;
+  /** 零件文件的指纹 → 多重，或者什么料：同一个文件的一样重；who：说的时候台上有哪几个这样的件、各是什么 */
+  made?: Record<string, { said: Made; who: Record<string, string> }>;
 }
 
 /** 六个面，朝外：点哪个，哪个朝下 */
@@ -63,11 +63,18 @@ function weighed({ library, extra }: Known, item: Item | undefined, t: Table): b
 }
 /** 说得出是什么料就够：体积准，又是一种料的。买来的舵机、电路板只能称 */
 const plainOf = ({ kind, extra }: Known, item: Item | undefined) => (item?.model ?? extra?.model ?? 'exact') === 'exact' && kind !== 'bought';
-/** 这一件交不交人说的重量。说过是什么料、后来改成买来的，那句就不算了 */
-export function saidOf(p: Known, sha: string, t: Table, items: Item[], b: Burden | undefined): Made | null {
+/** 台上哪几个件是这个文件的、各是什么：说多重的时候记下来，变了一样就当没说。拿走又放进来的是另一个件，没人说过它 */
+export const whoNow = (t: Table, parts: Known[], sha: string): Record<string, string> => Object.fromEntries(t.pieces.filter((p) => p.features.sha256 === sha).map(({ id }) => {
+  const p = parts.find((x) => x.id === id);
+  return [id, [p?.kind, p?.library, p?.extra?.model].join('|')];
+}));
+/** 这一件交不交人说的重量。清单上写的和交给引擎的都从这里出 */
+export function saidOf(p: Known, sha: string, t: Table, parts: Known[], items: Item[], b: Burden | undefined): Made | null {
   const item = p.library ? items.find((i) => i.id === p.library) : undefined;
-  const said = b?.made?.[sha];
-  if (!said || (p.library && !item) || weighed(p, item, t)) return null;
+  const { said, who } = b?.made?.[sha] ?? {};
+  if (!said || !who || (p.library && !item) || weighed(p, item, t)) return null;
+  const now = whoNow(t, parts, sha);
+  if (Object.keys({ ...who, ...now }).some((id) => who[id] !== now[id])) return null;
   return 'of' in said && !plainOf(p, item) ? null : said;
 }
 export interface Row {
@@ -94,7 +101,7 @@ export function rowsOf(t: Table, joints: Joint[], ids: string[], parts: Known[],
     if (library && !item) continue;
     if (weighed(p, item, t)) continue;
     const { sha256: sha } = t.pieces.find((p) => p.id === id)!.features;
-    const [said, plain] = [saidOf(p, sha, t, items, b), plainOf(p, item)];
+    const [said, plain] = [saidOf(p, sha, t, parts, items, b), plainOf(p, item)];
     const kin = name.replace(/ [a-z]?\d*$/i, '');
     const key = kind === 'standard' && extra?.spec !== undefined ? `${kin}|${extra.spec}` : sha;
     const was = out.get(key);

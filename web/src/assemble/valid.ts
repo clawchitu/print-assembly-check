@@ -32,7 +32,7 @@ const step = (known: Test) => has({
 const above = (x: unknown) => num(x) && (x as number) > 0;
 const burden = has({
   up: maybe(has({ dir: (x) => vec(x) && (x as number[]).some(Boolean), stood: map(list(num, 12, 12)) })), volts: maybe((x) => num(x) && (x as number) >= 1 && (x as number) < 100),
-  made: maybe(map((x) => (isObject(x) && 'of' in x ? Object.hasOwn(STUFF, String(x.of)) : has({ grams: above })(x)))),
+  made: maybe(map(has({ said: (x) => (isObject(x) && 'of' in x ? Object.hasOwn(STUFF, String(x.of)) : has({ grams: above })(x)), who: map(text) }))),
 });
 const names = maybe(map(isObject));
 const wheel = has({ part: text, axis: maybe(axis), axis_hole: maybe(text) });

@@ -6,7 +6,7 @@ import { type Gear, bookFor, strainFor } from '../assemble/package';
 import { HERE, dot, placed, sub, turned, unit } from '../assemble/pose';
 import { type Table, groupOf } from '../assemble/table';
 import type { Item, Servo } from '../assemble/library';
-import { type Burden, type Made, massOf, saidOf, upNow } from './load';
+import { type Burden, type Made, massOf, saidOf, upNow, whoNow } from './load';
 import { type Axis, type Layout, guessMoves, sameLine } from './guess';
 import type { Vec3 } from '../model/types';
 import { type Angles, type Joint, type Motion, type Row, legsOf } from './motion';
@@ -346,7 +346,7 @@ export function askMove(t: Table, own: Own, parts: Known[], servos: Record<strin
       instances: ids.map((id) => {
         const p = t.pieces.find((x) => x.id === id)!;
         const { name, kind, library, extra } = parts.find((x) => x.id === id)!;
-        return { id, file: p.features.sha256, pose: p.pose, label: name, ...(library ? { library } : { kind, ...extra }), ...massOf(saidOf(parts.find((x) => x.id === id)!, p.features.sha256, t, items, own.burden)) };
+        return { id, file: p.features.sha256, pose: p.pose, label: name, ...(library ? { library } : { kind, ...extra }), ...massOf(saidOf(parts.find((x) => x.id === id)!, p.features.sha256, t, parts, items, own.burden)) };
       }),
       steps: [{ id: '1', action: 'state', installed: ids }],
       joints, poses: Object.fromEntries(Object.entries(own.poses).map(([k, a]) => [k, clean(a)])),
@@ -366,9 +366,9 @@ export function handTo(own: Own, grams: number | null): Own {
   return { ...own, motion: grams === null ? motion : { ...motion, load: grams ? { ...where, grams: { value: grams, source: 'measured' } } : { grams: 0 } } };
 }
 /** 件多重，或者什么料；null：不算说过 */
-export function madeOf(own: Own, shas: string[], m: Made | null): Own {
+export function madeOf(own: Own, t: Table, parts: Known[], shas: string[], m: Made | null): Own {
   const rest = Object.fromEntries(Object.entries(own.burden?.made ?? {}).filter(([k]) => !shas.includes(k)));
-  return { ...own, burden: { ...own.burden, made: { ...rest, ...(m && Object.fromEntries(shas.map((s) => [s, m]))) } } };
+  return { ...own, burden: { ...own.burden, made: { ...rest, ...(m && Object.fromEntries(shas.map((s) => [s, { said: m, who: whoNow(t, parts, s) }]))) } } };
 }
 /** 一步都没拼、又不在文件里画的位置：照文件摆回去，多半就是拼好的样子 */
 export const scattered = (t: Table) => !t.steps.length && !t.held && t.pieces.some((p) => p.pose.some((v, i) => v !== HERE[i]));

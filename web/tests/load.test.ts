@@ -62,19 +62,19 @@ describe('件多重', () => {
     const blank = ask(own).table.instances as any[];
     expect(blank.every((i) => !('mass_g' in i) && !('density_gcm3' in i))).toBe(true);
     expect(rows(own).map((r) => [r.name, r.said, r.standard])).toEqual([['arm', null, false], ['cover', null, false], ['pad', null, false], ['fore', null, false], ['screw', null, true]]);
-    const o = madeOf(madeOf(own, ['sha-arm', 'sha-pad'], { of: 'pla' }), ['sha-pad'], { grams: 3.5 });
+    const o = madeOf(madeOf(own, table(), parts, ['sha-arm', 'sha-pad'], { of: 'pla' }), table(), parts, ['sha-pad'], { grams: 3.5 });
     const got = Object.fromEntries((ask(o).table.instances as any[]).map((i) => [i.id, i]));
     expect(got.arm.density_gcm3).toEqual(STUFF.pla.density);
     expect(got.pad).toMatchObject({ mass_g: { value: 3.5, source: 'measured' } });
     expect(got.pad.density_gcm3).toBeUndefined();
     expect(got.cover.mass_g ?? got.cover.density_gcm3).toBeUndefined();
-    expect(rows(madeOf(o, ['sha-pad'], null))[2].said).toBeNull();
+    expect(rows(madeOf(o, table(), parts, ['sha-pad'], null))[2].said).toBeNull();
   });
   it('装配包写了的不问、不盖；库里有的不问；示意的不能按料算；库没取到先不问', () => {
     const item = (id: string, model: string, sizes: string[]) => ({ id, model, sizes: sizes.map((name) => ({ name })) }) as unknown as Item;
     const mixed = parts.map((p): Known => ({ ...p, ...({ arm: { extra: { mass_g: 9 } }, cover: { library: 'servo' }, screw: { library: 'pa2' }, pad: { library: 'gone' }, fore: { extra: { model: 'schematic' } } } as Record<string, Partial<Known>>)[p.id] }));
     expect(rows(own, mixed, [item('servo', 'schematic', ['重']), item('pa2', 'schematic', ['长'])]).map((r) => [r.name, r.plain])).toEqual([['fore', false], ['screw', false]]);
-    const o = madeOf(own, ['sha-arm'], { grams: 1 });
+    const o = madeOf(own, table(), mixed, ['sha-arm'], { grams: 1 });
     expect((askMove(table(), o, mixed, servos)!.table.instances as any[]).find((i) => i.id === 'arm').mass_g).toBe(9);
   });
   it('螺丝只差尾巴上的编号、规格一样的并成一行，一起说；说得不一样的当没说', () => {
@@ -82,22 +82,47 @@ describe('件多重', () => {
     const named = parts.map((p): Known => ({ ...p, ...(({ cover: { name: '底板 M2×8 0', kind: 'standard', extra: { spec: 'm2' } }, screw: { name: '底板 M2×8 m1', kind: 'standard', extra: { spec: 'm2' } }, pad: { name: '底板 M2×8 2', kind: 'standard', extra: { spec: 'm2x10' } } } as Record<string, Partial<Known>>)[p.id]) }));
     const at = (o: Own) => rowsOf(t, js(), all, named, [], o.burden).filter((r) => r.standard).map((r) => [r.name, r.count, r.shas, r.said]);
     expect(at(own)).toEqual([['底板 M2×8', 2, ['sha-cover', 'sha-screw'], null], ['底板 M2×8 2', 1, ['sha-pad'], null]]);
-    expect(at(madeOf(own, ['sha-cover', 'sha-screw'], { of: 'steel' }))[0][3]).toEqual({ of: 'steel' });
-    expect(at(madeOf(own, ['sha-screw'], { of: 'steel' }))[0][3]).toBeNull();
+    expect(at(madeOf(own, t, named, ['sha-cover', 'sha-screw'], { of: 'steel' }))[0][3]).toEqual({ of: 'steel' });
+    expect(at(madeOf(own, t, named, ['sha-screw'], { of: 'steel' }))[0][3]).toBeNull();
     // 没写规格：尾巴上的数可能就是大小
     const bare = parts.map((p): Known => ({ ...p, ...(({ cover: { name: '螺丝 M3', kind: 'standard' }, screw: { name: '螺丝 M8', kind: 'standard' } } as Record<string, Partial<Known>>)[p.id]) }));
     expect(rowsOf(t, js(), all, bare, [], undefined).filter((r) => r.standard).map((r) => [r.name, r.count])).toEqual([['螺丝 M3', 1], ['螺丝 M8', 1]]);
   });
   it('说了 PLA 再改成买来的：那句不算了，也不交；同一个文件里有一个是买来的，这一行就只能称', () => {
-    const o = madeOf(own, ['sha-arm', 'sha-cover'], { of: 'pla' });
+    const o = madeOf(own, table(), parts, ['sha-arm', 'sha-cover'], { of: 'pla' });
     const bought = parts.map((p) => (p.id === 'arm' ? { ...p, kind: 'bought' } : p));
     const got = (ps: Known[], x = o) => Object.fromEntries((askMove(table(), x, ps, servos)!.table.instances as any[]).map((i) => [i.id, i]));
     expect(got(bought).arm).not.toHaveProperty('density_gcm3');
     expect(got(bought).cover.density_gcm3.value).toBe(1.24);
     expect(rows(o, bought).find((r) => r.name === 'arm')).toMatchObject({ said: null, plain: false });
-    expect(got(bought, madeOf(o, ['sha-arm'], { grams: 55 })).arm.mass_g.value).toBe(55);
+    expect(got(bought, madeOf(o, table(), bought, ['sha-arm'], { grams: 55 })).arm.mass_g.value).toBe(55);
     const two = { ...table(), pieces: table().pieces.map((p) => (p.id === 'cover' ? { ...p, features: { ...p.features, sha256: 'sha-arm' } } : p)) };
     expect(rowsOf(two, js(), all, bought, [], o.burden)[0]).toMatchObject({ count: 2, plain: false, said: null });
+  });
+  it('说多重记着当时是哪几个件：拿走又放进来的、多了一个、有一个改了类别，都要重说，清单和交的一样；原样回来的还算', () => {
+    const [pla, grams] = [{ of: 'pla' } as const, { grams: 3 }].map((m) => madeOf(own, table(), parts, ['sha-pad'], m));
+    const bought = parts.map((p) => (p.id === 'pad' ? { ...p, kind: 'bought' } : p));
+    const file = (t: Table, id: string) => ({ ...t, pieces: t.pieces.map((p) => (p.id === id ? { ...p, features: { ...p.features, sha256: 'sha-pad' } } : p)) });
+    const seen = (t: Table, o: Own, ps: Known[], id: string) => {
+      const i = (askMove(t, o, ps, servos)!.table.instances as any[]).find((x) => x.id === id);
+      const list = rowsOf(t, jointsOf(t, o), all.concat('pad-2'), ps.filter((p) => t.pieces.some((x) => x.id === p.id)), [], o.burden).find((r) => r.shas.includes('sha-pad'))!;
+      return ['mass_g' in i || 'density_gcm3' in i, !!list.said];
+    };
+    for (const o of [pla, grams]) {
+      expect(seen(table(), o, parts, 'pad')).toEqual([true, true]);
+      expect(seen(table(), o, bought, 'pad')).toEqual([false, false]);
+      // 拿走，同一个文件再放进来：编号是新的
+      const t = { ...table(), pieces: table().pieces.map((p) => (p.id === 'pad' ? { ...p, id: 'pad-2' } : p)) };
+      const again = { ...o, told: ['pad-2'], joints: o.joints.map((j) => (j.id === 'j1' ? { ...j, moves: ['arm', 'cover', 'screw', 'pad-2'] } : j)) };
+      expect(seen(t, again, parts.map((p) => (p.id === 'pad' ? { ...p, id: 'pad-2' } : p)), 'pad-2')).toEqual([false, false]);
+      // 又来一个同样的
+      expect(seen(file(table(), 'fore'), o, parts, 'fore')).toEqual([false, false]);
+    }
+    // 两个一样的，一个改成买来的：另一个也要重说
+    const two = file(table(), 'fore');
+    const both = madeOf(own, two, parts, ['sha-pad'], { of: 'pla' });
+    expect(seen(two, both, parts, 'fore')).toEqual([true, true]);
+    expect(seen(two, both, bought, 'fore')).toEqual([false, false]);
   });
   it('示意的写了密度也不算有重量，要问，填的克数照交；规格里写了重量的不问、不盖', () => {
     const t: Table = { ...table(), book: { name: '包', standard_parts: { x: { mass_g: 55 } } } };
@@ -105,7 +130,7 @@ describe('件多重', () => {
     const names = rowsOf(t, js(), all, ps, [], undefined).map((r) => [r.name, r.plain]);
     expect(names).toContainEqual(['arm', false]);
     expect(names.map(([n]) => n)).not.toContain('cover');
-    const got = askMove(t, madeOf(own, ['sha-arm', 'sha-cover'], { grams: 30 }), ps, servos)!.table.instances as any[];
+    const got = askMove(t, madeOf(own, t, ps, ['sha-arm', 'sha-cover'], { grams: 30 }), ps, servos)!.table.instances as any[];
     expect(got.find((i) => i.id === 'arm').mass_g.value).toBe(30);
     expect(got.find((i) => i.id === 'cover')).not.toHaveProperty('mass_g');
   });
@@ -144,8 +169,8 @@ it('从文件读动作：自己放的件编号换张台面就不是它了，只�
 
 it('存下来的台面：写得不对的不收', () => {
   const bench = (burden: unknown) => ({ schema: 'pac.bench/1', count: 0, parts: [{ id: 'a', name: 'a', kind: 'printed', sha256: 'x' }], pieces: [], steps: [], own: { ...EMPTY, burden } });
-  expect(usable(bench({ up: standOn(table(), all, SIDES[0]), volts: 6, made: { x: { of: 'pla' }, y: { grams: 2 } } }))).toBe(true);
-  for (const bad of [{ up: { dir: [0, 1] } }, { up: { dir: [0, 0, 1], stood: { a: [1] } } }, { volts: '6' }, { volts: 5000 }, { up: { dir: [0, 0, 0], stood: {} } }, { volts: 0 }, { made: { x: { of: 'toString' } } }, { made: { x: { grams: -1 } } }, { made: { x: {} } }]) expect(usable(bench(bad))).toBe(false);
+  expect(usable(bench({ up: standOn(table(), all, SIDES[0]), volts: 6, made: { x: { said: { of: 'pla' }, who: { arm: 'printed||' } }, y: { said: { grams: 2 }, who: {} } } }))).toBe(true);
+  for (const bad of [{ up: { dir: [0, 1] } }, { up: { dir: [0, 0, 1], stood: { a: [1] } } }, { volts: '6' }, { volts: 5000 }, { up: { dir: [0, 0, 0], stood: {} } }, { volts: 0 }, { made: { x: { said: { of: 'toString' }, who: {} } } }, { made: { x: { said: { grams: -1 }, who: {} } } }, { made: { x: { said: { of: 'pla' } } } }, { made: { x: {} } }]) expect(usable(bench(bad))).toBe(false);
 });
 
 it('页面上认的「重」就是库里那一栏：有舵机的重量，螺丝没有', () => {

@@ -189,7 +189,7 @@ function Mine({ up, list, over }: { up: Parts; list: BenchPart[]; over: boolean 
           <p className="small muted mv-note">算在它正中间</p>
           <ul>{here.map((id) => <li key={id}><button className="as-name" onClick={() => hold(id, middle(id))}>{nameOf(id)}</button></li>)}</ul>
         </aside>
-      ) : <Weights rows={rowsOf(table, joints, here, list, items, burden)} unknown={!items.length && list.some((p) => p.library)} motors={joints.some((j) => j.servo)} onSay={(shas, m) => put(madeOf(own, shas, m))} />,
+      ) : <Weights rows={rowsOf(table, joints, here, list, items, burden)} unknown={!items.length && list.some((p) => p.library)} motors={joints.some((j) => j.servo)} onSay={(shas, m) => put(madeOf(own, table, list, shas, m))} />,
       side: (
         <LoadSetup
           up={up ? 'said' : burden.up || pack?.up ? 'stale' : null} volts={burden.volts ?? pack?.volts ?? null} hand={hand} pointing={pointing} motors={joints.some((j) => j.servo)}
