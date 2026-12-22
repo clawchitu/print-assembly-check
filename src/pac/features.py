@@ -40,7 +40,7 @@ DOUBTS = {
     "wall_missing": "壁不完整，缺 {0:.0%}：开了槽、被切掉一边，或一头是斜的",
     "wall_slice": "壁不完整，最差的 1 mm 缺 {0:.0%}",
     "attached": "外面连着别的料，占 {0:.1%}：直着套不上去",
-    "beside_another": "文件里还有别的实体挨着或套着它",
+    "several_solids": "文件里有几个实体，没看它们有没有互相套着、挡着",
     "closed": "两头都被挡住，直着放不进去",
     "filled": "孔里有料：被封住、有薄膜，或里面画了别的实体",
     "not_measured": "壁完不完整量不出来：{0}",
@@ -103,7 +103,6 @@ class _Part:
         self.places: dict[bd.Edge, list[P]] = {}
         self.body = geom.body(shape)
         self.box = shape.bounding_box()
-        self.solid_of = {f: k for k, solid in enumerate(shape.solids()) for f in solid.faces()}
         self.several = len(self.body.solids) > 1
         # the skin of a hollow inside a solid is a shell of its own: nothing gets in there
         self.hollow = {f for solid in shape.solids() if len(solid.shells()) > 1
@@ -208,21 +207,7 @@ class _Part:
         kinds.discard("unclear")
         if len(kinds) == 1:
             end["kind"] = kinds.pop()
-        if end["kind"] == "open" and self.several:
-            end["kind"] = self._other_solid(w, end["mouth"], side)
         return end
-
-    def _other_solid(self, w: _Wall, at: P, side: int) -> str:
-        """Another solid that closes an open end shares no edge with it: is there any material right behind it?"""
-        r0, r1 = self._round(w)
-        full = math.pi * (r1 ** 2 - r0 ** 2) * 0.02
-        try:
-            there = self._material(self.body, at, _go((0.0, 0.0, 0.0), w.dir, side), r0, r1, 0.005, 0.025)
-        except ValueError:
-            return "unclear"
-        if there < 1e-3 * full:
-            return "open"
-        return "shoulder" if not w.inward else "bottom" if there > 0.99 * full else "narrows"
 
     def _after(self, w: _Wall, faces: set[int], t: float, side: int) -> list[tuple[int, float]]:
         """The faces that these ones meet at height `t`, and how much each faces the way we look (-1..1) there."""
@@ -270,6 +255,8 @@ class _Part:
 
     def _doubts(self, w: _Wall) -> list[dict]:
         out = list(w.doubts)
+        if self.several:            # others may be round it or in its way: that is seen when it is really checked, not guessed here
+            return out + [_doubt("several_solids")]
         angle = _covered(w)
         if angle < 2 * math.pi - 1e-3:
             return out + [_doubt("part_round", math.degrees(angle))]
@@ -277,7 +264,7 @@ class _Part:
         frame = bd.Plane(origin=w.at(w.lo), z_dir=w.dir)
         local = None
         gone = 1 - w.area / (2 * math.pi * w.r * length)
-        if abs(gone) > FULL:                # more than all of it: solids that lie in each other
+        if gone > FULL:
             local = frame.to_local_coords(self.shape)
             try:
                 share, worst = (geom.wall_missing if w.inward else geom.shaft_missing)(local, w.r, 0.0, length, window=WALL_SLICE)
@@ -289,8 +276,6 @@ class _Part:
                 out.append(_doubt("wall_slice", worst))
             if not w.inward and gone - share > ATTACHED_MAX:       # the skin is not cut away there, it is inside something
                 out.append(_doubt("attached", gone - share))
-        if self.several and not w.inward and self._beside_another(w):
-            out.append(_doubt("beside_another"))
         if w.inward and self._something_in(w):
             try:
                 if geom.bore_fill(local or frame.to_local_coords(self.shape), w.r, 0.0, length)[0]:
@@ -317,7 +302,7 @@ class _Part:
         end, shut = w.ends[side], ("bottom", "narrows", "shoulder")
         if end["kind"] in shut:
             return 0
-        a, d = end["at"], _go((0.0, 0.0, 0.0), w.dir, side)
+        a, d = end["mouth" if w.inward else "at"], _go((0.0, 0.0, 0.0), w.dir, side)
         far = max(_dot(_sub(corner, a), d) for corner in itertools.product(*zip(self.box.min, self.box.max))) + 1
         r0, r1 = self._round(w)
 
@@ -331,17 +316,6 @@ class _Part:
             return 3 if clear(far) else 2
         except ValueError:
             return None
-
-    def _beside_another(self, w: _Wall) -> bool:
-        """Whether the box of a shaft reaches into the box of a solid it does not belong to. What is round a shaft always
-        does that, however wide the gap; what only stands beside it may do it too, and then nobody says it is certain.
-        Face by face: a shaft can go on in another solid, and each can be inside the other one."""
-        for i in w.faces:
-            ts = [w.height(p) for e in self.faces[i].edges() for p in self._along(e)]
-            lo, hi = _tube_box(w.at(min(ts)), w.at(max(ts)), w.r)
-            if any(k != self.solid_of[self.faces[i]] and all(x < q and y > p for x, y, p, q in zip(*box, lo, hi)) for k, (_, box) in enumerate(self.body.solids)):
-                return True
-        return False
 
     def _round(self, w: _Wall) -> tuple[float, float]:
         """The tube that is looked at ahead of a wall: a rod that just fits the hole, or a ring just round the shaft."""
@@ -381,7 +355,7 @@ class _Part:
             # what goes over a shaft has to come from outside along it. A hole that opens into a room is another matter: it can
             # be the inside of a fork, and the pin comes in through the other arm or is put in before
             need = 2 if w.inward else 3
-            if None not in way.values() and max(way.values()) < need or self.faces[w.faces[0]] in self.hollow:
+            if not self.several and None not in way.values() and max(way.values()) < need or self.faces[w.faces[0]] in self.hollow:
                 doubts.append(_doubt("closed"))
             f = {"id": "", "kind": "hole" if w.inward else "shaft", "certain": not doubts, "doubts": doubts, "line": f"a{n + 1}",
                  "axis": {"point": _xyz(w.ends[start]["at"]), "dir": _xyz(d)}, "either_way": either,

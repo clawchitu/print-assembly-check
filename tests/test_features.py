@@ -1,5 +1,4 @@
 """Finding the holes, shafts and flat faces of a part (docs/features-format.md)."""
-import copy
 import json
 import math
 import re
@@ -130,7 +129,6 @@ BLOCK = box(-10, 10, -10, 10, 0, 10)
     (rounded(BLOCK - cyl(2, -1, 5), 5, 2, 0.5), "bottom"),                              # a rounded bottom
     (BLOCK - cyl(2, -1, 5) - bd.Pos(0, 0, 5) * bd.Sphere(2), "bottom"),                 # the end of a ball cutter
     (BLOCK - cyl(2, -1, 6) - cyl(2.5, 6, 8), "open"),                                   # a relief at the bottom
-    (bd.Compound(children=[*(BLOCK - cyl(2, -1, 11)).solids(), *box(-10, 10, -10, 10, 10, 12).solids()]), "bottom"),     # a lid
 ])
 def test_a_hole_that_is_closed_on_one_side_goes_in_at_the_other(part, inner):
     h = min(of(part, "hole"), key=lambda f: f["drawn_diameter"])
@@ -141,7 +139,6 @@ def test_a_hole_that_is_closed_on_one_side_goes_in_at_the_other(part, inner):
 @pytest.mark.parametrize("part,head", [
     (rounded(cyl(3, 0, 3) + cyl(1.5, 3, 13), 3, 1.5, 0.2), "shoulder"),                 # rounded under the head
     (cyl(4, 0, 3) + cyl(1.2, 3, 4) + cyl(1.5, 4, 13), "open"),                          # a relief under the head
-    (bd.Compound(children=[*box(-10, 10, -10, 10, 0, 3).solids(), *cyl(1.5, 3, 13).solids()]), "shoulder"),     # a stud on a plate
 ])
 def test_a_shank_points_away_from_what_is_thicker(part, head):
     s = next(f for f in of(part, "shaft") if abs(f["drawn_diameter"] - 3) < 1e-9)
@@ -164,42 +161,28 @@ def cone(r0, r1, z0, z1):
     (BLOCK - cyl(2, -1, 5) - cone(2, 3, 5, 6), "hole"),                                 # it widens inside, and ends
     (BLOCK - cyl(1.6, -1, 4) - box(-3, 20, -3, 3, 4, 7), "hole"),                       # a slot for a nut
     (cyl(4, 0, 3) + cone(1.5, 1, 3, 3.5) + cone(1, 1.5, 3.5, 4) + cyl(1.5, 4, 13), "shaft"),   # a V under the head
-    (bd.Compound(children=[*(BLOCK - cyl(2, -1, 11)).solids(), *box(-10, 10, -10, 10, 10.03, 12).solids()]), "hole"),     # a lid, not quite on
 ])
 def test_a_way_that_ends_inside_is_not_free(part, kind):
     f = min(of(part, kind), key=lambda f: f["drawn_diameter"])
     assert f["axis"]["dir"] == [0, 0, 1] and not f["either_way"] and f["certain"]
 
 
-@pytest.mark.parametrize("plate", [BLOCK, BLOCK - cyl(3, -1, 11), BLOCK - cyl(3.1, -1, 11)])
-def test_a_pin_inside_another_solid_is_not_certain(plate):
-    s, = of(bd.Compound(children=[*plate.solids(), *cyl(3, -5, 15).solids()]), "shaft")
-    assert codes(s) == ["beside_another"]
+def test_in_a_file_of_several_solids_no_hole_or_shaft_is_certain():
+    """Whether they are in each other's way is not looked at here."""
+    bars = [box(3, 8, -8, 8, 0, 10), box(-8, -3, -8, 8, 0, 10), box(-3, 3, 3, 8, 0, 10), box(-3, 3, -8, -3, 0, 10)]
+    lid = box(-10, 10, -10, 10, 10.1, 12)
+    for solids in ([BLOCK, cyl(3, -5, 15)], [BLOCK - cyl(3.1, -1, 11), cyl(3, -5, 15)], [cyl(3, -5, 15), *bars],
+                   [BLOCK - cyl(2, 2, 5) - cone(2, 7, 5, 10), lid], [BLOCK - cyl(2, -1, 11), cyl(3, 0, 10, 40)]):
+        r = find(bd.Compound(children=[x for p in solids for x in p.solids()]))
+        round_ = [f for f in r["features"] if f["kind"] != "plane"]
+        assert round_ and all(not f["certain"] and codes(f)[-1] == "several_solids" for f in round_)
+        assert all(f["certain"] for f in r["features"] if f["kind"] == "plane")
 
 
-@pytest.mark.parametrize("r,thick", [(0.05, 10), (3, 0.015)])
-def test_a_very_thin_pin_or_plate_is_looked_at_too(r, thick):
-    part = bd.Compound(children=[*box(-10, 10, -10, 10, 0, 10).solids(), *cyl(r, 10 - thick, 10).solids()])
-    s, = of(part, "shaft")
-    assert "beside_another" in codes(s)
-
-
-@pytest.mark.parametrize("r,hole", [(1, 1.1), (1, 1.2), (1.5, 1.7), (3, 3.1), (4, 4.5), (5, 5.5), (6, 6.75), (2, 9)])       # M8 in 9, M10 in 11 ...
-def test_a_pin_in_a_clearance_hole_is_not_certain(r, hole):
-    s, = of(bd.Compound(children=[*(BLOCK - cyl(hole, -1, 11)).solids(), *cyl(r, -5, 15).solids()]), "shaft")
-    assert codes(s) == ["beside_another"]
-
-
-@pytest.mark.parametrize("top", [10, 15])
-def test_a_pin_in_a_plate_with_a_boss_of_its_size_is_not_certain(top):
-    part = bd.Compound(children=[*(BLOCK + cyl(3, 10, 15)).solids(), *cyl(3, -5, top).solids()])
-    s, = of(part, "shaft")
-    assert codes(s) == ["beside_another"]
-
-
-def test_a_shaft_in_a_file_of_several_solids_can_be_certain():
-    s, = of(bd.Compound(children=[*BLOCK.solids(), *cyl(3, 0, 10, 20).solids()]), "shaft")
-    assert s["certain"]
+def test_a_countersunk_hole_with_a_narrow_slit_before_it_is_closed():
+    part = box(-10, 10, -10, 10, 0, 12) - cyl(2, 2, 5) - cone(2, 7, 5, 10) - box(-9, 20, -9, 9, 10, 10.3)
+    f, = of(part, "hole")
+    assert codes(f) == ["closed"]
 
 
 @pytest.mark.parametrize("part", [
@@ -261,12 +244,6 @@ def test_a_rounded_mouth_counts_like_a_chamfer():
     assert top["chamfer"] == {"diameter": pytest.approx(5), "depth": pytest.approx(0.5)}
 
 
-def test_the_same_solid_twice_does_not_hide_a_slot():
-    part = BLOCK - cyl(2, -1, 11) - box(0, 20, -0.8, 0.8, 5, 11)
-    both = bd.Compound(children=[*part.solids(), *copy.deepcopy(part).solids()])
-    assert all("wall_missing" in codes(h) for h in of(both, "hole"))
-
-
 def test_the_ends_of_a_thin_disc():
     s, = of(cyl(5, 0, 0.04), "shaft")
     assert [e["kind"] for e in s["ends"]] == ["open", "open"]
@@ -291,7 +268,7 @@ def test_a_wall_in_two_halves_is_one_hole():
     other = box(0, 10, -10, 10, 0, 5) - cyl(2, -1, 6)
     both = bd.Compound(children=[*part.solids(), *other.solids()])
     h, = of(both, "hole")
-    assert h["round_deg"] == 360 and h["certain"] and len(h["faces"]) == 2
+    assert h["round_deg"] == 360 and codes(h) == ["several_solids"] and len(h["faces"]) == 2
 
 
 def test_two_walls_with_a_gap_between_are_two_holes_on_one_line():
@@ -323,8 +300,8 @@ def test_a_flat_on_a_shaft_is_not_certain():
 def test_a_hole_with_something_in_it_is_not_certain():
     plate = box(-10, 10, -10, 10, 0, 10) - cyl(1, -1, 11)
     assert codes(of(plate, "hole")[0]) == []
-    filled = bd.Compound(children=[*plate.solids(), *cyl(0.8, 2, 3).solids()])
-    assert codes(of(filled, "hole")[0]) == ["filled"]
+    filled = plate + box(-3, 3, -0.4, 0.4, 2, 3)
+    assert codes(max(of(filled, "hole"), key=lambda f: f["length"]))[-1] == "filled"
 
 
 def test_the_ends_of_a_hole_in_a_slanted_face_are_exact():
