@@ -219,6 +219,10 @@
   cursor: pointer;
   list-style: none;
 }
+.stop .group-more {
+  flex: none;
+  white-space: nowrap;
+}
 .stop > details > summary::-webkit-details-marker {
   display: none;
 }
