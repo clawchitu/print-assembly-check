@@ -49,7 +49,7 @@ export function AlignPanel({ a, id, more, point, nameOf, onPoint, onPick, onBack
       {a.mineName === null ? (
         <>
           <p className="small muted">先选它自己的哪一处，在 3D 里点也行</p>
-          {a.left.length ? <ul className="as-list">{a.left.map((r) => row(id, r))}{rest(id, a.leftMore)}</ul> : <p>别的件上没有它对得上的地方。</p>}
+          {a.left.length || a.leftMore ? <ul className="as-list">{a.left.map((r) => row(id, r))}{rest(id, a.leftMore)}</ul> : <p>别的件上没有它对得上的地方。</p>}
         </>
       ) : (
         <>

@@ -172,3 +172,20 @@ it('细长、没有孔的小圆件才猜成买来的；圆盖子、带孔的先�
   expect(like([4, 4, 12], { features: [{ kind: 'shaft' }, { kind: 'hole' }] })).toBe('printed');
   expect(like([4, 4, 12], { lines: [{ turned_part: true }, { turned_part: false }] })).toBe('printed');
 });
+
+it('重做「拿走」时那个件正选着：页面还在，当没选', async () => {
+  await open();
+  choose([step('手掌.step'), step('pin 2x12.STP')]);
+  await until(() => expect(document.querySelector('.as-tag.hint')).toBeTruthy());
+  press('pin 2x12');
+  press('拿走：pin 2x12');
+  await beat();
+  press('撤销');
+  await beat();
+  press('pin 2x12');
+  await beat();
+  press('重做');
+  await beat();
+  expect(list()).toEqual(['手掌']);
+  expect(document.querySelector('.as-side')!.textContent).toContain('再放一个零件进来');
+}, 30000);

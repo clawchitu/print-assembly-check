@@ -57,6 +57,8 @@ export function Assemble() {
   return <p className="pad muted" role="status">正在取零件…</p>;
 }
 
+/** 台上的，和拿走了还能撤销回来的 */
+const everOn = (h: History) => [...h.past, ...h.next].reduce((all, t) => [...all, ...t.pieces.filter((p) => !all.some((q) => q.id === p.id))], h.now.pieces);
 const closed = new WeakMap<PartGeometry, boolean>();
 const isClosed = (g: PartGeometry) => {
   if (!closed.has(g)) closed.set(g, openEdges(g.idx) === 0);
@@ -90,7 +92,7 @@ function Bench({ list, up, over }: { list: BenchPart[]; up: Parts | null; over: 
     if (!loaded || live) return;
     const fresh = loaded.list.filter((p) => !parts.some((q) => q.id === p.id));
     if (fresh.length) {
-      setHistory((h) => arrive(h, spread(fresh, undefined, h.now.pieces)));
+      setHistory((h) => arrive(h, spread(fresh, undefined, everOn(h))));
       setSay(`放上台 ${fresh.length} 个：${fresh.map((p) => p.name).join('、')}`);
     }
     setParts(loaded.list);
@@ -115,7 +117,9 @@ function Bench({ list, up, over }: { list: BenchPart[]; up: Parts | null; over: 
   }, [scene, geometry]);
 
   // ───────── 做一件事 ─────────
-  const [picked, pick] = useState<string | null>(null);
+  const [chosenPart, pick] = useState<string | null>(null);
+  // 选着的件可能被重做拿走了
+  const picked = table.pieces.some((p) => p.id === chosenPart) ? chosenPart : null;
   const [aligning, setAligning] = useState<string | null>(null);
   /** 「对位…」里先选好的，自己的那一处 */
   const [mine, setMine] = useState<string | null>(null);
@@ -334,7 +338,7 @@ function Bench({ list, up, over }: { list: BenchPart[]; up: Parts | null; over: 
         />}
         {!aligning && !held && !shown && (
           <div className="as-body">
-            <p>{shownParts.length < 2 ? '再放一个零件进来，就能拼了。' : try1 ? <>先试试：把 <b>{nameOf(try1.id)}</b> 拖到 <b>{nameOf(try1.base)}</b> 的孔上。</> : '拖一个件靠近另一个件。'}孔对孔、面贴面会自动吸上。</p>
+            <p>{shownParts.length < 2 ? '再放一个零件进来，就能拼了。' : try1 && [try1.id, try1.base].every((id) => shownParts.some((p) => p.id === id)) ? <>先试试：把 <b>{nameOf(try1.id)}</b> 拖到 <b>{nameOf(try1.base)}</b> 的孔上。</> : '拖一个件靠近另一个件。'}孔对孔、面贴面会自动吸上。</p>
             <p className="small muted">{countText(shownParts.map((p) => p.features))}</p>
             <p className="small muted">按住空处是转，滚轮放大。不想拖，用左边每一行的「对位…」。</p>
           </div>

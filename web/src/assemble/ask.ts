@@ -1,6 +1,6 @@
 // 台上的样子 → 交给引擎查的台面（pac.table/1，docs/serve-check.md）。引擎还要、台上又没有的，能推的先填好，写明是猜的；推不出的不填。
 import type { Vec3 } from '../model/types';
-import { isRound } from './features';
+import { type Round, isRound } from './features';
 import { find, onTable } from './mate';
 import { depthNow } from './near';
 import { type Pose, cross, dot, flat, home, len, scale, sub, turned, unit } from './pose';
@@ -65,7 +65,7 @@ export function lotOf(t: Table, n: number): { bases: string[]; steps: Step[] } {
   return { bases: ids.filter((id) => !own.some((s) => s.id === id)).sort(), steps: own };
 }
 
-/** 孔的半径比轴大出这么多，就不是插在里面（引擎的 WIDER） */
+/** 孔的半径比轴最粗的地方（算上头）还大出这么多，就不是插在里面（引擎的 WIDER） */
 export const WIDER = 0.5;
 /** 轴对孔的那一处。先贴的面、再对的孔也算；没有就是第一处 */
 function mineOf(t: Table, s: Step) {
@@ -79,8 +79,12 @@ export const canInsert = (t: Table, s: Step) => mineOf(t, s).kind === 'shaft';
 const roomy = (t: Table, s: Step) => {
   const mine = mineOf(t, s);
   const holes = s.mates.filter((m) => m.mine === mine.id).flatMap((m) => find(t.pieces, m.to) ?? []);
-  return isRound(mine) && holes.length > 0 && holes.every((h) => isRound(h) && (h.drawn_diameter - mine.drawn_diameter) / 2 > WIDER);
+  if (!isRound(mine) || !holes.length || !holes.every((h) => isRound(h) && h.drawn_diameter / 2 - widest(t, s, mine) > WIDER)) return false;
+  // 从大孔里穿过去、又进了底下的小孔，还是压进去
+  return !throughOf(t, s, [], guessWay(t, s)).length;
 };
+/** 这根轴线上最粗的地方，半径：螺丝算上头 */
+const widest = (t: Table, s: Step, mine: Round) => Math.max(...pieceOf(t, s.id).features.features.flatMap((f) => (isRound(f) && f.kind === 'shaft' && f.line === mine.line ? [f.drawn_diameter] : []))) / 2;
 export const actionOf = (t: Table, s: Step) => s.said?.action ?? (canInsert(t, s) && !roomy(t, s) ? 'insert' : 'place');
 
 /** 底座的坐标 ↔ 台上的方向 */
@@ -96,8 +100,9 @@ function saidWay(t: Table, s: Step): Vec3 | null {
 }
 /** 件往哪边走（台上的方向）：人说过的，不然顺着孔往里，或者迎着面 */
 export function wayOf(t: Table, s: Step): Vec3 {
-  const said = saidWay(t, s);
-  if (said) return said;
+  return saidWay(t, s) ?? guessWay(t, s);
+}
+function guessWay(t: Table, s: Step): Vec3 {
   const deep = depthNow({ ...t, held: { ...s, before: pieceOf(t, s.id).pose } });
   const other = find(t.pieces, s.mates[0].to)!;
   return deep ? scale(deep.inward, deep.sense) : isRound(other) ? unit(other.axis.dir) : scale(unit(other.normal), -1);
@@ -118,14 +123,15 @@ const refOf = (h: At) => `${h.instance}/${h.feature}`;
 const named = (s: Step) => Object.entries(s.said?.fits ?? {}).flatMap(([k, v]) => (v === 'unknown' ? [] : [k]));
 
 /** 顺着走的方向，这一步的轴走到底时进过哪些孔，先进的在前。said：这几个孔当成答过松紧 */
-export function throughOf(t: Table, s: Step, said = named(s)): At[] {
+export function throughOf(t: Table, s: Step, said = named(s), way = wayOf(t, s)): At[] {
   const mine = mineOf(t, s);
   if (!isRound(mine) || mine.kind !== 'shaft') return [];
   const me = pieceOf(t, s.id);
   const shaft = onTable(me.pose, mine);
   const line = unit(shaft.axis.dir);
-  const d = scale(line, dot(line, wayOf(t, s)) < 0 ? -1 : 1);
-  const tip = Math.max(...me.features.features.flatMap((f) => (isRound(f) && f.kind === 'shaft' && f.line === mine.line ? onTable(me.pose, f).ends.map((e) => dot(e.mouth, d)) : [])));
+  const d = scale(line, dot(line, way) < 0 ? -1 : 1);
+  const tip = Math.max(...me.features.features.flatMap((f) => (isRound(f) && f.kind === 'shaft' && f.line === mine.line ? onTable(me.pose, f).ends.map((e) => dot(e.at, d)) : [])));
+  const wide = widest(t, s, mine);
   const { bases, steps } = lotOf(t, s.n);
   return [...bases, ...steps.filter((q) => q.n < s.n).map((q) => q.id)]
     .flatMap((id) => pieceOf(t, id).features.features.flatMap((raw) => {
@@ -136,7 +142,7 @@ export function throughOf(t: Table, s: Step, said = named(s)): At[] {
       const known = said.includes(refOf(at));
       const off = len(flat(sub(from, shaft.ends[0].at), d));
       if (len(cross(unit(h.axis.dir), d)) > TILT || off > ASIDE || dot(from, d) > tip - ENGAGED) return [];
-      if (!known && (!h.certain || (h.drawn_diameter - shaft.drawn_diameter) / 2 > WIDER)) return [];
+      if (!known && (!h.certain || h.drawn_diameter / 2 - wide > WIDER)) return [];
       return [{ ...at, known, wide: h.drawn_diameter, start: dot(from, d) }];
     }))
     .sort((x, y) => Math.round((x.start - y.start) * 1e4) || Number(y.known) - Number(x.known) || x.wide - y.wide)

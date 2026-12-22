@@ -51,7 +51,7 @@ export function useDrop(up: Parts | null): boolean {
       if (!files(e)) return;
       e.preventDefault();
       setOver(false);
-      void filesOf(e.dataTransfer!).then((f) => now.current?.add(f), () => {});
+      void filesOf(e.dataTransfer!).then((f) => (f.length ? now.current?.add(f) : now.current?.none()), () => now.current?.none());
     };
     addEventListener('dragover', hover);
     addEventListener('dragleave', leave);

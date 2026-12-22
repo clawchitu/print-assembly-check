@@ -75,7 +75,7 @@ export function alignOf(table: Table, id: string, mine: Feature | null, geometry
     mineName: mine && (own.find((r) => r.f.id === mine.id)?.name ?? namesOf(me, geometry(id), [...own.map((r) => r.f), mine]).get(mine.id)!),
     leftMore: ownMore,
     left: mine ? [] : own.filter((r) => useful(r.f)),
-    right: mine ? others.map((o) => ({ ...o, rows: o.rows.filter(({ f }) => result(mine, o.id, f)) })).filter((o) => o.rows.length) : [],
+    right: mine ? others.map((o) => ({ ...o, rows: o.rows.filter(({ f }) => result(mine, o.id, f)) })).filter((o) => o.rows.length || o.more) : [],
     result,
     /** 3D 里指着的这一处现在能不能选。选了自己的一处以后，还可以换成自己的另一处 */
     can(s: Spot): boolean {

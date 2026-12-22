@@ -367,3 +367,13 @@ it('放上去时选的斜方向，改成压进去就不算了：方向按轴猜�
   const way = (action: 'insert' | 'place') => askFor(say(t, 1, { action, dir }), 1, parts, new Sent()).table.steps[1].from.way;
   expect([way('insert'), way('place')]).toEqual(['guess', 'person']);
 });
+it('螺丝对进沉孔、穿过底下的小孔：是压进去，不当成放上去', () => {
+  const [HORN, SCREW] = ['夹爪舵盘（短单臂，不剪）', '舵盘中心螺丝'].map(idOf);
+  const f = (id: string, k: string) => parts.find((p) => p.id === id)!.features.features.find((x) => x.id === k) as Round;
+  const sunk = { instance: HORN, feature: onTable(HERE, f(HORN, 'h6')), side: 1 as const };
+  const t = record(setDepth(snapTo(fresh(), SCREW, f(SCREW, 's2'), sunk, true), 6));
+  // 头也算粗细，和引擎一样：沉孔装得下头，算进去了
+  expect(throughOf(t, t.steps[0]).map((h) => h.feature)).toContain('h5');
+  const a = askFor(t, 1, parts, new Sent());
+  expect(a.lacks ?? a.table.steps[1].action).not.toBe('place');
+});

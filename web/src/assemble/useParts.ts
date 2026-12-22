@@ -28,6 +28,8 @@ export interface Parts {
   list: BenchPart[];
   coming: Coming[];
   add: (files: File[]) => void;
+  /** 拖进来的里面一个 STEP 都没有 */
+  none: () => void;
   addSamples: () => void;
   /** 取不到样例 */
   failed: boolean;
@@ -97,9 +99,10 @@ export function useParts(): Parts {
   return {
     list, coming, failed,
     add: (files) => void add(files),
+    none: () => setComing((c) => [...c, { key: ++count.current, name: '拖进来的文件夹', at: 'bad', why: '里面没找到 STEP 文件' }]),
     addSamples: () => {
       setFailed(false);
-      loadParts().then((all) => setList(all.map((p, i) => ({ ...p, id: `i${i + 1}`, sample: true }))), () => setFailed(true));
+      loadParts().then((all) => setList((l) => (l.length ? l : all.map((p, i) => ({ ...p, id: `i${i + 1}`, sample: true })))), () => setFailed(true));
     },
     again: (id) => {
       const p = list.find((x) => x.id === id);

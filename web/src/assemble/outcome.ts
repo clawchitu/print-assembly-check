@@ -34,10 +34,12 @@ export function holeNames(holes: At[], nameOf: (id: string) => string): Map<stri
   }));
 }
 
-/** 检查程序退回时的话：件号换成名字；换完还有字段名的是写给程序看的，不给人看 */
+/** 检查程序退回时的话：件号换成名字；里面有字段名的是写给程序看的，不给人看 */
 export function plainWords(s: string, nameOf: (id: string) => string): string {
-  const said = s.replace(/(?<![\w/-])((?:i|own-)\d+)\/[hsp]\d+/g, (_, id: string) => `${nameOf(id)} 的一处`).replace(/(?<![\w/-])(?:i|own-)\d+(?![\w/])/g, (id) => nameOf(id));
-  return /\b(?:way|fits|hold|place|insert|shaft|state|instances?|steps?|from|kind|schema|h\d+|s\d+)\b/.test(said) ? '' : said;
+  const ref = /(?<![\w/-])(?:i|own-)\d+(?:\/[hsp]\d+)?(?![\w/])/g;
+  // 换名字以前看：名字是人起的，里面有什么词都行
+  if (/\b(?:way|fits|hold|place|insert|shaft|state|instances?|steps?|from|kind|schema|h\d+|s\d+)\b/.test(s.replace(ref, ''))) return '';
+  return s.replace(/(?<![\w/-])((?:i|own-)\d+)\/[hsp]\d+/g, (_, id: string) => `${nameOf(id)} 的一处`).replace(/(?<![\w/-])(?:i|own-)\d+(?![\w/])/g, (id) => nameOf(id));
 }
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
