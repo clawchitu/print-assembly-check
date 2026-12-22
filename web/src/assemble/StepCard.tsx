@@ -107,12 +107,14 @@ export interface StepCardProps extends CheckCardProps {
   onUndo?: () => void;
   /** 贴死了会撞的，试出来留多少空就不撞 */
   air?: Tried;
+  /** 不查这一步了 */
+  onStop?: () => void;
   onStopAir?: () => void;
   onTryAir?: () => void;
   onTable?: (t: Table) => void;
 }
 /** 记下的一步和它的结果 */
-export function StepCard({ link, state, out, onAgain, onUndo, air = null, onTable: put = () => {}, onStopAir, onTryAir, ...p }: StepCardProps) {
+export function StepCard({ link, state, out, onAgain, onUndo, air = null, onTable: put = () => {}, onStop, onStopAir, onTryAir, ...p }: StepCardProps) {
   const { table, step, nameOf } = p;
   const n = byPerson(step);
   const why = whyNot(link, state, nameOf);
@@ -130,7 +132,7 @@ export function StepCard({ link, state, out, onAgain, onUndo, air = null, onTabl
             <p>{why}</p>
             {link !== 'off' && link !== 'key' && !got && <button className="btn" onClick={onAgain}>再查一次</button>}
           </>
-        ) : <Waiting s={state ?? { at: 'waiting' }} onStop={onStopAir} />}
+        ) : <Waiting s={state ?? { at: 'waiting' }} table={table} nameOf={nameOf} name={nameOf(step.id)} guess={out?.from.way === 'guess'} onStop={onStop} onStopAir={onStopAir} />}
       <AirSaid air={got && air} step={step} table={table} nameOf={nameOf} onTable={put} onTry={onTryAir} />
       <AirRow step={step} table={table} nameOf={nameOf} onTable={put} />
       <Waived got={got} {...p} />

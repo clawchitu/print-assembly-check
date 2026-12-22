@@ -156,6 +156,23 @@ it('认不准的孔说不穿过、不知道：都还是未查，能改口', asyn
   expect(screen.getByRole('group', { name: /是不是要穿过/ })).toBeTruthy();
 }, 20000);
 
+it('查得久能停：停了写未查，再查一次才接着查', async () => {
+  fake.o = { slow: 1500, suggest: null, all: 'pass' };
+  await pinIn();
+  await until(() => expect(fake.asked).toHaveLength(1));
+  press('不查了');
+  expect(side().textContent).toContain('你叫停了，这一步没查');
+  expect(rail().querySelector('[data-mark]')?.getAttribute('data-mark')).toBe('unchecked');
+  await until(() => expect(fake.cancelled).toHaveLength(1));
+  const n = fake.asked.length;
+  await beat(600);
+  expect(fake.asked).toHaveLength(n);
+  fake.o.slow = 0;
+  press('再查一次');
+  await until(() => expect(fake.asked.length).toBe(n + 1));
+  await until(() => expect(side().querySelector('.issue-list, .as-ask-one')).toBeTruthy());
+}, 20000);
+
 it('查的时候接着改：旧的叫停，撤销回到查过的样子马上有结果', async () => {
   fake.o = { slow: 700, suggest: null, all: 'pass' };
   await pinIn(false);
@@ -194,7 +211,7 @@ it('不等碰撞查完就先问松紧', async () => {
   fake.o = { slow: 60000 };
   await pinIn();
   await until(() => expect(screen.getByRole('group', { name: /要哪一种/ })).toBeTruthy());
-  expect(side().textContent).toContain('正在查这一步');
+  expect(side().textContent).toContain(`正在查 ${PIN}`);
 }, 20000);
 
 it('猜的方向走不通：给一个「改成从这边进」，点了算人选的', async () => {

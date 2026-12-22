@@ -13,7 +13,7 @@ import type { Checked, Hole, Missing } from './service';
 import type { Step, Table } from './table';
 import { pieceOf } from './table';
 import type { Margin } from './margin';
-import { mm2, spotShort } from './words';
+import { mm2, mmBelow, spotShort } from './words';
 
 type NameOf = (id: string) => string;
 const FIT: Record<Fit | 'unknown', string> = { tight: '压紧不动', slip: '能转', loose: '宽松穿过', self_tap: '自攻螺丝拧进去', heat_set: '烫铜螺母', unknown: '不知道' };
@@ -34,6 +34,7 @@ export function whyNot(link: Link, s: State | null, nameOf: NameOf = () => '一�
   if (link === 'off') return '没连上这台电脑上的检查程序，所以没查。';
   if (link === 'gone') return '连不上这台电脑上的检查程序了。拼好的都还在。';
   if (link === 'key') return '检查程序重开过，这一页的口令过期了。从终端里新的地址再打开一次。';
+  if (s?.at === 'stopped') return '你叫停了，这一步没查。';
   if (s?.at === 'failed') {
     const why = plainWords(s.why.replace(/。$/, ''), nameOf);
     return `这一步没查成${why ? `：${why}` : ''}。`;
@@ -41,27 +42,36 @@ export function whyNot(link: Link, s: State | null, nameOf: NameOf = () => '一�
   return null;
 }
 
-export function Waiting({ s, onStop }: { s: State; onStop?: () => void }) {
+export function Waiting({ s, table, nameOf, name, guess, onStop, onStopAir }: { s: State; name: string; guess: boolean; onStop?: () => void; onStopAir?: () => void } & Pick<CheckCardProps, 'table' | 'nameOf'>) {
   const [, tick] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
     const t = setInterval(tick, 1000);
     return () => clearInterval(t);
   }, []);
+  const secs = s.at === 'busy' ? Math.floor((Date.now() - s.since) / 1000) : 0;
   const air = s.at === 'busy' && s.trying;
+  // 前面还有一步在试，这一步到位就撞已经查出来了
+  if (air === 'queued') {
+    return (
+      <>
+        <p className="as-verdict"><Busy size={20} /><b>贴死会撞，等着试留一点空</b></p>
+        <p className="small muted">一次试一步。可以接着拼，不用等。{onStopAir && <button className="link" onClick={onStopAir}>不试了</button>}</p>
+      </>
+    );
+  }
   if (air) {
     return (
       <>
         <p className="as-verdict"><Busy size={20} /><b>贴死会撞，正在试留一点空</b></p>
         <progress className="as-try" value={air.no - 1} max={air.of} aria-label="试了几种" />
-        <p className="small muted">在试第 {air.no} 种，最多 {air.of} 种：留 {mm2(air.mm)} mm。可以接着拼，不用等。{onStop && <button className="link" onClick={onStop}>不试了</button>}</p>
+        <p className="small muted">在试第 {air.no} 种，最多 {air.of} 种：留 {mm2(air.mm)} mm{table.steps[air.step - 1]?.id === air.id && `，正在查第 ${air.step} 步 ${nameOf(air.id)}`}。{secs >= LONG && `已经 ${secs} 秒。`}可以接着拼，不用等。{onStopAir && <button className="link" onClick={onStopAir}>不试了</button>}</p>
       </>
     );
   }
-  const secs = s.at === 'busy' ? Math.floor((Date.now() - s.since) / 1000) : 0;
   return (
     <>
-      <p className="as-verdict"><Busy size={20} /><b>{s.at === 'busy' ? '正在查这一步' : '排着队，等前面的查完'}</b></p>
-      <p className="small muted">{secs >= LONG ? `比平时久，已经 ${secs} 秒。` : ''}可以接着拼，查完会标在这一步上。</p>
+      <p className="as-verdict"><Busy size={20} /><b>{s.at === 'busy' ? `正在查 ${name}` : '排着队，等前面的查完'}</b></p>
+      <p className="small muted">{s.at === 'busy' && '到位后撞不撞、一路进不进得去、旁边的空够不够。'}{secs >= LONG && `已经 ${secs} 秒，比平时久。${guess ? '方向是猜的，走不通会换着方向找路。' : ''}`}可以接着拼，查完会标在这一步上。{onStop && <button className="link" onClick={onStop}>不查了</button>}</p>
     </>
   );
 }
@@ -126,7 +136,7 @@ function Gap({ m, nameOf, table, step, onSay }: { m: NonNullable<CheckCardProps[
   return (
     <div className="as-gap">
       <p><b>{m.names[0]}</b> 和 <b>{m.names[1]}</b> 之间</p>
-      <p>现在空 <b>{mm2(m.now)} mm</b>，要 {Number(m.need.toFixed(2))} mm 以上</p>
+      <p>现在空 <b>{mmBelow(m.now, m.need)} mm</b>，要 {mm2(m.need)} mm 以上</p>
       {actionOf(table, step) === 'place' && (
         <>
           <p className="small">{m.mated && '这两个面是你贴在一起的。'}要是你本来就想让它贴着 {nameOf(to.instance)}、靠它定位，可以不判和它之间的空。点了以后这两个件之间空得再小也不提醒；碰上了、放不进去照样会说。</p>
