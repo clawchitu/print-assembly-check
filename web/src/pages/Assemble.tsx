@@ -381,12 +381,12 @@ function Bench({ list, up, over, wants }: { list: BenchPart[]; up: Parts | null;
       </aside>
       {held && !live && <ConfirmBar key={busy} table={table} shake={busy > 0} onKeep={keep} onRelease={release} />}
 
-      {geometry && !live && !aligning && (guide ? (
+      {geometry && !live && !aligning && !held && (guide ? (
         <div className="card as-guide" role="group" aria-label="照着拼">
           <p><span className="muted">照着拼，第 {GUIDE.indexOf(guide) + 1} 步，共 {GUIDE.length} 步</span><b>{guide.say}</b>{stuck?.on === table && <span className="small">{stuck.why}</span>}</p>
           <button className="btn solid" onClick={doNext}>帮我摆好</button>
         </div>
-      ) : guided && !held && (
+      ) : guided && (
         <div className="card as-guide" role="group" aria-label="照着拼">
           <p><span className="muted">{GUIDE.length} 步都拼完了</span><b>点下面的步骤，看每一步查出了什么</b></p>
           {!up && <a className="btn" href={setupPath()} target="_blank" rel="noreferrer">拼自己的零件</a>}

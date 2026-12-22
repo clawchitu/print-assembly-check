@@ -833,6 +833,8 @@ it('网站上放自己的零件：不收，直说要装什么，不像坏了', a
 it('照着拼的那个件上已经装了别的：「帮我摆好」不扯散，说清楚先撤销哪一件；撤销以后照常', async () => {
   const c = await open();
   align('夹爪舵盘（短单臂，不剪）', 'h6', '夹爪舵机 SC09', 's1');
+  // 手里的还没记下，不能一点就把它放回去
+  expect(screen.queryByRole('button', { name: '帮我摆好' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: /记成一步/ }));
   await beat();
   fireEvent.click(screen.getByRole('button', { name: '帮我摆好' }));
