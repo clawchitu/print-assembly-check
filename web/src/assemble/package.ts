@@ -25,9 +25,11 @@ export interface Book {
   up?: Vec3;
   volts?: number;
   wires?: Wire[];
+  /** 包里写的各根转轴：线绕着哪根走，要和写的时候是同一根 */
+  axes?: Record<string, Joint['axis']>;
 }
 interface Stackup { id: string; label?: string; moves: string | string[]; relative_to: string; [k: string]: unknown }
-export interface Wire { id: string; points?: { on: string; at: Vec3; [k: string]: unknown }[]; [k: string]: unknown }
+export interface Wire { id: string; points?: { on: string; at: Vec3; round?: { joint: string; wrap: number } }[]; [k: string]: unknown }
 interface Pack {
   schema: string;
   name?: string;
@@ -82,7 +84,12 @@ function installed({ parts, steps = [], joints = [], fixed = [], gears = [], wir
 /** 每个件是哪个文件：照指纹认，改过名也认得；缺一个都不开 */
 export async function filesFor(pack: Pack, files: File[]): Promise<{ id: string; file: File }[]> {
   const bySha = new Map(await Promise.all(files.filter((f) => /\.(step|stp)$/i.test(f.name)).map(async (f) => [await shaOf(f), f] as const)));
-  const ids = installed(pack);
+  let ids: string[];
+  try {
+    ids = installed(pack);
+  } catch (e) {
+    throw e instanceof PackError ? e : new PackError('assembly.json 里的步骤、关节、齿轮或线写得不对');
+  }
   const lack = ids.filter((id) => !bySha.has(pack.parts[id].sha256));
   if (lack.length) {
     const names = lack.map((id) => String(pack.parts[id].file ?? id));
@@ -116,7 +123,7 @@ export function benchOf(pack: Pack, motion: Motion | null, read: { id: string; f
   };
   const { standard_parts, fit_rules, rules, stackups, up, volts, wires } = pack as Pack & Partial<Book>;
   const gears = (pack as Partial<Book>).gears?.flatMap((g) => { const [a, b] = [hole(g.a), hole(g.b)]; return a && b ? [{ ...g, a, b }] : []; });
-  const book: Book = { name: pack.name || '装配包', ...(standard_parts && { standard_parts }), ...(fit_rules !== undefined && { fit_rules }), ...(rules !== undefined && { rules }), ...(gears?.length && { gears }), ...(stackups?.length && { stackups }), ...(up && { up }), ...(volts !== undefined && { volts }), ...(wires?.length && { wires }) };
+  const book: Book = { name: pack.name || '装配包', ...(standard_parts && { standard_parts }), ...(fit_rules !== undefined && { fit_rules }), ...(rules !== undefined && { rules }), ...(gears?.length && { gears }), ...(stackups?.length && { stackups }), ...(up && { up }), ...(volts !== undefined && { volts }), ...(wires?.length && { wires, axes: Object.fromEntries((pack.joints ?? []).map((j) => [j.id, j.axis])) }) };
   return { parts, table: start({ pieces: read.map(({ id, features }) => ({ id, features, pose: HERE })), held: null, steps: [], book }), own: start(own), count: { current: count } };
 }
 
@@ -159,12 +166,17 @@ export function notAsked(t: Table, ids: string[], nameOf: (id: string) => string
   ];
 }
 
-/** 只有查动作才用的。线的走法按画的位置写：件拿走了、挪开了，走法就不算数，只留线长，引擎报「没写走线点」 */
-export function strainFor(t: Table, ids: string[]): Pick<Book, 'up' | 'volts' | 'wires'> {
-  const { up, volts, wires } = t.book ?? {};
-  const still = ids.every(stillIn(t, ids));
+/**
+ * 只有查动作才用的。线的走法按画的位置写：它经过的件拿走了、挪开了，绕着的那根转轴不在了、换了（around 说了算），走法就不算数，
+ * 只留线长，引擎报「没写走线点」。底座转了个方向，朝上就不是写的那一边了，也不交。
+ */
+export function strainFor(t: Table, ids: string[], around: (joint: string, a: string, b: string, axis?: Joint['axis']) => boolean): Pick<Book, 'up' | 'volts' | 'wires'> {
+  const { up, volts, wires, axes } = t.book ?? {};
+  const still = stillIn(t, ids);
+  const upright = t.pieces.find((p) => p.id === ids[0])?.pose.every((v, i) => i % 4 === 3 || v === HERE[i]);
+  const good = (points: NonNullable<Wire['points']>) => points.every((p, i) => still(p.on) && (!p.round || (i > 0 && around(p.round.joint, points[i - 1].on, p.on, axes?.[p.round.joint]))));
   return {
-    ...(up && { up }), ...(volts !== undefined && { volts }),
-    ...(wires?.length && { wires: wires.map((w) => { const { points, ...rest } = w; return points && still && points.every((p) => ids.includes(p.on)) ? w : rest; }) }),
+    ...(up && upright && { up }), ...(volts !== undefined && { volts }),
+    ...(wires?.length && { wires: wires.map((w) => { const { points, ...rest } = w; return points && good(points) ? w : rest; }) }),
   };
 }

@@ -3,7 +3,7 @@ import type { Known } from '../assemble/ask';
 import { type Round, isRound } from '../assemble/features';
 import { find } from '../assemble/mate';
 import { bookFor, strainFor } from '../assemble/package';
-import { HERE, placed, turned, unit } from '../assemble/pose';
+import { HERE, placed, sub, turned, unit } from '../assemble/pose';
 import { type Table, groupOf } from '../assemble/table';
 import type { Servo } from '../assemble/library';
 import { type Axis, type Layout, guessMoves, sameLine } from './guess';
@@ -66,7 +66,7 @@ export function pivotsOf(t: Table, ids: string[]): { instance: string; feature: 
   });
 }
 
-const ownerOf = (js: OwnJoint[], part: string) => js.find((j) => j.moves.includes(part));
+const ownerOf = <J extends { moves: string[] }>(js: J[], part: string) => js.find((j) => j.moves.includes(part));
 
 /** 台上还在、转得起来的关节，写成引擎认的样子。跟着转的，领头的转不了它也转不了 */
 export function jointsOf(t: Table, own: Own): Joint[] {
@@ -240,6 +240,17 @@ export function askMove(t: Table, own: Own, parts: Known[], servos: Record<strin
   const { standard_parts: said, ...rest } = bookFor(t, ids, here as string[], true);
   const used = [...new Set(joints.flatMap((j) => (j.servo && servos[j.servo] && !here.includes(j.servo) && !said?.[j.servo] ? [j.servo] : [])))];
   const to = (r: Row['to']) => (typeof r === 'string' ? r : clean(r));
+  // 拿在哪按画的样子写：那个件拿走了、挪开了就不算数，引擎会说没写拿多重
+  const { load, ...motion } = own.motion;
+  const held = load && (!load.on || (ids.includes(load.on) && t.pieces.find((p) => p.id === load.on)!.pose.every((v, i) => v === HERE[i])));
+  // 线绕着一根转轴走：轴还是那根，两头还一头跟着转、一头不跟
+  const link = (part: string) => ownerOf(joints, part)?.id;
+  const around = (id: string, a: string, b: string, axis?: Axis) => {
+    const j = joints.find((x) => x.id === id);
+    if (!j || !axis || Math.hypot(...sub(j.axis.point, axis.point), ...sub(unit(j.axis.dir), unit(axis.dir))) > 1e-6) return false;
+    const [mine, home] = [j.id, link(j.base)];
+    return (link(a) === mine && link(b) === home) || (link(b) === mine && link(a) === home);
+  };
   return {
     table: {
       schema: 'pac.table/1', name: '动起来',
@@ -251,9 +262,9 @@ export function askMove(t: Table, own: Own, parts: Known[], servos: Record<strin
       steps: [{ id: '1', action: 'state', installed: ids }],
       joints, poses: Object.fromEntries(Object.entries(own.poses).map(([k, a]) => [k, clean(a)])),
       fixed: own.fixed.filter((id) => ids.includes(id) && !joints.some((j) => j.moves.includes(id))),
-      ...rest, ...strainFor(t, ids), ...((used.length || said) && { standard_parts: { ...said, ...Object.fromEntries(used.map((s) => [s, servos[s]])) } }),
+      ...rest, ...strainFor(t, ids, around), ...((used.length || said) && { standard_parts: { ...said, ...Object.fromEntries(used.map((s) => [s, servos[s]])) } }),
     },
-    motion: { ...own.motion, rows: own.motion.rows.map((r) => ({ ...r, to: to(r.to) })), ...(own.motion.start !== undefined && { start: to(own.motion.start) }) },
+    motion: { ...motion, ...(held && { load }), rows: own.motion.rows.map((r) => ({ ...r, to: to(r.to) })), ...(own.motion.start !== undefined && { start: to(own.motion.start) }) },
   };
 }
 

@@ -222,7 +222,7 @@ class Table:
                 for k in ("from", "to"):
                     _numbers(h.get(k), 3, f"{where} 的 holes {h['id']}.{k}")
             _obj(r.get("size", {}), f"{where} 的 size")
-            out[r["id"]] = {k: v for k, v in bought.items() if k == "label"} | r | {"pose": _pose(r.get("pose"), f"{where} 的 pose"), "from": _from(r.get("from"), INSTANCE, where) | dict.fromkeys(bought, "data")} | {
+            out[r["id"]] = {k: v for k, v in bought.items() if k == "label"} | r | {"pose": _pose(r.get("pose"), f"{where} 的 pose"), "from": _from(r.get("from"), INSTANCE - set(WEIGHS), where) | dict.fromkeys(bought, "data")} | {
                 k: v for k, v in bought.items() if k != "label"}
         return out
 

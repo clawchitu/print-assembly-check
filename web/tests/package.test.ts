@@ -35,7 +35,7 @@ describe('照包里写的来', () => {
     expect(table.joints).toEqual(real.joints.map(plain));
     expect([table.poses, table.gears, table.standard_parts]).toEqual([real.poses, real.gears, real.standard_parts]);
   });
-  it('重量、朝上、电压、线：包里写了的照样交；件挪开了，线的走法不算数', async () => {
+  it('重量、朝上、电压、线：包里写了的照样交；线经过的件挪开了，走法不算数', async () => {
     const wires = [{ id: 'w', label: '线', length: { value: 300, source: 'measured' }, points: [{ on: 'link_a_l', at: [0, 0, 0] }] }];
     const mass_g = { value: 31.2, source: 'measured' };
     const pack = { ...real, up: [0, 0, 1], volts: 6, wires, parts: { ...real.parts, link_a_l: { ...real.parts.link_a_l, mass_g }, link_a_r: { ...real.parts.link_a_r, density_gcm3: mass_g } } };
@@ -45,7 +45,26 @@ describe('照包里写的来', () => {
     const row = (id: string) => (table.instances as any[]).find((x) => x.id === id);
     expect([row('link_a_l').mass_g, row('link_a_r').density_gcm3]).toEqual([mass_g, mass_g]);
     const at = { ...t, pieces: t.pieces.map((p) => ({ ...p, pose: moved(p.pose, [5, 0, 0]) })) };
+    const other = { ...t, pieces: t.pieces.map((p) => (p.id === 'link_a_r' ? { ...p, pose: moved(p.pose, [5, 0, 0]) } : p)) };
+    expect(askMove(other, own, parts, {})!.table.wires).toEqual(wires);
     expect((askMove(at, own, parts, {})!.table.wires as any[])[0]).toEqual({ id: 'w', label: '线', length: wires[0].length });
+  });
+  it('手上拿的东西、绕着转轴走的线：件挪开、拿走，关节去掉、换了走法，都不照老样子交', async () => {
+    const wrist = real.joints.find((j: any) => j.id === 'wrist');
+    const load = { grams: { value: 500, source: 'measured' }, on: wrist.moves.at(-1), at: [10, 0, 0] };
+    const wires = [{ id: 'w', points: [{ on: wrist.base, at: [0, 0, 0] }, { on: wrist.moves[0], at: [0, 0, 0], round: { joint: 'wrist', wrap: 90 } }] }];
+    const { parts, t, own } = await open({ ...real, up: [0, 0, 1], wires });
+    const holds = { ...own, motion: { ...own.motion, load } } as Own;
+    const ask = (x: typeof t, o = holds) => { const { table, motion: m } = askMove(x, o, parts, {})!; return { load: m.load, wires: table.wires, up: table.up }; };
+    expect(ask(t)).toEqual({ load, wires, up: [0, 0, 1] });
+    const shift = (f: (p: (typeof t.pieces)[number]) => (typeof t.pieces)[number]) => ({ ...t, pieces: t.pieces.map(f) });
+    expect(ask(shift((p) => ({ ...p, pose: moved(p.pose, [100, 0, 0]) })))).toEqual({ load: undefined, wires: [{ id: 'w' }], up: [0, 0, 1] });
+    expect(ask({ ...t, pieces: t.pieces.filter((p) => p.id !== load.on) }).load).toBeUndefined();
+    // 底座转了 90 度，朝上就不是写的那一边了
+    expect(ask(shift((p) => ({ ...p, pose: [1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0] as any })))).toEqual({ load: undefined, wires: [{ id: 'w' }], up: undefined });
+    expect(ask(t, dropJoint(holds, 'wrist')).wires).toEqual([{ id: 'w' }]);
+    const other = { ...holds, joints: holds.joints.map((j) => (j.id === 'wrist' ? { ...j, moves: j.moves.slice(1), on: { ...j.on, instance: j.moves[1] } } : j)) };
+    expect(ask(t, other).wires).toEqual([{ id: 'w' }]);
   });
   it('件挪开了，轴跟着件走，齿轮那几条不带', async () => {
     const { parts, t, own } = await open();
@@ -137,6 +156,7 @@ describe('对文件', () => {
     expect(got.map((x) => x.id)).toEqual(['a', 'spare']);
     const own = (benchOf(turn as any, null, got.map(({ id }) => ({ id, features, mesh: id })), 1).own as History<Own>).now;
     expect(own.joints.map((j) => [j.base, j.moves])).toEqual([['a', ['spare']]]);
+    await expect(filesFor({ ...turn, joints: null } as any, [])).rejects.toThrow('assembly.json 里的步骤、关节、齿轮或线写得不对');
     await expect(filesFor({ ...turn, fixed: ['没有'] } as any, [step('a.step', 'A')])).rejects.toThrow('零件表里没有：没有');
   });
   it('缺文件、换了版本：说是哪几个', async () => {
