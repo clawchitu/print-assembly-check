@@ -219,7 +219,12 @@ export function askFor(t: Table, n: number, parts: Known[], sent: Sent, guessed:
     return sent.same(`${bases[0]}|${id}`, [x[0], y[0], z[0], o[0], x[1], y[1], z[1], o[1], x[2], y[2], z[2], o[2]] as Pose);
   };
   const lacks = steps.flatMap((s) => lacksOf(t, s));
-  const skipped = notAsked(t, [...bases, ...steps.map((s) => s.id)], (id) => parts.find((p) => p.id === id)!.name);
+  const skipped = notAsked(t, [...bases, ...steps.map((s) => s.id)], (id) => parts.find((p) => p.id === id)!.name, (all) => {
+    if (all.every((id) => bases.includes(id))) return { here: false, ever: false };
+    const met = steps.find((s) => all.every((id) => bases.includes(id) || steps.some((x) => x.n <= s.n && x.id === id)))!;
+    const lot = lotOf(t, met.n);
+    return { here: met.n === n, ever: all.every((id) => lot.bases.includes(id) || lot.steps.some((s) => s.id === id)) };
+  });
   return {
     step: String(n),
     ...(lacks.length && { lacks }), ...(skipped.length && { skipped }),

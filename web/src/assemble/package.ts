@@ -129,15 +129,23 @@ export function bookFor(t: Table, ids: string[], library: string[] = [], turning
     ...(gears?.length && { gears }), ...(!turning && stackups?.length && { stackups }),
   };
 }
-/** 包里写了、件也都在，可是这一步没法交给引擎的：要说出来，不能当它没有 */
-export function notAsked(t: Table, ids: string[], nameOf: (id: string) => string): string[] {
+/**
+ * 包里写了、件也都在，可是这一步的结果里不会有的：没法交，或者引擎记在别的步上。要说出来，不能当它没有。
+ * said：这几个件凑齐的那一步，结果里有没有这一条。here：就是这一步；ever：那一步也问过
+ */
+export function notAsked(t: Table, ids: string[], nameOf: (id: string) => string, said: (parts: string[]) => { here: boolean; ever: boolean }): string[] {
   const { gears = [], stackups = [] } = t.book ?? {};
   const asked = bookFor(t, ids);
   const has = (all: unknown[] | undefined, x: { id?: unknown }) => !!all?.some((y) => (y as { id?: unknown }).id === x.id);
   return [
     ...gears.filter((g) => bothOf(g).every((id) => ids.includes(id)) && !has(asked.gears, g))
       .map((g) => `${bothOf(g).map(nameOf).join(' 和 ')} 的齿没查：${g.a.axis_hole || g.b.axis_hole ? '套在销上转的齿轮，这一页还不会查' : '件不在画的位置了'}`),
+    // 引擎只在两个件头一回凑齐的那一步看齿。那时它们还各在一摊，那一步就没看着
+    ...gears.filter((g) => bothOf(g).every((id) => ids.includes(id)) && has(asked.gears, g) && !said(bothOf(g)).ever).map((g) => `${bothOf(g).map(nameOf).join(' 和 ')} 的齿没查：是后来才并到一起的`),
     ...stackups.filter((s) => ids.includes(s.relative_to) && movesOf(s).some((id) => ids.includes(id)) && !has(asked.stackups, s))
       .map((s) => `「${s.label || movesOf(s).filter((id) => ids.includes(id)).map(nameOf).join('、')}」的位置靠没量准的尺寸，差一点会不会撞没查：件不在画的位置了`),
+    // 引擎只在头一个件放上去的那一步比，以后放的件没和它比过
+    ...stackups.filter((s) => { const now = movesOf(s).filter((id) => ids.includes(id)); return has(asked.stackups, s) && !said(now.slice(0, 1)).here; })
+      .map((s) => `「${s.label || movesOf(s).filter((id) => ids.includes(id)).map(nameOf).join('、')}」的位置靠没量准的尺寸，后来放的件会不会碰着它，没查`),
   ];
 }

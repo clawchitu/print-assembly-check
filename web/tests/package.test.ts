@@ -5,7 +5,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { Sent, askFor } from '../src/assemble/ask';
 import { snapTo } from '../src/assemble/near';
-import { filesFor, findPackage, benchOf } from '../src/assemble/package';
+import { filesFor, findPackage, benchOf, notAsked } from '../src/assemble/package';
 import { moved } from '../src/assemble/pose';
 import { type History, record } from '../src/assemble/table';
 import type { BenchPart } from '../src/assemble/useParts';
@@ -69,6 +69,25 @@ describe('拼装页一步一步查', () => {
     const at = (x: string) => t.pieces.find((p: any) => p.id === x).features.features;
     return record(snapTo(t, id, at(id)[0], { instance: to, feature: at(to)[i], side: 0 }, true));
   };
+  it('估的位置：引擎记在前一步上的，要说没查', () => {
+    const stackups = [{ id: 'lid_at', label: '盖子的位置', dim: { value: 10, source: 'estimated', range: [9.5, 19] }, dir: [0, 1, 0], moves: 'lid', relative_to: 'wall' }];
+    const k = put({ stackups }, { base: f('a', plane('p1', [0, 0, 6], [0, 0, 1]), plane('p2', [0, 14, 6], [0, 0, 1])), lid: f('b', plane('p1', [0, 0, 6], [0, 0, -1])), wall: f('c', plane('p1', [0, 14, 6], [0, 0, -1])) });
+    const one = snap(k.table.now, 'lid', 'base');
+    const two = snap(one, 'wall', 'base', 1);
+    const said = [askFor(one, 1, k.parts, new Sent()), askFor(two, 2, k.parts, new Sent())].flatMap((a) => a.skipped ?? []);
+    expect(said.join()).toContain('盖子的位置');
+  });
+  it('两个齿轮先各在一摊、后来才并到一起：引擎没看过齿，要说；先后放在同一摊的照旧', () => {
+    const gears = [{ id: 'g', a: { part: 'a', teeth: 12, axis: { point: [0, 0, 4], dir: [0, 0, 1] } }, b: { part: 'b', teeth: 12, axis: { point: [12, 0, 4], dir: [0, 0, 1] } } }];
+    const up = (x: number) => plane('p2', [x, 0, 4], [0, 0, 1]);
+    const k = put({ gears }, { base: f('p', plane('p1', [0, 0, 4], [0, 0, 1]), up(12)), a: f('a', plane('p1', [0, 0, 4], [0, 0, -1])), b: f('b', plane('p1', [12, 0, 4], [0, 0, -1]), plane('p2', [12, 0, 0], [0, 0, -1])) });
+    const one = snap(k.table.now, 'a', 'base');
+    const two = snap(one, 'b', 'base', 1);
+    expect(askFor(two, 2, k.parts, new Sent()).skipped).toBeUndefined();
+    const ids = ['base', 'a', 'b'];
+    expect(notAsked(two, ids, (x) => x, () => ({ here: false, ever: false }))).toEqual(['a 和 b 的齿没查：是后来才并到一起的']);
+    expect(notAsked(two, ids, (x) => x, () => ({ here: false, ever: true }))).toEqual([]);
+  });
   it('套在销上转的齿轮会晃，不能当成不晃的交出去：不交，说没查', () => {
     const k = put({ holes: [{ id: 'b.A', part: 'b', from: [12, 0, 8], to: [12, 0, 4] }],
       gears: [{ id: 'g', a: { part: 'a', teeth: 12, axis: { point: [0, 0, 4], dir: [0, 0, 1] } }, b: { part: 'b', teeth: 12, axis_hole: 'b.A' } }] },

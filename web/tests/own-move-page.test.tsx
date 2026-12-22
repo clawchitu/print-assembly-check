@@ -106,10 +106,11 @@ describe('设关节', () => {
     await shoulder();
     press('不对，我来点');
     fireEvent.click(screen.getByRole('checkbox', { name: 'pad' }));
-    expect(document.querySelector('.mv-setup')!.textContent).toMatch(/4 个件/);
-    expect(document.querySelector('.mv-setup')!.textContent).not.toContain('猜');
+    expect(document.querySelector('.mv-setup')!.textContent).toMatch(/4 个件　猜/);
     fireEvent.click(screen.getByRole('checkbox', { name: 'arm' }));
     expect(head()).toBe('转轴就在这个件上，它一定跟着转');
+    press('点好了');
+    expect(document.querySelector('.mv-setup')!.textContent).not.toContain('猜');
   });
   it('有件不知道跟谁走：没说以前不查，说了才查', async () => {
     fake.o.move = () => report([item('clear', 'pass')]);

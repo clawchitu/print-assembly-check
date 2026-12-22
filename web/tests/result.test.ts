@@ -110,7 +110,7 @@ it('跟着转的件还是猜的：全过了也不给绿的，先说整段不碰�
   expect(t).toMatchObject({ mark: 'unchecked', head: '没查完', why: '整段不碰，但跟着转的件是猜的，请看一眼对不对', bad: [] });
   expect([t.rows.includes('pass'), t.segs.some((s) => s.kind === 'clear')]).toEqual([false, false]);
   // 本来就不通过的，原因照说，另起一行
-  const bad = at(changed({ limits: { status: 'fail', details: { over: [{ row: 1, seconds: 0.5, joint: b.joints[0].id, angle: 200, limits: [-90, 90] }] } } }));
+  const bad = at(changed({ limits: { status: 'fail', details: { over: [{ row: 1, joint: b.joints[0].id, label: '肩', asked: 200, limits: [-90, 90] }] } } }));
   expect(bad.mark).toBe('fail');
   expect(bad.bad.at(-1)).toEqual({ mark: 'unchecked', text: '跟着肩、肘转的件是猜的，请看一眼对不对' });
 });
