@@ -23,6 +23,8 @@ export interface GistCardProps extends Pick<Gist, 'word' | 'why' | 'how' | 'more
   onMore?: () => void;
   /** 点开那一行下面的，不收 */
   foot?: ReactNode;
+  /** 没有细节可看：不给「点开看细节」 */
+  plain?: boolean;
   children?: ReactNode;
 }
 
@@ -41,7 +43,7 @@ export function GistMore({ opened, onOpen, foot, children }: Pick<GistCardProps,
   );
 }
 
-export function GistCard({ mark, word, doubts, which, ask, why, how, act, more, open, onMore, ...rest }: GistCardProps) {
+export function GistCard({ mark, word, doubts, which, ask, why, how, act, more, open, onMore, plain, ...rest }: GistCardProps) {
   return (
     <div className="gist">
       <p className="gist-word"><StatusMark mark={mark} size={22} /><span><b>{word}</b>{doubts && <span className="small muted"> · {doubts}</span>}</span></p>
@@ -51,7 +53,7 @@ export function GistCard({ mark, word, doubts, which, ask, why, how, act, more, 
       {act}
       {more && <button className="gist-more" onClick={() => { rest.onOpen(true); onMore?.(); }}><span>{more} ›</span></button>}
       {open && <p className="gist-open muted"><StatusMark mark="unchecked" size={16} />{open}</p>}
-      <GistMore {...rest} />
+      {!plain && <GistMore {...rest} />}
     </div>
   );
 }

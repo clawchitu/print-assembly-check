@@ -266,7 +266,7 @@ export class Viewer {
       const planes = this.plane && !n.part.whole ? [this.plane] : [];
       const { offset, from, isNew, explode } = n.part;
       const pos = new THREE.Vector3(...offset).addScaledVector(new THREE.Vector3(...explode), this.explode);
-      let alpha = 1;
+      let alpha = ROLE[n.part.role].alpha ?? 1;
       if (isNew && p < 1) {
         // 有装入方向就沿着它走；没有就原地淡入，不编路线
         if (from) pos.lerp(new THREE.Vector3(...from), 1 - Math.max(0, p));
@@ -387,7 +387,7 @@ export class Viewer {
   }
 
   /** 让全部零件刚好装进没被面板盖住的那块。focus：镜头对准这个点，再放大几倍。route：把装入的起点也算进去。only：只装这几个件，空的就是全部 */
-  fitView(az: number, el: number, { padding = 0.05, focus, route = false, only = [] }: { padding?: number; focus?: { at: Vec3; zoom: number }; route?: boolean; only?: string[] } = {}): View {
+  fitView(az: number, el: number, { padding = 0.05, focus, route = false, only = [], poses }: { padding?: number; focus?: { at: Vec3; zoom: number }; route?: boolean; only?: string[]; /** 会动的：这几种样子都装得下 */ poses?: ((name: string) => Pose)[] } = {}): View {
     const b = basis(az, el);
     const lo = [Infinity, Infinity];
     const hi = [-Infinity, -Infinity];
@@ -395,9 +395,9 @@ export class Viewer {
     const some = all.filter((n) => only.includes(n.part.name));
     const seen = some.length ? some : all;
     const box = new THREE.Box3();
-    for (const n of seen) {
+    for (const [n, pose] of seen.flatMap((n) => (poses?.map((at) => at(n.part.name)) ?? [n.part.pose]).map((x) => [n, x] as const))) {
       const { pos } = n.g;
-      const m = poseMatrix(n.part.pose);
+      const m = poseMatrix(pose);
       box.union(n.g.geom.boundingBox!.clone().applyMatrix4(m));
       // 画面的横竖两个方向，换到件自己的坐标里量
       const [bx, by] = [b.x, b.y].map((v) => v.clone().transformDirection(m.clone().invert()));
@@ -592,6 +592,18 @@ export class Viewer {
       if (n.part.name !== name) continue;
       n.part = { ...n.part, pose };
       // 挪远了，相机看得到的深浅也要跟着放大
+      this.bounds.union(n.g.geom.boundingBox!.clone().applyMatrix4(poseMatrix(pose)));
+    }
+    this.place();
+    this.render();
+  }
+
+  /** 一起挪：播放时每一帧都走这里 */
+  setPoses(at: (name: string) => Pose) {
+    for (const n of this.nodes.values()) {
+      const pose = at(n.part.name);
+      if (n.part.pose === pose) continue;
+      n.part = { ...n.part, pose };
       this.bounds.union(n.g.geom.boundingBox!.clone().applyMatrix4(poseMatrix(pose)));
     }
     this.place();

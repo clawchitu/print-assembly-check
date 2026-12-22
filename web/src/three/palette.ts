@@ -10,11 +10,12 @@ export const FINISH: Record<Finish, string> = {
 export const EDGE = { color: '#1E2125', opacity: 0.62, width: 1.15 };
 
 /** tint 按 amount 混进原色；挡路的件本色不变，只描红边 */
-export const ROLE: Record<Role, { tint?: string; amount?: number; lighten?: number; edge?: string; edgeOpacity?: number; edgeWidth?: number }> = {
+export const ROLE: Record<Role, { tint?: string; amount?: number; lighten?: number; edge?: string; edgeOpacity?: number; edgeWidth?: number; alpha?: number }> = {
   plain: {},
   new: { tint: '#2563EB', amount: 0.55, lighten: 0.3, edge: '#1E3A8A', edgeOpacity: 0.75 },
   fail: { tint: '#D92D20', amount: 0.78, edge: '#7A1A12', edgeOpacity: 0.8 },
   blocker: { edge: '#D92D20', edgeOpacity: 1, edgeWidth: 2.2 },
+  dim: { tint: '#A9AEB4', amount: 0.9, edgeOpacity: 0.3, alpha: 0.25 },
   ok: { tint: '#1A7F4B', amount: 0.4, lighten: 0.12, edge: '#0E4D2C', edgeOpacity: 0.75 },
 };
 /** 没查、通过的那一条说的是哪几个件：虚线，和不通过的实线分开 */

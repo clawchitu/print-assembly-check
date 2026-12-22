@@ -22,7 +22,7 @@ export const meshUrl = (file: string) => `${BASE}meshes/${file}`;
 export const imageUrl = (id: string, file: string) => `${BASE}reports/${id}/${encodeURIComponent(file)}`;
 export const isReportId = (id: string) => /^r-[0-9a-f]{16}$/.test(id);
 
-async function getJson<T>(path: string): Promise<T> {
+export async function getJson<T>(path: string): Promise<T> {
   let r: Response;
   try {
     r = await fetch(BASE + path);

@@ -1,0 +1,183 @@
+// 会动的 3D：件按关节摆，选中的关节有一段弧和把手，碰上的那一点有牌子。
+import { type PointerEvent, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
+import type { Label, Role, ScenePart } from '../model/scene';
+import type { Pose, Vec3 } from '../model/types';
+import { meshUrl } from '../pages/source';
+import { type PartGeometry, loadPart } from '../three/loader';
+import { type Insets, Viewer } from '../three/viewer';
+import { LabelLayer } from '../ui/LabelLayer';
+import { NoStage } from '../ui/NoStage';
+import '../ui/viewer.css';
+import { add, cross, flat, placed, turned, unit } from '../assemble/pose';
+import { type Joint, nameOf } from './motion';
+import { type Bundle, deg } from './result';
+
+/** 轴看着是斜的、弯折看得清的角度 */
+const VIEW = { az: -24, el: 14 };
+const ARC_PX = 90;
+const FINISH: Record<string, ScenePart['finish']> = { standard: 'steel', bought: 'bought' };
+
+export interface MoveStageProps {
+  data: Bundle;
+  at: (part: string) => Pose;
+  role: (part: string) => Role;
+  /** 正在拧的关节，它装在的那一节在哪、现在几度 */
+  joint: { j: Joint; base: Pose; now: number; limits: [number | null, number | null] } | null;
+  onTurn: (angle: number) => void;
+  onPick: (part: string | null) => void;
+  /** 要看清的几个件和那一点；空的就是看全部 */
+  look: { key: string; parts: string[]; at?: Vec3; poses?: ((part: string) => Pose)[] };
+  labels: Label[];
+  insets: Insets;
+}
+
+export function MoveStage(p: MoveStageProps) {
+  const host = useRef<HTMLDivElement>(null);
+  const [viewer, setViewer] = useState<Viewer | null>(null);
+  const [geometry, setGeometry] = useState<Map<string, PartGeometry> | null>(null);
+  const [bad, setBad] = useState(false);
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  const now = useRef(p);
+  now.current = p;
+  const { data, at, role, look, insets } = p;
+
+  useEffect(() => {
+    let v: Viewer;
+    try {
+      v = new Viewer(host.current!);
+    } catch {
+      return setBad(true);
+    }
+    v.onLost = () => setBad(true);
+    v.onRestored = () => setBad(false);
+    v.canvas.setAttribute('aria-label', '会动的零件。不想拖，可以用左边的滑块');
+    setViewer(v);
+    const off = v.onRender(redraw);
+    return () => {
+      off();
+      setViewer(null);
+      v.dispose();
+    };
+  }, []);
+  useLayoutEffect(() => viewer?.setInsets(insets), [viewer, insets]);
+  useEffect(() => {
+    let on = true;
+    const files = [...new Set(Object.values(data.parts).map((q) => q.mesh))];
+    Promise.all(files.map(async (f) => [f, await loadPart(meshUrl(f))] as const)).then((all) => on && setGeometry(new Map(all)), () => on && setBad(true));
+    return () => {
+      on = false;
+    };
+  }, [data]);
+
+  const names = useMemo(() => Object.keys(data.parts), [data]);
+  const roles = names.map(role).join();
+  useEffect(() => {
+    if (!viewer || !geometry) return;
+    viewer.setParts(names.map((name) => {
+      const { label, kind, mesh } = data.parts[name];
+      const part: ScenePart = { name, label, mesh, closed: true, finish: FINISH[kind ?? ''] ?? 'printed', role: now.current.role(name), about: false, offset: [0, 0, 0], pose: now.current.at(name), from: null, isNew: false, explode: [0, 0, 0] };
+      return { part, g: geometry.get(mesh)! };
+    }));
+  }, [viewer, geometry, names, roles, data]);
+  useLayoutEffect(() => {
+    if (viewer && geometry) viewer.setPoses(at);
+  }, [viewer, geometry, at]);
+
+  // 镜头：头一次看全部；点开碰上的那一刻，转到那几个件
+  const flown = useRef(false);
+  useEffect(() => {
+    if (!viewer || !geometry) return;
+    const { parts, at: spot, poses } = now.current.look;
+    const to = viewer.fitView(VIEW.az, VIEW.el, parts.length ? { only: parts, padding: 0.8 } : { padding: 0.04, poses });
+    if (spot) Object.assign(to, best(viewer, spot, to));
+    viewer.flyTo(to, flown.current ? 420 : 0);
+    flown.current = true;
+  }, [viewer, geometry, look.key, insets]);
+
+  const tap = useRef<{ x: number; y: number } | null>(null);
+  const local = (e: PointerEvent): [number, number] => {
+    const r = host.current!.getBoundingClientRect();
+    return [e.clientX - r.left, e.clientY - r.top];
+  };
+  return (
+    <div className="viewer">
+      <div
+        className="viewer-host" ref={host} hidden={bad}
+        onPointerDown={(e) => { tap.current = { x: e.clientX, y: e.clientY }; }}
+        onPointerUp={(e) => { if (viewer && tap.current && Math.hypot(e.clientX - tap.current.x, e.clientY - tap.current.y) < 4) p.onPick(viewer.pick(...local(e))?.name ?? null); }}
+      />
+      {viewer && geometry && !bad && p.joint && <Arc viewer={viewer} {...p.joint} onTurn={p.onTurn} local={local} />}
+      {viewer && geometry && !bad && p.labels.length > 0 && <LabelLayer viewer={viewer} labels={p.labels} />}
+      {bad && <NoStage insets={insets} label="会动的零件" />}
+      {!geometry && !bad && <div className="viewer-note" style={insets}><p className="muted" role="status">正在取模型…</p></div>}
+    </div>
+  );
+}
+
+/** 从哪边看得见那一点：绕着转一圈，挑没被挡住、离平时角度最近的 */
+function best(v: Viewer, at: Vec3, base: { az: number; el: number }): { az: number; el: number } {
+  const was = v.view;
+  const all = [0, 25, -25, 50, -50, 75, -75, 105, -105, 135, -135, 165, 195].flatMap((d) => [14, 35, -20, -45].map((el) => ({ az: base.az + d, el, far: Math.abs(d) + Math.abs(el - 14) }))).sort((a, b) => a.far - b.far);
+  const ok = all.find(({ az, el }) => {
+    v.view = { ...was, az, el };
+    return !v.occluded(at);
+  });
+  v.view = was;
+  return ok ? { az: ok.az, el: ok.el } : base;
+}
+
+type ArcProps = NonNullable<MoveStageProps['joint']> & { viewer: Viewer; onTurn: (a: number) => void; local: (e: PointerEvent) => [number, number] };
+/** 轴线、能转的那一段弧、两头的挡块和把手 */
+function Arc({ viewer, j, base, now, limits, onTurn, local }: ArcProps) {
+  const n = unit(turned(base, j.axis.dir));
+  const c = placed(base, j.axis.point);
+  const mm = viewer.view.mmPerPx;
+  const r = ARC_PX * mm;
+  // 画的样子朝哪边，就从哪边量起
+  const rest = unit(flat(Math.abs(n[2]) < 0.9 ? [0, 0, -1] : [0, -1, 0], n));
+  const side = cross(n, rest);
+  const spot = (a: number, k = 1): Vec3 => {
+    const t = ((a - (j.drawn ?? 0)) * Math.PI) / 180;
+    return add(add(c, rest, r * k * Math.cos(t)), side, r * k * Math.sin(t));
+  };
+  const px = (v: Vec3) => viewer.project(v);
+  const path = (from: number, to: number) => {
+    const steps = Math.max(2, Math.ceil(Math.abs(to - from) / 4));
+    return `M${Array.from({ length: steps + 1 }, (_, i) => px(spot(from + ((to - from) * i) / steps))).map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join('L')}`;
+  };
+  const [lo, hi] = [limits[0] ?? -180, limits[1] ?? 180];
+  // 轴线两头各穿出 20 像素
+  const half = Math.max(24, r * 0.5);
+  const [a, b] = [px(add(c, n, -half - 20 * mm)), px(add(c, n, half + 20 * mm))];
+  const drag = (e: PointerEvent) => {
+    if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+    const [x, y] = local(e);
+    let [found, near] = [now, Infinity];
+    // 从现在的角度往两边找，免得在弧的背面跳过去
+    for (let k = -90; k <= 90; k += 0.5) {
+      const q = px(spot(now + k));
+      const d = Math.hypot(q.x - x, q.y - y) + Math.abs(k) * 0.02;
+      if (d < near) [near, found] = [d, now + k];
+    }
+    onTurn(Math.max(lo, Math.min(hi, Math.round(found))));
+  };
+  const knob = px(spot(now));
+  const stops = ([[limits[0], lo], [limits[1], hi]] as const).map(([set, at]) => ({ set, q: px(spot(at)), away: px(spot(at, 1.42)) }));
+  const tag = px(spot(now, 1.5));
+  return (
+    <div className="mv-arc">
+      <svg aria-hidden="true">
+        <path className="halo" d={path(lo, hi)} /><path d={path(lo, hi)} />
+        <path className="halo" d={`M${a.x},${a.y}L${b.x},${b.y}`} /><path className="axis" d={`M${a.x},${a.y}L${b.x},${b.y}`} />
+        {stops.map(({ q, set }, i) => <circle key={i} className={set === null ? 'open' : undefined} cx={q.x} cy={q.y} r="5" />)}
+      </svg>
+      {stops.map(({ away, set }, i) => set !== null && <span key={i} className="mv-stop small" style={{ transform: `translate(${away.x}px, ${away.y}px) translate(-50%, -50%)` }}>{deg(set)}</span>)}
+      <span className="mv-tag" style={{ transform: `translate(${tag.x}px, ${tag.y}px) translate(-50%, -50%)` }}>{nameOf(j)} {deg(now)}</span>
+      <button
+        className="as-knob" aria-label={`转${nameOf(j)}`} style={{ transform: `translate(${knob.x - 15}px, ${knob.y - 15}px)` }}
+        onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)} onPointerMove={drag}
+        onKeyDown={(e) => { const k = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[e.key]; if (k) { e.preventDefault(); onTurn(Math.max(lo, Math.min(hi, Math.round(now) + k))); } }}
+      />
+    </div>
+  );
+}
