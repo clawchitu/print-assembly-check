@@ -719,14 +719,14 @@ def test_flanks_that_meet_keep_the_axes_apart(tmp_path):
     """At 11.8 the ratio is 1.178, but with next to no backlash the wheels stop at about 11.93; with twice that nobody can say."""
     said = {n: involutes(tmp_path / n, 12.0, thin, bore=2.4) for n, thin in (("a", 0.02), ("b", 0.05), ("c", 0.4))}
     assert [said[n].status for n in "abc"] == [PASS, UNCHECKED, FAIL], [i.summary for i in said.values()]
-    assert "晃不到那么近" in said["b"].summary
+    assert "晃不到那么近" in said["b"].summary and said["b"].details["needed_is_a_guess"]
 
 
 def test_small_teeth_whose_flanks_meet_before_a_tip_reaches_a_root(tmp_path):
     """Module 0.5 with 0.15 of play, 0.125 between tip and root: with little backlash the flanks stop the wheels first."""
     said = {thin: involutes(tmp_path / str(thin), 10.0, thin, bore=2.3, teeth=20, tip=11.0, base=8.75, module=0.5) for thin in (0.04, 0.3)}
     assert said[0.04].status == PASS, said[0.04].summary
-    assert said[0.3].status == UNCHECKED and "顶到对方齿根" in said[0.3].summary, said[0.3].summary
+    assert said[0.3].status == UNCHECKED and "顶到对方齿根" in said[0.3].summary and said[0.3].details["needed_is_a_guess"], said[0.3].summary
 
 
 def test_a_hole_towards_the_other_wheel_is_not_the_root_either(tmp_path):

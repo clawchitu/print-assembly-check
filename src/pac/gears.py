@@ -418,10 +418,10 @@ def _mesh_item(sess, gear: dict, step: Step, wheels, there: list[str], iid: str,
         why = "；".join(w.doubt for w in (a, b) if w.doubt)
         return Item(iid, step.id, title, UNCHECKED, f"未查：{say}，可{why}：会动的话再晃开 {may:.2f}，就不够了", details | {"may_play_mm": round(may, 3)}, deps)
     if not short and not few and close < need_ratio - 0.005:
-        return unchecked(iid, step.id, title, f"{say}；轴孔往近处晃时重合度可能只有 {close:.2f}，至少要 {need_ratio:g}；齿面多半先碰上、晃不到那么近，说不准。把轴孔间隙做小，或者装上实物看", deps)
+        return Item(iid, step.id, title, UNCHECKED, f"未查：{say}；轴孔往近处晃时重合度可能只有 {close:.2f}，至少要 {need_ratio:g}；齿面多半先碰上、晃不到那么近，说不准。把轴孔间隙做小，或者装上实物看", details, deps)
     if not short and not few:
         if jam < min(play + may, meet * NEARER):         # flanks that meet first only keep the axes from coming closer
-            return unchecked(iid, step.id, title, f"{say}；轴孔往近处晃时齿尖可能顶到对方齿根", deps)
+            return Item(iid, step.id, title, UNCHECKED, f"未查：{say}；轴孔往近处晃时齿尖可能顶到对方齿根", details, deps)
         if slack < BACKLASH:
             say += "；提醒：按画的几乎没有侧隙，打印出来可能咬死"
         still = [pkg.parts[w.part].label for w in (a, b) if not w.hole]
