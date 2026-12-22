@@ -3,7 +3,8 @@
 import type { Mark } from '../model/model';
 import type { Pose, Vec3 } from '../model/types';
 import { type Angles, type Joint, type Leg, type Motion, type Row, driven, legsOf, nameOf } from './motion';
-import { holds, strainOf } from './strain';
+import { GONE, holds, strainOf } from './strain';
+import { MINE } from './wires';
 
 export interface CheckedItem {
   id: string;
@@ -38,6 +39,10 @@ export interface Bundle {
   poses: Record<string, Angles>;
   /** 自己的零件：缺的重量、电压在页面上能填 */
   fill?: boolean;
+  /** 舵机资料里没写堵转力矩，页面上补不了 */
+  noStall?: boolean;
+  /** 自己填的线，没填全、查不了的，一根一句 */
+  gaps?: string[];
   motions: { motion: Motion; checked: MotionReport }[];
 }
 
@@ -75,7 +80,7 @@ export interface Told {
   how: string;
   /** 只差一个数、查过整段不碰的那一段，点一下就换成它 */
   better: Motion | null;
-  /** 人在页面上就能改的：说清哪些件跟谁走，哪个关节转多少填错了，重量和电压还没填 */
+  /** 人在页面上就能改的：说清哪些件跟谁走，哪个关节转多少填错了，重量、电压、线还没填 */
   fix: { ask: string[] } | { joint: string } | { load: true } | null;
   /** 顶上没说到的别的不行 */
   bad: { mark: Mark; text: string }[];
@@ -159,16 +164,22 @@ function told(m: Motion, legs: Leg[], b: Bundle, checked: MotionReport | null, n
     const { word, why, how } = now ?? { word: '改过，还没查', why: '动作变了，原来的结果不算数', how: '网站上查不了。在自己电脑上打开，松手就查' };
     return { ...none, mark: 'unchecked', word, head: word, why, how };
   }
-  const { items } = checked;
+  // 页面上填的线，两点之间拉直了算：引擎说够，也只是没发现不够
+  const items = checked.items.map((i) => {
+    const { wire, needs } = i.details as { wire?: string; needs?: number };
+    return i.status === 'pass' && i.id.startsWith('motion.wire') && wire?.startsWith(MINE) ? { ...i, status: 'unchecked' as const, status_zh: '未查', summary: `未查：按点的几处拉直了算，最长的一刻至少要 ${Math.ceil(needs ?? 0)} mm；中间怎么走没写。${PROVE}` } : i;
+  });
+  const gaps = b.gaps ?? [];
   const get = (id: string) => items.find((i) => i.id === `motion.${id}`);
   const label = (p: string) => b.parts[p]?.label ?? p;
   const jointName = (id: string) => nameOf(b.joints.find((j) => j.id === id)!);
-  const s = strainOf(items, b.joints, b.fill, holds(m.load));
+  const s = strainOf(items, b.joints, b.fill, holds(m.load), label, b.noStall);
+  if (gaps.length) s.lacks.push('没填全的线');
   /** 库里就没写的，人补不了：单说一行，不算进「还有几项」 */
   const blank = [['travel', '行程'], ['speed', '转速']].filter(([id]) => { const i = get(id); return i?.status === 'unchecked' && i.summary.replace(/^未查：/, '').split('；').every((x) => /没写(行程|.*转速)$/.test(x)); });
   const gears = items.filter((i) => i.id.startsWith('motion.gear.') && i.status === 'unchecked' && /还不会查/.test(i.summary));
   for (const i of [...blank.flatMap(([id]) => get(id) ?? []), ...gears]) s.quiet.add(i);
-  const noNumbers = [...(s.noWire ? [{ mark: 'unchecked' as const, text: `线没查：${s.noWire}` }] : []), ...(blank.length ? [{ mark: 'unchecked' as const, text: `舵机资料里没写${blank.map(([, w]) => w).join('和')}，${blank.length > 1 ? '这两项' : '这一项'}查不了` }] : [])];
+  const noNumbers = [...s.reach, ...(s.noWire && !(gaps.length && ['还没填', GONE].includes(s.noWire)) ? [{ mark: 'unchecked' as const, text: `线没查：${s.noWire}` }] : []), ...gaps.map((text) => ({ mark: 'unchecked' as const, text })), ...(blank.length ? [{ mark: 'unchecked' as const, text: `舵机资料里没写${blank.map(([, w]) => w).join('和')}，${blank.length > 1 ? '这两项' : '这一项'}查不了` }] : [])];
   const never = [...(s.never ? [s.never] : []), ...(gears.length ? ['齿和齿碰不碰'] : [])].join('、');
   const un = items.filter((i) => i.status === 'unchecked' && !s.quiet.has(i)).length;
   const [clear, over, near] = [get('clear'), get('limits')?.details.over?.[0], get('gap')?.details.near?.[0]];
@@ -237,8 +248,8 @@ function told(m: Motion, legs: Leg[], b: Bundle, checked: MotionReport | null, n
   if (clear?.status === 'pass') {
     const bad = s.most ? [s.most] : [];
     const held = s.holding ? '；手上拿的东西碰不碰没查' : '';
-    if (checked.complete && !held && items.every((i) => i.status === 'pass' || s.spare.has(i))) return { ...none, mark: 'pass', word: '全程不碰', head: '全程不碰', why: s.good.length ? `整段 ${sec(total)} 秒不碰；${s.good.join('，')}` : `整段 ${sec(total)} 秒不碰`, how: '', bad, open: '', segs: allClear, rows: passed, items, ...extra };
-    const how = s.lacks.length ? b.fill ? `补上${s.lacks.join('、')}，再查` : `补上${s.lacks.slice(0, 3).join('、')}${s.lacks.length > 3 ? `等 ${s.lacks.length} 样` : ''}，写进装配包再查` : left && !bad.length && !noNumbers.length ? '点开看是哪几项' : '';
+    if (checked.complete && !held && !gaps.length && items.every((i) => i.status === 'pass' || s.spare.has(i))) return { ...none, mark: 'pass', word: '全程不碰', head: '全程不碰', why: s.good.length ? `整段 ${sec(total)} 秒不碰；${s.good.join('，')}` : `整段 ${sec(total)} 秒不碰`, how: '', bad, open: '', segs: allClear, rows: passed, items, ...extra };
+    const how = s.lacks.length ? b.fill ? `补上${s.lacks.join('、')}，再查` : `补上${s.lacks.slice(0, 3).join('、')}${s.lacks.length > 3 ? `等 ${s.lacks.length} 样` : ''}，写进装配包再查` : left && !bad.length && !noNumbers.length ? '点开看是哪几项' : s.provable ? PROVE : '';
     return { ...none, mark: 'unchecked', word: '没查完', head: '没查完', why: ['整段不碰', left].filter(Boolean).join('；') + held, how, fix: b.fill && s.lacks.length ? { load: true } : null, bad: [...bad, ...noNumbers], segs: allClear, rows: passed, items, ...extra };
   }
   const { lost, torn, until } = clear?.details ?? {};
@@ -252,5 +263,8 @@ function told(m: Motion, legs: Leg[], b: Bundle, checked: MotionReport | null, n
   return { ...none, mark: 'unchecked', word: '没查完', head: '没查完', why: `${first}${rest.length ? `；没查清的还有 ${rest.length} 处` : ''}`, how: checked.complete ? '点开看是哪几项' : '再查一次，或者把动作分成两段', bad: others('clear'), open: left, spot: rough ? { t: rough.seconds, mark: 'unchecked' } : tight ? { t: near.seconds, mark: 'low_margin' } : null, items, ...extra };
 }
 
+/** 引擎叫人多写几个走线点：在页面上再点也还是贴着，要到装配包里写 */
+const PROVE = '要证明够长，在装配包里写走线';
+export const itemText = (i: CheckedItem, fill = false) => (!fill ? i.summary : i.id === 'motion.wire' ? '还没填' : i.summary.replace('：在那里多写几个走线点', `。${PROVE}`));
 /** 细节里的一行用什么记号 */
 export const itemMark = (i: CheckedItem): Mark => (i.status === 'fail' ? (i.category_zh === '余量小' ? 'low_margin' : 'fail') : i.status);

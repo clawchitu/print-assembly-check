@@ -1,19 +1,19 @@
 {
  "schema": "pac.report/2",
- "report_id": "r-680e59d9408352b4",
+ "report_id": "r-39516d592e25ff47",
  "versions": {
   "engine": "0.1.0",
   "rules": 1,
   "assembly_schema": "pac.assembly/2"
  },
  "fingerprints": {
-  "assembly": "abc3b1d9b800a38f381cfa8ecdf3380b0241547ba0c4fe92b7f5b7b1034268e6",
-  "package": "f86f61beb0709c817646192d55659bddeb2c3f8ebc8b3fbb7778fe031706f580",
+  "assembly": "9202c4e208edb7a7a760b215b1812847eb336e916283bc8708da82f929f0cdb3",
+  "package": "6631cb99406f0815fcc714ba368e9485b7c3fc15314c09468fa8812700de7ecb",
   "requirements": "95b281300bf1566d071b5fc91b733b6ec9c3de5eb7771aa84b69a002c93d1480",
   "baseline": null
  },
  "run": {
-  "checked_at": "2026-12-22T20:48:02+00:00",
+  "checked_at": "2026-12-22T23:02:50+00:00",
   "via": "python",
   "client": null,
   "by": null
@@ -119,8 +119,8 @@
    "file": "clip.step",
    "label": "线夹（对照题加的）",
    "kind": "printed",
-   "sha256_expected": "49ae0e1e83190e0245dffc8e2849c01aa20abd327999846e1e259cda7378d29b",
-   "sha256": "49ae0e1e83190e0245dffc8e2849c01aa20abd327999846e1e259cda7378d29b",
+   "sha256_expected": "62a00f164ae4d2267dd5749875e74eafbaf5e9f5b5667095cd01dddbd76fec67",
+   "sha256": "62a00f164ae4d2267dd5749875e74eafbaf5e9f5b5667095cd01dddbd76fec67",
    "usable": true,
    "problem": null
   }
@@ -2539,6 +2539,17 @@
      "ref": "engine:removal.HAND_ROOM",
      "basis": "guess",
      "basis_zh": "自己推的"
+    },
+    {
+     "key": "handle",
+     "label": "工具的手柄多长",
+     "op": "<=",
+     "value": 60.0,
+     "unit": "mm",
+     "source": "engine",
+     "ref": "engine:head.HANDLE",
+     "basis": "guess",
+     "basis_zh": "自己估的：挡路的东西比杆长加这么多还远，工具就可能从侧面拿进来"
     },
     {
      "key": "start_out",

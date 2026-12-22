@@ -290,7 +290,7 @@ describe('重量和电压', () => {
     press('设好了');
     row(30);
     await until(() => expect(card()).toContain('补上哪面朝下、电压、重量、手上拿多重，再查'));
-    expect(card()).toContain('线没查：要写在装配包里');
+    expect(card()).toContain('线没查：还没填');
     expect(fake.moved.at(-1).table).not.toHaveProperty('up');
     press('去补');
     // 都没说：没有一个是选着的
@@ -310,7 +310,7 @@ describe('重量和电压', () => {
     const mine = Object.fromEntries(table.instances.map((x: any) => [x.label, x]));
     expect([mine.arm.density_gcm3.value, mine.screw.mass_g.value, mine.foot.density_gcm3]).toEqual([1.25, 0.4, undefined]);
     // 撤销一样，还留在这一页
-    press('重量和电压 ›');
+    press('重量、电压、线 ›');
     press('撤销');
     expect((screen.getByLabelText('screw一个几克') as HTMLInputElement).value).toBe('');
     // 拿着东西：没点拿在哪以前，圈收起来，等人点
@@ -323,6 +323,119 @@ describe('重量和电压', () => {
     press('好了');
     await until(() => expect(fake.moved.at(-1).motion.load).toMatchObject({ grams: { value: 100 }, at: [67.5, 0, 7.5] }));
   });
+});
+
+describe('自己填一根线', () => {
+  const host = () => document.querySelector('.viewer-host')!;
+  const tap = (x: number, y: number) => act(() => {
+    for (const type of ['pointerdown', 'pointerup']) host().dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: x, clientY: y }));
+  });
+  const spots = () => [...document.querySelectorAll('.mv-points li')].map((x) => x.textContent!.slice(1));
+  it('点两头、填线长才交；加点、去点能撤销；名字用起点那个件；改了再查一次；刷新还在', async () => {
+    fake.o.move = () => report([item('clear', 'pass')]);
+    await open();
+    await shoulder();
+    press('设好了');
+    row(30);
+    await until(() => expect(fake.moved.length).toBe(1));
+    expect(fake.moved[0].table).not.toHaveProperty('wires');
+    press('重量、电压、线 ›');
+    expect(document.querySelector('.mv-setup')!.textContent).toContain('没填');
+    expect(document.querySelector('.mv-setup')!.textContent).toContain('网页上只能查出线不够长');
+    press('加一根线');
+    expect(head()).toBe('顺着走线，一个一个点线被固定住的地方');
+    await until(() => expect(host()).toBeTruthy());
+    // 从中间往两边找，点得到件为止
+    const hit: [number, number][] = [];
+    for (let k = 0; k < 400 && hit.length < 2; k++) {
+      const [x, y] = [300 + (k % 25) * 28, 100 + Math.floor(k / 25) * 40];
+      const n = spots().length;
+      tap(x, y);
+      if (spots().length > n && (!hit.length || Math.abs(hit[0][0] - x) > 60)) hit.push([x, y]);
+      else if (spots().length > n) press('去掉最后一个');
+    }
+    expect(spots()).toHaveLength(2);
+    expect(head()).toBe('点完了就填线长');
+    const [from] = spots();
+    press('撤销');
+    expect(spots()).toHaveLength(1);
+    press('重做');
+    expect(spots()).toHaveLength(2);
+    press('好了');
+    expect(document.querySelector('.mv-wires')!.textContent).toContain('没填线长');
+    press(`${from}的线`);
+    type('线长几毫米', '180');
+    expect(head()).toBe('点完了就填线长');
+    press('好了');
+    expect(document.querySelector('.mv-wires')!.textContent).toBe(`${from}的线180 毫米`);
+    press('好了');
+    await until(() => expect(fake.moved.length).toBe(2));
+    const [wire] = fake.moved[1].table.wires;
+    expect(wire).toMatchObject({ id: 'own-1', label: `${from}的线`, length: { value: 180, source: 'measured' }, points: [{ at: [expect.any(Number), expect.any(Number), expect.any(Number)] }, {}] });
+    expect(wire).not.toHaveProperty('mass_g');
+    await beat(400);
+    cleanup();
+    forget();
+    render(<App />);
+    await until(() => expect(fake.moved.length).toBe(3));
+    expect(fake.moved[2].table.wires).toEqual([wire]);
+    press('重量、电压、线 ›');
+    press(`${from}的线`);
+    press('不要这根线');
+    press('好了');
+    await until(() => expect(fake.moved.at(-1).table).not.toHaveProperty('wires'));
+  }, 30000);
+  /** 引擎对交上去的线都说够长：两个点重合、隔得近的，真引擎就是这么回的 */
+  const reaches = (a: any) => { const wires = a.table.wires ?? []; return report([item('clear', 'pass'), ...wires.map((w: any) => ({ ...item(`wire.${w.id}`, 'pass', { wire: w.id, length: w.length, needs: 0, why: [] }), title: `${w.label}：照写的走法拉直够不够长` })), ...(wires.length ? [item('wire.pinch', 'unchecked')] : [])]); };
+  const first = (): [number, number] => {
+    for (let k = 0; k < 400; k++) {
+      const [x, y] = [300 + (k % 25) * 28, 100 + Math.floor(k / 25) * 40];
+      tap(x, y);
+      if (spots().length) return [x, y];
+    }
+    throw new Error('点不到件');
+  };
+  const begin = async () => {
+    fake.o.move = reaches;
+    await open();
+    await shoulder();
+    press('对，就这些');
+    press('设好了');
+    row(30);
+    await until(() => expect(head()).toBe('全程不碰'));
+    press('重量、电压、线 ›');
+    press('加一根线');
+    await until(() => expect(host()).toBeTruthy());
+  };
+  it('同一处点了两下：不能说线够长', async () => {
+    await begin();
+    const [x, y] = first();
+    tap(x, y);
+    // 双击只算一个点，还差另一头
+    expect(spots()).toHaveLength(1);
+    type('线长几毫米', '180');
+    press('好了');
+    press('好了');
+    await beat(1500);
+    expect(card()).not.toContain('线够长');
+    expect(head()).not.toBe('全程不碰');
+  }, 30000);
+  it('一根填全、一根没填线长：没填的那根要说没查，不能整段算过', async () => {
+    await begin();
+    const [x, y] = first();
+    tap(x, y);
+    type('线长几毫米', '180');
+    press('好了');
+    press('加一根线');
+    tap(x, y);
+    press('好了');
+    expect(document.querySelector('.mv-wires')!.textContent).toContain('还没点到另一头');
+    press('好了');
+    await until(() => expect(card()).toContain('没查：还没点到另一头'));
+    await beat(300);
+    expect(head()).toBe('没查完');
+    expect(card()).toContain('补上没填全的线，再查');
+  }, 30000);
 });
 
 describe('刷新不丢', () => {
@@ -487,7 +600,7 @@ describe('打开装配包', () => {
     expect(document.querySelector('.as-coming')).toBeNull();
   });
   describe('包里写的步骤整套查一遍', () => {
-    const read = (f: string) => JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../public/reports/r-05aa0865e0699a28', f), 'utf8'));
+    const read = (f: string) => JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../public/reports/r-490264b60c37d234', f), 'utf8'));
     const whole = () => document.querySelector('.as-whole')?.textContent ?? '';
     const openPack = async (...more: File[]) => {
       render(<App />);

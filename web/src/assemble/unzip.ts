@@ -43,7 +43,7 @@ export async function unzip(f: File): Promise<File[]> {
       }
       data = parts;
     }
-    const file = placed(new File(data, path.split('/').pop()!), path);
+    const file = placed(new File(data, path.split('/').pop()!), `${f.name}/${path}`);
     if (file.size !== whole) throw bad;
     out.push(file);
   }

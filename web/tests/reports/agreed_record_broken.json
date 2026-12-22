@@ -1,6 +1,6 @@
 {
  "schema": "pac.report/2",
- "report_id": "r-fbaf237caa2f58f8",
+ "report_id": "r-1b91da6b76642dbd",
  "versions": {
   "engine": "0.1.0",
   "rules": 1,
@@ -13,7 +13,7 @@
   "baseline": null
  },
  "run": {
-  "checked_at": "2026-12-22T20:48:03+00:00",
+  "checked_at": "2026-12-22T23:02:52+00:00",
   "via": "python",
   "client": null,
   "by": null
@@ -2397,6 +2397,17 @@
      "ref": "engine:removal.HAND_ROOM",
      "basis": "guess",
      "basis_zh": "自己推的"
+    },
+    {
+     "key": "handle",
+     "label": "工具的手柄多长",
+     "op": "<=",
+     "value": 60.0,
+     "unit": "mm",
+     "source": "engine",
+     "ref": "engine:head.HANDLE",
+     "basis": "guess",
+     "basis_zh": "自己估的：挡路的东西比杆长加这么多还远，工具就可能从侧面拿进来"
     },
     {
      "key": "start_out",

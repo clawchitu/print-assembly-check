@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import data from '../public/moves/walle_arm.json';
 import { type Motion, legsOf } from '../src/move/motion';
-import { type Bundle, type CheckedItem, type MotionReport, checkedFor, deg, tell } from '../src/move/result';
+import { type Bundle, type CheckedItem, type MotionReport, checkedFor, deg, itemText, tell } from '../src/move/result';
 
 const b = data as unknown as Bundle;
 const [bad, good] = b.motions;
@@ -200,10 +200,10 @@ describe('舵机托不托得住、线够不够长', () => {
     expect(t.head).toMatch(/^会碰/);
     expect(t.bad).toContainEqual({ mark: 'fail', text: '带不动：肩' });
   });
-  it('自己的零件缺重量和电压：说补什么，给去补的按钮；线在页面上填不了，单说', () => {
+  it('自己的零件缺重量和电压：说补什么，给去补的按钮；线没填，单说', () => {
     const blank = { volts: null, load_g: null, stall_kgcm: null, why: ['没写哪边朝上（up）'], part_of_allowed: undefined };
     const t = say({ ...good.checked, complete: true, items: [...base, pull('elbow', 'unchecked', undefined, blank), { ...cable('unchecked'), id: 'motion.wire' }, ...never] }, good.motion, { ...b, fill: true });
-    expect(t).toMatchObject({ mark: 'unchecked', head: '没查完', why: '整段不碰；还有 1 项没查', how: '补上哪面朝下、电压、手上拿多重，再查', fix: { load: true }, bad: [{ mark: 'unchecked', text: '线没查：要写在装配包里，网页上还填不了' }] });
+    expect(t).toMatchObject({ mark: 'unchecked', head: '没查完', why: '整段不碰；还有 1 项没查', how: '补上哪面朝下、电压、手上拿多重，再查', fix: { load: true }, bad: [{ mark: 'unchecked', text: '线没查：还没填' }] });
   });
   it('行程的数是估的、没写范围：不是没写，照样数进还有几项', () => {
     const items = base.map((i) => (i.id === 'motion.travel' ? { ...i, status: 'unchecked', summary: '未查：肩要 80 度，舵机的数是估的，没写范围' } : i));
@@ -221,6 +221,44 @@ describe('舵机托不托得住、线够不够长', () => {
     expect(t.why).toBe('整段不碰');
     expect(t.bad.at(-1)!.text).toBe('线没查：装配包没写全，或者件不在画的位置了');
     expect(t.mark).toBe('unchecked');
+  });
+  it('线够不够长说不准：说至少要多长、贴着谁；不叫人再多点几个点', () => {
+    const part = Object.keys(b.parts)[0];
+    const w = { ...cable('unchecked', { needs: 227.2, blocked: { part } } as object), summary: '有一段照直线走会穿过或贴着大臂（第 1 行第 0.50 秒），真的线要绕，会更长：在那里多写几个走线点。最长要 227.2' };
+    const t = say({ ...good.checked, complete: true, items: [...base, pull('elbow', 'pass', 0.3), w, ...never] } as MotionReport, good.motion, { ...b, fill: true });
+    expect(t).toMatchObject({ mark: 'unchecked', why: '整段不碰', how: '要证明够长，在装配包里写走线' });
+    expect(t.bad.at(-1)).toEqual({ mark: 'unchecked', text: `肩线够不够长说不准：最长的一刻至少要 228 mm，贴着${b.parts[part].label}` });
+    expect(itemText(w as never, true)).toBe('有一段照直线走会穿过或贴着大臂（第 1 行第 0.50 秒），真的线要绕，会更长。要证明够长，在装配包里写走线。最长要 227.2');
+    expect(itemText(w as never)).toContain('多写几个走线点');
+  });
+  it('舵机没写堵转力矩：补别的也查不出，不叫人去补', () => {
+    const blank = { volts: null, load_g: null, stall_kgcm: null, why: ['没写哪边朝上（up）'], part_of_allowed: undefined };
+    const t = say({ ...good.checked, complete: true, items: [...base, pull('elbow', 'unchecked', undefined, blank), ...never] } as MotionReport, good.motion, { ...b, fill: true, noStall: true });
+    expect(t).toMatchObject({ mark: 'unchecked', why: '整段不碰', how: '', fix: null, bad: [{ mark: 'unchecked', text: '装配包里的舵机没写堵转力矩，托不托得住查不了' }] });
+  });
+  it('自己填的线：没称重量算「重量」没补，点过的件拿走了照实说', () => {
+    const heavy = { why: ['1 样没写重量：肩的线'], missing: [{ wire: 'own-1', what: '重量' }], part_of_allowed: undefined };
+    const gone = { ...cable('unchecked'), details: { wire: 'own-1', why: ['没写走线点（points）'] } };
+    const t = say({ ...good.checked, complete: true, items: [...base, pull('elbow', 'unchecked', undefined, heavy), gone, ...never] } as MotionReport, good.motion, { ...b, fill: true });
+    expect(t.how).toBe('补上重量，再查');
+    expect(t.bad.at(-1)!.text).toBe('线没查：经过的件拿走了');
+  });
+  it('自己填的线，引擎说够也不算够：两点之间是拉直了算的；装配包里写的照算', () => {
+    const items = (wire: string) => ({ ...good.checked, complete: true, items: [...base, pull('elbow', 'pass', 0.3), cable('pass', { wire, needs: 175.4 } as object), ...never] }) as MotionReport;
+    const t = say(items('own-1'), good.motion, { ...b, fill: true });
+    expect(t).toMatchObject({ mark: 'unchecked', head: '没查完', why: '整段不碰', how: '要证明够长，在装配包里写走线' });
+    expect(t.bad.at(-1)).toEqual({ mark: 'unchecked', text: '肩线够不够长说不准：最长的一刻至少要 176 mm，网页上点的走线不够细' });
+    expect(t.items.find((i) => i.id === 'motion.wire.shoulder')).toMatchObject({ status: 'unchecked', summary: expect.stringMatching(/^未查/) });
+    expect(say(items('shoulder'), good.motion, { ...b, fill: true })).toMatchObject({ mark: 'pass', why: expect.stringContaining('线够长') });
+  });
+  it('有线没填全：别的都过也不给绿，说是哪根、差什么', () => {
+    const r = { ...good.checked, complete: true, items: [...base, pull('elbow', 'pass', 0.3), cable('pass'), ...never] } as MotionReport;
+    const t = say(r, good.motion, { ...b, fill: true, gaps: ['foot的线没查：没填线长'] });
+    expect(t).toMatchObject({ mark: 'unchecked', why: '整段不碰', how: '补上没填全的线，再查', fix: { load: true } });
+    expect(t.bad.at(-1)!.text).toBe('foot 的线没查：没填线长');
+    // 引擎也报了这一根，不说两遍
+    const twice = say({ ...r, items: [...base, pull('elbow', 'pass', 0.3), { ...cable('unchecked'), details: { wire: 'own-1', length: null, needs: 10, why: ['没写线长（length）'] } }, ...never] } as MotionReport, good.motion, { ...b, fill: true, gaps: ['foot的线没查：没填线长'] });
+    expect(twice.bad.filter((x) => /线/.test(x.text)).map((x) => x.text)).toEqual(['foot 的线没查：没填线长']);
   });
   it('按别的重量查的，不能拿来配这一段', () => {
     const m = { ...good.motion, load: { grams: 100, on: 'x' } };

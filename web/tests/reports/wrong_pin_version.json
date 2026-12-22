@@ -1,6 +1,6 @@
 {
  "schema": "pac.report/2",
- "report_id": "r-9489419d09f0478d",
+ "report_id": "r-2671ff9a517003e3",
  "versions": {
   "engine": "0.1.0",
   "rules": 1,
@@ -8,12 +8,12 @@
  },
  "fingerprints": {
   "assembly": "757882a0dc5adf4be258ea540ceb211a5d8a05aa49bf008f73d8d919fe68f9b4",
-  "package": "c2b21d5f51360067f52dbcd859775e448eb9277e236de850abba50d31273d15c",
+  "package": "975e7c1bc5068b4e06d64c56474b64fbbead7b553883458c7f821d8651c4744b",
   "requirements": "20bb6b10905468e4ef3592e316477368aac18c67c71f05e9f65a561b75dc91f9",
   "baseline": null
  },
  "run": {
-  "checked_at": "2026-12-22T20:47:42+00:00",
+  "checked_at": "2026-12-22T23:02:30+00:00",
   "via": "python",
   "client": null,
   "by": null
@@ -111,7 +111,7 @@
    "label": "左 A 销 Φ2×12",
    "kind": "standard",
    "sha256_expected": "848edf18881824b3d6c5f9690cba6d6b40f3ef4490a68228cc199f7d7fc3f0be",
-   "sha256": "7e6f83a1e3d91005f239151f70f216576e979820a9ef8c52818e6cd9eec91dcf",
+   "sha256": "99ee0dbc9f3d7ea3c44ff74f01163e706c2c8f0f34a75cb8a51b2dbada8eefe4",
    "usable": false,
    "problem": "文件版本和说明不符（pin_al.step 的 sha256 对不上）"
   }

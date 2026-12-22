@@ -1,19 +1,19 @@
 {
  "schema": "pac.report/2",
- "report_id": "r-ec8d327c4d9567fc",
+ "report_id": "r-adac3fadcd2ca368",
  "versions": {
   "engine": "0.1.0",
   "rules": 1,
   "assembly_schema": "pac.assembly/2"
  },
  "fingerprints": {
-  "assembly": "b9ae0d8d046b11ac9a66a8b452bc7b082d526722c42cd0dd1594b6d5d8e4c0c3",
-  "package": "6ce7caf2fcb9fdb900b10411c0cd6ddc3319bc60401cca4a57284166cb59322d",
-  "requirements": "9241870ea6bc5b20e59988bf1b9d7e4e48493d431c6b3d0718d859bbcdf704ee",
+  "assembly": "662d2c4f274516e9d2efe88ea7e397144393032969ff642dc3c27fb8fce89d6f",
+  "package": "b70038358fdd3ad12da01c2008b9af39bdddb4b4213d2856beae4100f33ef7f3",
+  "requirements": "cf13b6d78c29f0d187401f24a3f6e61aabed4ade141c895dda7ccb3e0eb2737d",
   "baseline": null
  },
  "run": {
-  "checked_at": "2026-12-22T20:47:56+00:00",
+  "checked_at": "2026-12-22T23:02:59+00:00",
   "via": "python",
   "client": null,
   "by": null
@@ -38,8 +38,8 @@
    "file": "palm.step",
    "label": "手掌 v3",
    "kind": "printed",
-   "sha256_expected": "3916dec6c79ce27c8eaed5dd4ee9ca17aac7d460aea7184827a7812d5a29ab03",
-   "sha256": "3916dec6c79ce27c8eaed5dd4ee9ca17aac7d460aea7184827a7812d5a29ab03",
+   "sha256_expected": "e1d76694d9199537872eda89c171567557d709f3a84dae2dc8327a8a61eb79a5",
+   "sha256": "e1d76694d9199537872eda89c171567557d709f3a84dae2dc8327a8a61eb79a5",
    "usable": true,
    "problem": null
   },
@@ -101,8 +101,8 @@
    "file": "link_a_l.step",
    "label": "左内连杆",
    "kind": "printed",
-   "sha256_expected": "b34e4c9f6a056ee0a73bace9fdd65498536abdf6e7acb3e4165482d518ddfec7",
-   "sha256": "b34e4c9f6a056ee0a73bace9fdd65498536abdf6e7acb3e4165482d518ddfec7",
+   "sha256_expected": "1961e88566fe07bcf667ab5ca6660c7cc85febba5f3a89c353a562e2fdd41001",
+   "sha256": "1961e88566fe07bcf667ab5ca6660c7cc85febba5f3a89c353a562e2fdd41001",
    "usable": true,
    "problem": null
   },
@@ -112,6 +112,15 @@
    "kind": "standard",
    "sha256_expected": "848edf18881824b3d6c5f9690cba6d6b40f3ef4490a68228cc199f7d7fc3f0be",
    "sha256": "848edf18881824b3d6c5f9690cba6d6b40f3ef4490a68228cc199f7d7fc3f0be",
+   "usable": true,
+   "problem": null
+  },
+  "clip": {
+   "file": "clip.step",
+   "label": "线夹（对照题加的）",
+   "kind": "printed",
+   "sha256_expected": "b150bae916da67d2b5d182f3f5f9503da706818b4ea9aa1b24d607353dc7b68d",
+   "sha256": "b150bae916da67d2b5d182f3f5f9503da706818b4ea9aa1b24d607353dc7b68d",
    "usable": true,
    "problem": null
   }
@@ -166,6 +175,7 @@
     "action": "state",
     "part": null,
     "installed": [
+     "clip",
      "gr_screws",
      "horn_gr",
      "horn_gr_screw",
@@ -187,7 +197,8 @@
     "horn_gr_screw": "fixed",
     "gr_screws": "fixed",
     "link_a_r": "fixed",
-    "la_screws": "fixed"
+    "la_screws": "fixed",
+    "clip": "fixed"
    },
    "steps.14b": {
     "action": "hold",
@@ -204,6 +215,7 @@
     "gr_screws": "fixed",
     "link_a_r": "fixed",
     "la_screws": "fixed",
+    "clip": "fixed",
     "link_a_l": "loose"
    },
    "steps.14c": {
@@ -238,6 +250,7 @@
     "gr_screws": "fixed",
     "link_a_r": "fixed",
     "la_screws": "fixed",
+    "clip": "fixed",
     "link_a_l": "loose"
    },
    "parts.palm": {
@@ -299,6 +312,12 @@
     "spec": "pin_d2x12",
     "fixed": "inserted",
     "sha256": "848edf18881824b3d6c5f9690cba6d6b40f3ef4490a68228cc199f7d7fc3f0be"
+   },
+   "parts.clip": {
+    "file": "clip.step",
+    "kind": "printed",
+    "spec": null,
+    "fixed": "state"
    },
    "holes.palm.A_l.guard": {
     "part": "palm",
@@ -775,21 +794,21 @@
     ],
     "checked": true,
     "status": "fail",
-    "worst_category": "cannot_remove",
+    "worst_category": "cannot_assemble",
     "counts": {
-     "pass": 7,
-     "fail": 1,
-     "unchecked": 5
+     "pass": 5,
+     "fail": 2,
+     "unchecked": 6
     },
     "counts_by_category": {
-     "cannot_assemble": 0,
+     "cannot_assemble": 1,
      "data_mismatch": 0,
      "comes_loose": 0,
      "hard_to_assemble": 0,
      "cannot_remove": 1,
      "low_margin": 0
     },
-    "conclusion": "装上后拆不出；左内连杆放入路线等 5 项没查",
+    "conclusion": "左 A 销 Φ2×12 被线夹挡住，装不上；另有 6 项没查",
     "reason": null
    },
    {
@@ -1178,29 +1197,29 @@
    "not_compared": {}
   }
  },
- "headline": "装上后拆不出；左内连杆放入路线等 5 项没查",
+ "headline": "左 A 销 Φ2×12 被线夹挡住，装不上；另有 6 项没查",
  "verdict": {
   "checked": "fail",
   "whole": "fail",
   "whole_zh": "不通过",
   "why_not_pass": [
-   "有 1 条不通过",
-   "有 5 条未查",
+   "有 2 条不通过",
+   "有 6 条未查",
    "其余 27 步未查",
-   "有 7 个件只写了装完的状态，怎么装上的没查",
+   "有 8 个件只写了装完的状态，怎么装上的没查",
    "基准未确认"
   ],
-  "first_line": "共 28 步，查了 1 步（第 14 步），其余 27 步未查｜不通过 1（拆不出 1）｜未查 5（其中视线、打印后松紧 2）｜通过 7｜基准未确认，结果只供探索"
+  "first_line": "共 28 步，查了 1 步（第 14 步），其余 27 步未查｜不通过 2（装不上 1、拆不出 1）｜未查 6（其中视线、打印后松紧 2）｜通过 5｜基准未确认，结果只供探索"
  },
  "overall": "fail",
  "overall_zh": "不通过",
  "counts": {
-  "pass": 7,
-  "fail": 1,
-  "unchecked": 5
+  "pass": 5,
+  "fail": 2,
+  "unchecked": 6
  },
  "counts_by_category": {
-  "cannot_assemble": 0,
+  "cannot_assemble": 1,
   "data_mismatch": 0,
   "comes_loose": 0,
   "hard_to_assemble": 0,
@@ -1241,6 +1260,7 @@
     "parts.gr_screws",
     "parts.link_a_r",
     "parts.la_screws",
+    "parts.clip",
     "steps.14a",
     "before.14a"
    ],
@@ -1279,6 +1299,7 @@
     "parts.gr_screws",
     "parts.link_a_r",
     "parts.la_screws",
+    "parts.clip",
     "steps.14a",
     "before.14a"
    ],
@@ -1321,6 +1342,7 @@
     "parts.gr_screws",
     "parts.link_a_r",
     "parts.la_screws",
+    "parts.clip",
     "parts.link_a_l",
     "parts.pin_al",
     "limits",
@@ -1426,6 +1448,7 @@
     "parts.gr_screws",
     "parts.link_a_r",
     "parts.la_screws",
+    "parts.clip",
     "steps.14b",
     "before.14b",
     "tools.hex_1p5",
@@ -1537,6 +1560,7 @@
     "parts.gr_screws",
     "parts.link_a_r",
     "parts.la_screws",
+    "parts.clip",
     "steps.14c",
     "before.14c",
     "holes.palm.A_l.guard",
@@ -1597,11 +1621,11 @@
    "step": "14c",
    "plan_step": "14",
    "title": "整段直插：沿销轴一路压到底",
-   "status": "pass",
-   "status_zh": "通过",
-   "category": null,
-   "category_zh": null,
-   "summary": "按模型尺寸，从入口上方 20 mm 一路压到底（说明写 20 mm），沿途和到位后都不碰（说明写了紧配合、自攻的孔壁除外）",
+   "status": "fail",
+   "status_zh": "不通过",
+   "category": "cannot_assemble",
+   "category_zh": "装不上",
+   "summary": "直插受阻：销尖到入口上方 4.30 mm（不在任何一层孔里（途中），坐标 -6.00, 22.20, 29.50）时碰到 线夹（对照题加的），离装到位还差 16.30 mm（到位的地方本身不碰，是半路被挡）",
    "reason": null,
    "suggestions": [],
    "unknowns": [],
@@ -1613,11 +1637,67 @@
      "palm.A_l.deck"
     ]
    },
-   "where": null,
-   "measurements": [],
-   "limits": [],
+   "where": {
+    "parts": [
+     "clip"
+    ],
+    "holes": []
+   },
+   "measurements": [
+    {
+     "key": "remaining",
+     "label": "离装到位还差",
+     "value": 16.299,
+     "unit": "mm",
+     "source": "geometry"
+    },
+    {
+     "key": "overlap",
+     "label": "碰到 线夹（对照题加的） 时重叠",
+     "value": 0.00266,
+     "unit": "mm³",
+     "source": "geometry"
+    }
+   ],
+   "limits": [
+    {
+     "key": "remaining_allowed",
+     "label": "离装到位还差",
+     "op": "<=",
+     "value": 0,
+     "unit": "mm",
+     "source": "computed",
+     "ref": null,
+     "basis": "geometry",
+     "basis_zh": "按说明要一路装到位",
+     "measurement": "remaining"
+    },
+    {
+     "key": "volume_eps",
+     "label": "重叠体积小于这个数当算误差",
+     "op": "<=",
+     "value": 0.0001,
+     "unit": "mm³",
+     "source": "engine",
+     "ref": "engine:geom.VOLUME_EPS",
+     "basis": "guess",
+     "basis_zh": "自己推的：几何运算的误差量级",
+     "measurement": "overlap"
+    }
+   ],
    "margin": null,
-   "anchors": [],
+   "anchors": [
+    {
+     "at": [
+      -6.0,
+      22.2,
+      29.499
+     ],
+     "text": "在这里碰到 线夹（对照题加的），离装到位还差 16.30 mm",
+     "part": "clip",
+     "measurement": "remaining"
+    }
+   ],
    "images": [
     "section_14c.png"
    ],
@@ -1630,6 +1710,7 @@
     "parts.gr_screws",
     "parts.link_a_r",
     "parts.la_screws",
+    "parts.clip",
     "parts.link_a_l",
     "steps.14c",
     "before.14c",
@@ -1646,7 +1727,24 @@
     "sample_step_mm": 0.5,
     "final_position_clear": true,
     "passed_through": [],
-    "clearance_lower_mm": 0.0
+    "first_contact": {
+     "part": "clip",
+     "hole": null,
+     "remaining_mm": 16.299,
+     "tip_depth_mm": -4.299,
+     "tip_world": [
+      -6.0,
+      22.2,
+      29.499
+     ],
+     "layer": "不在任何一层孔里（途中）",
+     "contact_layer": "不在任何一层孔里（途中）",
+     "contact_depth_mm": [
+      -4.3,
+      -4.299
+     ],
+     "volume_mm3": 0.00266
+    }
    }
   },
   {
@@ -1689,6 +1787,7 @@
     "parts.gr_screws",
     "parts.link_a_r",
     "parts.la_screws",
+    "parts.clip",
     "steps.14c",
     "before.14c",
     "holes.palm.A_l.guard",
@@ -1818,12 +1917,12 @@
    "step": "14c",
    "plan_step": "14",
    "title": "压不压得动：一根销几处紧配合",
-   "status": "pass",
-   "status_zh": "通过",
+   "status": "unchecked",
+   "status_zh": "未查",
    "category": null,
    "category_zh": null,
-   "summary": "只有 1 处紧配合；压入力未查（无试片数据）",
-   "reason": null,
+   "summary": "未查：线夹（对照题加的） 有贴着销的地方，不是说明里的圆孔，紧配合可能不止这些",
+   "reason": "线夹（对照题加的） 有贴着销的地方，不是说明里的圆孔，紧配合可能不止这些",
    "suggestions": [],
    "unknowns": [],
    "subject": {
@@ -1852,6 +1951,7 @@
     "parts.gr_screws",
     "parts.link_a_r",
     "parts.la_screws",
+    "parts.clip",
     "steps.14c",
     "before.14c",
     "holes.palm.A_l.guard",
@@ -1911,6 +2011,7 @@
     "parts.gr_screws",
     "parts.link_a_r",
     "parts.la_screws",
+    "parts.clip",
     "steps.14c",
     "before.14c",
     "holes.palm.A_l.guard",
@@ -1970,24 +2071,24 @@
    "status_zh": "不通过",
    "category": "cannot_remove",
    "category_zh": "拆不出",
-   "summary": "不能直接顶出：从另一头顶，夹爪舵机 SC09 挡住工具（离销端 3.65 mm），工具要伸 38.6 mm，1.5 内六角扳手 最短只有 30 mm；从入口那头顶，夹爪舵机 SC09 挡住销（销只能走 3.65 mm）",
+   "summary": "不能直接顶出：从另一头顶，夹爪舵机 SC09 挡住工具（离销端 3.65 mm）、线夹（对照题加的） 挡住销（销只能走 2.80 mm），工具要伸 38.6 mm，1.5 内六角扳手 最短只有 30 mm；从入口那头顶，线夹（对照题加的） 挡住工具（离销端 2.80 mm）、夹爪舵机 SC09 挡住销（销只能走 3.65 mm）",
    "reason": null,
    "suggestions": [
     {
      "kind": "no_reprint",
      "key": "remove_first",
-     "text": "先拆 夹爪舵机 SC09，再从入口那头往里顶",
+     "text": "先拆 线夹（对照题加的）、夹爪舵机 SC09，再从入口那头往里顶",
      "verified": true
     },
     {
      "kind": "change_model",
      "key": "tool_channel",
-     "text": "在销的另一头给顶出工具留通道（现在离销端 3.65 mm 就是 夹爪舵机 SC09）；工具也要换长一点的（要伸 38.6 mm，1.5 内六角扳手 最短只有 30 mm）",
+     "text": "在销的另一头给顶出工具留通道（现在离销端 3.65 mm 就是 夹爪舵机 SC09）；给销留出退出的路（现在往回走 2.80 mm 就碰到 线夹（对照题加的））；工具也要换长一点的（要伸 38.6 mm，1.5 内六角扳手 最短只有 30 mm）",
      "verified": false
     }
    ],
    "unknowns": [
-    "拆 夹爪舵机 SC09 之前还要拆哪些件，本轮未查"
+    "拆 线夹（对照题加的）、夹爪舵机 SC09 之前还要拆哪些件，本轮未查"
    ],
    "subject": {
     "part": "pin_al",
@@ -1999,7 +2100,8 @@
    },
    "where": {
     "parts": [
-     "servo_gr"
+     "servo_gr",
+     "clip"
     ],
     "holes": []
    },
@@ -2017,6 +2119,20 @@
      "value": 38.6,
      "unit": "mm",
      "source": "computed"
+    },
+    {
+     "key": "pin_travel_back",
+     "label": "销往入口那头只能走",
+     "value": 2.801,
+     "unit": "mm",
+     "source": "geometry"
+    },
+    {
+     "key": "tool_gap_from_entry",
+     "label": "销的入口那头到 线夹（对照题加的）",
+     "value": 2.8,
+     "unit": "mm",
+     "source": "geometry"
     },
     {
      "key": "pin_travel",
@@ -2063,6 +2179,30 @@
      "basis_zh": "图纸，1.7–1.73"
     },
     {
+     "key": "pin_travel_back_needed",
+     "label": "销往入口那头要走这么远才算出孔",
+     "op": ">=",
+     "value": 12.5,
+     "unit": "mm",
+     "source": "computed",
+     "ref": null,
+     "basis": "geometry",
+     "basis_zh": "销离开最后一段孔的距离，加上余量 0.5 mm（自己推的）",
+     "measurement": "pin_travel_back"
+    },
+    {
+     "key": "tool_gap_from_entry_needed",
+     "label": "工具从外面伸到销的入口那头，这么长一段都要空着",
+     "op": ">=",
+     "value": 4.3,
+     "unit": "mm",
+     "source": "computed",
+     "ref": null,
+     "basis": "geometry",
+     "basis_zh": "已装件的最外面到销端的距离",
+     "measurement": "tool_gap_from_entry"
+    },
+    {
      "key": "pin_travel_needed",
      "label": "销往另一头要走这么远才算出孔",
      "op": ">=",
@@ -2096,6 +2236,17 @@
      "ref": "engine:removal.HAND_ROOM",
      "basis": "guess",
      "basis_zh": "自己推的"
+    },
+    {
+     "key": "handle",
+     "label": "工具的手柄多长",
+     "op": "<=",
+     "value": 60.0,
+     "unit": "mm",
+     "source": "engine",
+     "ref": "engine:head.HANDLE",
+     "basis": "guess",
+     "basis_zh": "自己估的：挡路的东西比杆长加这么多还远，工具就可能从侧面拿进来"
     },
     {
      "key": "start_out",
@@ -2136,6 +2287,21 @@
      ],
      "part": "servo_gr",
      "measurement": "tool_gap"
+    },
+    {
+     "at": [
+      -6.0,
+      22.2,
+      25.2
+     ],
+     "text": "销的入口那头到 线夹（对照题加的） 2.80 mm，工具进不去",
+     "to": [
+      -6.0,
+      22.2,
+      28.0
+     ],
+     "part": "clip",
+     "measurement": "tool_gap_from_entry"
     }
    ],
    "images": [
@@ -2150,6 +2316,7 @@
     "parts.gr_screws",
     "parts.link_a_r",
     "parts.la_screws",
+    "parts.clip",
     "parts.link_a_l",
     "tools.hex_1p5",
     "steps.14c",
@@ -2176,6 +2343,16 @@
         "part": "servo_gr",
         "what": "工具进不去",
         "distance_from_pin_end_mm": 3.65
+       },
+       {
+        "part": "clip",
+        "what": "销退出的路被挡",
+        "pin_can_move_mm": 2.801,
+        "contact_world": [
+         -6.0,
+         22.2,
+         28.001
+        ]
        }
       ],
       "doubts": [],
@@ -2190,9 +2367,14 @@
       "from": "entry",
       "side": "从入口那头往里顶（销从另一头穿出去）",
       "stroke_mm": 12.2,
-      "tool_way_in_mm": 0.0,
-      "tool_length_needed_mm": 13.2,
+      "tool_way_in_mm": 4.3,
+      "tool_length_needed_mm": 17.5,
       "blocked_by": [
+       {
+        "part": "clip",
+        "what": "工具进不去",
+        "distance_from_pin_end_mm": 2.8
+       },
        {
         "part": "servo_gr",
         "what": "销退出的路被挡",
@@ -2223,7 +2405,8 @@
       "tool_too_short": "工具要伸 38.6 mm，1.5 内六角扳手 最短只有 30 mm",
       "ok": false,
       "removed_first": [
-       "servo_gr"
+       "servo_gr",
+       "clip"
       ]
      },
      {
@@ -2236,6 +2419,7 @@
       "doubts": [],
       "ok": true,
       "removed_first": [
+       "clip",
        "servo_gr"
       ]
      }
@@ -2336,6 +2520,6 @@
  ],
  "image_problems": [],
  "image_sha256": {
-  "section_14c.png": "d405318cc7aaf7ef8b2657b6448bdfc7bb7f9cbaf8d37e4e2e60240025881067"
+  "section_14c.png": "54acc790fbe98203c0d0a9df3460bd734259764c02bd0944bbb420da0200be80"
  }
 }

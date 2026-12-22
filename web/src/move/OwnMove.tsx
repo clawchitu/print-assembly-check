@@ -11,13 +11,15 @@ import type { Role } from '../model/scene';
 import type { Vec3 } from '../model/types';
 import { Icon } from '../ui/icons';
 import { PageSwitch } from '../ui/PageSwitch';
+import { StatusMark } from '../ui/StatusMark';
 import { useKept } from '../ui/useKept';
 import { Dial, JointSetup } from './JointSetup';
 import type { Pivot } from './MoveStage';
 import { MoveTable, type Setting } from './MoveTable';
 import { deg } from './result';
 import { layoutOf } from './guess';
-import { LoadSetup, Weights } from './LoadSetup';
+import { LoadSetup, Weights, WireSetup } from './LoadSetup';
+import { dropWire, freshWire, gapsOf, isSame, lackOf, setWire, wireName, wireOf, wiresOf } from './wires';
 import { SIDES, rowsOf, standOn, voltsOf } from './load';
 import { EMPTY, type Own, addJoint, agree, alone, askMove, assign, dropJoint, editJoint, follow, followJoint, handTo, jointsOf, leadsOf, madeOf, pivotsOf, ratioTo, scattered, standing, turnGuessed, unset, unsure, upOf, withServo, writtenIn } from './own';
 import { sayNow, useMove } from './useMove';
@@ -30,7 +32,7 @@ export function OwnMove({ onSample }: { onSample: () => void }) {
   return <Mine key={round} up={up} list={up.list} over={over} />;
 }
 
-type Mode = null | { at: 'add'; part: string | null } | { at: 'set'; id: string; now: number; picking: boolean } | { at: 'load'; /** 正等着点手上的东西在哪 */ pointing: boolean };
+type Mode = null | { at: 'add'; part: string | null } | { at: 'set'; id: string; now: number; picking: boolean } | { at: 'load'; /** 正等着点手上的东西在哪 */ pointing: boolean } | { at: 'wire'; id: string };
 
 function Mine({ up, list, over }: { up: Parts; list: BenchPart[]; over: boolean }) {
   const [history, setHistory] = useKept<History>('table', () => start(tableOf(list.map((p) => ({ id: p.id, features: p.features, pose: HERE })))));
@@ -68,6 +70,9 @@ function Mine({ up, list, over }: { up: Parts; list: BenchPart[]; over: boolean 
   const items = useMemo(() => groups.flatMap((g) => g.items), [groups]);
   const numbers = useMemo(() => Object.fromEntries(servos.map((s) => [s.id, s.servo])), [servos]);
 
+  const choices = useMemo(() => voltsOf(joints, { ...numbers, ...table.book?.standard_parts } as typeof numbers, Object.fromEntries(servos.map((s) => [s.id, s.name]))), [joints, numbers, table.book, servos]);
+  /** 选了舵机，可是哪款都没有堵转力矩：别的补齐了也查不出托不托得住 */
+  const noStall = joints.some((j) => j.servo) && !choices.length;
   const asked = useMemo(() => askMove(table, own, list, numbers, items), [table, own, list, numbers, items]);
   const moving = useMove(mode ? null : asked);
   const lost = unsure(table, own).filter((id) => here.includes(id)).map((id) => ({ id, name: nameOf(id) }));
@@ -194,13 +199,42 @@ function Mine({ up, list, over }: { up: Parts; list: BenchPart[]; over: boolean 
       side: (
         <LoadSetup
           up={up ? 'said' : burden.up || pack?.up ? 'stale' : null} volts={burden.volts ?? pack?.volts ?? null} hand={hand} pointing={pointing} motors={joints.some((j) => j.servo)}
-          choices={voltsOf(joints, { ...numbers, ...pack?.standard_parts } as typeof numbers, Object.fromEntries(servos.map((s) => [s.id, s.name])))}
+          choices={choices}
           onVolts={(volts) => put({ ...own, burden: { ...burden, volts } })}
           onHand={(g) => { put(handTo(own, g)); setMode({ at: 'load', pointing: false }); }}
           onPoint={(on) => setMode({ at: 'load', pointing: on })}
+          wires={wiresOf(own).map((w) => ({ id: w.id, name: wireName(own, w.id, nameOf), short: lackOf(w, here) !== null, text: lackOf(w, here) ?? `${w.length} 毫米` }))}
+          onWire={(id) => setMode({ at: 'wire', id: id ?? freshWire(own, pack?.wires) })}
           onDone={() => setMode(null)}
         />
       ),
+      bar: back,
+    };
+  } else if (mode?.at === 'wire') {
+    const wire = wireOf(own, mode.id);
+    const { points } = wire;
+    const pose = (id: string) => table.pieces.find((p) => p.id === id)?.pose;
+    set = {
+      small: title, big: points.length < 2 ? '顺着走线，一个一个点线被固定住的地方' : '点完了就填线长', joint: null, role: () => 'plain', asking: [],
+      onPick: (part, at) => {
+        const last = points.at(-1);
+        const q = last && pose(last.on);
+        if (part && at && !(q && isSame(placed(q, last.at), at))) put(setWire(own, { ...wire, points: [...points, { on: part, at: home(pose(part)!, at) }] }));
+      },
+      path: points.flatMap((p) => { const q = pose(p.on); return q && here.includes(p.on) ? [placed(q, p.at)] : []; }),
+      left: (
+        <aside className="card as-parts mv-joints mv-pick" aria-label="走线点">
+          <h2>线经过哪里</h2>
+          <p className="small muted mv-note">插头、过线孔、扎带。至少点两头。</p>
+          <ol className="mv-points">{points.map((p, i) => <li key={i}><span className="muted">{i + 1}</span>{here.includes(p.on) ? nameOf(p.on) : <span className="mv-unsaid"><StatusMark mark="unchecked" size={14} /><span>这个件拿走了</span></span>}</li>)}</ol>
+          {points.length > 0 && <div className="as-more"><button className="btn" onClick={() => put(setWire(own, { ...wire, points: points.slice(0, -1) }))}>去掉最后一个</button></div>}
+        </aside>
+      ),
+      side: <WireSetup
+        key={mode.id} name={wireName(own, mode.id, nameOf)} points={points.length} length={wire.length} grams={wire.grams}
+        onLength={(length) => put(setWire(own, { ...wire, length }))} onGrams={(grams) => put(setWire(own, { ...wire, grams }))}
+        onDrop={() => { put(dropWire(own, mode.id)); toLoad(); }} onDone={toLoad}
+      />,
       bar: back,
     };
   } else if (adding) {
@@ -243,12 +277,12 @@ function Mine({ up, list, over }: { up: Parts; list: BenchPart[]; over: boolean 
   return (
     <>
       <MoveTable
-        data={{ name: title, parts, joints, poses: own.poses, motions: [], fill: true }} motion={own.motion} checked={report}
+        data={{ name: title, parts, joints, poses: own.poses, motions: [], fill: true, noStall, gaps: gapsOf(own, here, nameOf) }} motion={own.motion} checked={report}
         onChange={(motion, poses) => put({ ...own, motion, poses: poses ?? own.poses })}
         own={{
           now, partial: [...unsaid.map((j) => `${j.label}的转轴在哪是猜的，没人看过`), ...guessedTurn.map((j) => `${j.label}跟着转多少是猜的，请看一眼对不对`), ...(left > 0 ? [`还有 ${left} 个件没拼上，没算进去`] : [])], guess: guessed.map((j) => j.label), setting: set, pages: <PageSwitch on="move" />, undo: back, onJoint: open, onLoad: toLoad, onAsk: (ids) => { put({ ...own, lost: [...new Set([...own.lost, ...ids])], fixed: own.fixed.filter((id) => !ids.includes(id)) }); open(jointRows.at(-1)!.id); },
           act: lost.length > 0 && own.motion.rows.length > 0 ? <button className="btn" onClick={() => open(jointRows.at(-1)!.id)}>去说</button> : blank.length > 0 && own.motion.rows.length > 0 ? <button className="btn" onClick={() => open(blank[0].id)}>去说</button> : busy && asked ? <button className="link" onClick={moving.stop}>不查了</button> : now && asked ? <button className="btn" onClick={moving.again}>再查一次</button> : report && !report.complete ? <button className="btn" onClick={moving.again}>再查一次</button> : report && see ? <button className="btn" onClick={() => open(see.id)}>去看</button> : null,
-          top: <WholeCheck />, foot: <><div className="as-more"><button className="btn" onClick={() => { setSaid(''); setMode({ at: 'add', part: null }); }}>加一个关节</button><button className="link" onClick={toLoad}>重量和电压 ›</button>{left > 0 && <p className="small muted">还有 {left} 个没拼上的，没画出来</p>}</div><AddMore up={up} /></>,
+          top: <WholeCheck />, foot: <><div className="as-more"><button className="btn" onClick={() => { setSaid(''); setMode({ at: 'add', part: null }); }}>加一个关节</button><button className="link" onClick={toLoad}>重量、电压、线 ›</button>{left > 0 && <p className="small muted">还有 {left} 个没拼上的，没画出来</p>}</div><AddMore up={up} /></>,
         }}
       />
       {over && <div className="as-over-all" aria-hidden="true"><p>松手就放进来</p></div>}
@@ -256,8 +290,8 @@ function Mine({ up, list, over }: { up: Parts; list: BenchPart[]; over: boolean 
   );
 }
 
-/** 撤销以后，正在填重量的还留在那一页；正在设的关节可能没了，回去 */
-const stay = (m: Mode): Mode => (m?.at === 'load' ? m : null);
+/** 撤销以后，正在填重量、点线的还留在那一页；正在设的关节可能没了，回去 */
+const stay = (m: Mode): Mode => (m?.at === 'load' || m?.at === 'wire' ? m : null);
 /** 这几个件一共占的方框 */
 function boxOf(t: Table, ids: string[]): [Vec3, Vec3] {
   const all = t.pieces.filter((p) => ids.includes(p.id)).flatMap(({ pose, features: { box: { min, max } } }) => [0, 1, 2, 3, 4, 5, 6, 7].map((i) => placed(pose, [i & 1 ? max[0] : min[0], i & 2 ? max[1] : min[1], i & 4 ? max[2] : min[2]])));

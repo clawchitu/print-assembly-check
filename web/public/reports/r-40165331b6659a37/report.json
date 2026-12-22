@@ -1,19 +1,19 @@
 {
  "schema": "pac.report/2",
- "report_id": "r-b54b08542e4435b0",
+ "report_id": "r-40165331b6659a37",
  "versions": {
   "engine": "0.1.0",
   "rules": 1,
   "assembly_schema": "pac.assembly/2"
  },
  "fingerprints": {
-  "assembly": "c96a0a81501594e2d7f651a222065ed4e71b7be36197a5807f91cf25bf9713b9",
-  "package": "051ad539438b39eb3ecb3afb0f917ca9dc21e702101935da1533bea33f8f770b",
-  "requirements": "cf13b6d78c29f0d187401f24a3f6e61aabed4ade141c895dda7ccb3e0eb2737d",
+  "assembly": "757882a0dc5adf4be258ea540ceb211a5d8a05aa49bf008f73d8d919fe68f9b4",
+  "package": "f79856a464345b91f0e59ff6c52fe7ec9fca91ff7f2e4d172f7e5b8138e1b848",
+  "requirements": "20bb6b10905468e4ef3592e316477368aac18c67c71f05e9f65a561b75dc91f9",
   "baseline": null
  },
  "run": {
-  "checked_at": "2026-12-22T20:48:12+00:00",
+  "checked_at": "2026-12-22T23:02:26+00:00",
   "via": "python",
   "client": null,
   "by": null
@@ -38,8 +38,8 @@
    "file": "palm.step",
    "label": "手掌 v3",
    "kind": "printed",
-   "sha256_expected": "f9b932be48f95592d48028198058bed7484a94a5dadc9154fac3ad03c4b86dc6",
-   "sha256": "f9b932be48f95592d48028198058bed7484a94a5dadc9154fac3ad03c4b86dc6",
+   "sha256_expected": "bf79b0640e48988b4df9c9a620860a6da82d0967e04248c7cd00f508fa3aa023",
+   "sha256": "bf79b0640e48988b4df9c9a620860a6da82d0967e04248c7cd00f508fa3aa023",
    "usable": true,
    "problem": null
   },
@@ -101,8 +101,8 @@
    "file": "link_a_l.step",
    "label": "左内连杆",
    "kind": "printed",
-   "sha256_expected": "88ca585622cf7b23952985e79421c19a3685e4ec543664cb3ad4c196606327d6",
-   "sha256": "88ca585622cf7b23952985e79421c19a3685e4ec543664cb3ad4c196606327d6",
+   "sha256_expected": "bb6edb38872b9b3477695e29dce4cb51a9a5754854cb1f22a8660040b0df1ace",
+   "sha256": "bb6edb38872b9b3477695e29dce4cb51a9a5754854cb1f22a8660040b0df1ace",
    "usable": true,
    "problem": null
   },
@@ -112,15 +112,6 @@
    "kind": "standard",
    "sha256_expected": "848edf18881824b3d6c5f9690cba6d6b40f3ef4490a68228cc199f7d7fc3f0be",
    "sha256": "848edf18881824b3d6c5f9690cba6d6b40f3ef4490a68228cc199f7d7fc3f0be",
-   "usable": true,
-   "problem": null
-  },
-  "clip": {
-   "file": "clip.step",
-   "label": "线夹（对照题加的）",
-   "kind": "printed",
-   "sha256_expected": "ff803e86ab98793bec53073ded51648c02a58e5aa959f3e92cb48317cdeafb9d",
-   "sha256": "ff803e86ab98793bec53073ded51648c02a58e5aa959f3e92cb48317cdeafb9d",
    "usable": true,
    "problem": null
   }
@@ -175,7 +166,6 @@
     "action": "state",
     "part": null,
     "installed": [
-     "clip",
      "gr_screws",
      "horn_gr",
      "horn_gr_screw",
@@ -197,8 +187,7 @@
     "horn_gr_screw": "fixed",
     "gr_screws": "fixed",
     "link_a_r": "fixed",
-    "la_screws": "fixed",
-    "clip": "fixed"
+    "la_screws": "fixed"
    },
    "steps.14b": {
     "action": "hold",
@@ -215,7 +204,6 @@
     "gr_screws": "fixed",
     "link_a_r": "fixed",
     "la_screws": "fixed",
-    "clip": "fixed",
     "link_a_l": "loose"
    },
    "steps.14c": {
@@ -250,7 +238,6 @@
     "gr_screws": "fixed",
     "link_a_r": "fixed",
     "la_screws": "fixed",
-    "clip": "fixed",
     "link_a_l": "loose"
    },
    "parts.palm": {
@@ -313,15 +300,9 @@
     "fixed": "inserted",
     "sha256": "848edf18881824b3d6c5f9690cba6d6b40f3ef4490a68228cc199f7d7fc3f0be"
    },
-   "parts.clip": {
-    "file": "clip.step",
-    "kind": "printed",
-    "spec": null,
-    "fixed": "state"
-   },
    "holes.palm.A_l.guard": {
     "part": "palm",
-    "fit": "slip",
+    "fit": "tight",
     "purpose": "左 A 销上端压紧",
     "diameter": {
      "source": "model",
@@ -794,21 +775,21 @@
     ],
     "checked": true,
     "status": "fail",
-    "worst_category": "cannot_assemble",
+    "worst_category": "hard_to_assemble",
     "counts": {
      "pass": 5,
-     "fail": 2,
-     "unchecked": 6
+     "fail": 4,
+     "unchecked": 4
     },
     "counts_by_category": {
-     "cannot_assemble": 1,
+     "cannot_assemble": 0,
      "data_mismatch": 0,
      "comes_loose": 0,
-     "hard_to_assemble": 0,
+     "hard_to_assemble": 3,
      "cannot_remove": 1,
      "low_margin": 0
     },
-    "conclusion": "左 A 销 Φ2×12 被线夹挡住，装不上；另有 6 项没查",
+    "conclusion": "难装，装上后拆不出；左内连杆放入路线等 4 项没查",
     "reason": null
    },
    {
@@ -1197,32 +1178,32 @@
    "not_compared": {}
   }
  },
- "headline": "左 A 销 Φ2×12 被线夹挡住，装不上；另有 6 项没查",
+ "headline": "难装，装上后拆不出；左内连杆放入路线等 4 项没查",
  "verdict": {
   "checked": "fail",
   "whole": "fail",
   "whole_zh": "不通过",
   "why_not_pass": [
-   "有 2 条不通过",
-   "有 6 条未查",
+   "有 4 条不通过",
+   "有 4 条未查",
    "其余 27 步未查",
-   "有 8 个件只写了装完的状态，怎么装上的没查",
+   "有 7 个件只写了装完的状态，怎么装上的没查",
    "基准未确认"
   ],
-  "first_line": "共 28 步，查了 1 步（第 14 步），其余 27 步未查｜不通过 2（装不上 1、拆不出 1）｜未查 6（其中视线、打印后松紧 2）｜通过 5｜基准未确认，结果只供探索"
+  "first_line": "共 28 步，查了 1 步（第 14 步），其余 27 步未查｜不通过 4（难装 3、拆不出 1）｜未查 4（其中视线、打印后松紧 2）｜通过 5｜基准未确认，结果只供探索"
  },
  "overall": "fail",
  "overall_zh": "不通过",
  "counts": {
   "pass": 5,
-  "fail": 2,
-  "unchecked": 6
+  "fail": 4,
+  "unchecked": 4
  },
  "counts_by_category": {
-  "cannot_assemble": 1,
+  "cannot_assemble": 0,
   "data_mismatch": 0,
   "comes_loose": 0,
-  "hard_to_assemble": 0,
+  "hard_to_assemble": 3,
   "cannot_remove": 1,
   "low_margin": 0
  },
@@ -1260,7 +1241,6 @@
     "parts.gr_screws",
     "parts.link_a_r",
     "parts.la_screws",
-    "parts.clip",
     "steps.14a",
     "before.14a"
    ],
@@ -1299,7 +1279,6 @@
     "parts.gr_screws",
     "parts.link_a_r",
     "parts.la_screws",
-    "parts.clip",
     "steps.14a",
     "before.14a"
    ],
@@ -1342,7 +1321,6 @@
     "parts.gr_screws",
     "parts.link_a_r",
     "parts.la_screws",
-    "parts.clip",
     "parts.link_a_l",
     "parts.pin_al",
     "limits",
@@ -1366,17 +1344,17 @@
       "shown": true,
       "measurements": [
        {
-        "key": "clearance.palm.A_l.deck",
-        "label": "顶板 最松时的直径间隙",
+        "key": "clearance.palm.A_l.guard",
+        "label": "护板 最松时的直径间隙",
         "value": -0.002,
         "unit": "mm",
         "source": "geometry",
-        "ref": "holes.palm.A_l.deck"
+        "ref": "holes.palm.A_l.guard"
        }
       ],
       "limits": [
        {
-        "key": "grips.palm.A_l.deck",
+        "key": "grips.palm.A_l.guard",
         "label": "最松时也要是过盈",
         "op": "<",
         "value": 0.0,
@@ -1385,7 +1363,7 @@
         "ref": null,
         "basis": "geometry",
         "basis_zh": "有间隙就会滑出来",
-        "measurement": "clearance.palm.A_l.deck"
+        "measurement": "clearance.palm.A_l.guard"
        }
       ]
      },
@@ -1406,7 +1384,10 @@
      "way_out": null,
      "with": [],
      "stopped_by": [
-      "palm"
+      "horn_gr",
+      "link_a_r",
+      "palm",
+      "pin_al"
      ],
      "stopped_by_loose": []
     },
@@ -1419,25 +1400,90 @@
    "step": "14b",
    "plan_step": "14",
    "title": "定位：不扶的时候孔会跑多远",
-   "status": "pass",
-   "status_zh": "通过",
-   "category": null,
-   "category_zh": null,
-   "summary": "左内连杆 最多能横着跑 0.05 mm，不超过孔容许的 0.10 mm：放上去孔就基本对正（只算平移，转动没查）",
+   "status": "fail",
+   "status_zh": "不通过",
+   "category": "hard_to_assemble",
+   "category_zh": "难装",
+   "summary": "左内连杆 不扶的时候能横着跑 ≥2.0 mm，孔只容许偏 0.10 mm：没有有效定位，要靠手扶对孔",
    "reason": null,
-   "suggestions": [],
-   "unknowns": [],
+   "suggestions": [
+    {
+     "kind": "no_reprint",
+     "key": "hold_and_probe",
+     "text": "扶稳，先用 1.5 内六角扳手 探孔再换销",
+     "verified": false
+    },
+    {
+     "kind": "change_model",
+     "key": "add_locator",
+     "text": "加定位台阶，让 左内连杆 放上去孔就对正",
+     "verified": false
+    }
+   ],
+   "unknowns": [
+    "只算了平移，转动没查"
+   ],
    "subject": {
     "part": "link_a_l",
     "holes": [
      "link_a_l.A"
     ]
    },
-   "where": null,
-   "measurements": [],
-   "limits": [],
+   "where": {
+    "parts": [],
+    "holes": [
+     "link_a_l.A"
+    ]
+   },
+   "measurements": [
+    {
+     "key": "free_play",
+     "label": "左内连杆 不扶时能横着跑",
+     "value": 2.0,
+     "unit": "mm",
+     "source": "geometry",
+     "at_least": true
+    },
+    {
+     "key": "pin_diameter",
+     "label": "销径",
+     "value": 2.0,
+     "unit": "mm",
+     "source": "drawing",
+     "ref": "standard_parts.pin_d2x12.diameter",
+     "range": [
+      2.002,
+      2.008
+     ]
+    }
+   ],
+   "limits": [
+    {
+     "key": "allowed_offset.link_a_l.A",
+     "label": "左内连杆 入口容许偏",
+     "op": "<=",
+     "value": 0.096,
+     "unit": "mm",
+     "source": "computed",
+     "ref": "holes.link_a_l.A",
+     "basis": "geometry",
+     "basis_zh": "（孔最小 2.2 − 销最大 2.008）÷ 2 + 入口倒角 0",
+     "measurement": "free_play"
+    }
+   ],
    "margin": null,
-   "anchors": [],
+   "anchors": [
+    {
+     "at": [
+      -6.0,
+      22.2,
+      20.95
+     ],
+     "text": "左内连杆 的孔：不扶能偏 2.00 mm 以上，只容许 0.10 mm",
+     "part": "link_a_l",
+     "measurement": "free_play"
+    }
+   ],
    "images": [],
    "depends_on": [
     "parts.link_a_l",
@@ -1448,7 +1494,6 @@
     "parts.gr_screws",
     "parts.link_a_r",
     "parts.la_screws",
-    "parts.clip",
     "steps.14b",
     "before.14b",
     "tools.hex_1p5",
@@ -1459,12 +1504,10 @@
    ],
    "details": {
     "play": {
-     "max_free_mm": 0.053,
-     "unbounded": false,
-     "direction_deg": 10.0,
-     "stopped_by": [
-      "palm"
-     ],
+     "max_free_mm": 2.0,
+     "unbounded": true,
+     "direction_deg": 190.0,
+     "stopped_by": [],
      "searched_to_mm": 2.0,
      "not_a_stop": [],
      "rotation": "未查"
@@ -1474,7 +1517,7 @@
       "hole": "link_a_l.A",
       "allowed_mm": 0.096,
       "hole_offset_mm": 0.0,
-      "margin_mm": 0.043
+      "margin_mm": -1.904
      }
     ]
    }
@@ -1560,7 +1603,6 @@
     "parts.gr_screws",
     "parts.link_a_r",
     "parts.la_screws",
-    "parts.clip",
     "steps.14c",
     "before.14c",
     "holes.palm.A_l.guard",
@@ -1574,7 +1616,7 @@
       "hole": "palm.A_l.guard",
       "label": "护板",
       "found": true,
-      "diameter": 2.2,
+      "diameter": 2.0,
       "z": [
        -3.0,
        0.0
@@ -1590,7 +1632,7 @@
       "found": true,
       "diameter": 2.2,
       "z": [
-       -7.65,
+       -8.65,
        -4.25
       ],
       "offset_mm": 0.0,
@@ -1605,7 +1647,7 @@
       "diameter": 2.0,
       "z": [
        -11.7,
-       -7.85
+       -8.85
       ],
       "offset_mm": 0.0,
       "open": true,
@@ -1621,11 +1663,11 @@
    "step": "14c",
    "plan_step": "14",
    "title": "整段直插：沿销轴一路压到底",
-   "status": "fail",
-   "status_zh": "不通过",
-   "category": "cannot_assemble",
-   "category_zh": "装不上",
-   "summary": "直插受阻：销尖到入口上方 4.30 mm（不在任何一层孔里（途中），坐标 -6.00, 22.20, 29.50）时碰到 线夹（对照题加的），离装到位还差 16.30 mm（到位的地方本身不碰，是半路被挡）",
+   "status": "pass",
+   "status_zh": "通过",
+   "category": null,
+   "category_zh": null,
+   "summary": "按模型尺寸，从入口上方 20 mm 一路压到底（说明写 20 mm），沿途和到位后都不碰（说明写了紧配合、自攻的孔壁除外）",
    "reason": null,
    "suggestions": [],
    "unknowns": [],
@@ -1637,67 +1679,11 @@
      "palm.A_l.deck"
     ]
    },
-   "where": {
-    "parts": [
-     "clip"
-    ],
-    "holes": []
-   },
-   "measurements": [
-    {
-     "key": "remaining",
-     "label": "离装到位还差",
-     "value": 16.299,
-     "unit": "mm",
-     "source": "geometry"
-    },
-    {
-     "key": "overlap",
-     "label": "碰到 线夹（对照题加的） 时重叠",
-     "value": 0.00266,
-     "unit": "mm³",
-     "source": "geometry"
-    }
-   ],
-   "limits": [
-    {
-     "key": "remaining_allowed",
-     "label": "离装到位还差",
-     "op": "<=",
-     "value": 0,
-     "unit": "mm",
-     "source": "computed",
-     "ref": null,
-     "basis": "geometry",
-     "basis_zh": "按说明要一路装到位",
-     "measurement": "remaining"
-    },
-    {
-     "key": "volume_eps",
-     "label": "重叠体积小于这个数当算误差",
-     "op": "<=",
-     "value": 0.0001,
-     "unit": "mm³",
-     "source": "engine",
-     "ref": "engine:geom.VOLUME_EPS",
-     "basis": "guess",
-     "basis_zh": "自己推的：几何运算的误差量级",
-     "measurement": "overlap"
-    }
-   ],
+   "where": null,
+   "measurements": [],
+   "limits": [],
    "margin": null,
-   "anchors": [
-    {
-     "at": [
-      -6.0,
-      22.2,
-      29.499
-     ],
-     "text": "在这里碰到 线夹（对照题加的），离装到位还差 16.30 mm",
-     "part": "clip",
-     "measurement": "remaining"
-    }
-   ],
+   "anchors": [],
    "images": [
     "section_14c.png"
    ],
@@ -1710,7 +1696,6 @@
     "parts.gr_screws",
     "parts.link_a_r",
     "parts.la_screws",
-    "parts.clip",
     "parts.link_a_l",
     "steps.14c",
     "before.14c",
@@ -1727,24 +1712,7 @@
     "sample_step_mm": 0.5,
     "final_position_clear": true,
     "passed_through": [],
-    "first_contact": {
-     "part": "clip",
-     "hole": null,
-     "remaining_mm": 16.299,
-     "tip_depth_mm": -4.299,
-     "tip_world": [
-      -6.0,
-      22.2,
-      29.499
-     ],
-     "layer": "不在任何一层孔里（途中）",
-     "contact_layer": "不在任何一层孔里（途中）",
-     "contact_depth_mm": [
-      -4.3,
-      -4.299
-     ],
-     "volume_mm3": 0.00266
-    }
+    "clearance_lower_mm": 0.0
    }
   },
   {
@@ -1757,7 +1725,7 @@
    "status_zh": "通过",
    "category": null,
    "category_zh": null,
-   "summary": "护板 Ø2.20 插入 2.76：滑配合（单边 +0.096～+0.099）；左内连杆 Ø2.20 插入 3.40：滑配合（单边 +0.096～+0.099）；顶板 Ø2.00 插入 3.85：紧配合（单边 -0.004～-0.001）",
+   "summary": "护板 Ø2.00 插入 2.76：紧配合（单边 -0.004～-0.001）；左内连杆 Ø2.20 插入 4.40：滑配合（单边 +0.096～+0.099）；顶板 Ø2.00 插入 2.85：紧配合（单边 -0.004～-0.001）",
    "reason": null,
    "suggestions": [],
    "unknowns": [],
@@ -1787,7 +1755,6 @@
     "parts.gr_screws",
     "parts.link_a_r",
     "parts.la_screws",
-    "parts.clip",
     "steps.14c",
     "before.14c",
     "holes.palm.A_l.guard",
@@ -1802,76 +1769,10 @@
       "hole": "palm.A_l.guard",
       "label": "护板",
       "part": "palm",
-      "diameter": 2.2,
-      "diameter_max": 2.2,
-      "hole_length_mm": 3.0,
-      "length_mm": 2.76,
-      "clearance_mm": [
-       0.192,
-       0.198
-      ],
-      "fit": "slip",
-      "fit_at_loosest": "slip",
-      "declared_fit": "slip",
-      "same_size": true,
-      "guides_mm": 2.2,
-      "entry_chamfer_mm": 0.0,
-      "allowed_offset_mm": 0.096,
-      "offset_mm": 0.0,
-      "open": true,
-      "thicker_mm": 0.0,
-      "short_mm": 3.0,
-      "measured": true,
-      "tight_parts": [],
-      "surely_tight_parts": [],
-      "reached": true,
-      "z": [
-       -3.0,
-       0.0
-      ],
-      "mouth": 0.0
-     },
-     {
-      "hole": "link_a_l.A",
-      "label": "左内连杆",
-      "part": "link_a_l",
-      "diameter": 2.2,
-      "diameter_max": 2.2,
-      "hole_length_mm": 3.4,
-      "length_mm": 3.4,
-      "clearance_mm": [
-       0.192,
-       0.198
-      ],
-      "fit": "slip",
-      "fit_at_loosest": "slip",
-      "declared_fit": "slip",
-      "same_size": true,
-      "guides_mm": 2.2,
-      "entry_chamfer_mm": 0.0,
-      "allowed_offset_mm": 0.096,
-      "offset_mm": 0.0,
-      "open": true,
-      "thicker_mm": 0.0,
-      "short_mm": 3.4,
-      "measured": true,
-      "tight_parts": [],
-      "surely_tight_parts": [],
-      "reached": true,
-      "z": [
-       -7.65,
-       -4.25
-      ],
-      "mouth": -4.25
-     },
-     {
-      "hole": "palm.A_l.deck",
-      "label": "顶板",
-      "part": "palm",
       "diameter": 2.0,
       "diameter_max": 2.0,
-      "hole_length_mm": 3.85,
-      "length_mm": 3.85,
+      "hole_length_mm": 3.0,
+      "length_mm": 2.76,
       "clearance_mm": [
        -0.008,
        -0.002
@@ -1886,7 +1787,83 @@
       "offset_mm": 0.0,
       "open": true,
       "thicker_mm": 0.0,
-      "short_mm": 3.71,
+      "short_mm": 3.0,
+      "measured": true,
+      "tight_parts": [
+       [
+        -11.76,
+        -0.24
+       ]
+      ],
+      "surely_tight_parts": [
+       [
+        -11.76,
+        -0.24
+       ]
+      ],
+      "reached": true,
+      "z": [
+       -3.0,
+       0.0
+      ],
+      "mouth": 0.0
+     },
+     {
+      "hole": "link_a_l.A",
+      "label": "左内连杆",
+      "part": "link_a_l",
+      "diameter": 2.2,
+      "diameter_max": 2.2,
+      "hole_length_mm": 4.4,
+      "length_mm": 4.4,
+      "clearance_mm": [
+       0.192,
+       0.198
+      ],
+      "fit": "slip",
+      "fit_at_loosest": "slip",
+      "declared_fit": "slip",
+      "same_size": true,
+      "guides_mm": 2.2,
+      "entry_chamfer_mm": 0.0,
+      "allowed_offset_mm": 0.096,
+      "offset_mm": 0.0,
+      "open": true,
+      "thicker_mm": 0.0,
+      "short_mm": 4.4,
+      "measured": true,
+      "tight_parts": [],
+      "surely_tight_parts": [],
+      "reached": true,
+      "z": [
+       -8.65,
+       -4.25
+      ],
+      "mouth": -4.25
+     },
+     {
+      "hole": "palm.A_l.deck",
+      "label": "顶板",
+      "part": "palm",
+      "diameter": 2.0,
+      "diameter_max": 2.0,
+      "hole_length_mm": 2.85,
+      "length_mm": 2.85,
+      "clearance_mm": [
+       -0.008,
+       -0.002
+      ],
+      "fit": "tight",
+      "fit_at_loosest": "tight",
+      "declared_fit": "tight",
+      "same_size": true,
+      "guides_mm": 2.0,
+      "entry_chamfer_mm": 0.0,
+      "allowed_offset_mm": -0.004,
+      "offset_mm": 0.0,
+      "open": true,
+      "thicker_mm": 0.0,
+      "short_mm": 2.71,
       "measured": true,
       "tight_parts": [
        [
@@ -1903,9 +1880,9 @@
       "reached": true,
       "z": [
        -11.7,
-       -7.85
+       -8.85
       ],
-      "mouth": -7.85
+      "mouth": -8.85
      }
     ],
     "pin_diameter": "2（图纸，2.002–2.008）"
@@ -1917,14 +1894,29 @@
    "step": "14c",
    "plan_step": "14",
    "title": "压不压得动：一根销几处紧配合",
-   "status": "unchecked",
-   "status_zh": "未查",
-   "category": null,
-   "category_zh": null,
-   "summary": "未查：线夹（对照题加的） 有贴着销的地方，不是说明里的圆孔，紧配合可能不止这些",
-   "reason": "线夹（对照题加的） 有贴着销的地方，不是说明里的圆孔，紧配合可能不止这些",
-   "suggestions": [],
-   "unknowns": [],
+   "status": "fail",
+   "status_zh": "不通过",
+   "category": "hard_to_assemble",
+   "category_zh": "难装",
+   "summary": "2 处紧配合（护板 2.76、顶板 2.85 mm，共 5.61 mm），要同时压过去",
+   "reason": null,
+   "suggestions": [
+    {
+     "kind": "no_reprint",
+     "key": "ream_one",
+     "text": "把 护板、顶板 里的 1 处孔用钻头或铰刀过一遍，扩成滑配合（直径间隙 0.05–0.4 mm），只留一处紧",
+     "verified": false
+    },
+    {
+     "kind": "change_model",
+     "key": "one_tight",
+     "text": "只留一处紧配合，护板、顶板 里的 1 处孔改成滑配合",
+     "verified": false
+    }
+   ],
+   "unknowns": [
+    "压入力未查（没有试片数据）"
+   ],
    "subject": {
     "part": "pin_al",
     "holes": [
@@ -1933,11 +1925,120 @@
      "palm.A_l.deck"
     ]
    },
-   "where": null,
-   "measurements": [],
-   "limits": [],
+   "where": {
+    "parts": [],
+    "holes": [
+     "palm.A_l.guard",
+     "palm.A_l.deck"
+    ]
+   },
+   "measurements": [
+    {
+     "key": "tight_count",
+     "label": "同时要压的紧配合",
+     "value": 2,
+     "unit": "处",
+     "source": "computed"
+    },
+    {
+     "key": "tight_length.palm.A_l.guard",
+     "label": "护板 压入长度",
+     "value": 2.76,
+     "unit": "mm",
+     "source": "geometry",
+     "ref": "holes.palm.A_l.guard"
+    },
+    {
+     "key": "clearance.palm.A_l.guard",
+     "label": "护板 直径间隙",
+     "range": [
+      -0.008,
+      -0.002
+     ],
+     "unit": "mm",
+     "source": "computed",
+     "ref": "holes.palm.A_l.guard"
+    },
+    {
+     "key": "tight_length.palm.A_l.deck",
+     "label": "顶板 压入长度",
+     "value": 2.85,
+     "unit": "mm",
+     "source": "geometry",
+     "ref": "holes.palm.A_l.deck"
+    },
+    {
+     "key": "clearance.palm.A_l.deck",
+     "label": "顶板 直径间隙",
+     "range": [
+      -0.008,
+      -0.002
+     ],
+     "unit": "mm",
+     "source": "computed",
+     "ref": "holes.palm.A_l.deck"
+    },
+    {
+     "key": "pin_diameter",
+     "label": "销径",
+     "value": 2.0,
+     "unit": "mm",
+     "source": "drawing",
+     "ref": "standard_parts.pin_d2x12.diameter",
+     "range": [
+      2.002,
+      2.008
+     ]
+    }
+   ],
+   "limits": [
+    {
+     "key": "max_tight",
+     "label": "同时压的紧配合最多",
+     "op": "<=",
+     "value": 1,
+     "unit": "处",
+     "source": "engine",
+     "ref": "engine:fits.MAX_TIGHT",
+     "basis": "experience",
+     "basis_zh": "打印件经验：一根销只留一处紧配合。未核实",
+     "measurement": "tight_count"
+    },
+    {
+     "key": "tight_max_clearance",
+     "label": "直径间隙不超过这个数算紧",
+     "op": "<=",
+     "value": 0.05,
+     "unit": "mm",
+     "source": "package",
+     "ref": "fit_rules.tight_max_clearance",
+     "basis": "project",
+     "basis_zh": "装配说明里写的（和引擎默认相同）"
+    }
+   ],
    "margin": null,
-   "anchors": [],
+   "anchors": [
+    {
+     "at": [
+      -6.0,
+      22.2,
+      23.7
+     ],
+     "text": "护板：紧，压入 2.76 mm",
+     "part": "palm",
+     "measurement": "tight_length.palm.A_l.guard"
+    },
+    {
+     "at": [
+      -6.0,
+      22.2,
+      14.925
+     ],
+     "text": "顶板：紧，压入 2.85 mm",
+     "part": "palm",
+     "measurement": "tight_length.palm.A_l.deck"
+    }
+   ],
    "images": [
     "section_14c.png"
    ],
@@ -1951,7 +2052,6 @@
     "parts.gr_screws",
     "parts.link_a_r",
     "parts.la_screws",
-    "parts.clip",
     "steps.14c",
     "before.14c",
     "holes.palm.A_l.guard",
@@ -1962,12 +2062,14 @@
    ],
    "details": {
     "tight_layers": [
+     "palm.A_l.guard",
      "palm.A_l.deck"
     ],
     "maybe_tight_layers": [
+     "palm.A_l.guard",
      "palm.A_l.deck"
     ],
-    "tight_length_mm": 3.85,
+    "tight_length_mm": 5.61,
     "press_force": "未查：没有试片压入数据，不猜力气"
    }
   },
@@ -1977,14 +2079,35 @@
    "step": "14c",
    "plan_step": "14",
    "title": "找孔：每层入口容许偏多少、实际会偏多少（含导向）",
-   "status": "unchecked",
-   "status_zh": "未查",
-   "category": null,
-   "category_zh": null,
-   "summary": "未查：销在上面的孔里能晃，加上孔自己偏的、件能动的，不一定对得准 左内连杆（能偏 0.15，孔口只容许 0.10）、顶板（能偏 0.10，孔口只容许 0.05），要靠手找；看不见的孔口没有导向：左内连杆、顶板",
-   "reason": "销在上面的孔里能晃，加上孔自己偏的、件能动的，不一定对得准 左内连杆（能偏 0.15，孔口只容许 0.10）、顶板（能偏 0.10，孔口只容许 0.05），要靠手找；看不见的孔口没有导向：左内连杆、顶板",
-   "suggestions": [],
-   "unknowns": [],
+   "status": "fail",
+   "status_zh": "不通过",
+   "category": "hard_to_assemble",
+   "category_zh": "难装",
+   "summary": "找孔风险：左内连杆 是活动件，不扶能偏 ≥2.0 mm，只容许 0.10 mm；看不见的孔口没有导向：左内连杆、顶板",
+   "reason": null,
+   "suggestions": [
+    {
+     "kind": "no_reprint",
+     "key": "hold_and_probe",
+     "text": "扶稳，先用 1.5 内六角扳手 探孔再换销",
+     "verified": false
+    },
+    {
+     "kind": "change_model",
+     "key": "add_locator",
+     "text": "加定位台阶，让 左内连杆 放上去孔就对正",
+     "verified": false
+    },
+    {
+     "kind": "change_model",
+     "key": "add_lead_in",
+     "text": "给 左内连杆、顶板 的孔口加倒角或喇叭口",
+     "verified": false
+    }
+   ],
+   "unknowns": [
+    "只算了平移，销在孔里歪没查"
+   ],
    "subject": {
     "part": "pin_al",
     "holes": [
@@ -1993,11 +2116,91 @@
      "palm.A_l.deck"
     ]
    },
-   "where": null,
-   "measurements": [],
-   "limits": [],
+   "where": {
+    "parts": [],
+    "holes": [
+     "link_a_l.A"
+    ]
+   },
+   "measurements": [
+    {
+     "key": "offset.link_a_l.A",
+     "label": "左内连杆 入口会偏",
+     "value": 2.0,
+     "unit": "mm",
+     "source": "geometry",
+     "ref": "holes.link_a_l.A",
+     "at_least": true
+    },
+    {
+     "key": "offset.palm.A_l.deck",
+     "label": "顶板 入口会偏",
+     "value": 0.0,
+     "unit": "mm",
+     "source": "geometry",
+     "ref": "holes.palm.A_l.deck"
+    },
+    {
+     "key": "pin_diameter",
+     "label": "销径",
+     "value": 2.0,
+     "unit": "mm",
+     "source": "drawing",
+     "ref": "standard_parts.pin_d2x12.diameter",
+     "range": [
+      2.002,
+      2.008
+     ]
+    }
+   ],
+   "limits": [
+    {
+     "key": "allowed_offset.link_a_l.A",
+     "label": "左内连杆 入口容许偏",
+     "op": "<=",
+     "value": 0.096,
+     "unit": "mm",
+     "source": "computed",
+     "ref": "holes.link_a_l.A",
+     "basis": "geometry",
+     "basis_zh": "（孔最小 2.2 − 销最大 2.008）÷ 2 + 入口倒角 0",
+     "measurement": "offset.link_a_l.A"
+    },
+    {
+     "key": "position_tol.palm.A_l.deck",
+     "label": "孔、销和轴线最多偏",
+     "op": "<=",
+     "value": 0.05,
+     "unit": "mm",
+     "source": "engine",
+     "ref": "engine:holes.POSITION_TOL",
+     "basis": "guess",
+     "basis_zh": "自己推的：只容许模型和说明之间的取整误差",
+     "measurement": "offset.palm.A_l.deck"
+    }
+   ],
    "margin": null,
-   "anchors": [],
+   "anchors": [
+    {
+     "at": [
+      -6.0,
+      22.2,
+      20.95
+     ],
+     "text": "左内连杆 入口：看不见，没有导向",
+     "part": "link_a_l",
+     "measurement": "offset.link_a_l.A"
+    },
+    {
+     "at": [
+      -6.0,
+      22.2,
+      16.35
+     ],
+     "text": "顶板 入口：看不见，没有导向",
+     "part": "palm"
+    }
+   ],
    "images": [
     "section_14c.png"
    ],
@@ -2011,7 +2214,6 @@
     "parts.gr_screws",
     "parts.link_a_r",
     "parts.la_screws",
-    "parts.clip",
     "steps.14c",
     "before.14c",
     "holes.palm.A_l.guard",
@@ -2028,7 +2230,7 @@
      {
       "hole": "palm.A_l.guard",
       "kind": "hand",
-      "allowed_mm": 0.096,
+      "allowed_mm": -0.004,
       "guide_chamfer_mm": 0.0,
       "source": "第一层：手送销对孔（看得见），不算盲装",
       "expected_offset_mm": null,
@@ -2040,10 +2242,9 @@
       "allowed_mm": 0.096,
       "guide_chamfer_mm": 0.0,
       "source": "活动件 左内连杆，靠第 14b 步定位",
-      "expected_offset_mm": 0.053,
-      "status": "unchecked",
-      "at_least": false,
-      "sway_mm": 0.153,
+      "expected_offset_mm": 2.0,
+      "status": "fail",
+      "at_least": true,
       "guide": "孔口无导向（没有倒角或喇叭口）"
      },
      {
@@ -2053,8 +2254,7 @@
       "guide_chamfer_mm": 0.0,
       "source": "固定件上的孔，按模型里离销轴多远算",
       "expected_offset_mm": 0.0,
-      "status": "unchecked",
-      "sway_mm": 0.1,
+      "status": "pass",
       "guide": "孔口无导向（没有倒角或喇叭口）"
      }
     ],
@@ -2071,24 +2271,24 @@
    "status_zh": "不通过",
    "category": "cannot_remove",
    "category_zh": "拆不出",
-   "summary": "不能直接顶出：从另一头顶，夹爪舵机 SC09 挡住工具（离销端 3.65 mm）、线夹（对照题加的） 挡住销（销只能走 2.80 mm），工具要伸 38.6 mm，1.5 内六角扳手 最短只有 30 mm；从入口那头顶，线夹（对照题加的） 挡住工具（离销端 2.80 mm）、夹爪舵机 SC09 挡住销（销只能走 3.65 mm）",
+   "summary": "不能直接顶出：从另一头顶，夹爪舵机 SC09 挡住工具（离销端 3.65 mm），工具要伸 38.6 mm，1.5 内六角扳手 最短只有 30 mm；从入口那头顶，夹爪舵机 SC09 挡住销（销只能走 3.65 mm）",
    "reason": null,
    "suggestions": [
     {
      "kind": "no_reprint",
      "key": "remove_first",
-     "text": "先拆 线夹（对照题加的）、夹爪舵机 SC09，再从入口那头往里顶",
+     "text": "先拆 夹爪舵机 SC09，再从入口那头往里顶",
      "verified": true
     },
     {
      "kind": "change_model",
      "key": "tool_channel",
-     "text": "在销的另一头给顶出工具留通道（现在离销端 3.65 mm 就是 夹爪舵机 SC09）；给销留出退出的路（现在往回走 2.80 mm 就碰到 线夹（对照题加的））；工具也要换长一点的（要伸 38.6 mm，1.5 内六角扳手 最短只有 30 mm）",
+     "text": "在销的另一头给顶出工具留通道（现在离销端 3.65 mm 就是 夹爪舵机 SC09）；工具也要换长一点的（要伸 38.6 mm，1.5 内六角扳手 最短只有 30 mm）",
      "verified": false
     }
    ],
    "unknowns": [
-    "拆 线夹（对照题加的）、夹爪舵机 SC09 之前还要拆哪些件，本轮未查"
+    "拆 夹爪舵机 SC09 之前还要拆哪些件，本轮未查"
    ],
    "subject": {
     "part": "pin_al",
@@ -2100,8 +2300,7 @@
    },
    "where": {
     "parts": [
-     "servo_gr",
-     "clip"
+     "servo_gr"
     ],
     "holes": []
    },
@@ -2119,20 +2318,6 @@
      "value": 38.6,
      "unit": "mm",
      "source": "computed"
-    },
-    {
-     "key": "pin_travel_back",
-     "label": "销往入口那头只能走",
-     "value": 2.801,
-     "unit": "mm",
-     "source": "geometry"
-    },
-    {
-     "key": "tool_gap_from_entry",
-     "label": "销的入口那头到 线夹（对照题加的）",
-     "value": 2.8,
-     "unit": "mm",
-     "source": "geometry"
     },
     {
      "key": "pin_travel",
@@ -2179,30 +2364,6 @@
      "basis_zh": "图纸，1.7–1.73"
     },
     {
-     "key": "pin_travel_back_needed",
-     "label": "销往入口那头要走这么远才算出孔",
-     "op": ">=",
-     "value": 12.5,
-     "unit": "mm",
-     "source": "computed",
-     "ref": null,
-     "basis": "geometry",
-     "basis_zh": "销离开最后一段孔的距离，加上余量 0.5 mm（自己推的）",
-     "measurement": "pin_travel_back"
-    },
-    {
-     "key": "tool_gap_from_entry_needed",
-     "label": "工具从外面伸到销的入口那头，这么长一段都要空着",
-     "op": ">=",
-     "value": 4.3,
-     "unit": "mm",
-     "source": "computed",
-     "ref": null,
-     "basis": "geometry",
-     "basis_zh": "已装件的最外面到销端的距离",
-     "measurement": "tool_gap_from_entry"
-    },
-    {
      "key": "pin_travel_needed",
      "label": "销往另一头要走这么远才算出孔",
      "op": ">=",
@@ -2236,6 +2397,17 @@
      "ref": "engine:removal.HAND_ROOM",
      "basis": "guess",
      "basis_zh": "自己推的"
+    },
+    {
+     "key": "handle",
+     "label": "工具的手柄多长",
+     "op": "<=",
+     "value": 60.0,
+     "unit": "mm",
+     "source": "engine",
+     "ref": "engine:head.HANDLE",
+     "basis": "guess",
+     "basis_zh": "自己估的：挡路的东西比杆长加这么多还远，工具就可能从侧面拿进来"
     },
     {
      "key": "start_out",
@@ -2276,21 +2448,6 @@
      ],
      "part": "servo_gr",
      "measurement": "tool_gap"
-    },
-    {
-     "at": [
-      -6.0,
-      22.2,
-      25.2
-     ],
-     "text": "销的入口那头到 线夹（对照题加的） 2.80 mm，工具进不去",
-     "to": [
-      -6.0,
-      22.2,
-      28.0
-     ],
-     "part": "clip",
-     "measurement": "tool_gap_from_entry"
     }
    ],
    "images": [
@@ -2305,7 +2462,6 @@
     "parts.gr_screws",
     "parts.link_a_r",
     "parts.la_screws",
-    "parts.clip",
     "parts.link_a_l",
     "tools.hex_1p5",
     "steps.14c",
@@ -2332,16 +2488,6 @@
         "part": "servo_gr",
         "what": "工具进不去",
         "distance_from_pin_end_mm": 3.65
-       },
-       {
-        "part": "clip",
-        "what": "销退出的路被挡",
-        "pin_can_move_mm": 2.801,
-        "contact_world": [
-         -6.0,
-         22.2,
-         28.001
-        ]
        }
       ],
       "doubts": [],
@@ -2356,14 +2502,9 @@
       "from": "entry",
       "side": "从入口那头往里顶（销从另一头穿出去）",
       "stroke_mm": 12.2,
-      "tool_way_in_mm": 4.3,
-      "tool_length_needed_mm": 17.5,
+      "tool_way_in_mm": 0.0,
+      "tool_length_needed_mm": 13.2,
       "blocked_by": [
-       {
-        "part": "clip",
-        "what": "工具进不去",
-        "distance_from_pin_end_mm": 2.8
-       },
        {
         "part": "servo_gr",
         "what": "销退出的路被挡",
@@ -2394,8 +2535,7 @@
       "tool_too_short": "工具要伸 38.6 mm，1.5 内六角扳手 最短只有 30 mm",
       "ok": false,
       "removed_first": [
-       "servo_gr",
-       "clip"
+       "servo_gr"
       ]
      },
      {
@@ -2408,7 +2548,6 @@
       "doubts": [],
       "ok": true,
       "removed_first": [
-       "clip",
        "servo_gr"
       ]
      }
@@ -2509,6 +2648,6 @@
  ],
  "image_problems": [],
  "image_sha256": {
-  "section_14c.png": "54acc790fbe98203c0d0a9df3460bd734259764c02bd0944bbb420da0200be80"
+  "section_14c.png": "5063180a94549353cfdd68b54bf1f054f31e86c824cb2447a97957bdaf36fd3d"
  }
 }

@@ -1,6 +1,6 @@
 {
  "schema": "pac.report/2",
- "report_id": "r-c0669fd44e39e140",
+ "report_id": "r-e92a136bf0216167",
  "versions": {
   "engine": "0.1.0",
   "rules": 1,
@@ -13,7 +13,7 @@
   "baseline": "20bb6b10905468e4ef3592e316477368aac18c67c71f05e9f65a561b75dc91f9"
  },
  "run": {
-  "checked_at": "2026-12-22T20:47:51+00:00",
+  "checked_at": "2026-12-22T23:02:40+00:00",
   "via": "python",
   "client": null,
   "by": null
@@ -413,7 +413,7 @@
   "status": "locked",
   "fingerprint": "20bb6b10905468e4ef3592e316477368aac18c67c71f05e9f65a561b75dc91f9",
   "accepted_by": "测试",
-  "accepted_at": "2026-12-22T20:47:47+00:00",
+  "accepted_at": "2026-12-22T23:02:36+00:00",
   "changes": []
  },
  "coverage": {
@@ -2396,6 +2396,17 @@
      "ref": "engine:removal.HAND_ROOM",
      "basis": "guess",
      "basis_zh": "自己推的"
+    },
+    {
+     "key": "handle",
+     "label": "工具的手柄多长",
+     "op": "<=",
+     "value": 60.0,
+     "unit": "mm",
+     "source": "engine",
+     "ref": "engine:head.HANDLE",
+     "basis": "guess",
+     "basis_zh": "自己估的：挡路的东西比杆长加这么多还远，工具就可能从侧面拿进来"
     },
     {
      "key": "start_out",

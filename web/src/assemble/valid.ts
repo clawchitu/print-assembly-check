@@ -51,7 +51,7 @@ const joint = has({
   from: (x) => has({ axis: who, moves: who })(x) && map(who)(x),
 });
 const own: Test = (x) => {
-  if (!has({ joints: list(joint), fixed: list(text), lost: list(text), told: list(text), seen: list(text), poses: map(angles), burden: maybe(burden) })(x)) return false;
+  if (!has({ joints: list(joint), fixed: list(text), lost: list(text), told: list(text), seen: list(text), poses: map(angles), burden: maybe(burden), wires: maybe(list(has({ id: text, points: list(has({ on: text, at: vec })), length: (v) => v === null || above(v), grams: (v) => v === null || above(v) }))) })(x)) return false;
   const { poses, joints, motion } = x as Own;
   const to: Test = (p) => (typeof p === 'string' ? Object.hasOwn(poses, p) : angles(p));
   const time = (least: number): Test => maybe((v) => num(v) && (v as number) >= least);

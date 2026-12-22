@@ -74,12 +74,15 @@ def _files(assembly: dict) -> dict[str, str]:
 def _wrong(exc: ValueError) -> str:
     """What the engine says about a package is English, for whoever writes one by hand. The page says where it is, in Chinese."""
     text = str(exc)
-    if re.search(r"[\u4e00-\u9fff]", text.split(": ", 1)[-1]):
+    said = re.sub(r"'[^']*'|\"[^\"]*\"|\{[^}]*\}", "", text.split(": ", 1)[-1])       # the name of a part may be Chinese in an English sentence
+    if len(re.findall(r"[\u4e00-\u9fff]", said)) > 3 * len(re.findall(r"[A-Za-z]{2,}", said)):          # and a name in a Chinese one English
         return f"装配包写错了：{text}"
     if m := re.match(r"parts\.(.+?): no step installs it", text):
         return f"装配包写错了：零件 {m[1]} 没有哪一步装它，要么写上装它的那一步，要么从零件表里去掉"
     where = text.split(": ", 1)[0] if ": " in text else ""
-    return f"装配包写错了{f'，在 {where}' if re.fullmatch(r'[^ ]{1,120}', where) else ''}。用 pac check 查这个包，会说错在哪"
+    m = re.fullmatch(r"step (\S{1,64})", where)
+    at = f"，在步骤 {m[1]}" if m else f"，在 {where}" if re.fullmatch(r"\S{1,120}", where) else ""
+    return f"装配包写错了{at}。用 pac check 查这个包，会说错在哪"
 
 
 class Wholes:
@@ -251,7 +254,11 @@ class Wholes:
         got = self.reader.ask("whole", (root, self.scratch / "out", self.scratch / AT), self.limit, lambda: self.closed or job["status"] == "cancelled")
         if isinstance(got, Exception):
             raise got
-        write(at / "result.json", json.dumps({"engine": ENGINE, "report_id": got["report_id"], "checked_at": got["run"]["checked_at"], "report": got}, ensure_ascii=False).encode("utf-8"))
+        with self.lock:                             # stopped in the last moment is stopped, and there is no report
+            if job["status"] == "cancelled":
+                raise Stopped
+            write(at / "result.json", json.dumps({"engine": ENGINE, "report_id": got["report_id"], "checked_at": got["run"]["checked_at"], "report": got}, ensure_ascii=False).encode("utf-8"))
+            job |= {"seconds": round(time.monotonic() - job["started"], 1), "status": "done"}
 
     def close(self) -> None:
         with self.lock:

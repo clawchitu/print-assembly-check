@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { zip } from './zip';
 
-const dir = path.join(import.meta.dirname, '../public/reports/r-ec8d327c4d9567fc');
+const dir = path.join(import.meta.dirname, '../public/reports/r-2994ef95cbd5c99d');
 const real = JSON.parse(fs.readFileSync(path.join(dir, 'report.json'), 'utf8'));
 const read = JSON.parse(fs.readFileSync(path.join(dir, 'assembly.json'), 'utf8'));
 

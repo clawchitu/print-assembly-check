@@ -133,6 +133,11 @@ def test_what_is_wrong_is_said_in_chinese():
     assert wholes._wrong(ValueError("parts.extra: no step installs it, so nothing would be checked against it")) == "装配包写错了：零件 extra 没有哪一步装它，要么写上装它的那一步，要么从零件表里去掉"
     assert wholes._wrong(ValueError("steps[1].fits: unknown fit")) == "装配包写错了，在 steps[1].fits。用 pac check 查这个包，会说错在哪"
     assert wholes._wrong(ValueError("a.step 引用了别的文件")) == "装配包写错了：a.step 引用了别的文件"
+    assert wholes._wrong(ValueError("steps[3]: unknown part '底座'")) == "装配包写错了，在 steps[3]。用 pac check 查这个包，会说错在哪"
+    assert wholes._wrong(ValueError("steps[2]: 底座 is drawn as it is, so its holes are in the model")).startswith("装配包写错了，在 steps[2]。")
+    assert wholes._wrong(ValueError("motor shaft.step 引用了别的文件，导出时选「单个文件」")) == "装配包写错了：motor shaft.step 引用了别的文件，导出时选「单个文件」"
+    assert wholes._wrong(ValueError("wires 要写成一列线，每根是 {id, length, points}")) == "装配包写错了：wires 要写成一列线，每根是 {id, length, points}"
+    assert wholes._wrong(ValueError("step 3: comes after 4")) == "装配包写错了，在步骤 3。用 pac check 查这个包，会说错在哪"
     assert wholes._wrong(ValueError("steps: x and y are never joined")) == "装配包写错了，在 steps。用 pac check 查这个包，会说错在哪"
 
 
@@ -203,5 +208,27 @@ def test_the_next_one_is_still_looked_at_when_there_was_no_room(tmp_path, monkey
     try:
         assert end("a") == "failed"
         assert end("b") == "done"
+    finally:
+        w.close()
+
+
+def test_stopped_in_the_last_moment_is_stopped(tmp_path, monkeypatch):
+    monkeypatch.setenv("PAC_HOME", str(tmp_path / "home"))
+    (tmp_path / "work" / "files").mkdir(parents=True)
+    for p in said()["parts"].values():
+        (tmp_path / "work" / "files" / f"{p['sha256']}.step").write_bytes((STEP14 / p["file"]).read_bytes())
+    w = wholes.Wholes(tmp_path / "work")
+    key = w.add(json.dumps(said()), None)["key"]
+
+    def answers(*a):                # it is through, and only then somebody presses the button
+        w.cancel(next(iter(w.jobs)))
+        return {"report_id": "r-1", "run": {"checked_at": ""}, "counts": {}}
+    monkeypatch.setattr(w.reader, "ask", answers)
+    try:
+        job = w.ask(key)
+        until = time.monotonic() + 10
+        while (w.scratch or w.waiting or w.job(job["id"])["status"] in ("queued", "running")) and time.monotonic() < until:
+            time.sleep(0.05)
+        assert w.job(job["id"])["status"] == "cancelled" and w.about(key)["result"] is None
     finally:
         w.close()
