@@ -373,7 +373,7 @@ class Table:
             out.found += [{"instance": h["part"], "feature": h["id"], "certain": h["certain"], "drawn_diameter": h["d"], "fit": None, "gap_mm": self._gap(me, shaft, h)["gap_mm"], "suggest": None, "named": False} for h in vague]
             for h in vague:
                 if not holes or h["part"] in s.get("hold", []) and all(x["part"] != h["part"] for x in holes):
-                    lacks("hole", f"{h['of']} 上那个 Ø{h['d']:.2f} 的孔认不准，要人说是不是穿过它、要多紧", h["part"], h["id"])
+                    lacks("hole", f"{h['of']} 上那个 Ø{h['d']:.2f} 的孔认不准：是穿过它的，说要多紧；不是的，这一步改成放件", h["part"], h["id"])
             if not holes and not vague:
                 raise TableError(f"{where}：{self.called(me)} 没有穿过任何孔。不穿孔的件用 place")
             if left := set(s.get("fits", {})) - {h["ref"] for h in holes}:

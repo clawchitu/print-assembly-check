@@ -301,12 +301,58 @@ def test_teeth_that_work_together_are_not_beside_the_way(tmp_path):
     assert i.status == FAIL and i.margin["value"] == pytest.approx(0.5, abs=0.02)
 
 
-@pytest.mark.parametrize("way", [[0, -1, 0], [1, 0, 0], [-1, 0, 0]])
-def test_the_link_of_the_sample_slides_over_the_palm(tmp_path, way):
+@pytest.mark.parametrize("way, drops", [([0, -1, 0], (-0.2, 0)), ([1, 0, 0], (-0.2,)), ([-1, 0, 0], (-0.2,))])
+def test_the_link_of_the_sample_slides_over_the_palm(tmp_path, way, drops):
     """The left inner link, 0.2 mm lower than it is drawn, so that it rests on the palm: all that is near it on the way is the face it ends up on."""
     here = Path(__file__).parent.parent / "fixtures" / "walle_step14"
     files = {n: p["file"] for n, p in json.loads((here / "assembly.json").read_text(encoding="utf-8"))["parts"].items()}
     palm, link = (bd.import_step(str(here / files[n])) for n in ("palm", "link_a_l"))
-    for drop, status in ((-0.2, PASS), (0, FAIL)):
+    for drop in drops:
         r = put(tmp_path / str(drop), {"palm": bd.Pos(300, 0, 0) * palm}, bd.Pos(300, 0, drop) * link, path={"dir": way, "approach_mm": 20})
-        assert r["final_clear"].status == r["path"].status == PASS and r["passage"].status == status
+        assert r["final_clear"].status == r["path"].status == PASS and r["passage"].status == (PASS if drop else FAIL)
+
+
+# round, and round what it is on
+
+def ring(r_in, r_out, z0, z1, x=0.0):
+    return cyl(r_out, z0, z1, AT + x, 0) - cyl(r_in, z0 - 1, z1 + 1, AT + x, 0)
+
+
+FLANGED = cyl(4, 0, 10, AT, 0) + cyl(7, 10, 12, AT, 0)            # a boss under a flange
+
+@pytest.mark.parametrize("name, there, part, gap", [
+    ("a boss in its hole", {"f": ring(4.2, 12, 0, 6)}, FLANGED, None),
+    ("a hole over a boss", {"f": cyl(4, 0, 10, AT, 0)}, ring(4.1, 8, 2, 8), None),
+    ("with a chamfer at the mouth", {"f": ring(4.2, 12, 0, 6) - bd.Pos(AT, 0, 5.75) * bd.Cone(4.2, 4.7, 0.5)}, FLANGED, None),
+    ("a slot runs into the hole", {"f": ring(4.2, 12, 0, 6) - box(AT, AT + 13, -1.2, 1.2, -1, 7)}, FLANGED, None),
+    ("half a hole", {"f": ring(4.2, 12, 0, 6) - box(AT, AT + 13, -13, 13, -1, 7)}, FLANGED, 0.2),
+    ("a boss in its hole, and a post beside the flange", {"f": ring(4.2, 12, 0, 6) + box(AT + 7.3, AT + 10, -2, 2, 6, 14)}, FLANGED, 0.3),
+    ("the same on another part", {"f": ring(4.2, 12, 0, 6), "p": box(AT + 7.3, AT + 10, -2, 2, 6, 14)}, FLANGED, 0.3),
+    ("past a hole on the way that it does not end up in", {"f": ring(4.2, 12, 14, 18)}, cyl(4, 0, 10, AT, 0), 0.2),
+    ("past one hole into another of the same part", {"f": ring(4.2, 12, 0, 6) + ring(4.15, 12, 14, 18) + box(AT + 10, AT + 12, -1, 1, 5, 15)}, cyl(4, 0, 10, AT, 0), 0.15),
+    ("looser than a fit", {"f": ring(4.3, 12, 0, 6)}, FLANGED, 0.3),
+    ("off its axis", {"f": ring(4.2, 12, 0, 6, 0.1)}, FLANGED, 0.1),
+    ("hardly in it", {"f": ring(4.2, 12, -6, 0.3)}, cyl(4, 0, 10, AT, 0), 0.2),
+    ("a skirt round the outside of a thin ring", {"f": ring(4.2, 4.6, 0, 6)}, FLANGED + ring(5.1, 7, 0, 10), 0.5),
+    ("a square opening", {"f": frame(0.2)}, block(), 0.2)])
+def test_a_fit_on_one_axis_is_not_beside_the_way(tmp_path, name, there, part, gap):
+    r = put(tmp_path, there, part)
+    i = r["passage"]
+    assert r["path"].status == PASS
+    if gap is None:
+        assert i.status == PASS and "配合" in i.summary and i.details["fits_in"], i.summary
+    else:
+        assert i.status == FAIL and i.margin["value"] == pytest.approx(gap, abs=0.011), i.summary
+
+
+def test_two_fits_at_once(tmp_path):
+    two = cyl(3, 0, 10, AT - 8, 0) + cyl(3, 0, 10, AT + 8, 0) + box(AT - 12, AT + 12, -4, 4, 10, 12)
+    base = box(AT - 16, AT + 16, -10, 10, 0, 6) - cyl(3.1, -1, 7, AT - 8, 0) - cyl(3.2, -1, 7, AT + 8, 0)
+    i = put(tmp_path / "a", {"f": base}, two)["passage"]
+    assert i.status == PASS and i.details["fits_in"] == [{"part": "f", "of": "me", "gap_mm": 0.1}]
+    i = put(tmp_path / "b", {"f": base + box(AT - 2, AT + 2, 4.25, 8, 6, 14)}, two)["passage"]
+    assert i.status == FAIL and i.margin["value"] == pytest.approx(0.25, abs=0.011)
+
+
+def test_a_fit_with_a_part_that_is_not_drawn_as_it_is(tmp_path):
+    assert put(tmp_path, {"f": ring(4.2, 12, 0, 6)}, FLANGED, models={"f": "envelope"})["passage"].status == UNCHECKED

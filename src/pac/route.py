@@ -5,17 +5,20 @@ towards local -Z. Everything is as it is drawn: a part that could be turned out 
 """
 from __future__ import annotations
 
+import itertools
 import math
 from functools import cached_property
 from typing import Iterator
 
 import build123d as bd
 import numpy as np
+from OCP.BRepAdaptor import BRepAdaptor_Surface
 
 from . import geom, motion
 from .core import FAIL, PASS, UNCHECKED, Item, _bad_parts, advice, failed, guarded, unchecked
 from .evidence import Evidence, anchor, computed_limit, design_limit, engine_limit, measured
 from .gears import axis_line
+from .holes import POSITION_TOL
 from .package import Package, Step
 from .rough import KIND_ZH, MODEL_SLACK
 
@@ -28,6 +31,9 @@ SEATED = 0.01           # mm: two flat faces no further apart than this touch
 SEAT_TILT = 1e-5        # two such faces are parallel, and one runs along the way
 SEATED_AREA = 1.0       # mm2, estimated: less than this is an edge or a corner, not a face to rest on
 SEAT_SKIN = 1e-3        # mm: a face that is turned a hair from the way is still flat to this
+FIT_DEPTH = 0.5         # mm, estimated: a round part has to be this deep in a round hole, once it is home, to be a fit of the two
+MOSTLY = 0.75           # share, estimated: a round wall with this much of it there still holds from all sides
+FITS_MAX = 3            # a part with more of them than this is looked at as if it had none: every one doubles the work
 SEAT_CUT = 1e-5         # mm: how far above the face the cut is when it is about whether the part gets past at all
 LOCATED_REACH = 2.0     # mm: looked this far for what a part is said to be located by
 
@@ -242,6 +248,36 @@ class Route:
                 return self._less(name, f"{name} less teeth of {m}", [ring])
         return name
 
+    def apart_from_fits(self, m: str, f: str, name: str) -> tuple[list[tuple[str, str]], list[float]]:
+        """A round place of one part that ends up in a round hole of the other, on one axis along the way, and no looser than what
+        `fit_rules` calls a sliding fit: how much room is there is a matter of fits. Which pairs of what is left of the two are to be
+        looked at instead of (m, name), and the room of the fits. For every fit either the wall of its hole is left out or what
+        is on its axis, each way once: so all is seen of both but that wall against what is in the hole."""
+        fits: dict = {}
+        for inner, outer in ((m, f), (f, m)) if not self.rough(m, f) else ():
+            shafts = _round_walls(self.shapes[inner], False)
+            for h in _round_walls(self.shapes[outer], True) if shafts else []:
+                for s in shafts:
+                    room = (h.diameter - s.diameter) / 2
+                    if (0 <= 2 * room <= self.pkg.fit_rules["slip_max_clearance"] + 1e-6 and math.dist((h.x, h.y), (s.x, s.y)) <= POSITION_TOL and
+                            min(h.z1, s.z1) - max(h.z0, s.z0) >= FIT_DEPTH):
+                        fits.setdefault((inner, *(round(v, 4) for v in (h.diameter, s.diameter, h.x, h.y))), []).append((outer, h, s))
+        if not 0 < len(fits) <= FITS_MAX:
+            return [(m, name)], []
+        more, options = self.pkg.rules["passage_min"], []
+        for (inner, *_), rows in fits.items():
+            walls, (lo, hi) = [], self.bodies[inner].box
+            for outer, h, s in rows:
+                a, b = h.z0 - more, h.z1 + more         # with the chamfer it begins with
+                walls.append(geom.cylinder_z(h.diameter / 2 + more, a, b, h.x, h.y) - geom.cylinder_z(h.diameter / 2 - SEAT_SKIN, a - 1, b + 1, h.x, h.y))
+            options.append(((outer, walls), (inner, [geom.cylinder_z(s.diameter / 2 + SEAT_SKIN, lo[2] - 1, hi[2] + 1, s.x, s.y)])))
+        out = []
+        for k, chosen in enumerate(itertools.product(*options)):
+            pair = [self._less(n, f"{n} without its fits, {k}, {m} {f}", cuts) if (cuts := [c for w, cs in chosen if w == p for c in cs]) else n for p, n in ((m, m), (f, name))]
+            if all(pair):
+                out.append(tuple(pair))
+        return out, [(h.diameter - s.diameter) / 2 for rows in fits.values() for _, h, s in rows]
+
     def _side_entry(self):
         """The whole lot must get to the specified start along the same line."""
         return motion.from_the_side({m: bd.Pos(0, 0, self.length) * self.shapes[m] for m in self.moving}, {f: self.shapes[f] for f in self.fixed},
@@ -338,6 +374,28 @@ def check_put(sess, step: Step) -> list[Item]:
     return out
 
 
+def _round_walls(shape: bd.Shape, inward: bool) -> list[geom.Bore]:
+    """The cylinders along local Z that go most of the way round, holes or what is round outside. A slot may run into them:
+    unlike in `geom.bores` they only have to hold what is in them from all sides."""
+    walls: dict = {}
+    for face in shape.faces():
+        if face.geom_type != bd.GeomType.CYLINDER:
+            continue
+        surface = BRepAdaptor_Surface(face.wrapped, True).Cylinder()
+        at, way = surface.Axis().Location(), surface.Axis().Direction()
+        if math.hypot(way.X(), way.Y()) > SEAT_TILT:
+            continue
+        p, n, box = face.position_at(0.5, 0.5), face.normal_at(0.5, 0.5), face.bounding_box()
+        if (n.X * (p.X - at.X()) + n.Y * (p.Y - at.Y()) < 0) == inward:
+            walls.setdefault(tuple(round(v, 3) for v in (at.X(), at.Y(), surface.Radius())), []).append((at.X(), at.Y(), surface.Radius(), box.min.Z, box.max.Z, face.area))
+    out = []
+    for rows in walls.values():
+        (x, y, r, *_), lo, hi = rows[0], min(w[3] for w in rows), max(w[4] for w in rows)
+        if sum(w[5] for w in rows) >= MOSTLY * 2 * math.pi * r * (hi - lo):
+            out.append(geom.Bore(x, y, 2 * r, lo, hi, True))
+    return out
+
+
 def _out(shape: bd.Shape, u: bd.Vector) -> float:
     """How far a shape reaches along the unit vector `u`."""
     return geom.to_local(bd.Plane(origin=(0, 0, 0), z_dir=u), shape).bounding_box().max.Z
@@ -430,7 +488,7 @@ def _passage_item(r: Route, iid: str, title: str, deps: list[str]) -> Item:
     shape_of = {}
     if r.access and not r.side:
         return unchecked(iid, sid, title, "到起点的路没查清，不能确认整段侧隙", deps)
-    located, rows, open_, rests, teeth = [], [], [], [], []
+    located, rows, open_, rests, teeth, fits = [], [], [], [], [], []
     for f in r.fixed:
         for m in r.moving:
             if f in by:
@@ -447,13 +505,21 @@ def _passage_item(r: Route, iid: str, title: str, deps: list[str]) -> Item:
                     teeth.append((m, f))
                 if not of or of != f and (bound := r.room_proof(m, of, limit)).status == PASS:
                     continue
+            pairs, round_ = ([(m, of)], []) if r.side else r.apart_from_fits(m, f, of)
+            if round_:
+                fits.append({"part": f, "of": m, "gap_mm": round(min(round_), 3)})
+                bounds = [(p, b) for p in pairs if (b := r.room_proof(*p, limit)).status != PASS]
+                if not bounds:
+                    continue
+                pairs, bound = [p for p, _ in bounds], bounds[0][1]
             meets = r.rough(m, f) and motion.travel(r.parts[m], r.parts[f], f, r.length, 0.).status == FAIL
-            got = None if meets else r.room(m, of, limit, r.level(m, of, limit))
+            found = [] if meets else [(g, p) for p in pairs if (g := r.room(*p, limit, r.level(*p, limit)))]
+            got, pair = min(found, key=lambda x: x[0][0]) if found else (None, pairs[0])
             if not meets and (not got or got[0] >= limit - motion.EPS):
                 open_.append(f"{r.label(m)} 和 {r.label(f)}：{bound.reason}")
             else:
                 row = {"part": f, "of": m, "gap_mm": round(got[0], 3) if got else 0.0, "remaining_mm": round(got[1], 3) if got else None, "direction": got[2] if got else None}
-                shape_of[f, m] = of
+                shape_of[f, m] = pair
                 rows.append(row | {"kind": "rough" if r.rough(m, f) else "around_a_fastener" if r.rides_on(m, f, got[1], limit) else "gap"})
     for f in by:
         got = [(g[0], m) for m in r.moving if not r.pieces(m, f, 0.0) and (g := r.room(m, f, LOCATED_REACH, [0.0]))]
@@ -462,19 +528,20 @@ def _passage_item(r: Route, iid: str, title: str, deps: list[str]) -> Item:
     rows.sort(key=lambda x: x["gap_mm"])
     tight, vague, around = ([x for x in rows if x["kind"] == k] for k in ("gap", "rough", "around_a_fastener"))
     details = {"gap_mm": tight[0]["gap_mm"] if tight else limit, "at_least": not tight, "asked_mm": limit,
-               "rests_on": [{"part": f, "of": m} for m, f in rests], "teeth_of": [{"part": f, "of": m} for m, f in teeth],
+               "rests_on": [{"part": f, "of": m} for m, f in rests], "teeth_of": [{"part": f, "of": m} for m, f in teeth], "fits_in": fits,
                "beside": [{k: v for k, v in x.items() if k != "direction"} for x in rows], "located_by": located}
     said = [f"{r.label(x['part'])} 是定位的件，" + (f"缝 {x['gap_mm']:.2f}，不判大小" if x["gap_mm"] is not None else "顶在放入的方向上" if x["stops_along_the_way"] else "可是没挡着它，这条声明没起作用") for x in located]
     said += [f"罩在 {pkg.parts[x['part']].label} 上，周围 {x['gap_mm']:.2f}，没有适用的界限，不判" for x in around]
     said += [f"贴着 {'、'.join(dict.fromkeys(r.label(f) for _, f in rests))} 滑到位，贴着的那一面不算"] * bool(rests)
     said += [f"和 {r.label(f)} 是一对齿轮，齿和齿的空归齿轮那几条" for _, f in teeth]
+    said += [f"和 {r.label(x['part'])} 是一轴一孔、同轴套着，一边 {x['gap_mm']:.2f}，那是配合的松紧，这里不判" for x in fits]
     tail = "。" + "；".join(said) if said else ""
     if tight:
         x = tight[0]
         gap, m, f, t, angle = x["gap_mm"], x["of"], x["part"], x["remaining_mm"], x["direction"]
 
         def proof() -> Evidence:
-            both = r._side(m, shape_of[f, m], t, gap + 4 * SIDE_TOL, angle)
+            both = r._side(*shape_of[f, m], t, gap + 4 * SIDE_TOL, angle)
             at = geom.inside_point(max(both, key=lambda s: abs(s.volume))) if both else bd.Vector(*r.bodies[m].box[0])
             return Evidence([f], [], [measured("side_gap", f"{pkg.parts[m].label} 和 {pkg.parts[f].label} 之间，一边的空", gap)],
                             [design_limit(pkg, "passage_min", ">=", "side_gap")], [anchor(r.world(at), f"这一边只空 {gap:.2f} mm", f, "side_gap")])

@@ -161,6 +161,13 @@ def _no_pin(sess: Session, step: Step) -> str:
     return f"算不出每层插进去多深（{'；'.join(why)}）"
 
 
+def _too_thick(pkg: Package, L: dict) -> str:
+    """For a hole nothing goes into: by how much, and how much its fit may give way."""
+    fit = L["declared_fit"] if L["declared_fit"] in ("self_tap", "heat_set") else "tight"
+    return (f"{L['label']} Ø{L['diameter']:.2f} 太小，{'螺丝' if fit == 'self_tap' else '销'}比孔粗 {-L['clearance_mm'][1]:.2f} mm，{FIT_ZH[fit]}最多粗 {pkg.fit_rules[f'{fit}_max_interference']:.2f} mm，"
+            + ("拧不进" if fit == "self_tap" else "压不进"))
+
+
 def _layer_text(L: dict) -> str:
     if L["fit"] is None:
         return f"{L['label']}：没找到孔"
@@ -196,7 +203,7 @@ def _fits_item(sess, step, iid, title, deps, layers, why, pin) -> Item:
     wrong = [L for L in layers if not RANK[L["fit"]] <= RANK[L["declared_fit"]] <= RANK[L["fit_at_loosest"]]]
     if wrong:
         return failed(iid, sid, title, "fit_mismatch",
-                      "说明和模型的配合对不上：" + "、".join(f"{L['label']} 说明写 {FIT_ZH[L['declared_fit']]}，模型是 {FIT_ZH[L['fit']]}"
+                      "说明和模型的配合对不上：" + "、".join(_too_thick(sess.pkg, L) if L["fit_at_loosest"] == "clash" else f"{L['label']} 说明写 {FIT_ZH[L['declared_fit']]}，模型是 {FIT_ZH[L['fit']]}"
                                                   for L in wrong) + "。" + text, details, deps, [FIX_DESCRIPTION],
                       evidence=lambda: _clearances(sess, step, wrong, pin, [x for L in wrong for x in _bounds(sess.pkg, L)]))
     odd = [L["label"] for L in layers if not L["measured"]]
@@ -248,7 +255,7 @@ def _press_item(sess, step, iid, title, deps, layers, why, pin) -> Item:
                "press_force": "未查：没有试片压入数据，不猜力气"}
     clash = [L for L in tight if L["fit"] == "clash" and L["fit_at_loosest"] == "clash"]
     if clash:
-        return failed(iid, sid, title, "clash", f"{'、'.join(L['label'] for L in clash)} 过盈太大，压不进", details, deps, evidence=lambda: _clearances(
+        return failed(iid, sid, title, "clash", "；".join(_too_thick(sess.pkg, L) for L in clash), details, deps, evidence=lambda: _clearances(
                           sess, step, clash, pin, [rule_limit(
                               sess.pkg, f"{L['declared_fit'] if L['declared_fit'] in ('self_tap', 'heat_set') else 'tight'}_max_interference", ">=",
                               sess.pkg.holes[L["hole"]]) for L in clash]))
