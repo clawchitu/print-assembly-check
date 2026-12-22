@@ -34,16 +34,15 @@ export interface LoadSetupProps {
   onDone: () => void;
 }
 export function LoadSetup({ up, volts, choices, hand, motors, pointing, onVolts, onHand, onPoint, onDone }: LoadSetupProps) {
-  const odd = choices.filter((c) => c.lacks.length);
+  const now = choices.find((c) => c.volts === volts);
   return (
     <section className="card mv-setup" aria-label="重量和电压">
       <Line name="朝下">{up === 'said' ? <p>选好了。要换就点别的圈</p> : <Unsaid>{up ? '件转过方向，再点一次' : '在 3D 里点朝下那面的圈'}</Unsaid>}</Line>
       <Line name="电压">
         {choices.length ? <>
           <p className="small muted">电池快用完时几伏</p>
-          <p className="mv-volts">{choices.map((c) => <button key={c.volts} className="btn" disabled={c.lacks.length > 0} aria-pressed={volts === c.volts} onClick={() => onVolts(c.volts)}>{c.volts} V</button>)}</p>
-          {odd.map((c) => <p key={c.volts} className="small muted">{c.lacks.join('、')}没有 {c.volts} V 的数</p>)}
-          {volts !== null && !choices.some((c) => c.volts === volts && !c.lacks.length) && <Unsaid>写的是 {volts} V，舵机没有这个数</Unsaid>}
+          <p className="mv-volts">{choices.map((c) => <button key={c.volts} className="btn" aria-pressed={volts === c.volts} onClick={() => onVolts(c.volts)}>{c.volts} V</button>)}</p>
+          {now ? now.lacks.length > 0 && <Unsaid>{now.lacks.join('、')}没有 {volts} V 的数，它带的查不了</Unsaid> : volts !== null && <Unsaid>写的是 {volts} V，舵机没有这个数</Unsaid>}
         </> : <p className="small muted">{motors ? '装配包里这几款舵机没写堵转力矩，要写进去才能算' : '先给关节选舵机'}</p>}
       </Line>
       <Line name="手上拿">
@@ -85,7 +84,7 @@ export function Weights({ rows, motors, onSay }: { rows: Row[]; /** 有关节选
         <p className="small muted mv-note">称过最准。只说是什么料的，按 0 到实心之间算，常常说不准</p>
         {prints.length > 1 && <div className="mv-note"><Menu label={`这 ${prints.length} 种都是打印的`} value="" items={kinds.filter((k) => k.id !== 'steel' && k.id !== 'brass')} onPick={(id) => onSay(shas(prints), { of: id as Stuff })} /></div>}
         {list(big)}
-        {small.length > 0 && <div className="mv-note"><button className="link" aria-expanded={open} onClick={() => setOpen(!open)}>螺丝、销这类 {small.length} 种{left > 0 && `，${left} 种没说`} {open ? '︿' : '›'}</button>{metal.length > 1 && <button className="btn" onClick={() => onSay(shas(metal), { of: 'steel' })}>这 {metal.length} 种都是钢的</button>}</div>}
+        {small.length > 0 && <div className="mv-note"><button className="link" aria-expanded={open} onClick={() => setOpen(!open)}>螺丝、销 {small.length} 种{left > 0 && `，${left} 种没说`} {open ? '︿' : '›'}</button>{metal.length > 1 && <button className="btn" onClick={() => onSay(shas(metal), { of: 'steel' })}>这 {metal.length} 种都是钢的</button>}</div>}
         {open && list(small)}
       </>}
     </aside>

@@ -131,10 +131,11 @@
 .mv-ground .mv-pivot { pointer-events: auto; }
 .mv-volts { display: flex; flex-wrap: wrap; gap: 6px; }
 .mv-unsaid { display: flex; align-items: center; gap: 6px; }
-.mv-note { padding: 0 8px; }
+.mv-note { padding: 0 8px 0 16px; }
 .mv-joints .mv-weigh li { display: grid; gap: 4px; padding: 6px 8px; }
 .mv-weigh p { overflow-wrap: anywhere; }
 .mv-weigh .mv-num input { width: 56px; }
+.mv-weigh .mv-num { margin-left: auto; }
 .mv-joints .mv-weigh li > div { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 0; }
 .mv-pivot { position: absolute; left: 0; top: 0; width: 22px; height: 22px; border: 2px solid var(--accent); border-radius: 50%; background: color-mix(in srgb, var(--surface) 70%, transparent); cursor: pointer; }
 .mv-pivot::after { content: ''; position: absolute; inset: 6px; border-radius: 50%; background: var(--accent); }
