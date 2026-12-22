@@ -647,8 +647,10 @@ def _parse(root: Path, data: dict) -> Package:
     if data.get("units") != "mm":
         raise PackageError('assembly.json units must be "mm"')
     _known_keys(data, {"schema", "name", "units", "frame", "source", "parts", "standard_parts", "tools", "holes",
-                       "fit_rules", "steps", "notes"} | ({"plan", "version", "patterns", "rules", "gears", "stackups"} if new else set()), "assembly.json")
+                       "fit_rules", "steps", "notes"} | ({"plan", "version", "patterns", "rules", "gears", "stackups", "guessed"} if new else set()), "assembly.json")
     _check_version(data.get("version"))
+    if not isinstance(data.get("guessed", []), list) or not all(isinstance(g, str) for g in data.get("guessed", [])):
+        raise PackageError("guessed: expected a list of what was guessed")
     for i, s in enumerate(data.get("steps") or []):
         if isinstance(s, dict) and "id" in s:
             _check_id(s["id"], f"steps[{i}]")

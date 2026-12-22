@@ -33,6 +33,7 @@
 | `fit_rules` | 配合分类的界限（直径间隙，mm）：`tight_max_clearance` 默认 0.05、`slip_max_clearance` 默认 0.4；允许的过盈（直径，mm）：`tight_max_interference` 默认 0.1、`self_tap_max_interference` 默认 0.7、`heat_set_max_interference`（/2）默认 0.4，超过就算压不进 |
 | `rules`（/2） | 别的界限（mm）：`head_recess_extra` 螺丝头那里的空，直径比头至少大多少，默认 1.5；`tip_min_gap` 螺丝尖沿轴往前离别的件至少多少，默认 1.0；`passage_min` 放进去的路上每边至少空多少，默认 1.0 |
 | `steps[]` | 装配步骤，按顺序，见下。`id` 会用在图片文件名里，只能有字母、数字、`.`、`_`、`-`，最长 64 个；只差大小写算重复 |
+| `guessed[]`（/2，可以不写） | 哪些内容是程序猜的、没有人确认，一条一句。写了，一句话结论后面就写明有几处；要求由人确认过（`pac baseline accept`）以后不再写。不影响怎么判 |
 | `notes[]` | 给人看的备注，原样进报告 |
 
 ## 步骤

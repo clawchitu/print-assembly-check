@@ -20,7 +20,8 @@ RANK = {"clash": 0, "self_tap": 1, "thread": 1, "heat_set": 1, "tight": 2, "slip
 
 
 def _layers(sess: Session, step: Step) -> tuple[list[dict], str | None, Dim | None]:
-    """Fit of every hole the pin goes through: (layers, why it cannot be worked out, pin diameter)."""
+    """Fit of every hole the pin goes through: (layers, why it cannot be worked out, pin diameter).
+    Holes with a gap in the wall are left out: see `StepContext.gaps`."""
     pkg, ctx = sess.pkg, sess.ctx(step)
     pin = _pin_diameter(pkg, step)
     bad = _bad_parts(pkg, list(dict.fromkeys(h.part for h in ctx.through)))
@@ -36,6 +37,8 @@ def _layers(sess: Session, step: Step) -> tuple[list[dict], str | None, Dim | No
     out, screw = [], any(h.fit in ("thread", "self_tap") for h in ctx.through)
     for h in ctx.through:
         m = ctx.matches[h.id]
+        if m.gap:
+            continue
         if not m.found:
             out.append({"hole": h.id, "label": h.label, "part": h.part, "fit": None})
             continue

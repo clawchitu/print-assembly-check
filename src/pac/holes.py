@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 import build123d as bd
 
 from .evidence import Fault
-from .geom import Bore, bore_fill, bores, common_volume, cones, cylinder_z, wall_missing
+from .geom import Bore, bore_fill, bores, common_volume, cones, cylinder_z, open_bores, wall_missing
 
 POSITION_TOL = 0.05   # mm: bore axis must be this close to the declared axis to count as "the" hole
 DIAMETER_TOL = 0.01   # mm: declared vs. modelled diameter
@@ -44,11 +44,12 @@ class HoleMatch:
     entry_chamfer: float = 0.0           # radial size of a conical entry at the top (insertion side), 0 = none
     mouth: float | None = None           # height where the opening ends: z1, or the wide end of the cone above it
     faults: list[Fault] = field(default_factory=list)
+    gap: str | None = None               # there is a hole, but not all the way round: nothing that takes it as round can be said
     drawn: bool = True                   # False: not in the model, everything here is as the description says
 
     @property
     def problems(self) -> list[str]:
-        return [f.text for f in self.faults]
+        return [f.text for f in self.faults] + ([self.gap] if self.gap else [])
 
     @property
     def ok(self) -> bool:
@@ -79,6 +80,14 @@ def match(hole_id: str, part_local: bd.Shape, decl_xy: tuple[float, float], decl
     near = [b for b in allb if b.parallel and _overlap(b.z0, b.z1, z_lo, z_hi) >= min(0.1, 0.3 * length)]
     coax = [b for b in near if math.hypot(b.x - decl_xy[0], b.y - decl_xy[1]) <= POSITION_TOL]
     m = HoleMatch(hole_id, False)
+    unlike = False          # a free-form wall: its chamfers are none for us either
+    if not coax:
+        coax = [b for b in open_bores(part_local, math.hypot(*decl_xy) + POSITION_TOL)
+                if b.offset_from(decl_xy) <= POSITION_TOL and _overlap(b.z0, b.z1, z_lo, z_hi) >= min(0.1, 0.3 * length)]
+        if coax:
+            b = min(coax, key=lambda b: abs(b.diameter - decl_d))
+            unlike = b.free
+            m.gap = f"这个孔有缺口，没法按整圆判（{b.why}）" if b.degrees < 359.5 else f"这个孔没法按整圆判（{b.why}）"
     if not coax:
         off = [b for b in near if math.hypot(b.x - decl_xy[0], b.y - decl_xy[1]) <= SEARCH_RADIUS]
         tilted = [b for b in allb if not b.parallel and b.offset_from(decl_xy) <= SEARCH_RADIUS and
@@ -111,7 +120,15 @@ def match(hole_id: str, part_local: bd.Shape, decl_xy: tuple[float, float], decl
     m.mouth = top
     _, bottom = _chamfer(part_local, x, y, d / 2, z0, -1)
     # a declared end may sit on the part's face, i.e. at the far end of a chamfer
-    if bottom > z_lo + POSITION_TOL or top < z_hi - POSITION_TOL:
+    short = bottom > z_lo + POSITION_TOL or top < z_hi - POSITION_TOL
+    if short and (rest := [b for b in open_bores(part_local, m.offset + POSITION_TOL) if abs(b.diameter - d) <= 1e-4 and b.offset_from((x, y)) <= 1e-4
+                           and _overlap(b.z0, b.z1, z_lo, z_hi) > 0]):       # it goes on, only not all the way round
+        lo = min(bottom, _chamfer(part_local, x, y, d / 2, min(b.z0 for b in rest), -1)[1])
+        hi = max(top, _chamfer(part_local, x, y, d / 2, max(b.z1 for b in rest), +1)[1])
+        short = lo > z_lo + POSITION_TOL or hi < z_hi - POSITION_TOL
+        m.gap = m.gap or f"这个孔有缺口，没法按整圆判（有一段{min(rest, key=lambda b: b.degrees).why}）"
+        unlike = unlike or any(b.free for b in rest)
+    if short and not unlike:
         m.faults.append(Fault(f"孔只到 z {z0:.2f}–{z1:.2f}，说明写 {z_lo:.2f}–{z_hi:.2f}", "too_short", "比说明写的短",
                               max(bottom - z_lo, z_hi - top), "holes.POSITION_TOL",
                               z=(z_lo + bottom) / 2 if bottom - z_lo >= z_hi - top else (top + z_hi) / 2))
@@ -127,10 +144,9 @@ def match(hole_id: str, part_local: bd.Shape, decl_xy: tuple[float, float], decl
     m.is_open = fill == 0.0
     if not m.is_open:
         m.faults.append(Fault("孔里有料（被封住或有薄膜）", "filled", "孔里的料", fill, "geom.VOLUME_EPS", "mm³", z=at))
-    gone = _wall_gap(part_local, d / 2, x, y, (z0, z1), (max(z0, z_lo), min(z1, z_hi)))
+    gone = None if m.gap else _wall_gap(part_local, d / 2, x, y, (z0, z1), (max(z0, z_lo), min(z1, z_hi)))
     if gone:
-        text, share, limit = gone
-        m.faults.append(Fault(f"孔壁不完整，{text}（开了槽、一边被切掉，或孔口在斜面上）", "wall_missing", "孔壁缺", share * 100, limit, "%"))
+        m.gap = f"这个孔有缺口，没法按整圆判：孔壁不完整，{gone}（开了槽、一边被切掉，或孔口在斜面上）"
     return m
 
 
@@ -150,17 +166,17 @@ def as_described(hole_id: str, part_local: bd.Shape, xy: tuple[float, float], z:
 
 
 def _wall_gap(part_local: bd.Shape, r: float, x: float, y: float, found: tuple[float, float],
-              declared: tuple[float, float]) -> tuple[str, float, str] | None:
-    """Where the wall is too incomplete to count as a hole (in words, the share, the limit it breaks), or None.
+              declared: tuple[float, float]) -> str | None:
+    """Where the wall is too incomplete to count as a hole (in words), or None.
 
     Judged over the declared span, over the whole wall that was found (later checks take the pin's
     grip from it), and over the worst 1 mm anywhere in it."""
     whole, worst = wall_missing(part_local, r, *found, x, y, WALL_SLICE)
     share = max(whole, wall_missing(part_local, r, *declared, x, y)[0]) if whole > 0 else 0.0
     if share > WALL_MISSING_MAX:
-        return f"缺 {share:.0%}", share, "holes.WALL_MISSING_MAX"
+        return f"缺 {share:.0%}"
     if worst > WALL_SLICE_MAX:
-        return f"最差的 {WALL_SLICE:g} mm 缺 {worst:.0%}", worst, "holes.WALL_SLICE_MAX"
+        return f"最差的 {WALL_SLICE:g} mm 缺 {worst:.0%}"
     return None
 
 

@@ -12,7 +12,7 @@ import itertools
 import math
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterator
+from typing import Callable, Iterator
 
 import build123d as bd
 import numpy as np
@@ -21,8 +21,9 @@ from OCP.BRep import BRep_Tool
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
 from OCP.BRepMesh import BRepMesh_IncrementalMesh
 from OCP.BRepTools import BRepTools
-from OCP.GeomAbs import GeomAbs_Cone, GeomAbs_Cylinder, GeomAbs_Plane
-from OCP.gp import gp_Trsf, gp_Vec
+from OCP.GeomAbs import GeomAbs_Cone, GeomAbs_Cylinder, GeomAbs_Plane, GeomAbs_Sphere, GeomAbs_Torus
+from OCP.gp import gp_Cylinder, gp_Trsf, gp_Vec
+from OCP.ShapeAnalysis import ShapeAnalysis_CanonicalRecognition
 from OCP.TopAbs import TopAbs_REVERSED
 from OCP.TopLoc import TopLoc_Location
 from OCP.TopoDS import TopoDS_Shape
@@ -38,6 +39,9 @@ PAIRS = 3e8         # at most so many pairs of triangles next to each other are 
 TOUCHING = 1.2e7    # ... so many of them whose boxes touch, ...
 LINES = 1e9         # ... so many lines times triangles that may be in their way, ...
 CROWD = 1e6         # ... and so many that touch 64 of them at a time, and places beside crossings
+HALF = math.pi - 1e-3   # an arc has to go half way round to pass for a hole; less holds nothing and is most often a rounded edge
+FREE_TOL = 1e-3         # mm: a free-form face this close to a cylinder or a plane is taken for one, with a doubt
+RIM = 48                # places along an edge of a free-form wall, to see how far round it goes
 GAP_BIN = 0.1       # mm: resolution at which gaps in a hole wall are added up
 
 
@@ -439,6 +443,19 @@ def _all_round(arcs: list[tuple[float, float]]) -> bool:
     return reach >= 2 * math.pi - 1e-4
 
 
+def _covered(arcs: list[tuple[float, float]]) -> float:
+    """How much of the circle arcs (middle, width) cover together. Overlapping arcs count once."""
+    spans = []
+    for a, w in arcs:
+        lo = (a - w / 2) % (2 * math.pi)
+        spans += [(lo, min(lo + w, 2 * math.pi)), (0.0, lo + w - 2 * math.pi)]
+    total = reach = 0.0
+    for lo, hi in sorted(spans):
+        total += max(0.0, hi - max(lo, reach))
+        reach = max(reach, hi)
+    return total
+
+
 def _join_arcs(arcs: list[tuple[Bore, float, float]]) -> list[Bore]:
     """Arcs on one cylinder that together go all the way round, over the heights where they do."""
     groups: list[list[tuple[Bore, float, float]]] = []
@@ -469,6 +486,79 @@ def _join_arcs(arcs: list[tuple[Bore, float, float]]) -> list[Bore]:
 def bores(part: bd.Shape) -> list[Bore]:
     """Hole walls."""
     return _cylinders(part, inward=True)
+
+
+@dataclass
+class OpenBore(Bore):
+    """A round wall that faces inwards and is no full circle, or no cylinder in the file but as good as one."""
+    degrees: float = 360.0
+    free: bool = False          # some of it is a free-form face
+
+    @property
+    def why(self) -> str:
+        return f"只有 {self.degrees:.0f}°" if self.degrees < 359.5 else "文件里不是圆柱面，是自由曲面"
+
+
+def turned(face: bd.Face, angle: Callable[[bd.Vector], float]) -> float:
+    """How much of the circle round an axis the edges of a face go over; `angle` is that of a place, seen along the axis."""
+    arcs = []
+    for e in face.edges():
+        a = [angle(e.position_at(k / RIM)) for k in range(RIM + 1)]
+        for p, q in zip(a, a[1:]):
+            step = math.remainder(q - p, 2 * math.pi)
+            arcs.append((p + step / 2, abs(step)))
+    return _covered(arcs)
+
+
+def open_bores(part: bd.Shape, reach: float) -> list[OpenBore]:
+    """Hole walls along local Z that `bores` leaves out: slotted ones, and those drawn as a free-form face. Only what covers
+    at least HALF of the circle, with its axis no further than `reach` from local Z."""
+    groups: list[list[tuple[Bore, float, float, bool]]] = []
+    for face in part.faces():
+        surface = BRepAdaptor_Surface(face.wrapped, True)
+        kind = surface.GetType()
+        if kind in (GeomAbs_Plane, GeomAbs_Cone, GeomAbs_Sphere, GeomAbs_Torus):
+            continue
+        free, bb = kind != GeomAbs_Cylinder, face.bounding_box()
+        near = reach + 2 * max(bb.size.X, bb.size.Y)
+        if free and (max(bb.min.X, bb.min.Y) > near or min(bb.max.X, bb.max.Y) < -near):
+            continue                    # recognising takes long; an arc this far from its axis for its size is a sliver
+        cyl = gp_Cylinder() if free else surface.Cylinder()
+        if free and not ShapeAnalysis_CanonicalRecognition(face.wrapped).IsCylinder(FREE_TOL, cyl):
+            continue
+        p, d = cyl.Axis().Location(), cyl.Axis().Direction()
+        if abs(abs(d.Z()) - 1) > (1e-4 if free else 1e-6):          # what was recognised is not that exact
+            continue
+        t = ((bb.min.Z + bb.max.Z) / 2 - p.Z()) / d.Z()
+        b = Bore(p.X() + t * d.X(), p.Y() + t * d.Y(), 2 * cyl.Radius(), bb.min.Z, bb.max.Z, True)
+        at, n = face.position_at(0.5, 0.5), face.normal_at(0.5, 0.5)
+        x, y = at.X - b.x, at.Y - b.y
+        if b.offset > reach or b.z1 - b.z0 < 1e-6 or n.X * x + n.Y * y >= 0:
+            continue
+        width = turned(face, lambda q: math.atan2(q.Y - b.y, q.X - b.x)) if free else surface.LastUParameter() - surface.FirstUParameter()
+        tol = 2 * FREE_TOL if free else 1e-4
+        for g in groups:
+            o = g[0][0]
+            if math.hypot(b.x - o.x, b.y - o.y) < tol and abs(b.diameter - o.diameter) < tol:
+                g.append((b, math.atan2(y, x), width, free))
+                break
+        else:
+            groups.append([(b, math.atan2(y, x), width, free)])
+    out = []
+    for g in groups:
+        zs, run, o = sorted({round(z, 6) for b, *_ in g for z in (b.z0, b.z1)}), None, g[0][0]
+        for z0, z1 in zip(zs, zs[1:]):
+            here = [(a, w, free) for b, a, w, free in g if b.z0 < (z0 + z1) / 2 < b.z1]
+            whole = _all_round([(a, w) for a, w, free in here if not free])         # `bores` has that
+            wide = _covered([(a, w) for a, w, _ in here])
+            if whole or wide < HALF:
+                run = None
+            elif run:
+                run.z1, run.degrees, run.free = z1, min(run.degrees, math.degrees(wide)), run.free or any(f for *_, f in here)
+            else:
+                run = OpenBore(o.x, o.y, o.diameter, z0, z1, True, math.degrees(wide), any(f for *_, f in here))
+                out.append(run)
+    return out
 
 
 def shafts(part: bd.Shape) -> list[Bore]:

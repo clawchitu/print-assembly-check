@@ -33,11 +33,25 @@ def check_insert(sess: Session, step: Step) -> list[Item]:
     tool = [f"tools.{step.raw.get('removal_tool')}"]
     layers: dict[str, Any] = {}
 
+    def but_for_gaps(item: Item) -> Item:
+        """An item that was worked out as if the holes with a gap in the wall were fine: what is wrong stays wrong, nothing is passed."""
+        if not ctx.gaps:
+            return item
+        if item.status == FAIL:
+            item.unknowns.append(ctx.gaps)
+            return item
+        return Item(item.id, item.step, item.title, UNCHECKED, f"未查：{ctx.gaps}。除了这个：{item.summary.removeprefix('未查：')}",
+                    {k: v for k, v in item.details.items() if k != "reason"}, item.depends_on)
+
     def with_layers(fn):
         def run(iid, title, deps):
             if not layers:
                 layers["v"] = _layers(sess, step)
-            return fn(sess, step, iid, title, deps, *layers["v"])
+            rows, why, pin = layers["v"]
+            if not why and not rows:
+                return unchecked(iid, sid, title, ctx.gaps, deps)
+            item = fn(sess, step, iid, title, deps, rows, why, pin)
+            return item if why else but_for_gaps(item)
         return run
 
     def path(iid, title, deps):
@@ -56,7 +70,7 @@ def check_insert(sess: Session, step: Step) -> list[Item]:
         ("press", "压不压得动：一根销几处紧配合", list(dict.fromkeys(fit_deps + everything)), with_layers(_press_item)),
         ("entry", "找孔：每层入口容许偏多少、实际会偏多少（含导向）", list(dict.fromkeys(hole_parts + dims + everything)), with_layers(_entry_item)),
         ("removal", "反向顶出：刚装完这一步时能不能把销顶出来", everything + tool,
-         lambda *a: _removal_item(pkg, ctx, step, *a)),
+         lambda *a: but_for_gaps(_removal_item(pkg, ctx, step, *a))),
     ):
         iid = f"{sid}.{key}"
         items.append(guarded(iid, sid, title, deps, lambda: fn(iid, title, deps)))
@@ -123,13 +137,14 @@ def _holes_item(pkg: Package, ctx: StepContext, hole_parts: list[str], iid: str,
         rows.append({"hole": h.id, "label": h.label, "found": m.found, "diameter": None if m.diameter is None else round(m.diameter, 3),
                      "z": [None if z is None else round(z, 3) for z in (m.z0, m.z1)], "offset_mm": None if m.offset is None else round(m.offset, 3),
                      "open": m.is_open, "entry_chamfer_mm": round(m.entry_chamfer, 3), "problems": m.problems})
-    vague = holes_in(pkg, ctx.through)
-    if vague:
+    if vague := holes_in(pkg, ctx.through):
         return Item(iid, sid, title, UNCHECKED, f"未查：{vague}", {"holes": rows}, deps)
-    probs = [f"{r['label']}（{r['hole']}）{'；'.join(r['problems'])}" for r in rows if r["problems"]]
+    probs = [f"{h.label}（{h.id}）{'；'.join(f.text for f in m.faults)}" for h in ctx.through if (m := ctx.matches[h.id]).faults]
     if probs:
         return failed(iid, sid, title, "hole_mismatch", "；".join(probs), {"holes": rows}, deps, [FIX_DESCRIPTION],
                       evidence=lambda: of_faults([(f, h) for h in ctx.through for f in ctx.matches[h.id].faults], ctx.fault_point))
+    if ctx.gaps:
+        return Item(iid, sid, title, UNCHECKED, f"未查：{ctx.gaps}", {"holes": rows}, deps)
     said = [h for h in ctx.through if not ctx.matches[h.id].drawn]
     if said:
         return Item(iid, sid, title, UNCHECKED, f"未查：{'、'.join(h.label for h in said)} 模型里没画，位置和深度按说明，没有东西可对", {"holes": rows}, deps)

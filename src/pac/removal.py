@@ -56,7 +56,7 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
     r_tool = tool_d.hi / 2
     hole_parts = {h.part for h in ctx.through} | {u["part"] for u in ctx.undeclared if not u.get("maybe")}
     # the tool follows the pin through every bore, so it has to be thinner than the narrowest
-    room = [(h.label, _hole_range(h, ctx.matches[h.id])) for h in ctx.through if ctx.matches[h.id].found]
+    room = [(h.label, _hole_range(h, ctx.matches[h.id])) for h in ctx.through if ctx.matches[h.id].found and not ctx.matches[h.id].gap]
     if any(hi - tool_d.lo <= 0 for _, (_, hi) in room):
         thick = "、".join(n for n, (_, hi) in room if hi - tool_d.lo <= 0)
         return failed(iid, sid, title, "tool_too_thick", f"顶不出来：{tool_label} 比 {thick} 的孔粗，伸不进去", {"tool": tool_label}, deps,
@@ -236,7 +236,7 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
 
 
 def _narrow(ctx: StepContext, tool_d: Dim, tool_key: str, tool: str) -> Evidence:
-    rows = [(h, _hole_range(h, ctx.matches[h.id])) for h in ctx.through if ctx.matches[h.id].found]
+    rows = [(h, _hole_range(h, ctx.matches[h.id])) for h in ctx.through if ctx.matches[h.id].found and not ctx.matches[h.id].gap]
     rows = [(h, lo, hi) for h, (lo, hi) in rows if hi - tool_d.lo <= 0]
     return Evidence([], [h.id for h, *_ in rows],
                     [span(f"hole_diameter.{h.id}", f"{h.label} 孔径", lo, hi, h.diameter.source if h.diameter.range else "geometry", f"holes.{h.id}")
