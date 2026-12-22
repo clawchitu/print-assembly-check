@@ -270,7 +270,7 @@ class StepContext:
         for n in self.installed:
             if not self.pkg.parts[n].usable:
                 continue
-            known = [m for h, m in self.matches.items() if self.pkg.holes[h].part == n and m.there]
+            known = [m for h, m in self.matches.items() if self.pkg.holes[h].part == n and m.found]
             near = r_pin + 0.5 + (MODEL_SLACK if self.pkg.parts[n].model == "schematic" else 0.0)
             whole = geom.bores(self.local(n))
             for b in whole + geom.open_bores(self.local(n), SEARCH_RADIUS):
@@ -326,7 +326,7 @@ class StepContext:
         """(z0, z1, diameter) of the round bores of a part around the pin axis, declared or not."""
         if name not in self._known:
             spans = [(b.z0, b.z1, b.diameter) for b in geom.bores(self.local(name)) if b.parallel and b.offset <= SEARCH_RADIUS]
-            spans += [(m.z0, m.z1, m.diameter) for h, m in self.matches.items() if m.there and self.pkg.holes[h].part == name]
+            spans += [(m.z0, m.z1, m.diameter) for h, m in self.matches.items() if m.found and self.pkg.holes[h].part == name]
             self._known[name] = spans
         return self._known[name]
 
@@ -380,7 +380,7 @@ class StepContext:
             shape = self.local(name)
             for h in self.through:
                 m = self.matches.get(h.id)
-                if h.part != name or m is None or not m.there:
+                if h.part != name or m is None or not m.found:
                     continue
                 give = _max_interference(h.fit, self.pkg.fit_rules) / 2
                 if h.fit == "thread":               # the screw is drawn at its full size, the thread as a hole

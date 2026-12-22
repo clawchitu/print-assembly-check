@@ -121,7 +121,7 @@ def _draw(pkg: Package, s: Step, path: Path, missing: list[str]) -> None:
         for h in layers:
             (_, _), zz = ctx.hole_local(h)
             m = ctx.matches.get(h.id)
-            fit = FIT_ZH.get(h.fit, h.fit) if m and m.found else "有缺口" if m and m.gap else "没找到" if m else "没查"
+            fit = FIT_ZH.get(h.fit, h.fit) if m and m.found else "没找到" if m else "没查"
             ax.annotate(f"{_text(h.label)} Φ{h.diameter.value:g} {fit}", xy=(w * 0.98, (zz[0] + zz[1]) / 2), ha="right",
                         va="center", fontsize=8, color="#222")
             if m and m.found and m.offset and m.offset > 0.05:

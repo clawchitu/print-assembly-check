@@ -55,11 +55,6 @@ class HoleMatch:
     def ok(self) -> bool:
         return self.found and not self.problems
 
-    @property
-    def there(self) -> bool:
-        """Found, or some of it."""
-        return self.found or self.gap is not None
-
 
 def _merge(segs: list[Bore]) -> tuple[float, float, float, float, float]:
     """Merge coaxial faces of one bore (a hole wall can be split into several faces)."""
@@ -85,16 +80,14 @@ def match(hole_id: str, part_local: bd.Shape, decl_xy: tuple[float, float], decl
     near = [b for b in allb if b.parallel and _overlap(b.z0, b.z1, z_lo, z_hi) >= min(0.1, 0.3 * length)]
     coax = [b for b in near if math.hypot(b.x - decl_xy[0], b.y - decl_xy[1]) <= POSITION_TOL]
     m = HoleMatch(hole_id, False)
-    if not coax and (part := [b for b in open_bores(part_local, math.hypot(*decl_xy) + POSITION_TOL)
-                              if b.offset_from(decl_xy) <= POSITION_TOL and _overlap(b.z0, b.z1, z_lo, z_hi) >= min(0.1, 0.3 * length)]):
-        part.sort(key=lambda b: abs(b.diameter - decl_d))
-        b = part[0]
-        m.x, m.y, m.diameter, m.z0, m.z1 = _merge([q for q in part if abs(q.diameter - b.diameter) <= 1e-6])
-        m.offset, m.mouth = math.hypot(m.x, m.y), m.z1
-        m.gap = f"这个孔有缺口，没法按整圆判（{b.why}）" if b.degrees < 359.5 else f"这个孔没法按整圆判（{b.why}）"
-        if abs(b.diameter - decl_d) > DIAMETER_TOL:
-            m.gap += f"；说明写 Ø{decl_d:g}，模型里画的是 {b.diameter:.2f}"
-        return m
+    unlike = False          # a free-form wall: its chamfers are none for us either
+    if not coax:
+        coax = [b for b in open_bores(part_local, math.hypot(*decl_xy) + POSITION_TOL)
+                if b.offset_from(decl_xy) <= POSITION_TOL and _overlap(b.z0, b.z1, z_lo, z_hi) >= min(0.1, 0.3 * length)]
+        if coax:
+            b = min(coax, key=lambda b: abs(b.diameter - decl_d))
+            unlike = b.free
+            m.gap = f"这个孔有缺口，没法按整圆判（{b.why}）" if b.degrees < 359.5 else f"这个孔没法按整圆判（{b.why}）"
     if not coax:
         off = [b for b in near if math.hypot(b.x - decl_xy[0], b.y - decl_xy[1]) <= SEARCH_RADIUS]
         tilted = [b for b in allb if not b.parallel and b.offset_from(decl_xy) <= SEARCH_RADIUS and
@@ -132,8 +125,9 @@ def match(hole_id: str, part_local: bd.Shape, decl_xy: tuple[float, float], decl
                            and _overlap(b.z0, b.z1, z_lo, z_hi) > 0]):       # it goes on, only not all the way round
         lo, hi = min(bottom, *(b.z0 for b in rest)), max(top, *(b.z1 for b in rest))
         short = lo > z_lo + POSITION_TOL or hi < z_hi - POSITION_TOL
-        m.gap = f"这个孔有缺口，没法按整圆判（有一段{min(rest, key=lambda b: b.degrees).why}）"
-    if short:
+        m.gap = m.gap or f"这个孔有缺口，没法按整圆判（有一段{min(rest, key=lambda b: b.degrees).why}）"
+        unlike = unlike or any(b.free for b in rest)
+    if short and not unlike:
         m.faults.append(Fault(f"孔只到 z {z0:.2f}–{z1:.2f}，说明写 {z_lo:.2f}–{z_hi:.2f}", "too_short", "比说明写的短",
                               max(bottom - z_lo, z_hi - top), "holes.POSITION_TOL",
                               z=(z_lo + bottom) / 2 if bottom - z_lo >= z_hi - top else (top + z_hi) / 2))
@@ -150,7 +144,7 @@ def match(hole_id: str, part_local: bd.Shape, decl_xy: tuple[float, float], decl
     if not m.is_open:
         m.faults.append(Fault("孔里有料（被封住或有薄膜）", "filled", "孔里的料", fill, "geom.VOLUME_EPS", "mm³", z=at))
     gone = _wall_gap(part_local, d / 2, x, y, (z0, z1), (max(z0, z_lo), min(z1, z_hi)))
-    if gone:
+    if gone and not m.gap:
         m.gap = f"这个孔有缺口，没法按整圆判：孔壁不完整，{gone}（开了槽、一边被切掉，或孔口在斜面上）"
     return m
 

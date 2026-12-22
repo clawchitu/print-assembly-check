@@ -491,6 +491,7 @@ def bores(part: bd.Shape) -> list[Bore]:
 class OpenBore(Bore):
     """A round wall that faces inwards and is no full circle, or no cylinder in the file but as good as one."""
     degrees: float = 360.0
+    free: bool = False          # some of it is a free-form face
 
     @property
     def why(self) -> str:
@@ -541,9 +542,9 @@ def open_bores(part: bd.Shape, reach: float) -> list[OpenBore]:
             if whole or wide < HALF:
                 run = None
             elif run:
-                run.z1, run.degrees = z1, min(run.degrees, math.degrees(wide))
+                run.z1, run.degrees, run.free = z1, min(run.degrees, math.degrees(wide)), run.free or any(f for *_, f in here)
             else:
-                run = OpenBore(o.x, o.y, o.diameter, z0, z1, True, math.degrees(wide))
+                run = OpenBore(o.x, o.y, o.diameter, z0, z1, True, math.degrees(wide), any(f for *_, f in here))
                 out.append(run)
     return out
 
