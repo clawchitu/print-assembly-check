@@ -2,11 +2,12 @@
 import { type PointerEvent, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { Label, Role, ScenePart } from '../model/scene';
 import type { Pose, Vec3 } from '../model/types';
-import { meshUrl } from '../pages/source';
-import { type PartGeometry, loadPart } from '../three/loader';
-import { type Insets, Viewer } from '../three/viewer';
+import { loadMesh } from '../assemble/useParts';
+import type { PartGeometry } from '../three/loader';
+import { type Insets, type View, Viewer } from '../three/viewer';
 import { LabelLayer } from '../ui/LabelLayer';
 import { NoStage } from '../ui/NoStage';
+import { VIEW_KEY, keep, keptNow } from '../ui/useKept';
 import '../ui/viewer.css';
 import { add, cross, flat, placed, turned, unit } from '../assemble/pose';
 import { type Joint, nameOf } from './motion';
@@ -17,14 +18,23 @@ const VIEW = { az: -24, el: 14 };
 const ARC_PX = 90;
 const FINISH: Record<string, ScenePart['finish']> = { standard: 'steel', bought: 'bought' };
 
+/** 能当转轴的一处孔或轴，at 在它正中 */
+export interface Pivot { instance: string; feature: string; at: Vec3; name: string }
+
 export interface MoveStageProps {
   data: Bundle;
   at: (part: string) => Pose;
   role: (part: string) => Role;
+  /** 描虚线的 */
+  asking?: string[];
   /** 正在拧的关节，它装在的那一节在哪、现在几度 */
   joint: { j: Joint; base: Pose; now: number; limits: [number | null, number | null] } | null;
   onTurn: (angle: number) => void;
   onPick: (part: string | null) => void;
+  /** 正在挑转轴：指着哪个件，就把它的孔和轴标出来 */
+  pivots?: { list: Pivot[]; onHover: (part: string) => void; onChoose: (p: Pivot) => void; /** 清单里正指着的那一处 */ lit: string | null };
+  /** 去拼装页再回来，镜头不变 */
+  keep?: boolean;
   /** 要看清的几个件和那一点；空的就是看全部 */
   look: { key: string; parts: string[]; at?: Vec3; poses?: ((part: string) => Pose)[] };
   labels: Label[];
@@ -38,6 +48,7 @@ export function MoveStage(p: MoveStageProps) {
   const [bad, setBad] = useState(false);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const now = useRef(p);
+  const flown = useRef(false);
   now.current = p;
   const { data, at, role, look, insets } = p;
 
@@ -56,6 +67,7 @@ export function MoveStage(p: MoveStageProps) {
     return () => {
       off();
       setViewer(null);
+      if (now.current.keep && flown.current) keep(VIEW_KEY, v.view);
       v.dispose();
     };
   }, []);
@@ -63,30 +75,35 @@ export function MoveStage(p: MoveStageProps) {
   useEffect(() => {
     let on = true;
     const files = [...new Set(Object.values(data.parts).map((q) => q.mesh))];
-    Promise.all(files.map(async (f) => [f, await loadPart(meshUrl(f))] as const)).then((all) => on && setGeometry(new Map(all)), () => on && setBad(true));
+    Promise.all(files.map(async (f) => [f, await loadMesh(f)] as const)).then((all) => on && setGeometry(new Map(all)), () => on && setBad(true));
     return () => {
       on = false;
     };
-  }, [data]);
+  }, [data.parts]);
 
-  const names = useMemo(() => Object.keys(data.parts), [data]);
+  const names = useMemo(() => Object.keys(data.parts), [data.parts]);
   const roles = names.map(role).join();
+  const asking = p.asking?.join() ?? '';
   useEffect(() => {
     if (!viewer || !geometry) return;
-    viewer.setParts(names.map((name) => {
+    viewer.setParts(names.filter((name) => geometry.has(data.parts[name].mesh)).map((name) => {
       const { label, kind, mesh } = data.parts[name];
-      const part: ScenePart = { name, label, mesh, closed: true, finish: FINISH[kind ?? ''] ?? 'printed', role: now.current.role(name), about: false, offset: [0, 0, 0], pose: now.current.at(name), from: null, isNew: false, explode: [0, 0, 0] };
+      const part: ScenePart = { name, label, mesh, closed: true, finish: FINISH[kind ?? ''] ?? 'printed', role: now.current.role(name), about: !!now.current.asking?.includes(name), offset: [0, 0, 0], pose: now.current.at(name), from: null, isNew: false, explode: [0, 0, 0] };
       return { part, g: geometry.get(mesh)! };
     }));
-  }, [viewer, geometry, names, roles, data]);
+  }, [viewer, geometry, names, roles, asking, data.parts]);
   useLayoutEffect(() => {
     if (viewer && geometry) viewer.setPoses(at);
   }, [viewer, geometry, at]);
 
   // 镜头：头一次看全部；点开碰上的那一刻，转到那几个件
-  const flown = useRef(false);
   useEffect(() => {
     if (!viewer || !geometry) return;
+    const was = now.current.keep && !flown.current ? keptNow<View>(VIEW_KEY) : undefined;
+    if (was) {
+      flown.current = true;
+      return viewer.flyTo(was, 0);
+    }
     const { parts, at: spot, poses } = now.current.look;
     const to = viewer.fitView(VIEW.az, VIEW.el, parts.length ? { only: parts, padding: 0.8 } : { padding: 0.04, poses });
     if (spot) Object.assign(to, best(viewer, spot, to));
@@ -103,10 +120,19 @@ export function MoveStage(p: MoveStageProps) {
     <div className="viewer">
       <div
         className="viewer-host" ref={host} hidden={bad}
+        onPointerMove={(e) => {
+          if (!viewer || !p.pivots || e.buttons) return;
+          const on = viewer.pick(...local(e))?.name;
+          if (on) p.pivots.onHover(on);
+        }}
         onPointerDown={(e) => { tap.current = { x: e.clientX, y: e.clientY }; }}
         onPointerUp={(e) => { if (viewer && tap.current && Math.hypot(e.clientX - tap.current.x, e.clientY - tap.current.y) < 4) p.onPick(viewer.pick(...local(e))?.name ?? null); }}
       />
       {viewer && geometry && !bad && p.joint && <Arc viewer={viewer} {...p.joint} onTurn={p.onTurn} local={local} />}
+      {viewer && geometry && !bad && p.pivots && p.pivots.list.map((q) => {
+        const { x, y } = viewer.project(q.at);
+        return <button key={`${q.instance}/${q.feature}`} className={p.pivots!.lit === q.feature ? 'mv-pivot lit' : 'mv-pivot'} title={q.name} aria-label={`在这里转：${q.name}`} style={{ transform: `translate(${x - 11}px, ${y - 11}px)` }} onClick={() => p.pivots!.onChoose(q)} />;
+      })}
       {viewer && geometry && !bad && p.labels.length > 0 && <LabelLayer viewer={viewer} labels={p.labels} />}
       {bad && <NoStage insets={insets} label="会动的零件" />}
       {!geometry && !bad && <div className="viewer-note" style={insets}><p className="muted" role="status">正在取模型…</p></div>}

@@ -27,6 +27,7 @@ import type { Vec3 } from '../model/types';
 import type { PartGeometry } from '../three/loader';
 import { openEdges } from '../three/loader';
 import { StatusMark } from '../ui/StatusMark';
+import { PageSwitch } from '../ui/PageSwitch';
 import { keptNow, useKept } from '../ui/useKept';
 import { Switch } from '../ui/Switch';
 import { Icon } from '../ui/icons';
@@ -371,7 +372,8 @@ function Bench({ list, all: every, up, over, wants }: { list: BenchPart[]; all: 
         <div>
           <button className="icon-btn" aria-label="回入口" onClick={() => go(homePath())}><Icon name="back" size={20} /></button>
           <p className="muted">{samples ? `样例零件${up ? '' : '，结果是事先查好的'}` : '自己的零件'}</p>
-          {samples && !up && <a className="btn as-move" href={movePath()} target="_blank" rel="noreferrer">看手臂动起来</a>}
+          {samples && !up && <button className="btn as-move" onClick={() => go(movePath())}>看手臂动起来</button>}
+          {up && <PageSwitch on="assemble" />}
         </div>
         <h1 className="as-state">{steps.length ? <>{stateText(all)}{doubts && <span className="small muted"> · {doubts}</span>}</> : '还没拼。拖一个零件到台上，拼一步查一步'}</h1>
         {counts.length > 1 && (

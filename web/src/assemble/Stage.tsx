@@ -3,8 +3,9 @@ import { AZ, EL, cutNormal } from '../model/cut';
 import type { ScenePart } from '../model/scene';
 import type { Vec3 } from '../model/types';
 import type { PartGeometry } from '../three/loader';
-import { type Insets, Viewer, basis } from '../three/viewer';
+import { type Insets, type View, Viewer, basis } from '../three/viewer';
 import { NoStage } from '../ui/NoStage';
+import { VIEW_KEY, keep, keptNow } from '../ui/useKept';
 import { Overlay } from './Overlay';
 import type { Align, Spot } from './align';
 import { isRound } from './features';
@@ -61,6 +62,7 @@ export function Stage(p: StageProps) {
   const [settled, settle] = useReducer((n: number) => n + 1, 0);
   const now = useRef(p);
   now.current = p;
+  const known = useRef<string[]>([]);
 
   useEffect(() => {
     let v: Viewer;
@@ -77,6 +79,7 @@ export function Stage(p: StageProps) {
     return () => {
       off();
       setViewer(null);
+      if (known.current.length) keep(VIEW_KEY, v.view);
       v.dispose();
     };
   }, []);
@@ -100,12 +103,11 @@ export function Stage(p: StageProps) {
     spots.current = new Map(table.pieces.map((q) => [q.id, q.pose]));
   }, [viewer, geometry, table.pieces]);
   // 新来了件就退远一点，都看得见；人转好的角度不动
-  const known = useRef<string[]>([]);
   useEffect(() => {
     const was = known.current;
     known.current = viewer && geometry ? parts.map((q) => q.name) : [];
     if (!viewer || !geometry) return;
-    if (!was.length) viewer.flyTo(viewer.fitView(AZ, EL), 0);
+    if (!was.length) viewer.flyTo(keptNow<View>(VIEW_KEY) ?? viewer.fitView(AZ, EL), 0);
     else if (parts.length > was.length && parts.some((q) => !was.includes(q.name) && !now.current.calm.includes(q.name))) viewer.flyTo(viewer.fitView(viewer.view.az, viewer.view.el));
   }, [viewer, geometry, parts.length]);
 

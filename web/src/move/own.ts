@@ -107,20 +107,27 @@ export function addJoint(t: Table, own: Own, layout: Layout, on: OwnJoint['on'],
   const was = ownerOf(own.joints, on.instance);
   const pool = standing(t).filter((id) => ownerOf(own.joints, id) === was);
   const guess = guessMoves(layout, pool, on.instance, axis, own.joints.flatMap((j) => axisOf(t, j.on) ?? []));
-  const { base, lost } = guess;
-  if (!base) return null;
-  if (was && guess.moves.includes(was.on.instance)) {
-    // 轴线另一边不止一摊（中间另穿一根销），分不清是哪边转，要人直接点
-    const far = other || guess.sides > 1 ? undefined : pivotsOf(t, [base]).find((p) => sameLine(axis, p.feature.axis));
-    return far ? addJoint(t, own, layout, { instance: base, feature: far.feature.id }, true) : null;
+  const hub = was?.on.instance;
+  let { base, moves, lost } = guess;
+  let only = false;
+  if (!base || (hub && moves.includes(hub))) {
+    if (on.instance === hub) {
+      // 轴线另一边不止一摊（中间另穿一根销），分不清是哪边转，要人直接点
+      const far = !base || other || guess.sides > 1 ? undefined : pivotsOf(t, [base]).find((p) => sameLine(axis, p.feature.axis));
+      return far ? addJoint(t, own, layout, { instance: base!, feature: far.feature.id }, true) : null;
+    }
+    if (other || !guess.beside.length) return null;
+    // 连成一圈的（四连杆），两边都连着它，分不开：只算点的这一个，页面要说
+    base = hub && guess.beside.includes(hub) ? hub : guess.beside[0];
+    [moves, lost, only] = [[on.instance], [], true];
   }
   // 人说过不动的，猜的不能盖过去
-  const moves = guess.moves.filter((id) => id === on.instance || !own.fixed.includes(id));
+  moves = moves.filter((id) => id === on.instance || !own.fixed.includes(id));
   // 说过的不再问；又挨着新转的这一摊的，还是要问。转轴件本来就跟着它的关节，不用问
   const asks = lost.filter((id) => id !== was?.on.instance && !own.fixed.includes(id) && (!own.told.includes(id) || layout.ties.some((x) => (x.a === id && moves.includes(x.b)) || (x.b === id && moves.includes(x.a)))));
   let n = 1;
   while (own.joints.some((j) => j.id === `j${n}`)) n++;
-  const joint: OwnJoint = { id: `j${n}`, label: `关节 ${n}`, on, base, moves, limits: [null, null], from: { axis: 'person', moves: 'guess' } };
+  const joint: OwnJoint = { id: `j${n}`, label: `关节 ${n}`, on, base, moves, limits: [null, null], from: { axis: 'person', moves: 'guess' }, ...(only && { only }) };
   const joints = [...own.joints.map((j) => (j === was ? { ...j, moves: j.moves.filter((id) => !moves.includes(id)) } : j)), joint];
   return {
     id: joint.id,

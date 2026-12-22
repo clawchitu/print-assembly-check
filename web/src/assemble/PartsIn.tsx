@@ -66,18 +66,18 @@ export function useDrop(up: Pick<Parts, 'add' | 'none'> | null): boolean {
   return over;
 }
 
-export function Start({ up, over }: { up: Parts; over: boolean }) {
+export function Start({ up, over, say = '把要装在一起的零件放进来', note = '先放一两步要用的几个就行，拼的时候还能再加。', other }: { up: Parts; over: boolean; say?: string; note?: string; other?: ReactNode }) {
   return (
     <main className="as-start">
-      <h1>把要装在一起的零件放进来</h1>
+      <h1>{say}</h1>
       <div className={over ? 'as-drop over' : 'as-drop'}>
         <p>{over ? '松手就放进来' : '把 STEP 文件或文件夹拖到这一页'}</p>
         <Pick up={up} className="btn solid">选文件</Pick>
-        <p className="small muted">文件只留在这台电脑上。先放一两步要用的几个就行，拼的时候还能再加。</p>
+        <p className="small muted">文件只留在这台电脑上。{note}</p>
       </div>
       <ComingList up={up} />
       {/* 正在读的时候不给换成样例：读好了要混在一起 */}
-      {!up.coming.some((c) => c.at !== 'bad') && <p className="muted">手边没有零件？<button className="link" onClick={up.addSamples}>用样例零件试试</button></p>}
+      {!up.coming.some((c) => c.at !== 'bad') && (other ?? <p className="muted">手边没有零件？<button className="link" onClick={up.addSamples}>用样例零件试试</button></p>)}
       {up.failed && <p role="alert">样例零件取不到，再点一次试试。</p>}
     </main>
   );
@@ -96,12 +96,12 @@ export function OwnNeeds({ up, asked, onLibrary }: { up: Parts; asked: boolean; 
 }
 
 /** 零件清单底下 */
-export function AddMore({ up, onLibrary }: { up: Parts; onLibrary: () => void }) {
+export function AddMore({ up, onLibrary }: { up: Parts; onLibrary?: () => void }) {
   return (
     <div className="as-more">
       <ComingList up={up} />
       <Pick up={up} className="btn">再加零件…</Pick>
-      <button className="btn" onClick={onLibrary}>标准件…</button>
+      {onLibrary && <button className="btn" onClick={onLibrary}>标准件…</button>}
     </div>
   );
 }

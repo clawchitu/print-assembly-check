@@ -8,7 +8,10 @@ const listen = (fn: () => void) => {
   return () => void subs.delete(fn);
 };
 
+/** 镜头，两页共用 */
+export const VIEW_KEY = 'view';
 export const keptNow = <T>(key: string) => kept.get(key) as T | undefined;
+export const keep = (key: string, value: unknown) => void kept.set(key, value);
 /** 全忘掉。只有测试要用 */
 export const forget = () => kept.clear();
 

@@ -68,8 +68,15 @@ it('空隙小：再转多少就碰；碰不碰没查清的要说出来', () => {
   const gap = { status: 'fail' as const, category_zh: '余量小', details: { near } };
   expect(say(changed({ gap }), good.motion)).toMatchObject({ mark: 'low_margin', why: '肘 −115° 时手掌底板离肩模块只有 0.20 mm', how: '肘再多转 3.7° 就碰，往回收一点', open: '', spot: { t: 6.5, mark: 'low_margin' } });
   const t = say(changed({ gap: { ...gap, details: { near: [{ ...near[0], onward: { elbow: null } }] } }, clear: { status: 'unchecked', details: { unknowns: ['x'] } } }), good.motion);
-  expect(t).toMatchObject({ mark: 'unchecked', head: '没查完', why: 'x', open: '另外有一处空隙小，还有 1 项没查', spot: { t: 6.5, mark: 'low_margin' } });
+  expect(t).toMatchObject({ mark: 'unchecked', head: '没查完', why: 'x', open: '还有 1 项没查', bad: [{ mark: 'low_margin', text: '空隙小：手掌底板离肩模块只有 0.20 mm' }], spot: { t: 6.5, mark: 'low_margin' } });
   expect(t.segs[0].kind).toBe('open');
+});
+it('碰了又有别的不行：一项一行，写出是哪项；同一对件碰上带出来的空隙小不写', () => {
+  const hits = bad.checked.items.find((i) => i.id === 'motion.clear')!.details.hits!;
+  const near = (...parts: [string, string]) => ({ status: 'fail' as const, category_zh: '余量小', details: { near: [{ row: 2, seconds: 6, angles: { elbow: -100 }, parts, apart: 0.5 }] } });
+  const all = (gap: ReturnType<typeof near>) => say(changed({ clear: { status: 'fail', details: { hits } }, gap, travel: { status: 'fail' } })).bad;
+  expect(all(near('servo_el', 'forearm'))).toEqual([{ mark: 'fail', text: '舵机转不到' }, { mark: 'low_margin', text: `空隙小：${b.parts.servo_el?.label ?? 'servo_el'}离${b.parts.forearm.label}只有 0.50 mm` }]);
+  expect(all(near('shoulder_module', 'palm_plate'))).toEqual([{ mark: 'fail', text: '舵机转不到' }]);
 });
 it('舵机转不到、不认识的检查没过：不碰也不能说没事', () => {
   expect(say(changed({ travel: { status: 'fail', summary: '肘要 250 度，舵机最多 180' } }), good.motion)).toMatchObject({ mark: 'fail', head: '舵机转不到', why: '肘要 250 度，舵机最多 180' });
@@ -92,6 +99,12 @@ it('动作改了一个数，原来的结果就不算了；改回来又算', () =
   const t = say(null, m);
   expect(t).toMatchObject({ mark: 'unchecked', head: '改过，还没查', rows: ['unchecked', 'unchecked', 'unchecked'], items: [] });
   expect(t.segs.every((s) => s.kind === 'open')).toBe(true);
+});
+it('有会动的件没算进去：全过了也不给绿的，写明少算了什么', () => {
+  const t = tell(good.motion, legsOf(b.joints, b.poses, good.motion), b, changed({}), null, ['夹爪只算了 1 个件']);
+  expect(t).toMatchObject({ mark: 'unchecked', head: '没查完', why: '算到的件整段不碰', bad: [{ mark: 'unchecked', text: '夹爪只算了 1 个件' }] });
+  expect([t.segs.some((s) => s.kind === 'clear'), t.rows.includes('pass')]).toEqual([false, false]);
+  expect(tell(bad.motion, legsOf(b.joints, b.poses, bad.motion), b, bad.checked, null, ['x']).mark).toBe('fail');
 });
 it('角度：整数不带小数，用真的减号，没有负零', () => {
   expect([-118.778, 10, -0.02, 22.662].map(deg)).toEqual(['−118.8°', '10°', '0°', '22.7°']);

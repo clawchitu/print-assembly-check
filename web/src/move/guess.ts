@@ -83,6 +83,8 @@ export interface Guess {
   base: string | null;
   /** 这根轴线另一边有几摊 */
   sides: number;
+  /** 也在这根轴线上的件，连着点的那个一起动的也算 */
+  beside: string[];
   /** 说不准跟谁走的 */
   lost: string[];
 }
@@ -109,7 +111,8 @@ export function guessMoves({ ties, rounds }: Layout, pool: string[], clicked: st
   lumps.sort((x, y) => y.length - x.length);
   // 装在哪：也有孔或轴在这根轴线上、离得不远的，挑最大的一摊
   const mine = [...moving].flatMap(own);
-  const near = pool.filter((id) => !moving.has(id) && own(id).some((x) => mine.some((y) => Math.abs(x - y) < REACH)));
+  const by = (id: string, at: number[]) => own(id).some((x) => at.some((y) => Math.abs(x - y) < REACH));
+  const near = pool.filter((id) => !moving.has(id) && by(id, mine));
   const across = lumps.filter((l) => l.some((id) => near.includes(id)));
   const still = across[0] ?? [];
   const base = still.find((id) => near.includes(id)) ?? null;
@@ -123,5 +126,5 @@ export function guessMoves({ ties, rounds }: Layout, pool: string[], clicked: st
     for (const id of best.l) (best.on > best.off ? moving : rest).add(id);
     left = left.filter((l) => l !== best.l);
   }
-  return { moves: pool.filter((id) => moving.has(id)), base, sides: across.length, lost: left.flat() };
+  return { moves: pool.filter((id) => moving.has(id)), base, sides: across.length, beside: pool.filter((id) => id !== clicked && by(id, own(clicked))), lost: left.flat() };
 }

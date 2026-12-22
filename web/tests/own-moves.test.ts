@@ -30,6 +30,21 @@ describe('猜哪些件跟着转', () => {
     const { own, id } = add(EMPTY, 'foot', 's1');
     expect(of(own, id)).toMatchObject({ base: 'arm', moves: ['foot', 'nail'] });
   });
+  it('连成一圈的（四连杆）分不开：只算点的那个，记下来让页面说', () => {
+    // 两根杆的两头各用一根销挂在座和横杆上
+    const pin = (id: string, x: number, y: number) => part(id, [x - 2, y - 2, 0], [x + 2, y + 2, 10], [round('s1', 'shaft', 4, [x, y, 0], [x, y, 10])]);
+    const bar = (id: string, z: number, ...at: [number, number][]) => part(id, [-5, -5, z], [45, 45, z + 5], at.map(([x, y], i) => round(`h${i + 1}`, 'hole', 4, [x, y, z], [x, y, z + 5])));
+    const wall = part('wall', [-20, -20, -10], [-10, 0, 10], [round('s1', 'shaft', 6, [-15, -10, 0], [-15, -10, 5])]);
+    const ps = [wall, bar('hand', 0, [0, 0], [40, 0]), bar('left', 5, [0, 0], [0, 40]), bar('right', 5, [40, 0], [40, 40]), bar('jaw', 0, [0, 40], [40, 40]), pin('p1', 0, 0), pin('p2', 40, 0), pin('p3', 0, 40), pin('p4', 40, 40)];
+    ps[1].features.features.push(round('h9', 'hole', 6.2, [-15, -10, 0], [-15, -10, 5]));
+    ps[1].features.box.min = [-20, -20, 0];
+    const wrist = addJoint(tableOf(ps), EMPTY, layoutOf(ps), { instance: 'hand', feature: 'h9' })!.own;
+    expect(wrist.joints[0].moves).toHaveLength(8);
+    const got = addJoint(tableOf(ps), wrist, layoutOf(ps), { instance: 'left', feature: 'h1' })!.own;
+    expect(got.joints[1]).toMatchObject({ base: 'hand', moves: ['left'], only: true });
+    expect(got.joints[0].moves).not.toContain('left');
+    expect(got.lost).toEqual([]);
+  });
   it('平面不是轴；台上只有一个件，设不了', () => {
     expect(addJoint(t(), EMPTY, layoutOf(arm()), { instance: 'arm', feature: 'p1' })).toBeNull();
     const only = [arm()[2]];
