@@ -15,10 +15,15 @@ it('点跟着件走：交的是件现在的位置乘上件自己的坐标', () =
 });
 it('经过的件拿走了：只交线长，引擎报没写走线点', () => {
   expect(wiresFor(own, table, ['a'], name)[0]).not.toHaveProperty('points');
+  expect(gapsOf(own, ['a'], name)).toEqual(['底座的线没查：经过的件拿走了']);
 });
-it('没填全的不交，可是要说', () => {
+it('没填全的有什么交什么，重量不丢；差什么要说', () => {
   const two = setWire(setWire(own, { ...wire, id: 'own-2', length: null }), { ...wire, id: 'own-3', points: wire.points.slice(1, 2) });
-  expect(wiresFor(two, table, ['a', 'b'], name)).toHaveLength(1);
+  expect(wiresFor(setWire(two, { id: 'own-4', points: wire.points.slice(1), length: null, grams: 100 }), table, ['a', 'b'], name).slice(1)).toEqual([
+    { id: 'own-2', label: '底座的线（第 2 根）', points: expect.any(Array) },
+    { id: 'own-3', label: '手臂的线', length: { value: 180, source: 'measured' } },
+    { id: 'own-4', label: '手臂的线（第 2 根）', mass_g: { value: 100, source: 'measured' } },
+  ]);
   expect(gapsOf(two, ['a', 'b'], name)).toEqual(['底座的线（第 2 根）没查：没填线长', '手臂的线没查：还没点到另一头']);
   expect(gapsOf(own, ['a', 'b'], name)).toEqual([]);
 });

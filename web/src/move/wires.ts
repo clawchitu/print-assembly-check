@@ -11,8 +11,6 @@ export const MINE = 'own-';
 
 export const wiresOf = (own: Own): OwnWire[] => own.wires ?? [];
 export const wireOf = (own: Own, id: string): OwnWire => wiresOf(own).find((w) => w.id === id) ?? { id, points: [], length: null, grams: null };
-/** 填全了：两头都点了，线长也有 */
-export const isWhole = (w: OwnWire) => w.points.length > 1 && w.length !== null;
 /** 装配包里的线也可能叫这个：重名引擎整段都不收 */
 export function freshWire(own: Own, packed: { id: string }[] = []): string {
   const taken = new Set([...wiresOf(own), ...packed].map((w) => w.id.toLowerCase()));
@@ -20,8 +18,8 @@ export function freshWire(own: Own, packed: { id: string }[] = []): string {
 }
 /** 还差什么 */
 export const lackOf = (w: OwnWire, here: string[]) => (w.points.length < 2 ? '还没点到另一头' : w.length === null ? '没填线长' : w.points.some((p) => !here.includes(p.on)) ? '经过的件拿走了' : null);
-/** 没填全、没交给引擎的：一根一句，不说的话人会以为都查了 */
-export const gapsOf = (own: Own, here: string[], nameOf: (part: string) => string) => wiresOf(own).filter((w) => !isWhole(w)).map((w) => `${wireName(own, w.id, nameOf)}没查：${lackOf(w, here)}`);
+/** 没填全、查不了的：一根一句，不说的话人会以为都查了 */
+export const gapsOf = (own: Own, here: string[], nameOf: (part: string) => string) => wiresOf(own).flatMap((w) => { const lack = lackOf(w, here); return lack ? [`${wireName(own, w.id, nameOf)}没查：${lack}`] : []; });
 /** 同一处点了两下（双击）不算两个点。毫米；都是台上的坐标 */
 export const isSame = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 2;
 /** 改一根，没有就加上；一个点都不剩、别的也没填的，去掉 */
@@ -40,13 +38,10 @@ export function wireName(own: Own, id: string, nameOf: (part: string) => string)
   const n = same.findIndex((w) => w.id === id);
   return `${nameOf(on)}的线${n > 0 ? `（第 ${n + 1} 根）` : ''}`;
 }
-/** 交给引擎的写法（docs/motion-format.md「线够不够长」）。没填全的不交；点过的件拿走了，只交线长，它报没写走线点 */
+/** 交给引擎的写法（docs/motion-format.md「线够不够长」）。没填全的也交，有什么交什么：线多重要算在托着它的舵机上。点过的件拿走了，不交走线点，它报没写 */
 export function wiresFor(own: Own, t: Table, ids: string[], nameOf: (part: string) => string) {
-  return wiresOf(own).filter(isWhole).map((w) => {
-    const there = w.points.every((p) => ids.includes(p.on));
-    return {
-      id: w.id, label: wireName(own, w.id, nameOf), length: { value: w.length!, source: 'measured' }, ...(w.grams !== null && { mass_g: { value: w.grams, source: 'measured' } }),
-      ...(there && { points: w.points.map((p) => ({ on: p.on, at: placed(t.pieces.find((x) => x.id === p.on)!.pose, p.at) })) }),
-    };
-  });
+  return wiresOf(own).map((w) => ({
+    id: w.id, label: wireName(own, w.id, nameOf), ...(w.length !== null && { length: { value: w.length, source: 'measured' } }), ...(w.grams !== null && { mass_g: { value: w.grams, source: 'measured' } }),
+    ...(w.points.length > 1 && w.points.every((p) => ids.includes(p.on)) && { points: w.points.map((p) => ({ on: p.on, at: placed(t.pieces.find((x) => x.id === p.on)!.pose, p.at) })) }),
+  }));
 }

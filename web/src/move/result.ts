@@ -3,7 +3,7 @@
 import type { Mark } from '../model/model';
 import type { Pose, Vec3 } from '../model/types';
 import { type Angles, type Joint, type Leg, type Motion, type Row, driven, legsOf, nameOf } from './motion';
-import { holds, strainOf } from './strain';
+import { GONE, holds, strainOf } from './strain';
 import { MINE } from './wires';
 
 export interface CheckedItem {
@@ -41,7 +41,7 @@ export interface Bundle {
   fill?: boolean;
   /** 舵机资料里没写堵转力矩，页面上补不了 */
   noStall?: boolean;
-  /** 自己填的线，没填全、没交给引擎的，一根一句 */
+  /** 自己填的线，没填全、查不了的，一根一句 */
   gaps?: string[];
   motions: { motion: Motion; checked: MotionReport }[];
 }
@@ -179,7 +179,7 @@ function told(m: Motion, legs: Leg[], b: Bundle, checked: MotionReport | null, n
   const blank = [['travel', '行程'], ['speed', '转速']].filter(([id]) => { const i = get(id); return i?.status === 'unchecked' && i.summary.replace(/^未查：/, '').split('；').every((x) => /没写(行程|.*转速)$/.test(x)); });
   const gears = items.filter((i) => i.id.startsWith('motion.gear.') && i.status === 'unchecked' && /还不会查/.test(i.summary));
   for (const i of [...blank.flatMap(([id]) => get(id) ?? []), ...gears]) s.quiet.add(i);
-  const noNumbers = [...s.reach, ...(s.noWire && !(gaps.length && s.noWire === '还没填') ? [{ mark: 'unchecked' as const, text: `线没查：${s.noWire}` }] : []), ...gaps.map((text) => ({ mark: 'unchecked' as const, text })), ...(blank.length ? [{ mark: 'unchecked' as const, text: `舵机资料里没写${blank.map(([, w]) => w).join('和')}，${blank.length > 1 ? '这两项' : '这一项'}查不了` }] : [])];
+  const noNumbers = [...s.reach, ...(s.noWire && !(gaps.length && ['还没填', GONE].includes(s.noWire)) ? [{ mark: 'unchecked' as const, text: `线没查：${s.noWire}` }] : []), ...gaps.map((text) => ({ mark: 'unchecked' as const, text })), ...(blank.length ? [{ mark: 'unchecked' as const, text: `舵机资料里没写${blank.map(([, w]) => w).join('和')}，${blank.length > 1 ? '这两项' : '这一项'}查不了` }] : [])];
   const never = [...(s.never ? [s.never] : []), ...(gears.length ? ['齿和齿碰不碰'] : [])].join('、');
   const un = items.filter((i) => i.status === 'unchecked' && !s.quiet.has(i)).length;
   const [clear, over, near] = [get('clear'), get('limits')?.details.over?.[0], get('gap')?.details.near?.[0]];

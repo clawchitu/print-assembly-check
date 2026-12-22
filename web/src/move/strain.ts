@@ -35,6 +35,8 @@ export interface Strain {
   by: string;
 }
 const at = (row: number, s: number) => `第 ${row} 行 ${s.toFixed(2)} 秒`;
+/** 自己填的线，交上去缺东西的：没别的说法就是这个 */
+export const GONE = '经过的件拿走了';
 const GRIP = /夹东西的力/;
 const rank = (i: CheckedItem) => (i.status === 'fail' ? (i.category_zh === '余量小' ? 1 : 0) : i.status === 'unchecked' ? 2 : 3);
 
@@ -104,7 +106,7 @@ export function strainOf(items: CheckedItem[], joints: Joint[], fill = false, ho
   const first = torques[0]?.d;
   const passed = (all: { i: CheckedItem }[]) => all.length > 0 && all.every(({ i }) => i.status === 'pass');
   return {
-    fails, most, reach: [...(noStall && torques.some(({ i }) => i.status === 'unchecked') ? [{ mark: 'unchecked' as Mark, text: '装配包里的舵机没写堵转力矩，托不托得住查不了' }] : []), ...reach], provable: reach.length > 0, noWire: !fill || !noWire ? '' : none ? '还没填' : odd.every(({ d }) => d.wire?.startsWith(MINE)) ? '经过的件拿走了' : '装配包没写全，或者件不在画的位置了', quiet, never, spare, lacks, good: [...(passed(torques) ? [joints.some((j) => !j.follows && !j.servo) ? '选了舵机的几个托得住（估）' : '舵机托得住（估）'] : []), ...(passed(wires) ? ['线够长'] : [])],
+    fails, most, reach: [...(noStall && torques.some(({ i }) => i.status === 'unchecked') ? [{ mark: 'unchecked' as Mark, text: '装配包里的舵机没写堵转力矩，托不托得住查不了' }] : []), ...reach], provable: reach.length > 0, noWire: !fill || !noWire ? '' : none ? '还没填' : odd.every(({ d }) => d.wire?.startsWith(MINE)) ? GONE : '装配包没写全，或者件不在画的位置了', quiet, never, spare, lacks, good: [...(passed(torques) ? [joints.some((j) => !j.follows && !j.servo) ? '选了舵机的几个托得住（估）' : '舵机托得住（估）'] : []), ...(passed(wires) ? ['线够长'] : [])],
     holding,
     by: first?.volts && typeof first.load_g === 'number' ? `按 ${first.volts} V、${first.load_g ? `手上拿 ${first.load_g} 克` : '空手'}算` : '',
   };

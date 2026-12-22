@@ -256,6 +256,9 @@ describe('舵机托不托得住、线够不够长', () => {
     const t = say(r, good.motion, { ...b, fill: true, gaps: ['foot的线没查：没填线长'] });
     expect(t).toMatchObject({ mark: 'unchecked', why: '整段不碰', how: '补上没填全的线，再查', fix: { load: true } });
     expect(t.bad.at(-1)!.text).toBe('foot 的线没查：没填线长');
+    // 引擎也报了这一根，不说两遍
+    const twice = say({ ...r, items: [...base, pull('elbow', 'pass', 0.3), { ...cable('unchecked'), details: { wire: 'own-1', why: ['没写线长（length）'] } }, ...never] } as MotionReport, good.motion, { ...b, fill: true, gaps: ['foot的线没查：没填线长'] });
+    expect(twice.bad.filter((x) => /线/.test(x.text)).map((x) => x.text)).toEqual(['foot 的线没查：没填线长']);
   });
   it('按别的重量查的，不能拿来配这一段', () => {
     const m = { ...good.motion, load: { grams: 100, on: 'x' } };

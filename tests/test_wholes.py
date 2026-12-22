@@ -135,6 +135,7 @@ def test_what_is_wrong_is_said_in_chinese():
     assert wholes._wrong(ValueError("a.step 引用了别的文件")) == "装配包写错了：a.step 引用了别的文件"
     assert wholes._wrong(ValueError("steps[3]: unknown part '底座'")) == "装配包写错了，在 steps[3]。用 pac check 查这个包，会说错在哪"
     assert wholes._wrong(ValueError("steps[2]: 底座 is drawn as it is, so its holes are in the model")).startswith("装配包写错了，在 steps[2]。")
+    assert wholes._wrong(ValueError("motor shaft.step 引用了别的文件，导出时选「单个文件」")) == "装配包写错了：motor shaft.step 引用了别的文件，导出时选「单个文件」"
     assert wholes._wrong(ValueError("step 3: comes after 4")) == "装配包写错了，在步骤 3。用 pac check 查这个包，会说错在哪"
     assert wholes._wrong(ValueError("steps: x and y are never joined")) == "装配包写错了，在 steps。用 pac check 查这个包，会说错在哪"
 
