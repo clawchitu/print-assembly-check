@@ -211,6 +211,17 @@ describe('舵机托不托得住、线够不够长', () => {
     expect(t.why).toContain('还有 1 项没查');
     expect(t.bad.some((x) => x.text.includes('没写行程'))).toBe(false);
   });
+  it('几个关节的原因不一样：不全是没写行程，就不收成那一句', () => {
+    const items = base.map((i) => (i.id === 'motion.travel' ? { ...i, status: 'unchecked', summary: '未查：肩的舵机没写行程；肘要 80 度，舵机的数是估的，没写范围' } : i));
+    expect(say({ ...good.checked, complete: true, items } as MotionReport, good.motion).why).toContain('还有 1 项没查');
+  });
+  it('线写了、件挪开了：说的是挪开了，也不再数一遍', () => {
+    const w = { ...cable('unchecked'), details: { why: ['没写走线点（points）'] } };
+    const t = say({ ...good.checked, complete: true, items: [...base, pull('elbow', 'pass', 0.3), w, ...never] } as MotionReport, good.motion, { ...b, fill: true });
+    expect(t.why).toBe('整段不碰');
+    expect(t.bad.at(-1)!.text).toBe('线没查：装配包没写全，或者件不在画的位置了');
+    expect(t.mark).toBe('unchecked');
+  });
   it('按别的重量查的，不能拿来配这一段', () => {
     const m = { ...good.motion, load: { grams: 100, on: 'x' } };
     expect(checkedFor(m, b.poses, b)).toBeNull();

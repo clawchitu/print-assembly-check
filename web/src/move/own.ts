@@ -5,8 +5,8 @@ import { find } from '../assemble/mate';
 import { type Gear, bookFor, strainFor } from '../assemble/package';
 import { HERE, dot, placed, sub, turned, unit } from '../assemble/pose';
 import { type Table, groupOf } from '../assemble/table';
-import type { Servo } from '../assemble/library';
-import { type Burden, type Made, massOf, upNow } from './load';
+import type { Item, Servo } from '../assemble/library';
+import { type Burden, type Made, massOf, saidOf, upNow } from './load';
 import { type Axis, type Layout, guessMoves, sameLine } from './guess';
 import type { Vec3 } from '../model/types';
 import { type Angles, type Joint, type Motion, type Row, legsOf } from './motion';
@@ -313,7 +313,7 @@ export function withServo(own: Own, id: string, servo: string | undefined, servo
 
 export interface AskedMove { table: { schema: 'pac.table/1'; name: string; [k: string]: unknown }; motion: Motion }
 /** 交给引擎的：台上的件现在都在哪、哪里会转、这一段动作。怎么装上去的它不看，所以只写「都装好了」 */
-export function askMove(t: Table, own: Own, parts: Known[], servos: Record<string, Servo>): AskedMove | null {
+export function askMove(t: Table, own: Own, parts: Known[], servos: Record<string, Servo>, items: Item[] = []): AskedMove | null {
   const joints = jointsOf(t, own);
   const ids = standing(t);
   if (!joints.length || !own.motion.rows.length || unsure(t, own).length || unset(t, own).length) return null;
@@ -346,7 +346,7 @@ export function askMove(t: Table, own: Own, parts: Known[], servos: Record<strin
       instances: ids.map((id) => {
         const p = t.pieces.find((x) => x.id === id)!;
         const { name, kind, library, extra } = parts.find((x) => x.id === id)!;
-        return { id, file: p.features.sha256, pose: p.pose, label: name, ...(library ? { library } : { kind, ...extra }), ...(extra?.mass_g === undefined && extra?.density_gcm3 === undefined && massOf(own.burden?.made?.[p.features.sha256])) };
+        return { id, file: p.features.sha256, pose: p.pose, label: name, ...(library ? { library } : { kind, ...extra }), ...massOf(saidOf(parts.find((x) => x.id === id)!, p.features.sha256, t, items, own.burden)) };
       }),
       steps: [{ id: '1', action: 'state', installed: ids }],
       joints, poses: Object.fromEntries(Object.entries(own.poses).map(([k, a]) => [k, clean(a)])),

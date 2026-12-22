@@ -21,7 +21,7 @@ export interface Strain {
   /** 缺什么 */
   lacks: string[];
   /** 线没写，在这一页上也填不了 */
-  noWire: boolean;
+  noWire: string;
   /** 都过了怎么说 */
   good: string[];
   /** 手上拿着东西 */
@@ -51,7 +51,7 @@ export function strainOf(items: CheckedItem[], joints: Joint[], fill = false, ho
   const none = items.find((i) => i.id === 'motion.wire');
   const quiet = new Set([...spare, ...(none ? [none] : [])]);
   const never = spare.size ? `起步急停的冲力、摩擦、夹东西的力${wires.length ? '、线会不会被夹、磨到' : ''}` : '';
-  const empty: Strain = { fails: [], most: null, noWire: false, quiet, never, spare, lacks: [], good: [], holding, by: '' };
+  const empty: Strain = { fails: [], most: null, noWire: '', quiet, never, spare, lacks: [], good: [], holding, by: '' };
   if (!torques.length && !wires.length) return { ...empty, most: { mark: 'unchecked', text: '舵机托不托得住、线够不够长没查' } };
   const name = (id: string) => { const j = joints.find((x) => x.id === id); return j ? nameOf(j) : id; };
   torques.sort((x, y) => rank(x.i) - rank(y.i) || (y.d.part_of_allowed ?? -1) - (x.d.part_of_allowed ?? -1));
@@ -84,15 +84,17 @@ export function strainOf(items: CheckedItem[], joints: Joint[], fill = false, ho
   if (most?.mark === 'unchecked') quiet.add(lead!.i);
 
   const any = (f: (d: Torque) => boolean | undefined) => torques.some(({ i, d }) => i.status === 'unchecked' && f(d));
-  const noWire = !!none || wires.some(({ d }) => d.why?.some((w) => w.startsWith('没写')));
+  const odd = wires.filter(({ d }) => d.why?.some((w) => w.startsWith('没写')));
+  const noWire = !!none || odd.length > 0;
+  if (fill) for (const { i } of odd) quiet.add(i);
   const lacks = [
     any((d) => d.why?.some((w) => w.includes('（up）'))) && (fill ? '哪面朝下' : '朝上'), any((d) => d.volts === null) && '电压', any((d) => d.missing?.some((m) => m.what.startsWith('重量') && !(fill && m.wire))) && '重量',
-    any((d) => d.load_g === null) && '手上拿多重', noWire && !fill && '线',
+    any((d) => d.load_g === null) && '手上拿多重', any((d) => d.why?.some((w) => w.includes('没写拿在哪'))) && '手上的东西在哪', noWire && !fill && '线',
   ].filter((x) => typeof x === 'string');
   const first = torques[0]?.d;
   const passed = (all: { i: CheckedItem }[]) => all.length > 0 && all.every(({ i }) => i.status === 'pass');
   return {
-    fails, most, noWire: noWire && fill, quiet, never, spare, lacks, good: [...(passed(torques) ? [joints.some((j) => !j.follows && !j.servo) ? '选了舵机的几个托得住（估）' : '舵机托得住（估）'] : []), ...(passed(wires) ? ['线够长'] : [])],
+    fails, most, noWire: !fill || !noWire ? '' : none ? '要写在装配包里，网页上还填不了' : '装配包没写全，或者件不在画的位置了', quiet, never, spare, lacks, good: [...(passed(torques) ? [joints.some((j) => !j.follows && !j.servo) ? '选了舵机的几个托得住（估）' : '舵机托得住（估）'] : []), ...(passed(wires) ? ['线够长'] : [])],
     holding,
     by: first?.volts && typeof first.load_g === 'number' ? `按 ${first.volts} V、${first.load_g ? `手上拿 ${first.load_g} 克` : '空手'}算；电池快没电时更弱，没算` : '',
   };

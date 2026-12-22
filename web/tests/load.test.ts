@@ -10,6 +10,7 @@ import { usable } from '../src/assemble/valid';
 import type { Pose } from '../src/model/types';
 import { SIDES, STUFF, carried, rowsOf, standOn, upNow, voltsOf } from '../src/move/load';
 import { EMPTY, type Own, askMove, handTo, jointsOf, madeOf, standing, upOf } from '../src/move/own';
+import { fromFile } from '../src/move/script';
 import { arm } from './arm-parts';
 
 const table = (): Table => start({ pieces: arm(), held: null, steps: [] }).now;
@@ -30,12 +31,12 @@ describe('哪面朝下', () => {
     expect(ask(own).table).not.toHaveProperty('up');
     expect(ask(said).table.up).toEqual([0, 1, 0]);
   });
-  it('说过以后有一个件转了方向，就不算了；只是平着挪、拿走一个、新来一个的还算', () => {
+  it('说过以后有一个件转了方向，就不算了；少了一个也不算；只是平着挪、新来一个的还算', () => {
     const t = table();
     for (const id of ['foot', 'fore', 'bead']) expect(upNow(turn(t, id, LAID), { up })).toBeNull();
     expect(ask(said, turn(t, 'bead', LAID)).table).not.toHaveProperty('up');
     expect(upNow(turn(t, 'foot', moved(HERE, [5, 0, 0])), { up })).toEqual([0, 1, 0]);
-    expect(upNow({ ...t, pieces: t.pieces.slice(1) }, { up })).toEqual([0, 1, 0]);
+    for (let n = 1; n <= 8; n++) expect(upNow({ ...t, pieces: t.pieces.slice(n) }, { up })).toBeNull();
     expect(upNow({ ...t, pieces: [...t.pieces, { ...t.pieces[0], id: 'new', pose: LAID }] }, { up })).toEqual([0, 1, 0]);
     expect(upNow({ ...t, pieces: t.pieces.map((p) => ({ ...p, id: `${p.id}2` })) }, { up })).toBeNull();
   });
@@ -84,6 +85,27 @@ describe('件多重', () => {
     expect(at(madeOf(own, ['sha-cover', 'sha-screw'], { of: 'steel' }))[0][3]).toEqual({ of: 'steel' });
     expect(at(madeOf(own, ['sha-screw'], { of: 'steel' }))[0][3]).toBeNull();
   });
+  it('说了 PLA 再改成买来的：那句不算了，也不交；同一个文件里有一个是买来的，这一行就只能称', () => {
+    const o = madeOf(own, ['sha-arm', 'sha-cover'], { of: 'pla' });
+    const bought = parts.map((p) => (p.id === 'arm' ? { ...p, kind: 'bought' } : p));
+    const got = (ps: Known[], x = o) => Object.fromEntries((askMove(table(), x, ps, servos)!.table.instances as any[]).map((i) => [i.id, i]));
+    expect(got(bought).arm).not.toHaveProperty('density_gcm3');
+    expect(got(bought).cover.density_gcm3.value).toBe(1.24);
+    expect(rows(o, bought).find((r) => r.name === 'arm')).toMatchObject({ said: null, plain: false });
+    expect(got(bought, madeOf(o, ['sha-arm'], { grams: 55 })).arm.mass_g.value).toBe(55);
+    const two = { ...table(), pieces: table().pieces.map((p) => (p.id === 'cover' ? { ...p, features: { ...p.features, sha256: 'sha-arm' } } : p)) };
+    expect(rowsOf(two, js(), all, bought, [], o.burden)[0]).toMatchObject({ count: 2, plain: false, said: null });
+  });
+  it('示意的写了密度也不算有重量，要问，填的克数照交；规格里写了重量的不问、不盖', () => {
+    const t: Table = { ...table(), book: { name: '包', standard_parts: { x: { mass_g: 55 } } } };
+    const ps = parts.map((p): Known => ({ ...p, ...(({ arm: { extra: { model: 'schematic', density_gcm3: 2 } }, cover: { extra: { spec: 'x' } } } as Record<string, Partial<Known>>)[p.id]) }));
+    const names = rowsOf(t, js(), all, ps, [], undefined).map((r) => [r.name, r.plain]);
+    expect(names).toContainEqual(['arm', false]);
+    expect(names.map(([n]) => n)).not.toContain('cover');
+    const got = askMove(t, madeOf(own, ['sha-arm', 'sha-cover'], { grams: 30 }), ps, servos)!.table.instances as any[];
+    expect(got.find((i) => i.id === 'arm').mass_g.value).toBe(30);
+    expect(got.find((i) => i.id === 'cover')).not.toHaveProperty('mass_g');
+  });
   it('一样的件一行，写几个', () => {
     const t = table();
     const two = { ...t, pieces: t.pieces.map((p) => (p.id === 'pad' ? { ...p, features: { ...p.features, sha256: 'sha-cover' } } : p)) };
@@ -110,10 +132,17 @@ it('手上拿的：空手是 0 克；拿在哪跟着那个件走；件拿走了�
   expect(ask(at, { ...table(), pieces: table().pieces.filter((p) => p.id !== 'fore') }).motion.load).toBeUndefined();
 });
 
+it('从文件读动作：自己放的件编号换张台面就不是它了，只留克数；装配包里的件照旧', () => {
+  const known = { joints: jointsOf(table(), own), poses: {} };
+  const file = (on: string) => JSON.stringify({ schema: 'pac.motion/1', name: 'a', rows: [{ to: { j1: 5 }, seconds: 1 }], load: { grams: 100, on, at: [1, 2, 3] } });
+  expect(fromFile(file('own-7'), known).load).toEqual({ grams: 100 });
+  expect(fromFile(file('palm'), known).load).toEqual({ grams: 100, on: 'palm', at: [1, 2, 3] });
+});
+
 it('存下来的台面：写得不对的不收', () => {
   const bench = (burden: unknown) => ({ schema: 'pac.bench/1', count: 0, parts: [{ id: 'a', name: 'a', kind: 'printed', sha256: 'x' }], pieces: [], steps: [], own: { ...EMPTY, burden } });
   expect(usable(bench({ up: standOn(table(), all, SIDES[0]), volts: 6, made: { x: { of: 'pla' }, y: { grams: 2 } } }))).toBe(true);
-  for (const bad of [{ up: { dir: [0, 1] } }, { up: { dir: [0, 0, 1], stood: { a: [1] } } }, { volts: '6' }, { volts: 0 }, { made: { x: { of: 'toString' } } }, { made: { x: { grams: -1 } } }, { made: { x: {} } }]) expect(usable(bench(bad))).toBe(false);
+  for (const bad of [{ up: { dir: [0, 1] } }, { up: { dir: [0, 0, 1], stood: { a: [1] } } }, { volts: '6' }, { volts: 5000 }, { up: { dir: [0, 0, 0], stood: {} } }, { volts: 0 }, { made: { x: { of: 'toString' } } }, { made: { x: { grams: -1 } } }, { made: { x: {} } }]) expect(usable(bench(bad))).toBe(false);
 });
 
 it('页面上认的「重」就是库里那一栏：有舵机的重量，螺丝没有', () => {

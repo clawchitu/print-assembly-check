@@ -10,8 +10,8 @@ export type Stuff = 'pla' | 'petg' | 'abs' | 'tpu' | 'steel' | 'brass';
 interface Dim { value: number; source: string; range?: [number, number]; note?: string }
 /** g/cm³。同一种料各家不一样，上下限是查到的最小和最大；引擎按「0 到实心」算，看的是上限 */
 const POLYMAKER = 'wiki.polymaker.com 的 Technical Data at a Glance，各款里最小和最大的';
-export const STUFF: Record<Stuff, { name: string; density: Dim }> = {
-  pla: { name: 'PLA', density: { value: 1.24, source: 'estimated', range: [1.17, 1.37], note: POLYMAKER } },
+export const STUFF: Record<Stuff, { name: string; note?: string; density: Dim }> = {
+  pla: { name: 'PLA', note: '掺金属粉的要称', density: { value: 1.24, source: 'estimated', range: [1.17, 1.37], note: POLYMAKER } },
   petg: { name: 'PETG', density: { value: 1.25, source: 'estimated', range: [1.24, 1.3], note: POLYMAKER } },
   abs: { name: 'ABS、ASA', density: { value: 1.04, source: 'estimated', range: [1.04, 1.13], note: POLYMAKER } },
   tpu: { name: 'TPU', density: { value: 1.21, source: 'estimated', range: [1.16, 1.22], note: POLYMAKER } },
@@ -32,12 +32,16 @@ export interface Burden {
 /** 六个面，朝外：点哪个，哪个朝下 */
 export const SIDES: Vec3[] = [[0, 0, -1], [0, 0, 1], [0, -1, 0], [0, 1, 0], [-1, 0, 0], [1, 0, 0]];
 const AXES: Vec3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
-/** 说过以后，那时在台上的件一个都没转过方向，才还算数 */
+/** 说的时候在台上的件都还在，一个都没转过方向，才还算数。少了一个也重新问：换下来的可能就是底座 */
 export function upNow(t: Table, b: Burden | undefined): Vec3 | null {
   if (!b?.up) return null;
   const { dir, stood } = b.up;
-  const still = t.pieces.filter((p) => Object.hasOwn(stood, p.id));
-  return still.length && still.every((p) => AXES.every((v) => { const [x, y] = [turned(p.pose, v), turned(stood[p.id], v)]; return x.every((n, i) => Math.abs(n - y[i]) < 1e-6); })) ? dir : null;
+  const all = Object.entries(stood);
+  const asWas = ([id, pose]: [string, Pose]) => {
+    const now = t.pieces.find((p) => p.id === id)?.pose;
+    return !!now && AXES.every((v) => { const [x, y] = [turned(now, v), turned(pose, v)]; return x.every((n, i) => Math.abs(n - y[i]) < 1e-6); });
+  };
+  return all.length && all.every(asWas) ? dir : null;
 }
 export const standOn = (t: Table, ids: string[], side: Vec3): NonNullable<Burden['up']> => ({ dir: side.map((v) => -v || 0) as Vec3, stood: Object.fromEntries(t.pieces.filter((p) => ids.includes(p.id)).map((p) => [p.id, p.pose])) });
 
@@ -50,7 +54,22 @@ export function carried(joints: Joint[], ids: string[]): string[] {
     return false;
   });
 }
-const weighed = (i: Item) => i.sizes.some((s) => s.name === '重');
+/** 引擎已经有它的重量：装配包写在件上、写在规格里的，库里的 */
+function weighed({ library, extra }: Known, item: Item | undefined, t: Table): boolean {
+  if (library) return !!item?.sizes.some((s) => s.name === '重');
+  const spec = extra?.spec === undefined ? undefined : (t.book?.standard_parts?.[extra.spec] as { mass_g?: unknown } | undefined);
+  // 示意模型的体积不准，写了密度也不算
+  return extra?.mass_g !== undefined || spec?.mass_g !== undefined || (extra?.density_gcm3 !== undefined && extra.model !== 'schematic');
+}
+/** 说得出是什么料就够：体积准，又是一种料的。买来的舵机、电路板只能称 */
+const plainOf = ({ kind, extra }: Known, item: Item | undefined) => (item?.model ?? extra?.model ?? 'exact') === 'exact' && kind !== 'bought';
+/** 这一件交不交人说的重量。说过是什么料、后来改成买来的，那句就不算了 */
+export function saidOf(p: Known, sha: string, t: Table, items: Item[], b: Burden | undefined): Made | null {
+  const item = p.library ? items.find((i) => i.id === p.library) : undefined;
+  const said = b?.made?.[sha];
+  if (!said || (p.library && !item) || weighed(p, item, t)) return null;
+  return 'of' in said && !plainOf(p, item) ? null : said;
+}
 export interface Row {
   /** 哪几个文件：同一种螺丝常常一颗一个文件 */
   shas: string[];
@@ -68,27 +87,29 @@ const sameSaid = (x: Made | null, y: Made | null) => JSON.stringify(x) === JSON.
 export function rowsOf(t: Table, joints: Joint[], ids: string[], parts: Known[], items: Item[], b: Burden | undefined): Row[] {
   const out = new Map<string, Row>();
   for (const id of carried(joints, ids)) {
-    const { name, kind, library, extra } = parts.find((p) => p.id === id)!;
+    const p = parts.find((x) => x.id === id)!;
+    const { name, kind, library, extra } = p;
     const item = library ? items.find((i) => i.id === library) : undefined;
     // 库还没取到，不知道它有没有重量、准不准：先不问
     if (library && !item) continue;
-    if (item ? weighed(item) : extra?.mass_g !== undefined || extra?.density_gcm3 !== undefined) continue;
+    if (weighed(p, item, t)) continue;
     const { sha256: sha } = t.pieces.find((p) => p.id === id)!.features;
-    const said = b?.made?.[sha] ?? null;
+    const [said, plain] = [saidOf(p, sha, t, items, b), plainOf(p, item)];
     const kin = name.replace(/ [a-z]?\d*$/i, '');
     const key = kind === 'standard' && !library ? `${kin}|${extra?.spec ?? ''}` : sha;
     const was = out.get(key);
     if (was) {
       was.count++;
+      was.plain &&= plain;
       // 说得不一样的，这一行当没说
       if (!sameSaid(was.said, said)) was.said = null;
       if (!was.shas.includes(sha)) [was.shas, was.name] = [[...was.shas, sha], kin];
-    } else out.set(key, { shas: [sha], name, count: 1, said, plain: (item?.model ?? extra?.model ?? 'exact') === 'exact' && kind !== 'bought', standard: kind === 'standard' });
+    } else out.set(key, { shas: [sha], name, count: 1, said, plain, standard: kind === 'standard' });
   }
   return [...out.values()].sort((x, y) => Number(x.standard) - Number(y.standard));
 }
 /** 写进台面的那一件 */
-export function massOf(m: Made | undefined): { mass_g?: Dim; density_gcm3?: Dim } {
+export function massOf(m: Made | null): { mass_g?: Dim; density_gcm3?: Dim } {
   if (!m) return {};
   return 'of' in m ? { density_gcm3: STUFF[m.of].density } : { mass_g: { value: m.grams, source: 'measured', note: '在网页上填的' } };
 }

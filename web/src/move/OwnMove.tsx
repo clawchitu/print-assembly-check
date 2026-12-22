@@ -64,9 +64,10 @@ function Mine({ up, list, over }: { up: Parts; list: BenchPart[]; over: boolean 
   const [groups, setGroups] = useState<Group[]>([]);
   useEffect(() => void loadLibrary().then(setGroups, () => {}), []);
   const servos = useMemo(() => servosOf(groups), [groups]);
+  const items = useMemo(() => groups.flatMap((g) => g.items), [groups]);
   const numbers = useMemo(() => Object.fromEntries(servos.map((s) => [s.id, s.servo])), [servos]);
 
-  const asked = useMemo(() => askMove(table, own, list, numbers), [table, own, list, numbers]);
+  const asked = useMemo(() => askMove(table, own, list, numbers, items), [table, own, list, numbers, items]);
   const moving = useMove(mode ? null : asked);
   const lost = unsure(table, own).filter((id) => here.includes(id)).map((id) => ({ id, name: nameOf(id) }));
   const blank = unset(table, own);
@@ -171,24 +172,31 @@ function Mine({ up, list, over }: { up: Parts; list: BenchPart[]; over: boolean 
     const grams = typeof load?.grams === 'object' && load.grams ? (load.grams as { value?: unknown }).value : load?.grams;
     const hand = typeof grams === 'number' ? { grams, on: load!.on && load!.at && here.includes(load!.on) ? nameOf(load!.on) : null } : null;
     const pointing = !!hand?.grams && (mode.pointing || !hand.on);
+    const hold = (part: string, spot: Vec3) => { put({ ...own, motion: { ...own.motion, load: { ...load!, on: part, at: spot } } }); setMode({ at: 'load', pointing: false }); };
+    const middle = (id: string) => { const { min, max } = table.pieces.find((p) => p.id === id)!.features.box; return scale(add(min, max), 0.5); };
     set = {
       small: title, big: pointing ? '点一下手上的东西在哪' : up ? '舵机托不托得住，按这些算' : '哪一面朝下？点那面的圈',
       joint: null, role: () => 'plain', asking: [],
       onPick: (part, at) => {
         if (!pointing || !part || !at) return;
-        put({ ...own, motion: { ...own.motion, load: { ...load!, on: part, at: home(table.pieces.find((p) => p.id === part)!.pose, at) } } });
-        setMode({ at: 'load', pointing: false });
+        hold(part, home(table.pieces.find((p) => p.id === part)!.pose, at));
       },
       ...(!pointing && { ground: { box: boxOf(table, here), now: up && sideOf(up), onChoose: (n: number) => put({ ...own, burden: { ...burden, up: standOn(table, here, SIDES[n]) } }) } }),
       labels: hand?.grams && hand.on ? [{ at: placed(table.pieces.find((p) => p.id === load!.on)!.pose, load!.at!), lines: [`手上拿 ${hand.grams} 克`], tone: 'ink' }] : [],
-      left: <Weights rows={rowsOf(table, joints, here, list, groups.flatMap((g) => g.items), burden)} motors={joints.some((j) => j.servo)} onSay={(shas, m) => put(madeOf(own, shas, m))} />,
+      left: pointing ? (
+        <aside className="card as-parts mv-joints mv-pick" aria-label="拿在哪">
+          <h2>或者选一个件</h2>
+          <p className="small muted mv-note">算在它正中间</p>
+          <ul>{here.map((id) => <li key={id}><button className="as-name" onClick={() => hold(id, middle(id))}>{nameOf(id)}</button></li>)}</ul>
+        </aside>
+      ) : <Weights rows={rowsOf(table, joints, here, list, items, burden)} unknown={!items.length && list.some((p) => p.library)} motors={joints.some((j) => j.servo)} onSay={(shas, m) => put(madeOf(own, shas, m))} />,
       side: (
         <LoadSetup
           up={up ? 'said' : burden.up || pack?.up ? 'stale' : null} volts={burden.volts ?? pack?.volts ?? null} hand={hand} pointing={pointing} motors={joints.some((j) => j.servo)}
           choices={voltsOf(joints, { ...numbers, ...pack?.standard_parts } as typeof numbers, Object.fromEntries(servos.map((s) => [s.id, s.name])))}
           onVolts={(volts) => put({ ...own, burden: { ...burden, volts } })}
           onHand={(g) => { put(handTo(own, g)); setMode({ at: 'load', pointing: false }); }}
-          onPoint={() => setMode({ at: 'load', pointing: true })}
+          onPoint={(on) => setMode({ at: 'load', pointing: on })}
           onDone={() => setMode(null)}
         />
       ),

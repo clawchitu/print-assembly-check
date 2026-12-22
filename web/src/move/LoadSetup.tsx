@@ -8,14 +8,14 @@ const Line = ({ name, children }: { name: string; children: ReactNode }) => <div
 const Unsaid = ({ children }: { children: ReactNode }) => <p className="small mv-unsaid"><StatusMark mark="unchecked" size={14} /><span>{children}</span></p>;
 
 /** 几克。空着就是没说；打错了回到原来的 */
-function Grams({ value, label, onChange }: { value: number | null; label: string; onChange: (g: number | null) => void }) {
+function Grams({ value, label, each, onChange }: { value: number | null; label: string; /** 台上不止一个，填的是一个的 */ each?: boolean; onChange: (g: number | null) => void }) {
   const [draft, setDraft] = useState<string | null>(null);
   const save = () => {
     const v = draft?.trim() ? Number(draft) : null;
     if (draft !== null && v !== value && (v === null || (v > 0 && v <= 1e5))) onChange(v);
     setDraft(null);
   };
-  return <span className="mv-num"><input inputMode="decimal" value={draft ?? value ?? ''} placeholder="没称" aria-label={label} onChange={(e) => setDraft(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && save()} />克</span>;
+  return <span className="mv-num"><input inputMode="decimal" value={draft ?? value ?? ''} placeholder="没称" aria-label={label} onChange={(e) => setDraft(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && save()} />{each ? '克/个' : '克'}</span>;
 }
 
 export interface LoadSetupProps {
@@ -30,7 +30,7 @@ export interface LoadSetupProps {
   pointing: boolean;
   onVolts: (v: number) => void;
   onHand: (grams: number | null) => void;
-  onPoint: () => void;
+  onPoint: (on: boolean) => void;
   onDone: () => void;
 }
 export function LoadSetup({ up, volts, choices, hand, motors, pointing, onVolts, onHand, onPoint, onDone }: LoadSetupProps) {
@@ -46,7 +46,7 @@ export function LoadSetup({ up, volts, choices, hand, motors, pointing, onVolts,
       </Line>
       <Line name="手上拿">
         <p className="mv-volts"><button className="btn" aria-pressed={hand?.grams === 0} onClick={() => onHand(0)}>空手</button><Grams value={hand?.grams || null} label="手上拿几克" onChange={onHand} /></p>
-        {!!hand?.grams && (pointing || !hand.on ? <Unsaid>点一下拿在哪，重量算在那一点</Unsaid> : <p>拿在{hand.on} <button className="link" onClick={onPoint}>换个地方</button></p>)}
+        {!!hand?.grams && (pointing || !hand.on ? <><Unsaid>点一下拿在哪，重量算在那一点</Unsaid>{hand.on && <button className="link" onClick={() => onPoint(false)}>不换了</button>}</> : <p>拿在{hand.on} <button className="link" onClick={() => onPoint(true)}>换个地方</button></p>)}
       </Line>
       <div className="mv-acts"><button className="btn solid" onClick={onDone}>好了</button></div>
     </section>
@@ -54,13 +54,13 @@ export function LoadSetup({ up, volts, choices, hand, motors, pointing, onVolts,
 }
 
 /** 有舵机的关节带着的件，各多重 */
-export function Weights({ rows, motors, onSay }: { rows: Row[]; /** 有关节选了舵机 */ motors: boolean; onSay: (shas: string[], m: Made | null) => void }) {
+export function Weights({ rows, motors, unknown, onSay }: { rows: Row[]; /** 有关节选了舵机 */ motors: boolean; /** 标准件库没取到 */ unknown: boolean; onSay: (shas: string[], m: Made | null) => void }) {
   const [open, setOpen] = useState(false);
   const blank = rows.filter((r) => !r.said && r.plain);
   // 铜螺母比钢重，不能跟着算成钢的；硅胶垫不是打印的
   const [prints, metal] = [blank.filter((r) => !r.standard && !/硅胶|橡胶|海绵/.test(r.name)), blank.filter((r) => r.standard && !/铜/.test(r.name))];
   const shas = (all: Row[]) => all.flatMap((r) => r.shas);
-  const kinds = (Object.keys(STUFF) as Stuff[]).map((id) => ({ id, name: STUFF[id].name }));
+  const kinds = (Object.keys(STUFF) as Stuff[]).map((id) => ({ id, name: STUFF[id].name, note: STUFF[id].note }));
   const [big, small] = [rows.filter((r) => !r.standard), rows.filter((r) => r.standard)];
   const left = small.filter((r) => !r.said).length;
   const list = (all: Row[]) => (
@@ -70,7 +70,7 @@ export function Weights({ rows, motors, onSay }: { rows: Row[]; /** 有关节选
           <p className="mv-unsaid">{!r.said && <StatusMark mark="unchecked" size={14} />}<span>{r.name}{r.count > 1 && ` ×${r.count}`}</span></p>
           <div>
             {r.plain && <Menu label={r.said && 'of' in r.said ? STUFF[r.said.of].name : '什么料'} value={r.said && 'of' in r.said ? r.said.of : ''} items={kinds} onPick={(id) => onSay(r.shas, { of: id as Stuff })} />}
-            <Grams value={r.said && 'grams' in r.said ? r.said.grams : null} label={`${r.name}一个几克`} onChange={(g) => onSay(r.shas, g === null ? null : { grams: g })} />
+            <Grams value={r.said && 'grams' in r.said ? r.said.grams : null} label={`${r.name}一个几克`} each={r.count > 1} onChange={(g) => onSay(r.shas, g === null ? null : { grams: g })} />
           </div>
         </li>
       ))}
@@ -79,11 +79,11 @@ export function Weights({ rows, motors, onSay }: { rows: Row[]; /** 有关节选
   return (
     <aside className="card as-parts mv-joints mv-pick" aria-label="件多重">
       <h2>件多重</h2>
-      {!motors ? <p className="small muted mv-note">先给关节选舵机</p> : !rows.length ? <p className="small muted mv-note">都有重量了</p> : <>
+      {!motors ? <p className="small muted mv-note">先给关节选舵机</p> : !rows.length ? <p className="small muted mv-note">{unknown ? '标准件库没取到，不知道哪些没有重量' : '都有重量了'}</p> : <>
         <p className="small muted mv-note">称过最准。只说料的，按空心到实心算，常说不准</p>
         {prints.length > 1 && <div className="mv-note"><Menu label={`这 ${prints.length} 种都是打印的`} value="" items={kinds.filter((k) => k.id !== 'steel' && k.id !== 'brass')} onPick={(id) => onSay(shas(prints), { of: id as Stuff })} /></div>}
         {list(big)}
-        {small.length > 0 && <div className="mv-note"><button className="link" aria-expanded={open} onClick={() => setOpen(!open)}>螺丝、销 {small.length} 种{left > 0 && `，${left} 种没说`} {open ? '︿' : '›'}</button>{metal.length > 1 && <button className="btn" onClick={() => onSay(shas(metal), { of: 'steel' })}>这 {metal.length} 种都是钢的</button>}</div>}
+        {small.length > 0 && <div className="mv-note"><button className="link" aria-expanded={open} onClick={() => setOpen(!open)}>螺丝、销 {small.length} 种{left > 0 && `，${left} 种没说`} {open ? '︿' : '›'}</button>{metal.length > 1 && <button className="btn" onClick={() => { onSay(shas(metal), { of: 'steel' }); setOpen(true); }}>这 {metal.length} 种都是钢的</button>}</div>}
         {open && list(small)}
       </>}
     </aside>

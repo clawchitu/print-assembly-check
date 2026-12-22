@@ -31,7 +31,7 @@ const step = (known: Test) => has({
 /** 哪面朝下、几伏、件多重，人在页面上说过的 */
 const above = (x: unknown) => num(x) && (x as number) > 0;
 const burden = has({
-  up: maybe(has({ dir: vec, stood: map(list(num, 12, 12)) })), volts: maybe(above),
+  up: maybe(has({ dir: (x) => vec(x) && (x as number[]).some(Boolean), stood: map(list(num, 12, 12)) })), volts: maybe((x) => num(x) && (x as number) >= 1 && (x as number) < 100),
   made: maybe(map((x) => (isObject(x) && 'of' in x ? Object.hasOwn(STUFF, String(x.of)) : has({ grams: above })(x)))),
 });
 const names = maybe(map(isObject));

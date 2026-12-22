@@ -165,10 +165,10 @@ function told(m: Motion, legs: Leg[], b: Bundle, checked: MotionReport | null, n
   const jointName = (id: string) => nameOf(b.joints.find((j) => j.id === id)!);
   const s = strainOf(items, b.joints, b.fill, holds(m.load));
   /** 库里就没写的，人补不了：单说一行，不算进「还有几项」 */
-  const blank = [['travel', '行程'], ['speed', '转速']].filter(([id]) => { const i = get(id); return i?.status === 'unchecked' && /没写(行程|[^；]*转速)/.test(i.summary); });
+  const blank = [['travel', '行程'], ['speed', '转速']].filter(([id]) => { const i = get(id); return i?.status === 'unchecked' && i.summary.replace(/^未查：/, '').split('；').every((x) => /没写(行程|.*转速)$/.test(x)); });
   const gears = items.filter((i) => i.id.startsWith('motion.gear.') && i.status === 'unchecked' && /还不会查/.test(i.summary));
   for (const i of [...blank.flatMap(([id]) => get(id) ?? []), ...gears]) s.quiet.add(i);
-  const noNumbers = [...(s.noWire ? [{ mark: 'unchecked' as const, text: '线没查：要写在装配包里，网页上还填不了' }] : []), ...(blank.length ? [{ mark: 'unchecked' as const, text: `舵机资料里没写${blank.map(([, w]) => w).join('和')}，${blank.length > 1 ? '这两项' : '这一项'}查不了` }] : [])];
+  const noNumbers = [...(s.noWire ? [{ mark: 'unchecked' as const, text: `线没查：${s.noWire}` }] : []), ...(blank.length ? [{ mark: 'unchecked' as const, text: `舵机资料里没写${blank.map(([, w]) => w).join('和')}，${blank.length > 1 ? '这两项' : '这一项'}查不了` }] : [])];
   const never = [...(s.never ? [s.never] : []), ...(gears.length ? ['齿和齿碰不碰'] : [])].join('、');
   const un = items.filter((i) => i.status === 'unchecked' && !s.quiet.has(i)).length;
   const [clear, over, near] = [get('clear'), get('limits')?.details.over?.[0], get('gap')?.details.near?.[0]];

@@ -243,7 +243,10 @@ export function fromFile(text: string, { joints, poses }: Known): Motion {
     if (typeof load !== 'object' || load === null || load.grams === undefined || (load.on !== undefined && typeof load.on !== 'string') || (at !== undefined && !(Array.isArray(at) && at.length === 3 && at.every(Number.isFinite)))) throw bad('手上拿的（load）写得不对');
     only(load, ['grams', 'on', 'at'], 0);
   }
-  return { schema: 'pac.motion/1', name: typeof d.name === 'string' && d.name.trim() ? d.name.trim().slice(0, 60) : '动作 1', ...(d.start !== undefined && { start: to(d.start, 0) }), rows, ...(load && { load }) };
+  // 自己放的件，编号只在那张台面上算数：换一张就是别的件了，拿在哪要重新点
+  const { on, at: _, ...bare } = load ?? {};
+  const held = /^own-\d+$/.test(on ?? '') ? bare as Motion['load'] : load;
+  return { schema: 'pac.motion/1', name: typeof d.name === 'string' && d.name.trim() ? d.name.trim().slice(0, 60) : '动作 1', ...(d.start !== undefined && { start: to(d.start, 0) }), rows, ...(held && { load: held }) };
 }
 /** 看着像哪一种，就按哪一种读 */
 export function read(text: string, known: Known): Pick<Motion, 'start' | 'rows'> & { name?: string } {

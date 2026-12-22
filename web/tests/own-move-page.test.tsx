@@ -317,6 +317,11 @@ describe('重量和电压', () => {
     type('手上拿几克', '100');
     expect(head()).toBe('点一下手上的东西在哪');
     expect(document.querySelector('.mv-ground')).toBeNull();
+    // 不用鼠标也选得了
+    fireEvent.click(within(document.querySelector<HTMLElement>('.mv-pick')!).getByRole('button', { name: 'fore' }));
+    expect(document.querySelector('.mv-setup')!.textContent).toContain('拿在fore');
+    press('好了');
+    await until(() => expect(fake.moved.at(-1).motion.load).toMatchObject({ grams: { value: 100 }, at: [67.5, 0, 7.5] }));
   });
 });
 
