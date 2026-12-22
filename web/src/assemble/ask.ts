@@ -65,6 +65,8 @@ export function lotOf(t: Table, n: number): { bases: string[]; steps: Step[] } {
   return { bases: ids.filter((id) => !own.some((s) => s.id === id)).sort(), steps: own };
 }
 
+/** 孔的半径比轴大出这么多，就不是插在里面（引擎的 WIDER） */
+const WIDER = 0.5;
 /** 轴对孔的那一处。先贴的面、再对的孔也算；没有就是第一处 */
 function mineOf(t: Table, s: Step) {
   const own = (id: string) => pieceOf(t, s.id).features.features.find((f) => f.id === id)!;
@@ -73,7 +75,13 @@ function mineOf(t: Table, s: Step) {
 }
 /** 轴对孔才说得上是压进去，别的都是放上去 */
 export const canInsert = (t: Table, s: Step) => mineOf(t, s).kind === 'shaft';
-export const actionOf = (t: Table, s: Step) => s.said?.action ?? (canInsert(t, s) ? 'insert' : 'place');
+/** 套在大很多的孔里的不算压：舵机轴从大圆孔里露出来，是放上去。引擎也不把那样的孔算在内 */
+const roomy = (t: Table, s: Step) => {
+  const mine = mineOf(t, s);
+  const holes = s.mates.filter((m) => m.mine === mine.id).flatMap((m) => find(t.pieces, m.to) ?? []);
+  return isRound(mine) && holes.length > 0 && holes.every((h) => isRound(h) && (h.drawn_diameter - mine.drawn_diameter) / 2 > WIDER);
+};
+export const actionOf = (t: Table, s: Step) => s.said?.action ?? (canInsert(t, s) && !roomy(t, s) ? 'insert' : 'place');
 
 /** 底座的坐标 ↔ 台上的方向 */
 const baseOf = (t: Table, s: Step) => pieceOf(t, lotOf(t, s.n).bases[0]).pose;
@@ -99,7 +107,6 @@ export const backward = (t: Table, s: Step): Vec3 => inBase(baseOf(t, s), scale(
 
 /** 和引擎用一样的数（src/pac/table.py 的 _through）：它不认的孔，这里算进去了，整张台面它都不收 */
 const ENGAGED = 0.1;
-const WIDER = 0.5;
 const ASIDE = 1.5;
 const TILT = 1e-3;
 interface At {

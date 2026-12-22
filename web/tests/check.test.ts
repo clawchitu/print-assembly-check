@@ -72,6 +72,15 @@ describe('交出去的台面', () => {
     expect(dot(s.way!.dir, palmHole.axis.dir)).toBeCloseTo(1, 12);
     expect(s.from).toMatchObject({ action: 'person', way: 'guess' });
   });
+  it('孔比轴大很多的猜成放上去，不问松紧；人说是压的就照人说的', () => {
+    const wide = structuredClone(t);
+    const h = pieceOf(wide, PALM).features.features.find((f) => f.id === palmHole.id) as Round;
+    h.drawn_diameter = pinShaft.drawn_diameter + 1.2;
+    const a = askFor(wide, 1, parts, new Sent());
+    expect(a.table.steps[1]).toMatchObject({ action: 'place', from: { action: 'guess' } });
+    expect(a.lacks).toBeUndefined();
+    expect(askFor(say(wide, 1, { action: 'insert' }), 1, parts, new Sent()).lacks).toMatchObject([{ need: 'fit' }]);
+  });
   it('先贴面、再对孔的也是压进去，松紧照样要问', () => {
     const at = { ...t.steps[0].mates[0] };
     const face = (id: string) => ({ instance: id, feature: parts.find((p) => p.id === id)!.features.features.find((f) => f.kind === 'plane')!.id });
