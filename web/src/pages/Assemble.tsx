@@ -5,6 +5,8 @@ import { AlignPanel } from '../assemble/AlignPanel';
 import { Stage } from '../assemble/Stage';
 import { ConfirmBar, HeldCard, StepCard } from '../assemble/StepCard';
 import type { Features } from '../assemble/features';
+import { type Spot, alignOf } from '../assemble/align';
+import { find } from '../assemble/mate';
 import { firstTry, spread } from '../assemble/layout';
 import { type Near, snapTo } from '../assemble/near';
 import { type History, type Table, commit, groupOf, letGo, pieceOf, record, redo, start, stepOf, tableOf, undo } from '../assemble/table';
@@ -80,7 +82,9 @@ function Bench({ parts: list }: { parts: SamplePart[] }) {
   // ───────── 做一件事 ─────────
   const [picked, pick] = useState<string | null>(null);
   const [aligning, setAligning] = useState<string | null>(null);
-  const [point, setPoint] = useState<{ instance: string; feature: string } | null>(null);
+  /** 「对位…」里先选好的，自己的那一处 */
+  const [mine, setMine] = useState<string | null>(null);
+  const [point, setPoint] = useState<Spot | null>(null);
   const [say, setSay] = useState('');
   const [busy, setBusy] = useState(0);
   /** 选着看的那一步，默认是刚记的 */
@@ -94,6 +98,7 @@ function Bench({ parts: list }: { parts: SamplePart[] }) {
   const told = (t: Table) => `吸上了：${nameOf(t.held!.id)} 对上 ${nameOf(t.held!.mates[0].to.instance)}`;
   const closeList = () => {
     setAligning(null);
+    setMine(null);
     setPoint(null);
   };
   const drop = (t: Table) => {
@@ -134,6 +139,21 @@ function Bench({ parts: list }: { parts: SamplePart[] }) {
     const me = pieceOf(table, picked!);
     const next = snapTo(table, me.id, me.features.features.find((f) => f.id === mine.id)!, target, true);
     put(next, told(next));
+  };
+
+  const align = useMemo(() => {
+    if (!aligning || !geometry) return null;
+    return alignOf(table, aligning, pieceOf(table, aligning).features.features.find((f) => f.id === mine) ?? null, (id) => geometry.get(parts.find((p) => p.id === id)!.mesh)!);
+  }, [table, aligning, mine, geometry, parts]);
+  const aimAt = (s: Spot | null) => setPoint(s && s.instance === aligning ? { instance: s.instance, feature: s.feature, whole: true } : s);
+  /** 清单里点的、3D 里点的都走这里 */
+  const choose = (s: Spot) => {
+    if (live || !align) return;
+    setPoint(null);
+    if (s.instance === aligning) return setMine(s.feature);
+    const next = align.result(pieceOf(table, aligning!).features.features.find((f) => f.id === mine)!, s.instance, find(table.pieces, s)!, s.side)!;
+    put(next, told(next));
+    closeList();
   };
 
   // 手里还拖着的时候不收这几个键：松手时会把它们改的盖掉
@@ -182,6 +202,7 @@ function Bench({ parts: list }: { parts: SamplePart[] }) {
         <Stage
           table={table} parts={scene} geometry={geometry} insets={INSETS} section={cut}
           picked={aligning ? null : picked} onPick={pick} onLive={setLive} onDrop={drop} onUse={use} point={point}
+          aim={align} onAim={aimAt} onSpot={choose}
           onBusy={() => { setBusy((n) => n + 1); setSay('先把这一步记下来，或者松开'); }}
           hint={try1 && !steps.length && !held && !picked && geometry ? { id: try1.id, text: '　拖它去对孔' } : null}
         />
@@ -191,9 +212,9 @@ function Bench({ parts: list }: { parts: SamplePart[] }) {
       <header className="card as-head">
         <div>
           <button className="icon-btn" aria-label="回入口" onClick={() => go(homePath())}><Icon name="back" size={20} /></button>
-          <h1>样例零件</h1>
+          <p className="muted">样例零件</p>
         </div>
-        <p className="as-state">{steps.length ? `拼了 ${steps.length} 步，都没查` : '还没拼'}</p>
+        <h1 className="as-state">{steps.length ? `拼了 ${steps.length} 步，都没查` : '还没拼'}</h1>
       </header>
 
       <aside className="card as-parts" aria-label="零件">
@@ -208,7 +229,7 @@ function Bench({ parts: list }: { parts: SamplePart[] }) {
                   <p title={p.name}>{p.name}</p>
                   <p className="small">{status(p.id)}</p>
                 </div>
-                {free && !held && <button className="link small" aria-label={`对位：${p.name}`} onClick={() => { setAligning(p.id); pick(p.id); }}>对位…</button>}
+                {free && !held && geometry && <button className="link small" aria-label={`对位：${p.name}`} onClick={() => { setAligning(p.id); pick(p.id); }}>对位…</button>}
               </li>
             );
           })}
@@ -216,12 +237,8 @@ function Bench({ parts: list }: { parts: SamplePart[] }) {
       </aside>
 
       <aside className="card as-side" aria-label={held ? '这一步' : aligning ? '对位' : shown ? `第 ${shown.n} 步` : '怎么拼'}>
-        {aligning && (
-          <AlignPanel
-            table={table} id={aligning} nameOf={nameOf} onPoint={setPoint}
-            onDone={(t) => { if (live) return; put(t, t.held ? told(t) : ''); closeList(); }}
-            onClose={() => { closeList(); }}
-          />
+        {aligning && align && (
+          <AlignPanel a={align} id={aligning} more={held?.id === aligning} point={point} nameOf={nameOf} onPoint={aimAt} onPick={choose} onBack={() => setMine(null)} onClose={closeList} />
         )}
         {!aligning && held && <HeldCard table={table} nameOf={nameOf} onChange={(t) => !live && put(t)} onMore={() => setAligning(held.id)} />}
         {!aligning && !held && shown && <StepCard table={table} step={shown} nameOf={nameOf} onUndo={history.now === table && shown.n === steps.length && history.past.at(-1)?.steps.length === shown.n - 1 ? back : undefined} />}

@@ -1,4 +1,4 @@
-import { type CSSProperties, Fragment, type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, Fragment, type KeyboardEvent, type PointerEvent, useEffect, useMemo, useRef, useState } from 'react';
 import type { Vec3 } from '../model/types';
 import type { Viewer } from '../three/viewer';
 import type { StageProps } from './Stage';
@@ -7,6 +7,7 @@ import { type Cam, type Depth, type Near, type Pt, SNAP, pivotOf, second, setDep
 import { add, cross, dot, flat, placed, scale, sub, unit } from './pose';
 import { type Table, isOpen, pieceOf } from './table';
 import { find } from './mate';
+import { patchOf } from './patch';
 import { STOP, spotShort } from './words';
 
 const MERGE_MM = 0.2;
@@ -39,7 +40,7 @@ export function ticksOf(d: Depth, pxPerMm: number) {
 
 const mine = (a: Near, b: Near) => a.target.instance === b.target.instance && a.target.feature.id === b.target.feature.id;
 
-export function Overlay({ table, parts, viewer, cam, near, dragging, deep, hover, hint, point, section, onLive, onDrop, onUse }: StageProps & { viewer: Viewer; cam: Cam; near: Near[]; dragging: boolean; deep: Depth | null; hover: string | null }) {
+export function Overlay({ table, parts, geometry, viewer, cam, near, dragging, deep, hover, hint, point, section, onLive, onDrop, onUse }: StageProps & { viewer: Viewer; cam: Cam; near: Near[]; dragging: boolean; deep: Depth | null; hover: string | null }) {
   const [asked, ask] = useState<string | null>(null);
   const turning = useRef<{ base: Table; from: number; x: number; last: Table } | null>(null);
   const label = (id: string) => parts.find((p) => p.name === id)!.label;
@@ -79,6 +80,8 @@ export function Overlay({ table, parts, viewer, cam, near, dragging, deep, hover
     onLive(null);
   };
   // 把手还按着就整个卸掉了（画面丢了）：它自己收不到松手，在这里收
+  // 触屏上另一根手指去拖这个件：把手让开，转的这一下算完
+  if (dragging) turning.current = null;
   const leave = useRef(dropped);
   leave.current = dropped;
   useEffect(() => () => leave.current(), []);
@@ -127,7 +130,14 @@ export function Overlay({ table, parts, viewer, cam, near, dragging, deep, hover
     if (far > 0.05) onDrop(go((e.shiftKey ? 0.1 : 1) / far));
   };
   const spot = point && find(table.pieces, point);
-  const spotAt = spot && (isRound(spot) ? spot.ends[spot.kind === 'hole' ? 0 : 1].mouth : spot.point);
+  const spotAt = !spot ? [] : !isRound(spot) ? [spot.point] : point!.whole && spot.either_way ? spot.ends.map((e) => e.mouth) : [spot.ends[point!.side ?? (spot.kind === 'hole' ? 0 : 1)].mouth];
+  // 平面整块亮出来
+  const patch = useMemo(() => {
+    if (!point) return null;
+    const f = pieceOf(table, point.instance).features.features.find((x) => x.id === point.feature);
+    return f && !isRound(f) ? patchOf(geometry!.get(parts.find((p) => p.name === point.instance)!.mesh)!, f) : null;
+  }, [point, table, geometry, parts]);
+  const face = patch && patch.map((t) => line(t.map((v) => cam.project(placed(pieceOf(table, point!.instance).pose, v))), true)).join('');
 
   return (
     <div className="as-over">
@@ -153,12 +163,13 @@ export function Overlay({ table, parts, viewer, cam, near, dragging, deep, hover
             })}
           </g>
         )}
-        {spot && spotAt && (
-          <g className="ring first">
-            <path className="halo" d={shape(spot, spotAt, cam)} />
-            <path d={shape(spot, spotAt, cam)} />
+        {face && <path className="face" d={face} />}
+        {spot && !face && spotAt.map((c, i) => (
+          <g key={i} className="ring first">
+            <path className="halo" d={shape(spot, c, cam)} />
+            <path d={shape(spot, c, cam)} />
           </g>
-        )}
+        ))}
       </svg>
 
       {first && (

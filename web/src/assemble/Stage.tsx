@@ -1,12 +1,17 @@
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { AZ, EL, cutNormal } from '../model/cut';
 import type { ScenePart } from '../model/scene';
+import type { Vec3 } from '../model/types';
 import type { PartGeometry } from '../three/loader';
 import { type Insets, Viewer, basis } from '../three/viewer';
 import { NoStage } from '../ui/NoStage';
 import { Overlay } from './Overlay';
+import type { Align, Spot } from './align';
+import { isRound } from './features';
+import { onTable } from './mate';
+import { featureAt } from './patch';
 import { type Cam, type Drag, type Near, type Target, AROUND, depthNow, dragTo, grab, rank, targetsFor } from './near';
-import { add } from './pose';
+import { add, dot, flat, home, len, scale, sub, unit } from './pose';
 import { type Table, groupOf, pieceOf } from './table';
 
 export interface StageProps {
@@ -26,7 +31,11 @@ export interface StageProps {
   onBusy: () => void;
   onUse: (n: Near) => void;
   /** 「对位…」清单里指着的那一处 */
-  point: { instance: string; feature: string } | null;
+  point: Spot | null;
+  /** 开着「对位…」：3D 里也能指、能点 */
+  aim: Pick<Align, 'can'> | null;
+  onAim: (s: Spot | null) => void;
+  onSpot: (s: Spot) => void;
   /** 先拖它试试 */
   hint: { id: string; text: string } | null;
 }
@@ -130,10 +139,69 @@ export function Stage(p: StageProps) {
     }
     return null;
   };
+  /** 「对位…」开着时指着的是哪一处：先看孔口，再看点到的那个面、那段圆柱。现在选不了的不算 */
+  const spotAt = (e: { clientX: number; clientY: number }): Spot | null => {
+    if (!p.aim || !viewer || !cam || !geometry) return null;
+    const r = host.current!.getBoundingClientRect();
+    const [x, y] = [e.clientX - r.left, e.clientY - r.top];
+    const mm = Math.hypot(...cam.span(1, 0));
+    let best: { s: Spot; d: number } | null = null;
+    for (const q of table.pieces) {
+      for (const raw of q.features.features) {
+        if (raw.kind !== 'hole') continue;
+        const f = onTable(q.pose, raw);
+        if (!isRound(f)) continue;
+        f.ends.forEach((end, i) => {
+          if (i && !(f.either_way && end.kind === 'open')) return;
+          const c = cam.project(end.mouth);
+          const d = Math.hypot(c.x - x, c.y - y);
+          const out = scale(f.axis.dir, i ? 1 : -1);
+          if (d > Math.max(8, f.drawn_diameter / 2 / mm) || (best && d >= best.d) || dot(out, cam.toward) < 0.02 || viewer.occluded(add(end.mouth, out, 0.05), q.id)) return;
+          const s = { instance: q.id, feature: f.id, side: i as 0 | 1 };
+          if (p.aim!.can(s)) best = { s, d };
+        });
+      }
+    }
+    if (best) return (best as { s: Spot }).s;
+    const hit = viewer.pick(x, y);
+    if (!hit) return null;
+    const q = pieceOf(table, hit.name);
+    const f = featureAt(geometry.get(parts.find((k) => k.name === hit.name)!.mesh)!, q.features, home(q.pose, hit.at));
+    if (!f) return null;
+    // 剖面切开的地方，射线穿过切面打到了里面的背面：那是看不见的，不算
+    const placedF = onTable(q.pose, f);
+    let out: Vec3;
+    let side: 0 | 1 | undefined;
+    if (isRound(placedF)) {
+      const { dir, point } = placedF.axis;
+      out = scale(flat(sub(hit.at, point), unit(dir)), placedF.kind === 'hole' ? -1 : 1);
+      const [e0, e1] = placedF.ends;
+      const both = placedF.either_way && e0.kind === 'open' && e1.kind === 'open';
+      if (placedF.kind === 'shaft') side = both && len(sub(e0.mouth, hit.at)) < len(sub(e1.mouth, hit.at)) ? 0 : 1;
+      else {
+        // 视线是不是从第 1 头的口看进来的。剖面里从侧面看到的孔壁不是，算第 0 头
+        const k = dot(sub(e1.mouth, hit.at), dir) / dot(cam.toward, dir);
+        const by = add(hit.at, cam.toward, k);
+        const from1 = dot(dir, cam.toward) > 1e-6 && len(flat(sub(by, point), unit(dir))) < placedF.drawn_diameter / 2 + 0.05;
+        if (from1 && !both) return null;
+        side = from1 ? 1 : 0;
+      }
+    } else out = placedF.normal;
+    if (dot(out, cam.toward) <= 0) return null;
+    const s = { instance: q.id, feature: f.id, side };
+    return p.aim.can(s) ? s : null;
+  };
+  const hollow = useRef<{ x: number; y: number; spot: Spot } | null>(null);
   const down = (e: React.PointerEvent) => {
     if (e.button !== 0 || e.shiftKey || !geometry || press.current || (e.target as Element) !== viewer?.canvas) return;
     const id = at(e);
-    if (!id) return p.onPick(null);
+    if (!id) {
+      // 通孔中间是空的，点那里也是点这个孔
+      const spot = spotAt(e);
+      hollow.current = spot && { x: e.clientX, y: e.clientY, spot };
+      if (!spot) p.onPick(null);
+      return;
+    }
     // 不往下传：这一下是拖件，不是转镜头
     e.stopPropagation();
     e.preventDefault();
@@ -160,6 +228,7 @@ export function Stage(p: StageProps) {
   };
   const move = (e: React.PointerEvent) => {
     if (press.current?.pointer === e.pointerId) return step(e);
+    if (p.aim && !e.buttons) p.onAim((e.target as Element) === viewer?.canvas ? spotAt(e) : p.point);
     if (e.pointerType === 'mouse' && !e.buttons && geometry) setHover((e.target as Element) === viewer?.canvas ? at(e) : null);
   };
   const end = () => {
@@ -169,13 +238,20 @@ export function Stage(p: StageProps) {
     return q;
   };
   const up = (e: React.PointerEvent) => {
+    // 没挪动才算点；挪了是在转镜头
+    const h = hollow.current;
+    hollow.current = null;
+    if (h && Math.hypot(e.clientX - h.x, e.clientY - h.y) < FAR) return p.onSpot(h.spot);
     if (press.current?.pointer !== e.pointerId) return;
     const q = end()!;
-    if (q.last) p.onDrop(q.last);
-    else p.onPick(q.id);
+    if (q.last) return p.onDrop(q.last);
+    const spot = spotAt(e);
+    if (spot) p.onSpot(spot);
+    else if (!p.aim) p.onPick(q.id);
   };
   // 半路被系统打断：回到按下以前，不留半截
   const cancel = (e: React.PointerEvent) => {
+    hollow.current = null;
     if (press.current?.pointer !== e.pointerId) return;
     end();
     p.onLive(null);
@@ -185,7 +261,7 @@ export function Stage(p: StageProps) {
   const me = picked && !drag && !table.held ? pieceOf(table, picked) : null;
   const near = drag ? (drag.mode === 'free' ? drag.near : []) : me && cam ? rank(me, rest, cam) : [];
   return (
-    <div className={drag ? 'as-stage dragging' : hover ? 'as-stage over' : 'as-stage'} onPointerDownCapture={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel} onPointerLeave={() => setHover(null)} onWheelCapture={(e) => press.current && e.stopPropagation()}>
+    <div className={drag ? 'as-stage dragging' : hover ? 'as-stage over' : 'as-stage'} onPointerDownCapture={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel} onPointerLeave={() => { setHover(null); if (p.aim) p.onAim(null); }} onWheelCapture={(e) => press.current && e.stopPropagation()}>
       <div className="viewer-host" ref={host} hidden={bad} />
       {bad && <NoStage insets={insets} label="台上的零件" />}
       {viewer && cam && geometry && !bad && <Overlay {...p} viewer={viewer} cam={cam} near={near.filter((n) => n.d < AROUND)} dragging={!!drag} deep={deep} hover={hover} />}
