@@ -13,6 +13,7 @@ from .evidence import Fault, middle
 from .holes import DIAMETER_TOL, POSITION_TOL, SEARCH_RADIUS, WALL_MISSING_MAX, WALL_SLICE, WALL_SLICE_MAX, HoleMatch, as_described, match
 from .package import APPROACH, Dim, Hole, Package, Step
 from .rough import MODEL_SLACK, look, rough_parts
+from .shallow import SURFACE_TOL
 
 SWEEP_STEP = 0.5        # mm for extra collision witnesses only; never used to establish clearance
 FINE_STEP = 0.1         # mm, extra witnesses on a moving part that is not a stack of cylinders
@@ -398,10 +399,11 @@ class StepContext:
         return self._relieved[name]
 
     def make_room(self, h: Hole) -> None:
-        """From here on the wall of this hole is in nobody's way, as deep as it is said or drawn to be. The rest of its part is."""
+        """From here on the wall of this hole is in nobody's way, as deep as it is said or drawn to be, nor when the pin gives
+        way as far as `shallow` tries. The rest of its part is."""
         m = self.matches.get(h.id)
         ends = [*self.hole_local(h)[1], *(z for z in ((m.z0, m.z1, m.mouth) if m and m.found else ()) if z is not None)]
-        self._relieved[h.part] = geom.cut_solids(self.obstacle(h.part), geom.cylinder_z(self.pin_radius + POSITION_TOL, min(ends) - LENGTH_TOL, max(ends) + LENGTH_TOL))
+        self._relieved[h.part] = geom.cut_solids(self.obstacle(h.part), geom.cylinder_z(self.pin_radius + 2 * SURFACE_TOL, min(ends) - LENGTH_TOL, max(ends) + LENGTH_TOL))
 
     # --- parts that are not drawn as they are ----------------------------------------------------
     @cached_property

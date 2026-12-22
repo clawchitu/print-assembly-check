@@ -121,8 +121,8 @@ def _asked(step: Step, check: str) -> str:
 
 def _odds(pkg: Package, items: list[Item]) -> str:
     """What does not agree, of the failures of that kind."""
-    said = {"direction_blocked": "放入方向", "hole_mismatch": "孔", "pin_mismatch": "销", "fit_mismatch": "配合松紧", "size_mismatch": "螺丝和螺纹的规格"}
-    what = list(dict.fromkeys(said[i.failure] for i in items if i.category == MISMATCH))
+    said = {"direction_blocked": "放入方向", "hole_mismatch": "孔", "pin_mismatch": "销", "washers": "垫圈", "fit_mismatch": "配合松紧", "size_mismatch": "螺丝和螺纹的规格"}
+    what = list(dict.fromkeys(said["washers" if "only" in i.details else i.failure] for i in items if i.category == MISMATCH))
     return "螺丝和螺纹不是一个规格，换螺丝或者改说明" if what == [said["size_mismatch"]] else f"说明和模型对不上（{'、'.join(what)}），先对齐资料"
 
 

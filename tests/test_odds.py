@@ -161,6 +161,7 @@ def test_a_washer_drawn_aside_says_nothing_about_the_screw(tmp_path, solid):
     r = check(second(build(tmp_path, parts, HOLES, pin=cyl(1, -1, 10.5) + cyl(1.6, 10.5, 12), installed=[n for n in parts if n != "w"]),
                      lambda d: d["steps"][-1].update({"with": ["w"]})))
     assert r["pin"].category == MISMATCH and r["fits"].status == PASS
+    assert ("（垫圈）" in check_assembly(tmp_path, images=False)["headline"]) != solid
     assert r["path"].category == CANNOT and r["path"].evidence.parts == ["mid"] if solid else waits(r["path"], "9.pin")
 
 

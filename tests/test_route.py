@@ -11,8 +11,10 @@ from test_gears import wheel
 from pac.compare import compare
 from pac.core import CANNOT, FAIL, LOW, MISMATCH, PASS, UNCHECKED
 from pac.engine import check_assembly, run_checks
+from pac.onestep import _way_in
 from pac.package import PackageError, load
 from pac.report import read_report
+from pac.route import Route
 
 BASE = {"top": plate(7, 10), "low": plate(0, 3)}
 HOLES = [hole("a", "top", 10, 7), hole("b", "low", 3, 0)]
@@ -103,6 +105,14 @@ def test_another_way_is_clear(tmp_path):
     assert r["path"].status == PASS           # and what it says does work
     r = put(tmp_path / "c", {"bar": box(AT + 3, AT + 12, -2, 2, 14, 15), "cup": side, "sketch": box(AT - 3, AT + 3, -40, -34, 0, 6)}, block(), models={"sketch": "envelope"})
     assert r["path"].category == CANNOT       # not when something is drawn roughly in that way
+
+
+def test_a_trial_spends_no_time_on_other_ways(tmp_path, monkeypatch):
+    """Only whether it gets in was asked. The rest takes longer than the trial, and the other trials would not get their turn."""
+    put(tmp_path, {"bar": box(AT + 3, AT + 12, -2, 2, 14, 15), "cup": CUP - box(AT - 7, AT + 7, -10, 0, -1.5, 6)}, block())
+    for name in ("other_way", "too_shallow"):
+        monkeypatch.setattr(Route, name, lambda *a: pytest.fail("asked for more"))
+    assert _way_in(load(tmp_path), {"20"}).status == FAIL
 
 
 def test_sketch_far_out_beside_the_other_way(tmp_path):

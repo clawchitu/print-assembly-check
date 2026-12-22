@@ -100,7 +100,7 @@ def check(folder: Path, draft: dict, scratch: Path | None = None) -> dict:
         guessed = {a for s in draft["guessed_ways"] for a in draft["actions"][s]}
         if any(i.check == "path" and i.failure in SHUT and i.step in guessed for i in items):
             a = next(s for s in draft["data"]["steps"] if s["id"] in guessed and ("path" in s or "axis" in s))
-            items, ways = _other_ways(items, guessed, (a.get("path") or a["axis"])["dir"],
+            items, ways = _other_ways(pkg, items, guessed, (a.get("path") or a["axis"])["dir"],
                                       [(way, lambda k=k, data=data: packed(Path(d) / f"way{k}", data, widest=bool(lacks))) for k, (way, data) in enumerate(draft["others"])])
         report = build_report(pkg, items, step, run_info("serve"))
         assembly = json.loads((pkg.root / "assembly.json").read_bytes())
@@ -156,9 +156,10 @@ def _without_fits(items: list, lacks: list[dict], widest) -> list:
     return out
 
 
-def _other_ways(items: list, guessed: set[str], first: list[float], others: list[tuple[list[float], object]]) -> tuple[list, list[dict]]:
+def _other_ways(pkg, items: list, guessed: set[str], first: list[float], others: list[tuple[list[float], object]]) -> tuple[list, list[dict]]:
     """`guessed`: the actions whose way was, which was `first`. The way in was a guess and something is in it. That says nothing about the part when it goes in from somewhere else."""
     from .core import FAIL, PASS, UNCHECKED, unchecked
+    from .route import stuck
     # where it ends up it is in something: then no way helps
     home = any(i.check == "final_clear" and i.status == FAIL or i.check == "path" and i.details.get("final_position_clear") is False for i in items if i.step in guessed)
     until, ways, tried, left = time.monotonic() + OTHERS_LIMIT, [], 0, 0
@@ -180,7 +181,7 @@ def _other_ways(items: list, guessed: set[str], first: list[float], others: list
     out = []
     for i in items:
         if i.check == "path" and i.failure in SHUT and i.step in guessed:
-            shut = i.summary.partition("；往 ")[0].replace("按说明写的方向（往", "（往")          # nobody wrote it, and the other way comes after
+            shut = stuck(pkg, i.details["blocked_by"]) if i.failure == "direction_blocked" else i.summary
             if ways:
                 i = unchecked(i.id, i.step, i.title, f"从猜的方向进不去（{shut}），{_arrow(first, ways[0]['dir'])}可以。换成那个方向再查一次", i.depends_on)
             elif not home:      # a few straight lines are not all the ways there are
@@ -200,7 +201,7 @@ def _way_in(pkg, actions: set[str]):
     if s.action == "insert":
         ctx = Session(pkg).ctx(s)
         return guarded("way.path", s.id, "", [], lambda: checks._path_item(pkg, ctx, "way.path", "", [s.part, *s.raw.get("with", []), *ctx.installed]))
-    return guarded("way.path", s.id, "", [], lambda: route._path_item(route.Route(pkg, s), "way.path", "", []))
+    return guarded("way.path", s.id, "", [], lambda: route._path_item(route.Route(pkg, s), "way.path", "", [], trial=True))
 
 
 def _arrow(first: list[float], way: list[float]) -> str:

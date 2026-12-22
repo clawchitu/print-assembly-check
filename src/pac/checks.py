@@ -253,18 +253,20 @@ def _path_item(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[
     return Item(iid, ctx.step.id, title, UNCHECKED, f"未查：从入口上方 {ctx.approach:g} mm 压到底不碰，可再往外直着进不来（{whole.summary}），试了 {SIDE_DIRS} 个侧向也没找到能进来的路", asked.details, deps)
 
 
-def _too_shallow(pkg: Package, ctx: StepContext, name: str, shape: bd.Shape, fixed: list[str], S: float) -> tuple[str, dict] | None:
-    """(why, details) when what stops this part on its way is no deeper than printed faces may be off."""
+def _too_shallow(pkg: Package, ctx: StepContext, name: str, shape: bd.Shape, fixed: list[str], S: float, holed: list[str] = ()) -> tuple[str, dict] | None:
+    """(why, details) when what stops this part on its way is no deeper than printed faces may be off. `holed`: what the pin goes
+    through. It has to stay clear of that too when it gives way, unless it is stopped there anyhow, which is told apart from this."""
     def met(x: float, y: float, z: float, by: list[str]) -> bool:
         return ctx.sweep(bd.Pos(x, y, S + z) * shape, by, -1.0, S) is not None
 
     def clear(*by: float) -> bool:
         try:
-            return not met(*by, fixed)
+            return not met(*by, walls)
         except motion.Unproved:
             return False
     try:
         pairs = [(name, f) for f in fixed if met(0, 0, 0, [f])]
+        walls = [*fixed, *(() if met(0, 0, 0, holed) else holed)]
     except motion.Unproved:
         return None
     most = shallow.limit(pkg, pairs)
@@ -295,7 +297,7 @@ def _down(pkg: Package, ctx: StepContext, iid: str, title: str, deps: list[str],
     passed = ("；装好以后销不在 " + "、".join(f"{h.label}（{h.id}）" for h in ctx.passed) + " 里，只是路过") if ctx.passed else ""
     # what is only touched a little is kept for the end: something else may be in the way for certain
     holed, near = {h.part for h in ctx.through}, []
-    if res is not None and res[1] not in holed and (note := _too_shallow(pkg, ctx, ctx.step.part, ctx.pin, [n for n in firm if n not in holed], S)):
+    if res is not None and res[1] not in holed and (note := _too_shallow(pkg, ctx, ctx.step.part, ctx.pin, [n for n in firm if n not in holed], S, [n for n in firm if n in holed])):
         near, res = [note], None
         try:
             res = ctx.sweep(bd.Pos(0, 0, S) * ctx.pin, [n for n in firm if n in holed], -1.0, S)

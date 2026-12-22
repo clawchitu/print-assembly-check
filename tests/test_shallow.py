@@ -5,7 +5,7 @@ import pytest
 from synth import box, build, check, cyl, hole, plate
 from test_route import AT, block, put
 
-from pac.core import CANNOT, PASS, UNCHECKED
+from pac.core import CANNOT, MISMATCH, PASS, UNCHECKED
 from pac.engine import run_checks
 from pac.package import load
 
@@ -102,3 +102,17 @@ def test_shallow_first_does_not_hide_what_is_deep(tmp_path, deep):
         assert i.category == CANNOT and i.evidence.parts[0] in {"own part": ["top"], "washer": ["wall", "rib"], "other washer": ["wall"]}[deep]
     else:
         assert i.status == UNCHECKED and [s["pairs"] for s in i.details["shallow"]] == [[["w1", "rib"]]]
+
+
+@pytest.mark.parametrize("d, fit, shallow", [(2.2, "slip", False), (2.0, "tight", False), (3.0, "loose", True)])
+def test_a_pin_that_gives_way_has_to_stay_clear_of_its_own_holes(tmp_path, d, fit, shallow):
+    parts = {"top": plate(7, 10, d), "low": plate(0, 3, d), "rib": box(0.65, 6, -3, 3, 4, 6)}
+    r = check(build(tmp_path, parts, [hole("a", "top", 10, 7, d, fit), hole("b", "low", 3, 0, d, fit)]))["path"]
+    assert ("shallow" in r.details) == shallow and r.category == (None if shallow else CANNOT) and (shallow or r.evidence.parts == ["rib"])
+
+
+def test_a_shallow_rib_beside_a_disputed_hole(tmp_path):
+    """The hole stops the pin as it is described. That does not make the rib certain."""
+    parts = {"top": plate(7, 10, 1.9), "low": plate(0, 3, 3.0), "rib": box(0.9, 6, -3, 3, 4, 6)}
+    r = check(build(tmp_path, parts, [hole("a", "top", 10, 7, 1.9, "loose"), hole("b", "low", 3, 0, 3.0, "loose")]))
+    assert r["fits"].category == MISMATCH and r["path"].status == UNCHECKED

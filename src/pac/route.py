@@ -43,6 +43,11 @@ OTHER_WAYS = 24         # directions tried when the written one is shut
 LOCATED_REACH = 2.0     # mm: looked this far for what a part is said to be located by
 
 
+def _label(pkg: Package, name: str) -> str:
+    p = pkg.parts[name]
+    return p.label + (f"（{KIND_ZH[p.model]}）" if p.model != "exact" else "")
+
+
 class Route:
     """What moves in a `place` or `join`, what stands there, and how they meet."""
 
@@ -119,8 +124,7 @@ class Route:
         return any(self.pkg.parts[n].model == "schematic" for n in (m, f)) and geom.closer_than(self.shapes[m], self.shapes[f], MODEL_SLACK)
 
     def label(self, name: str) -> str:
-        p = self.pkg.parts[name]
-        return p.label + (f"（{KIND_ZH[p.model]}）" if p.model != "exact" else "")
+        return _label(self.pkg, name)
 
     @cached_property
     def at_home(self) -> tuple[list[tuple[str, str, list[bd.Solid]]], list[tuple[str, str, list[bd.Solid]]]]:
@@ -508,7 +512,14 @@ def volume(v: float) -> str:
     return f"{v:.2f}" if v >= 0.01 else f"{v:.2g}"
 
 
-def _path_item(r: Route, iid: str, title: str, deps: list[str]) -> Item:
+def stuck(pkg: Package, hit: dict) -> str:
+    """In words, from `details`: who is in whose way, and how far from home."""
+    m, f = (_label(pkg, hit[k]) for k in ("of", "part"))
+    return f"离到位还差 {hit['remaining_mm']:.2f} mm 时 {m} 被 {f} 挡住"
+
+
+def _path_item(r: Route, iid: str, title: str, deps: list[str], trial: bool = False) -> Item:
+    """`trial`: only whether it gets in is asked. When it does not, no time is spent on how nearly, or on another way."""
     pkg, sid, asked = r.pkg, r.step.id, float(r.way["approach_mm"])
     first, sure = r.contacts
     details = {"resolution_mm": motion.RESOLUTION, "travel_mm": round(r.length, 3), "approach_mm": asked, "outside_mm": round(r.outside, 3)}
@@ -521,8 +532,8 @@ def _path_item(r: Route, iid: str, title: str, deps: list[str]) -> Item:
     if sure:
         t, m, f, both = sure
         details["blocked_by"] = row(sure)
-        hits = [(a, b) for a in r.moving for b in r.fixed if motion.travel(r.parts[a], r.parts[b], b, r.length, 0.0).status == FAIL]
-        if near := r.too_shallow(hits, False):
+        hits = [] if trial else [(a, b) for a in r.moving for b in r.fixed if motion.travel(r.parts[a], r.parts[b], b, r.length, 0.0).status == FAIL]
+        if near := r.too_shallow(hits, False) if hits else None:
             return Item(iid, sid, title, UNCHECKED, f"未查：{near[0]}", details | {"shallow": [near[1]]}, deps)
         before = f"还差 {first[0]:.2f} mm 时先碰到 {r.label(first[2])}，" if first is not sure and first[0] - t > CONTACT_TOL else ""
         start = f"（说明写从 {asked:g} mm 外开始，那里已经在别的件里，改从 {r.length:.0f} mm 外查起）" if r.length > asked else ""
@@ -530,12 +541,12 @@ def _path_item(r: Route, iid: str, title: str, deps: list[str]) -> Item:
             return Evidence([f], [], [measured("remaining", "离到位还差", t), measured("overlap", f"碰到 {pkg.parts[f].label} 时重叠", row(sure)["volume_mm3"], "mm³")],
                             [computed_limit("remaining_allowed", "离到位还差", "<=", 0, "按说明要一路放到位", of="remaining"), engine_limit("geom.VOLUME_EPS", of="overlap")],
                             [anchor(r.world(geom.inside_point(max(both, key=lambda s: abs(s.volume)))), f"{pkg.parts[m].label} 在这里碰到 {pkg.parts[f].label}", f, "remaining")])
-        if way := None if any(r.at_home) else r.other_way((m, f)):
+        if way := None if trial or any(r.at_home) else r.other_way((m, f)):
             details |= {"clear_dir": list(way), "fields": [f"steps.{sid}.path.dir"]}
-            return failed(iid, sid, title, "direction_blocked", f"{r.what} 按说明写的方向（往 {toward(r.way['dir'])}）放不进：离到位还差 {t:.2f} mm 时 {r.label(m)} 被 {r.label(f)} 挡住；"
+            return failed(iid, sid, title, "direction_blocked", f"{r.what} 按说明写的方向（往 {toward(r.way['dir'])}）放不进：{stuck(pkg, details['blocked_by'])}；"
                           f"往 {toward(way)} 直着放，一路和到位后都不碰（按模型算过）", details, deps,
                           [advice("change_direction", f"零件不用改：把说明里的放入方向改成往 {toward(way)}", reprint=False, verified=True)], evidence=proof)
-        return failed(iid, sid, title, "blocked", f"{r.what} 放不进去：{before}离到位还差 {t:.2f} mm 时 {r.label(m)} 被 {r.label(f)} 挡住{start}", details, deps,
+        return failed(iid, sid, title, "blocked", f"{r.what} 放不进去：{before}{stuck(pkg, details['blocked_by'])}{start}", details, deps,
                       [advice("other_way", "换个方向放，或者先装它再装挡路的件", reprint=False)], ["只按画的姿态试：能转开、能掰开的件没有转开再试"],
                       proof)
     if r.doubts:
