@@ -172,7 +172,7 @@ function Mine({ up, list, over }: { up: Parts; list: BenchPart[]; over: boolean 
     const hand = typeof grams === 'number' ? { grams, on: load!.on && load!.at && here.includes(load!.on) ? nameOf(load!.on) : null } : null;
     const pointing = !!hand?.grams && (mode.pointing || !hand.on);
     set = {
-      small: title, big: pointing ? '点一下手上的东西在哪' : up ? '舵机托不托得住，按这些算' : '哪一面着地？点那面的圈',
+      small: title, big: pointing ? '点一下手上的东西在哪' : up ? '舵机托不托得住，按这些算' : '哪一面朝下？点那面的圈',
       joint: null, role: () => 'plain', asking: [],
       onPick: (part, at) => {
         if (!pointing || !part || !at) return;
@@ -184,7 +184,7 @@ function Mine({ up, list, over }: { up: Parts; list: BenchPart[]; over: boolean 
       left: <Weights rows={rowsOf(table, joints, here, list, groups.flatMap((g) => g.items), burden)} motors={joints.some((j) => j.servo)} onSay={(shas, m) => put(madeOf(own, shas, m))} />,
       side: (
         <LoadSetup
-          up={up ? 'said' : burden.up || pack?.up ? 'stale' : null} volts={burden.volts ?? pack?.volts ?? null} hand={hand} pointing={pointing}
+          up={up ? 'said' : burden.up || pack?.up ? 'stale' : null} volts={burden.volts ?? pack?.volts ?? null} hand={hand} pointing={pointing} motors={joints.some((j) => j.servo)}
           choices={voltsOf(joints, { ...numbers, ...pack?.standard_parts } as typeof numbers, Object.fromEntries(servos.map((s) => [s.id, s.name])))}
           onVolts={(volts) => put({ ...own, burden: { ...burden, volts } })}
           onHand={(g) => { put(handTo(own, g)); setMode({ at: 'load', pointing: false }); }}
@@ -252,7 +252,7 @@ function boxOf(t: Table, ids: string[]): [Vec3, Vec3] {
   const all = t.pieces.filter((p) => ids.includes(p.id)).flatMap(({ pose, features: { box: { min, max } } }) => [0, 1, 2, 3, 4, 5, 6, 7].map((i) => placed(pose, [i & 1 ? max[0] : min[0], i & 2 ? max[1] : min[1], i & 4 ? max[2] : min[2]])));
   return [Math.min, Math.max].map((f) => [0, 1, 2].map((k) => f(...all.map((p) => p[k])))) as [Vec3, Vec3];
 }
-/** 着地的是六个面里的哪个；斜着的都不是 */
+/** 朝下的是六个面里的哪个；斜着的都不是 */
 const sideOf = (up: Vec3) => { const n = SIDES.findIndex((s) => dot(s, up) < -0.9999 * Math.hypot(...up)); return n < 0 ? null : n; };
 
 /** 拖的时候转的是哪个：跟着转的看领头的 */

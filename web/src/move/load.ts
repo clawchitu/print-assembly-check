@@ -1,4 +1,4 @@
-// 舵机托不托得住要的几样：哪面着地、舵机用几伏、件多重、手上拿多重。人说过的才交给引擎，没说的它报未查。
+// 舵机托不托得住要的几样：哪面朝下、舵机用几伏、件多重、手上拿多重。人说过的才交给引擎，没说的它报未查。
 import type { Known } from '../assemble/ask';
 import type { Item, Servo } from '../assemble/library';
 import { turned } from '../assemble/pose';
@@ -6,7 +6,7 @@ import type { Table } from '../assemble/table';
 import type { Pose, Vec3 } from '../model/types';
 import type { Joint } from './motion';
 
-export type Stuff = 'pla' | 'petg' | 'abs' | 'tpu' | 'steel';
+export type Stuff = 'pla' | 'petg' | 'abs' | 'tpu' | 'steel' | 'brass';
 interface Dim { value: number; source: string; range?: [number, number]; note?: string }
 /** g/cm³。同一种料各家不一样，上下限是查到的最小和最大；引擎按「0 到实心」算，看的是上限 */
 const POLYMAKER = 'wiki.polymaker.com 的 Technical Data at a Glance，各款里最小和最大的';
@@ -15,6 +15,7 @@ export const STUFF: Record<Stuff, { name: string; density: Dim }> = {
   petg: { name: 'PETG', density: { value: 1.25, source: 'estimated', range: [1.24, 1.3], note: POLYMAKER } },
   abs: { name: 'ABS、ASA', density: { value: 1.04, source: 'estimated', range: [1.04, 1.13], note: POLYMAKER } },
   tpu: { name: 'TPU', density: { value: 1.21, source: 'estimated', range: [1.16, 1.22], note: POLYMAKER } },
+  brass: { name: '黄铜', density: { value: 8.5, source: 'estimated', range: [8.4, 8.73], note: '英文维基百科 Brass 条目写 8.4～8.73' } },
   steel: { name: '钢', density: { value: 7.81, source: 'estimated', range: [7.67, 8], note: '轴承钢 100Cr6：Lucefin 的材料卡写 7.81，totalmateria.com 写 7.67～8' } },
 };
 export type Made = { grams: number } | { of: Stuff };
@@ -28,7 +29,7 @@ export interface Burden {
   made?: Record<string, Made>;
 }
 
-/** 六个面，朝外：点哪个，哪个着地 */
+/** 六个面，朝外：点哪个，哪个朝下 */
 export const SIDES: Vec3[] = [[0, 0, -1], [0, 0, 1], [0, -1, 0], [0, 1, 0], [-1, 0, 0], [1, 0, 0]];
 const AXES: Vec3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 /** 说过以后，那时在台上的件一个都没转过方向，才还算数 */
@@ -56,10 +57,10 @@ export interface Row {
   /** 台上有几个一样的 */
   count: number;
   said: Made | null;
-  /** 体积准，说得出是什么料就够；不准的只能称 */
-  exact: boolean;
-  /** 买来的：螺丝、销、轴承。别的多半是打印的，可是要人说 */
-  bought: boolean;
+  /** 说得出是什么料就够。体积不准的、舵机这种一个件好几样料的，只能称 */
+  plain: boolean;
+  /** 螺丝、销、轴承这类。别的多半是打印的，可是要人说 */
+  standard: boolean;
 }
 /** 还要人说多重的，一个文件一行。装配包里写了的、库里有的不列 */
 export function rowsOf(t: Table, joints: Joint[], ids: string[], parts: Known[], items: Item[], b: Burden | undefined): Row[] {
@@ -73,9 +74,9 @@ export function rowsOf(t: Table, joints: Joint[], ids: string[], parts: Known[],
     const { sha256: sha } = t.pieces.find((p) => p.id === id)!.features;
     const was = out.get(sha);
     if (was) was.count++;
-    else out.set(sha, { sha, name, count: 1, said: b?.made?.[sha] ?? null, exact: (item?.model ?? extra?.model ?? 'exact') !== 'schematic', bought: !!library || kind !== 'printed' });
+    else out.set(sha, { sha, name, count: 1, said: b?.made?.[sha] ?? null, plain: (item?.model ?? extra?.model ?? 'exact') === 'exact' && kind !== 'bought', standard: kind === 'standard' });
   }
-  return [...out.values()];
+  return [...out.values()].sort((x, y) => Number(x.standard) - Number(y.standard));
 }
 /** 写进台面的那一件 */
 export function massOf(m: Made | undefined): { mass_g?: Dim; density_gcm3?: Dim } {

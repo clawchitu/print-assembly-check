@@ -34,7 +34,7 @@ export interface MoveStageProps {
   onPick: (part: string | null, at?: Vec3) => void;
   /** 正在挑转轴：指着哪个件，就把它的孔和轴标出来 */
   pivots?: { list: Pivot[]; onHover: (part: string) => void; onChoose: (p: Pivot) => void; /** 清单里正指着的那一处 */ lit: string | null };
-  /** 正在挑哪面着地：六个面各一个圈，指着哪个就画出那块地。box 是全部件占的方框 */
+  /** 正在挑哪面朝下：六个面各一个圈，指着哪个就画出那块地。box 是全部件占的方框 */
   ground?: { box: [Vec3, Vec3]; now: number | null; onChoose: (side: number) => void };
   /** 去拼装页再回来，镜头不变 */
   keep?: boolean;
@@ -108,7 +108,7 @@ export function MoveStage(p: MoveStageProps) {
       return viewer.flyTo(was, 0);
     }
     const { parts, at: spot, poses } = now.current.look;
-    const to = viewer.fitView(VIEW.az, VIEW.el, parts.length ? { only: parts, padding: 0.8 } : { padding: 0.04, poses });
+    const to = viewer.fitView(VIEW.az, VIEW.el, parts.length ? { only: parts, padding: 0.8 } : { padding: now.current.ground ? 0.14 : 0.04, poses });
     if (spot) Object.assign(to, best(viewer, spot, to));
     viewer.flyTo(to, flown.current ? 420 : 0);
     flown.current = true;
@@ -163,7 +163,7 @@ function Ground({ viewer, box: [lo, hi], now, onChoose }: NonNullable<MoveStageP
       {shown !== null && <svg aria-hidden="true"><polygon points={side(shown).quad} /></svg>}
       {SIDES.map((_, n) => {
         const { x, y } = side(n).mid;
-        return <button key={n} className={now === n ? 'mv-pivot lit' : 'mv-pivot'} title="这面着地" aria-pressed={now === n} aria-label={`第 ${n + 1} 面着地`} style={{ transform: `translate(${x - 11}px, ${y - 11}px)` }} onPointerEnter={() => setOn(n)} onPointerLeave={() => setOn(null)} onFocus={() => setOn(n)} onBlur={() => setOn(null)} onClick={() => onChoose(n)} />;
+        return <button key={n} className={now === n ? 'mv-pivot lit' : 'mv-pivot'} title="这面朝下" aria-pressed={now === n} aria-label={`第 ${n + 1} 面朝下`} style={{ transform: `translate(${x - 11}px, ${y - 11}px)` }} onPointerEnter={() => setOn(n)} onPointerLeave={() => setOn(null)} onFocus={() => setOn(n)} onBlur={() => setOn(null)} onClick={() => onChoose(n)} />;
       })}
     </div>
   );

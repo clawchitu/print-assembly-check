@@ -295,7 +295,7 @@ describe('重量和电压', () => {
     press('去补');
     // 都没说：没有一个是选着的
     expect(document.querySelectorAll('.mv-setup [aria-pressed=true], .mv-ground [aria-pressed=true]')).toHaveLength(0);
-    press('第 1 面着地');
+    press('第 1 面朝下');
     press('6 V');
     press('空手');
     press(/都是打印的/);

@@ -220,8 +220,8 @@ export function MoveTable({ data, motion, onChange, checked, onOwn, own: mine }:
   const active = turning ? turning.j : setting ? undefined : !onHit && !playing && picked ? joints.find((j) => j.id === picked) : undefined;
   const [labels, look] = useMemo(() => [
     stop1 ? [{ at: hit!.point, lines: [hit!.names.join(' 碰 '), hit!.at], tone: 'bad' as const }] : [],
-    stop1 ? { key: `hit${hit!.t}`, parts: [...hit!.parts], at: hit!.point } : { key: 'all', parts: [], poses: [start, ...legs.flatMap((l) => [l.from, l.to]), ...Object.values(data.poses)].map((a) => stood(posesOf(joints, anglesOf(joints, a)))) },
-  ], [stop1, hit, legs, data.poses, joints, data.parts]);
+    stop1 ? { key: `hit${hit!.t}`, parts: [...hit!.parts], at: hit!.point } : { key: setting?.ground ? 'ground' : 'all', parts: [], poses: [start, ...legs.flatMap((l) => [l.from, l.to]), ...Object.values(data.poses)].map((a) => stood(posesOf(joints, anglesOf(joints, a)))) },
+  ], [stop1, hit, legs, data.poses, joints, data.parts, !!setting?.ground]);
 
   const narrow = useNarrow();
   const head = useRef<HTMLElement>(null);

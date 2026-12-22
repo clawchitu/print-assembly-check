@@ -23,7 +23,7 @@ const ask = (o: Own, t = table()) => askMove(t, o, parts, servos)!;
 const LAID: Pose = [1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0];
 const turn = (t: Table, id: string, pose: Pose) => ({ ...t, pieces: t.pieces.map((p) => (p.id === id ? { ...p, pose } : p)) });
 
-describe('哪面着地', () => {
+describe('哪面朝下', () => {
   const up = standOn(table(), all, SIDES[2]);
   const said = { ...own, burden: { up } };
   it('没点过不交，点了交反方向', () => {
@@ -60,7 +60,7 @@ describe('件多重', () => {
   it('没说的不交，不当成打印的；说了是什么料交密度和范围，称过的交克数', () => {
     const blank = ask(own).table.instances as any[];
     expect(blank.every((i) => !('mass_g' in i) && !('density_gcm3' in i))).toBe(true);
-    expect(rows(own).map((r) => [r.name, r.said, r.bought])).toEqual([['arm', null, false], ['cover', null, false], ['screw', null, true], ['pad', null, false], ['fore', null, false]]);
+    expect(rows(own).map((r) => [r.name, r.said, r.standard])).toEqual([['arm', null, false], ['cover', null, false], ['screw', null, true], ['pad', null, false], ['fore', null, false]]);
     const o = madeOf(madeOf(own, ['sha-arm', 'sha-pad'], { of: 'pla' }), ['sha-pad'], { grams: 3.5 });
     const got = Object.fromEntries((ask(o).table.instances as any[]).map((i) => [i.id, i]));
     expect(got.arm.density_gcm3).toEqual(STUFF.pla.density);
@@ -72,7 +72,7 @@ describe('件多重', () => {
   it('装配包写了的不问、不盖；库里有的不问；示意的不能按料算；库没取到先不问', () => {
     const item = (id: string, model: string, sizes: string[]) => ({ id, model, sizes: sizes.map((name) => ({ name })) }) as unknown as Item;
     const mixed = parts.map((p): Known => ({ ...p, ...({ arm: { extra: { mass_g: 9 } }, cover: { library: 'servo' }, screw: { library: 'pa2' }, pad: { library: 'gone' }, fore: { extra: { model: 'schematic' } } } as Record<string, Partial<Known>>)[p.id] }));
-    expect(rows(own, mixed, [item('servo', 'schematic', ['重']), item('pa2', 'schematic', ['长'])]).map((r) => [r.name, r.exact])).toEqual([['screw', false], ['fore', false]]);
+    expect(rows(own, mixed, [item('servo', 'schematic', ['重']), item('pa2', 'schematic', ['长'])]).map((r) => [r.name, r.plain])).toEqual([['screw', false], ['fore', false]]);
     const o = madeOf(own, ['sha-arm'], { grams: 1 });
     expect((askMove(table(), o, mixed, servos)!.table.instances as any[]).find((i) => i.id === 'arm').mass_g).toBe(9);
   });

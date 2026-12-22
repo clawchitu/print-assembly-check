@@ -28,7 +28,7 @@ const step = (known: Test) => has({
   said: maybe(has({ action: maybe(text), dir: maybe(vec), hold: maybe(list(text)), snug: maybe(list(text)), fits: maybe(map(text)), holes: maybe(map(text)) })),
   air: maybe(has({ mm: num, by: who, at: place, for: maybe(num) })),
 });
-/** 哪面着地、几伏、件多重，人在页面上说过的 */
+/** 哪面朝下、几伏、件多重，人在页面上说过的 */
 const above = (x: unknown) => num(x) && (x as number) > 0;
 const burden = has({
   up: maybe(has({ dir: vec, stood: map(list(num, 12, 12)) })), volts: maybe(above),

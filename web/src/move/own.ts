@@ -39,7 +39,7 @@ export interface Own {
   seen: string[];
   poses: Record<string, Angles>;
   motion: Motion;
-  /** 哪面着地、几伏、件多重，人说过的 */
+  /** 哪面朝下、几伏、件多重，人说过的 */
   burden?: Burden;
 }
 export const EMPTY: Own = { joints: [], fixed: [], lost: [], told: [], seen: [], poses: {}, motion: { schema: 'pac.motion/1', name: '动作 1', rows: [] } };
