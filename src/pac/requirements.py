@@ -76,7 +76,7 @@ def requirements(pkg: Package) -> dict[str, dict | list | None]:
             out[f"before.{s.id}"] = {n: "wobbly" if n in wobbly else "loose" if n in loose else "fixed" for n in pkg.installed_before(s.id)}
     for n, p in pkg.parts.items():
         out[f"parts.{n}"] = {"file": p.file, "kind": p.kind, "spec": p.spec, "fixed": fixed.get(n)} | (
-            {} if p.kind == "printed" else {"sha256": p.sha256}) | ({} if p.model == "exact" else {"model": p.model}) | {
+            {} if p.kind == "printed" else {"sha256": p.sha256}) | ({} if p.model == "exact" else {"model": p.model}) | ({"soft": True} if p.soft else {}) | {
             k: _dim(pkg.data["parts"][n][k], f"parts.{n}.{k}") for k in ("mass_g", "density_gcm3") if k in pkg.data["parts"].get(n, {})}
     for h in pkg.holes.values():
         d = {"source": h.diameter.source, "range": list(h.diameter.range) if h.diameter.range else None}

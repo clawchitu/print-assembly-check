@@ -602,6 +602,13 @@ def test_too_long_is_said(tmp_path, monkeypatch, table, known, parts):
     assert all(r.process is None for r in c.readers)
 
 
+def test_what_is_soft_goes_into_the_package(table, known):
+    before = Table(table, known).package("2")
+    table["instances"][1]["soft"] = True
+    made = Table(table, known).package("2")
+    assert made.data["parts"]["link"]["soft"] is True and "soft" not in made.data["parts"]["plate"] and made.key != before.key
+
+
 # what is refused
 
 @pytest.mark.parametrize("change,words", [
@@ -637,6 +644,7 @@ def test_too_long_is_said(tmp_path, monkeypatch, table, known, parts):
     (lambda t: t["instances"][2].update(spec=[]), "spec"),
     (lambda t: t["instances"][2].update(holes=5), "holes"),
     (lambda t: t["instances"][2].update(kind=[]), "kind"),
+    (lambda t: t["instances"][1].update(soft="yes"), "soft"),
     (lambda t: t.update(standard_parts=[]), "standard_parts"),
     (lambda t: t.update(fit_rules=3), "fit_rules"),
     (lambda t: t["steps"][2]["fits"].update({"plate/h1": {"fit": "slip", "diameter": []}}), "写错了"),

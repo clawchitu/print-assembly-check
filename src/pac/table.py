@@ -38,7 +38,7 @@ TOP = {"schema", "name", "instances", "steps", "page"}
 TURNS = {"joints", "poses", "fixed", "up", "volts", "wires", "not_drawn"}      # as in assembly.json: only for what moves (docs/motion-format.md) and for the whole, no step asks for them
 WEIGHS = ("mass_g", "density_gcm3")                          # of an instance, as of a part there: only for what moves too
 AS_IT_IS = {"tools", "standard_parts", "fit_rules", "rules", "gears", "stackups"}          # as in assembly.json
-INSTANCE = {"id", "file", "pose", "label", "kind", "model", "size", "spec", "library", "holes", "from", "mass_g", "density_gcm3"} | OURS
+INSTANCE = {"id", "file", "pose", "label", "kind", "model", "size", "spec", "library", "holes", "from", "mass_g", "density_gcm3", "soft"} | OURS
 SAME = {"title", "note", "in", "part", "installed", "secured_by", "located_by", "tool", "removal_tool", "with", "sub", "for_holes", "aligned_by",
         "plug", "to", "port", "tool"}                       # of a step, as in assembly.json
 STEP = {"id", "action", "way", "shaft", "hold", "fits", "from"} | SAME | OURS
@@ -215,6 +215,8 @@ class Table:
                 raise TableError(f"{where} 的 holes 要写成列表")
             if r.get("kind", "printed") not in ("printed", "bought", "standard"):
                 raise TableError(f"{where} 的 kind 要是 printed、bought、standard 之一")
+            if not isinstance(r.get("soft", False), bool):
+                raise TableError(f"{where} 的 soft 要是 true 或 false")
             if "size" in r and "spec" in r:
                 raise TableError(f"{where} 的 size 和 spec 只能写一个")
             bought = Table._library(r, where) if "library" in r else {}
@@ -571,9 +573,9 @@ class Table:
         inputs = [x for d in done for x in d.inputs]
         for n in names:
             inst = self.instances[n]
-            row = {"kind": inst.get("kind", "printed"), "label": str(inst.get("label") or n)} | ({"model": inst["model"]} if "model" in inst else {})
+            row = {"kind": inst.get("kind", "printed"), "label": str(inst.get("label") or n)} | {k: inst[k] for k in ("model", "soft") if k in inst}
             inputs.append({"ref": f"instances.{n}.pose", "value": inst["pose"], "from": inst["from"].get("pose", "unsaid")})
-            inputs += [{"ref": f"instances.{n}.{k}", "value": inst[k], "from": inst["from"].get(k, "unsaid")} for k in ("kind", "model", "spec") if k in inst]
+            inputs += [{"ref": f"instances.{n}.{k}", "value": inst[k], "from": inst["from"].get(k, "unsaid")} for k in ("kind", "model", "spec", "soft") if k in inst]
             if step is None:
                 row |= {k: inst[k] for k in WEIGHS if k in inst}
             if "spec" in inst:

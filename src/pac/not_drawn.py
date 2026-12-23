@@ -33,6 +33,8 @@ KINDS = {                       # {kind: (what it is, what to look at)}
 BY = {"person": "人写的", "ai": "AI 填的"}
 NOBODY_SAID = "还没说有没有没画进来的东西（线、密封圈、弹簧、胶），写上「没有」（not_drawn 的 items 写 []）或列出来就行"
 SAID_BEFORE = "有没有没画进来的东西，是按以前的件说的"
+OLD_FORMAT = ("还没说有没有没画进来的东西（线、密封圈、弹簧、胶）。这份装配包是旧格式 pac.assembly/1，写不了这一栏，先转成新格式：把 assembly.json 的 schema 改成 \"pac.assembly/2\"，"
+              "别的都不用动；再加 not_drawn，没有就把 items 写 []。以前有人确认过的，改完要重新确认")
 NOT_CONFIRMED = "「没有没画进来的东西」是 AI 填的，要人确认"
 NOTHING = "没画的东西：说明里写的是没有"
 
@@ -126,7 +128,7 @@ def said_none(pkg) -> bool:
 def open_(pkg, agreed: bool) -> str:
     """Why the whole is no pass yet, once and not at every step. `agreed`: a person has confirmed the requirements, this among them."""
     if pkg.not_drawn is None:
-        return NOBODY_SAID
+        return OLD_FORMAT if pkg.data["schema"] == "pac.assembly/1" else NOBODY_SAID
     if changed := outdated(pkg):
         if changed.startswith("读不到"):        # it comes last: nothing else has changed
             return f"{changed}的文件，不知道换没换过，「有没有没画进来的东西」先不能算数；把文件找回来再查"

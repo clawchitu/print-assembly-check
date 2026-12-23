@@ -104,7 +104,10 @@ class Holding:
             if s.action == "insert":
                 self._insert(s)
         for k in [k for k in self.links if k.kind == "ring" and self.pieces(k.a) == self.pieces(k.b) == 1]:
-            self._ringed(k)
+            if not self._soft(k.b, k.a):
+                self._ringed(k)
+            if k.why.endswith(LOOK) and (soft := self._soft(k.b, k.a, *(g.b for g in self.links if g.kind == "grip" and g.a == k.a))):
+                k.why = f"{soft} 写了是软的，套着也可能挤得出来，{LOOK}"
         for k in self.links:
             if not k.why and (loose := next((n for n in (k.b, k.a) if self.pieces(n) > 1), None)):
                 k.why, k.unsure = self._in_pieces(loose), True
@@ -126,6 +129,10 @@ class Holding:
     def solid(self, name: str) -> bool:
         """Whether its model can be built on."""
         return self.pkg.parts[name].usable and self.pkg.parts[name].model == "exact"
+
+    def _soft(self, *names: str) -> str:
+        """The first of these that bends or can be squeezed, as it is called."""
+        return next((self.label(n) for n in names if self.pkg.parts[n].soft), "")
 
     def pieces(self, name: str) -> int:
         """Of how many pieces a printed part is, that nothing ties to each other: what keeps one of them does not keep the rest.
@@ -193,7 +200,7 @@ class Holding:
         head = pkg.spec_dim(pkg.standard, pkg.parts[k.a].spec, "head_diameter", "")
         if not holes or self._not_shown(step, "fits") or self._not_shown(step, "pin") or not all(d.trusted for d in (*(h.diameter for h in holes), *([head] if head else []))):
             return
-        bites = sorted({g.b for g in self.links if g.kind == "grip" and not g.why and g.a == k.a} - {k.b})
+        bites = sorted({g.b for g in self.links if g.kind == "grip" and not g.why and g.a == k.a and not self._soft(g.b)} - {k.b})
         if self._vague(k.b, k.a, *bites):
             return
         plane = geom.axis_plane(step.raw["axis"]["point"], step.raw["axis"]["dir"])
@@ -249,13 +256,18 @@ class Holding:
         at = self.body(a).shifted(*(way * PRESS))
         return at.near(self.body(b)) and bool(geom.common_pieces(at, self.body(b))) and not geom.common_pieces(self.body(a), self.body(b))
 
-    def rigid(self) -> set[str]:
+    def rigid(self, bends: bool = False) -> set[str]:
         """What cannot move at all: the base, and the screws and pins that bite into it. Not what these hold in turn: a part
         with room around its screws can turn a little, and at the end of a long arm that is a lot. Every formula that was
-        tried for how far left out some shape of hole or screw, so none is used: no number goes into a pass."""
+        tried for how far left out some shape of hole or screw, so none is used: no number goes into a pass.
+        Nor what only something soft ties to the rest. How the parts of the base hang together is not written, so with a soft one
+        among them just one of the others is sure to be one with itself: the biggest. `bends`: as if nothing was soft."""
         out, more = set(self.base), True
+        if not bends and self._soft(*self.base):
+            stiff = [n for n in self.begun["main"] if self.solid(n) and not self._soft(n)]
+            out = {max(stiff, key=lambda n: math.prod(b - a for a, b in zip(*self.body(n).box)))} if stiff else set()
         while more:
-            new = {k.a for k in self.links if k.kind == "grip" and not k.why and k.b in out} - out
+            new = {k.a for k in self.links if k.kind == "grip" and not k.why and k.b in out and (bends or not self._soft(k.a))} - out
             out, more = out | new, bool(new)
         return out
 
@@ -308,7 +320,7 @@ class Holding:
                  for at in (geom.inside_point(s), s.center(bd.CenterOf.MASS))]
         radius, at = max(balls, default=(0.0, None))
         names = [n for n in rigid if n not in lot and self.body(n).near(self._wider(lot, cavity.MARGIN))]
-        if at is None or radius <= 0 or any(self.pieces(n) > 1 for n in lot) or any(geom.common_pieces(self.body(m), self.body(n)) for n in names for m in lot):
+        if at is None or radius <= 0 or any(self.pieces(n) > 1 for n in lot) or self._soft(*lot) or any(geom.common_pieces(self.body(m), self.body(n)) for n in names for m in lot):
             return
         walls = cavity.Walls([self.pkg.parts[n].shape for n in names], (at, at))
         if far := cavity.stays(walls, at, radius):
@@ -554,6 +566,8 @@ def _item(hold: Holding, step: Step, name: str, deps: list[str], said: dict[tupl
             parts += ["只有一颗，能绕它转"]
         if any(k.kind == "ring" for k in way):
             parts += [f"{HARD}；晃多少没查"]
+        if soft := next((s for k in way if k.kind in ("grip", "ring") and (s := hold._soft(k.b, k.a))), ""):
+            parts += [f"{soft} 写了是软的，咬不咬得住没查"]
         if any(k.kind != "state" and any(pkg.holes[h].fit in CLAMPS for s in pkg.steps if s.id == k.step for h in s.raw["through"]) for k in way):
             parts += ["螺丝以后会不会松没查"]
         return Item(iid, step.id, TITLE, PASS, "；".join(parts), details, deps)
@@ -608,6 +622,11 @@ def _item(hold: Holding, step: Step, name: str, deps: list[str], said: dict[tupl
         return left(f"{me} 只被没证明固定的 {'、'.join(hold.label(n) for n in names[:3])}{' 等' if len(names) > 3 else ''} 挡着", first)
     if apart := sorted(n for n in pull.by if hold.pieces(n) > 1):
         return left(f"{me} 被 {hold.label(apart[0])} 挡着，可是 {hold._in_pieces(apart[0])}")
+    if soft := hold._soft(name, *sorted(group - {name}), *sorted(pull.by)):
+        return left(f"{me} 没证明留得住：直着拉都被挡住，但 {soft} 写了是软的，压一压、弯一弯能不能让它出来没法证明。装好以后使劲拽一拽")
+    if hung := sorted(pull.by & (hold.rigid(bends=True) - hold.rigid())):
+        soft = "、".join(hold.label(n) for n in sorted(hold.rigid(bends=True)) if pkg.parts[n].soft)        # which of them is in between is not looked for
+        return left(f"{me} 没证明留得住：直着拉都被挡住，但 {hold.label(hung[0])} 和底座之间可能只靠软的件连着（写了是软的：{soft}），弯一弯能不能让它出来没法证明。装好以后把 {hold.label(hung[0])} 往旁边掰一掰，看它出不出得来")
     walls = "、".join(hold.label(n) for n in sorted(pull.by)[:3]) + (" 等" if len(pull.by) > 3 else "")
     if turning:
         who = "、".join(hold.label(n) for n in turning[:3]) + (" 等" if len(turning) > 3 else "")

@@ -224,3 +224,17 @@ def test_it_has_to_say_who_wrote_it(raw, word):
 def test_the_first_format_does_not_know_it(tmp_path):
     with pytest.raises(PackageError, match="not_drawn"):
         package(tmp_path, [], schema="pac.assembly/1")
+
+
+def test_the_first_format_is_told_how_to_become_the_second(tmp_path):
+    f = build(tmp_path, PARTS, HOLES) / "assembly.json"
+    d = json.loads(f.read_text(encoding="utf-8")) | {"schema": "pac.assembly/1"}
+    f.write_text(json.dumps(d), encoding="utf-8")
+    old = check_assembly(tmp_path, images=False, store=False)
+    says = old["verdict"]["why_not_pass"]
+    assert not_drawn.OLD_FORMAT in says and not_drawn.NOBODY_SAID not in says
+    d |= {"schema": "pac.assembly/2", "not_drawn": {"by": "person", "parts": {n: p["sha256"] for n, p in d["parts"].items()}, "items": []}}         # just what it says to do
+    f.write_text(json.dumps(d), encoding="utf-8")
+    new = check_assembly(tmp_path, images=False, store=False)
+    assert not [w for w in new["verdict"]["why_not_pass"] if "没画" in w]
+    assert [(i["id"], i["status"], i["summary"]) for i in new["items"]] == [(i["id"], i["status"], i["summary"]) for i in old["items"]]
