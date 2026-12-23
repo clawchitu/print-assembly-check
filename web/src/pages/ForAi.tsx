@@ -57,9 +57,9 @@ export function ForAi() {
         : <>
           <p>菜单栏点 Claude，再点「Settings…」，左边「Developer」，「Edit Config」，打开那个文件：</p>
           <ul>
-            <li>是空的：整段贴进去。</li>
+            <li>是空的，或者只有 {'{}'}：换成这一整段。</li>
             <li>有内容，没有 mcpServers：去掉下面这一段最外面的一对大括号，贴在文件开头的 {'{'} 后面，末尾加个逗号。</li>
-            <li>已经有 mcpServers：只取 {`"${NAME}": { … }`} 那一段，贴在 {'"mcpServers": {'} 后面。里面还有别的，末尾加个逗号。</li>
+            <li>已经有 mcpServers：只取 {`"${NAME}": { … }`} 那一段，贴在 {'"mcpServers": {'} 后面。里面还有别的，末尾加个逗号；原来就有这个名字的，先删掉旧的。</li>
           </ul>
           <p>别把整个文件发给 AI，里面可能有密钥。</p>
         </>}
