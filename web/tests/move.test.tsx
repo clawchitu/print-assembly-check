@@ -171,6 +171,22 @@ it('只有一段动作：写名字，不给下拉；有两段才能选，写明�
   fireEvent.click(screen.getByRole('menuitemradio', { name: '挥手' }));
   expect(screen.getByRole('button', { name: '动作 挥手' })).toBeTruthy();
 });
+it('收起以后窗口拉宽：那栏自己回来，没有钮；缩回去还是收着，展得开', async () => {
+  const base = window.matchMedia;
+  let small = true;
+  const told = new Set<() => void>();
+  window.matchMedia = ((media: string) => ({ ...base(media), matches: small && media.includes('max-width: 1000'), addEventListener: (_: string, f: () => void) => told.add(f), removeEventListener: (_: string, f: () => void) => told.delete(f) })) as any;
+  const size = (to: boolean) => act(() => { small = to; [...told].forEach((f) => f()); });
+  await open();
+  press('收起关节');
+  size(false);
+  expect(screen.getByRole('slider', { name: '肘' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /关节$/ })).toBeNull();
+  size(true);
+  expect(screen.queryByRole('slider', { name: '肘' })).toBeNull();
+  press('展开关节');
+  expect(screen.getByRole('slider', { name: '肘' })).toBeTruthy();
+});
 it('小窗口能把关节那栏收起来，3D 往左占；展开又回来。大窗口没有这个钮', async () => {
   const wide = window.matchMedia;
   window.matchMedia = ((media: string) => ({ ...wide(media), matches: media.includes('max-width: 1000') })) as any;

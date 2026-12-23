@@ -48,8 +48,8 @@ export function Overlay({ insets, table, parts, geometry, viewer, cam, near, dra
   const [asked, ask] = useState<string | null>(null);
   const turning = useRef<{ base: Table; from: number; x: number; last: Table } | null>(null);
   const label = (id: string) => parts.find((p) => p.name === id)!.label;
-  /** 牌子从这里往右写；右边那张卡会切掉它就往左让，左边让到零件清单为止，还放不下就折行，字不能只剩半截。up：往上长，折几行也不盖住底下的点 */
-  const beside = (p: Pt, widest = 320, up = false): CSSProperties => ({ maxWidth: Math.max(120, Math.min(widest, viewer.size.w - insets.right - insets.left + 4)), transform: `translate(max(${insets.left - 8}px, min(${p.x.toFixed(1)}px, ${(viewer.size.w - insets.right - 4).toFixed(1)}px - 100%)), ${p.y.toFixed(1)}px)${up ? ' translateY(-100%)' : ''}` });
+  /** 牌子从这里往右写；右边那张卡会切掉它就往左让，左边让到零件清单为止，还放不下就折行，字不能只剩半截。up：往上长，折几行也不盖住底下的点；顶上让开标题，字宁可盖住点也不能丢 */
+  const beside = (p: Pt, widest = 320, up = false): CSSProperties => ({ maxWidth: Math.max(120, Math.min(widest, viewer.size.w - insets.right - insets.left + 4)), transform: `translate(max(${insets.left - 8}px, min(${p.x.toFixed(1)}px, ${(viewer.size.w - insets.right - 4).toFixed(1)}px - 100%)), ${up ? `max(${viewer.size.w <= 1000 || p.x < 500 ? 'var(--below, 116px)' : '8px'}, ${p.y.toFixed(1)}px - 100%)` : `${p.y.toFixed(1)}px`})` });
   const middle = (id: string) => {
     const { pose, features: { box } } = pieceOf(table, id);
     return cam.project(placed(pose, scale(add(box.min, box.max), 0.5)));

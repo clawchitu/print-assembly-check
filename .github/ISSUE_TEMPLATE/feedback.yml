@@ -25,4 +25,4 @@ body:
     id: version
     attributes:
       label: 版本 / Version
-      description: 网页上点过来的已经填好 / filled in when you come from the page
+      description: 网页上点过来的已经填好，你装的不是这一版就改掉 / filled in when you come from the page; change it if yours differs

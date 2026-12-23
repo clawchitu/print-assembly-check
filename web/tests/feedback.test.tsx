@@ -17,6 +17,7 @@ it('开的是仓库里有的那张表，带过去的每一样表上都有格', (
   expect(template).toBe('feedback.yml');
   expect(rest).toEqual({ step: '第 3 步', version: '0.1.1' });         // 只有这两样：零件名和报告里的话不替人发出去
   for (const id of Object.keys(rest)) expect(form).toContain(`id: ${id}\n`);
+  expect(new URL(feedbackUrl('动起来')).searchParams.get('step')).toBe('动起来');
   expect(new URL(feedbackUrl()).searchParams.get('version')).toBe(VERSION);
   expect(fs.readFileSync(path.join(root, 'pyproject.toml'), 'utf8')).toContain(`version = "${VERSION}"`);
 });

@@ -281,7 +281,7 @@ export function MoveTable({ data, motion, onChange, checked, onOwn, own: mine }:
         if (on) setTimeout(() => root.current?.querySelector('.gist-toggle')?.scrollIntoView?.({ block: 'start' }), narrow ? 350 : 0);
       }} plain={!told.items.length}
       act={told.better ? <button className="btn" onClick={() => { setUndo({ from: motion, to: told.better! }); load(told.better!); }}>改成这样</button> : undo?.to === motion ? <button className="btn" onClick={() => load(undo.from)}>改回去</button> : mine && told.fix && !('load' in told.fix && mine.act) ? <button className="btn" onClick={() => ('ask' in told.fix! ? mine.onAsk(told.fix.ask) : 'load' in told.fix! ? mine.onLoad() : mine.onJoint(told.fix!.joint))}>{'ask' in told.fix ? '去说' : 'load' in told.fix ? '去补' : '去改'}</button> : mine ? mine.act : !told.items.length && <p className="mv-acts"><a className="btn" href={setupPath()} target="_blank" rel="noreferrer">怎么装</a><button className="btn" onClick={() => load(base)}>改回去</button></p>}
-      foot={<>{told.never && <p className="small muted mv-never">{told.never}</p>}{told.items.length > 0 && !opened && <span className="copy-row"><CopyButton text={() => copyText(data, motion, told)} /><Feedback /></span>}</>}
+      foot={<>{told.never && <p className="small muted mv-never">{told.never}</p>}{told.items.length > 0 && !opened && <span className="copy-row"><CopyButton text={() => copyText(data, motion, told)} /><Feedback step="动起来" /></span>}</>}
     >
       {told.by && <p className="small muted mv-by">{told.by}</p>}
       <ul className="mv-items">
