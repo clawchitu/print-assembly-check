@@ -7,10 +7,13 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from synth import box
 from test_turning import far_base, j, package
+
+from pac import mcp_server
 
 BASE = Path(__file__).resolve().parents[1] / "fixtures" / "walle_step14"
 
@@ -142,3 +145,12 @@ def test_a_motion_from_the_joints_to_what_is_solved(tmp_path):
     assert again["from_store"] and {k: v for k, v in again.items() if k != "from_store"} == {k: v for k, v in bad.items() if k != "from_store"}
     assert sweep["kind"] == "sweep" and [w["to"] for w in sweep["ways"] if w["pose"] == "平"] == [-90, 120] and good["whole"] != "pass"
     assert all(isinstance(e, str) and "没有检查结果" in e for e in errors)
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no pipes that have a name")
+def test_a_motion_comes_from_a_file_that_ends(tmp_path):
+    package(tmp_path / "p", {"base": far_base(), "arm": box(-2, 2, 10, 60, -2, 2)}, [j(axis={"point": [0, 0, 0], "dir": [1, 0, 0]}, limits=[-90, 120])])
+    os.mkfifo(tmp_path / "pipe")
+    for where in ("pipe", ".", "nothing"):
+        with pytest.raises(mcp_server.ToolError, match="读不了动作表"):
+            mcp_server.check_motion(str(tmp_path / "p"), str(tmp_path / where), ctx=None)

@@ -25,7 +25,7 @@ CATEGORIES = {CANNOT_MOVE: "动不了", LOW: CATEGORY_ZH[LOW]}         # worst f
 STRAIN = ("travel", "speed", "torque", "wire")          # these also depend on servos, weights and wires
 NAME = 200              # characters of a name that somebody else gave
 WITHIN = advice("stay_within", "改动作，停在限位以内。限位说的是实物能转到哪：觉得写错了，请定它的人确认，不要为了通过去改", reprint=False)
-ASK_LIMITS = advice("ask_limits", "体检里没有动作可改：起了名字的姿势，或者跟着转的那个关节，超过了限位。姿势、比例、限位哪个写错了，请定它的人确认，不要为了通过去改", reprint=False)
+ASK_LIMITS = advice("ask_limits", "体检里没有动作可改：画的样子、起了名字的姿势，或者跟着转的那个关节，超过了限位。姿势、比例、限位哪个写错了，请定它的人确认，不要为了通过去改", reprint=False)
 ON_AXIS = 1.0           # mm: parts whose middle is nearer to the axis than this do not go one way rather than another
 HOW = """动作表是 {"schema": "pac.motion/1", "name": "...", "start": 姿势, "rows": [一行, ...]}。姿势写名字，或者 {关节: 度数}；start 不写就是画的样子；从别处转到 start 的那一段没查，要查就写成第一行。
 每行 to 是到哪个姿势，没写的关节停在原处；再写 seconds（用几秒）或 speed（每秒几度），写一样；hold 是到了以后停几秒。
@@ -44,9 +44,10 @@ def report(pkg: Package, motion: dict | None, found: dict, run: dict | None = No
     asked = agreed_on | tidy({"joints": sorted(j.id for j in pkg.joints)} | ({"poses": pkg.poses} if m is None else {"load": m.raw["load"]} if "load" in m.raw else {}))
     base = compare(pkg.root, agreed_on)
     limits = {j.id: j.limits for j in pkg.joints if j.limits}
-    items = [_entry(i, asked, limits, {j.id for j in pkg.joints if j.follows}, sweep=m is None) for i in found["items"]]
+    follow = {j.id for j in pkg.joints if j.follows}
+    items = [_entry(i, asked, limits, follow, sweep=m is None) for i in found["items"]]
     drawn, bare = {j.id: j.drawn for j in pkg.joints}, [j for j in pkg.joints if not j.servo and not j.follows]
-    start = {} if m is None else {j: v for j, v in m.rows[0].angles.items() if abs(v - drawn[j]) > 1e-9}
+    start = {} if m is None else {j: v for j, v in m.rows[0].angles.items() if j not in follow and abs(v - drawn[j]) > 1e-9}
     reach = {} if m is None else {j: tidy([min(at), max(at)]) for j in m.rows[0].angles for at in [[m.rows[0].angles[j], *(r.to[j] for r in m.rows)]] if min(at) != max(at)}
     count = {"counts": {s: sum(i["status"] == s for i in items) for s in (PASS, FAIL, UNCHECKED)},
              "counts_by_category": {c: sum(i["category"] == c for i in items) for c in (*CATEGORY_ZH, CANNOT_MOVE)}}
@@ -115,10 +116,10 @@ def _ways_out(hits: list[dict], follow: set[str]) -> list[dict]:
     `follow`: the joints that go along, which a motion cannot name."""
     out, first = [], {}
     for h in sorted(hits, key=lambda h: h["seconds"]):
-        first.setdefault((h["from"], h["joint"], h.get("row")) if "from" in h else None, h)
+        first.setdefault((h["from"], h["joint"], bool(h.get("clear")) and h["angles"][h["joint"]] > h["clear"]["angles"][h["joint"]]) if "from" in h else None, h)
     for h in list(first.values())[:moves.SHOWN]:
         if h.get("clear") and (back := {j: v for j, v in h["clear"]["angles"].items() if v != h["angles"][j] and j not in follow}):
-            where = f"第 {h['row']} 行" if "from" not in h else f"体检里从姿势{_quoted(h['from'])}单独转 {h['joint']} 的那一段"
+            where = f"第 {h['row']} 行" if "from" not in h else f"体检里从姿势{_quoted(h['from'])}单独转 {h['joint']}，{'变大' if h['angles'][h['joint']] > h['clear']['angles'][h['joint']] else '变小'}的那一段"
             out.append(advice("stop_before", f"{where}停在{'、'.join(f'{j} {v:g} 度' for j, v in back.items())}：到这里为止，最早碰上的 {_quoted("、".join(h["parts"]))} 证明不碰。别的件看重查的结果。只是不碰，几乎贴着：要离得够，再往回留一点", reprint=False, verified=True))
     return out
 

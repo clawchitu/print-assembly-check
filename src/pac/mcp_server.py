@@ -117,6 +117,8 @@ def check_motion(package_dir: str, motion: dict[str, Any] | str | None = None, s
     try:
         with _one_at_a_time:
             pkg = load(package_dir)
+            if isinstance(motion, str) and not Path(motion).is_file():          # a pipe would never end, and nobody else gets an answer meanwhile
+                raise ValueError("读不了动作表：没有这个文件，或者它不是普通文件。路径要写全")
             table = None if motion is None else moves.read(motion, pkg, Linkage(pkg.joints, pkg.parts)).raw
             before = moved.kept(pkg, table)
             problem = None

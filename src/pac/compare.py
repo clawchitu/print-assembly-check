@@ -124,8 +124,10 @@ def _compare(base: dict, head: dict) -> dict:
     out["engine_differs"] = base["versions"]["engine"] != head["versions"]["engine"]
     drop = out["coverage_change"]
     still = "motion" in base and base["motion"]["reach"] and not head["motion"]["reach"]
-    a, b = (r["motion"].get("start") if "motion" in base else None for r in (base, head))
-    away = out["resolved"] and a != b
+    a, b = (r["motion"].get("start") if "motion" in base else None for r in (base, head))          # {}: as drawn
+    away = b and a != b
+    if b:
+        out["motion_change"]["start"] = b
     out["stop_reasons"] = [text for bad, text in (
         (out["new"], f"新增 {len(out['new'])} 条不通过：{_ids(out['new'])}"),
         (marked.get("regressed"), f"以前通过，这次没查成：{_ids(marked.get('regressed', []))}"),
@@ -136,7 +138,7 @@ def _compare(base: dict, head: dict) -> dict:
         (marked.get("moved"), f"出问题的地方多了：{_ids(marked.get('moved', []))}"),
         (out["requirement_changes"], f"要求变了 {len(out['requirement_changes'])} 处，要人确认"),
         (out["baseline_changed"], "两份按的基准不同"),
-        (away, "起点换了，转到新起点的那一段没查：原来碰的地方可能就在那一段里。把它写成第一行再查一次"),
+        (away, "起点换了，从画的样子转到新起点的那一段没查：原来碰的地方可能就在那一段里。把那一段写成第一行，从画的样子开始再查一次"),
         (still, "这段动作现在哪个关节都不转"),
         (out["same_version"], "两份查的是同一版，没有改东西")) if bad]
     out["stop"] = bool(out["stop_reasons"])
@@ -165,6 +167,8 @@ def _summary(c: dict) -> str:
     if m := c.get("motion_change"):
         said = [f"{one_line(j)} 原来{_reach(a)}，现在{_reach(b)}" for j, (a, b) in m.get("reach", {}).items()]
         said += [f"{zh}从 {m[k][0]:g} 变成 {m[k][1]:g}" for k, zh in (("seconds", "秒数"), ("rows", "行数")) if k in m]
+        if "start" in m:
+            lines.append("- 从画的样子转到起点的那一段没查")
         lines.append("- 动作改了：" + "；".join(said or ["先后、快慢，或者不转的关节停在几度"]) + "。看看还是不是想要的动作")
     if c["engine_differs"]:
         lines.append("- 两份不是同一版引擎查的，规则版本相同，可以比")

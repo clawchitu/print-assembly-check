@@ -1,6 +1,5 @@
 """What came of a motion is a report like any other. On parts whose answer can be worked out by hand."""
 import json
-import os
 import time
 
 import pytest
@@ -216,6 +215,20 @@ def test_the_way_to_another_start_is_not_forgotten(tmp_path):
     assert both["stop"] and any("起点换了" in r for r in both["stop_reasons"])
     assert first["verdict"]["whole"] == "fail" and not any("起点" in r for r in compare(bad, first)["stop_reasons"])
     assert not any("起点" in r for r in compare(bad, told(pkg, table(20)))["stop_reasons"])
+    assert not any("起点" in r for r in compare(behind, first)["stop_reasons"])          # as drawn again: all of it was looked at
+    again = compare(behind, told(pkg, table(94, start={"j": 90})))
+    assert not any("起点" in r for r in again["stop_reasons"]) and "从画的样子转到起点的那一段没查" in again["summary_zh"]
+    old = json.loads(json.dumps(first))
+    del old["motion"]["start"]
+    assert not any("起点" in r for r in compare(old, first)["stop_reasons"])
+
+
+def test_the_start_cannot_be_moved_in_two_steps(tmp_path):
+    """First behind one slab and into the next, then a shorter one."""
+    pkg = package(tmp_path / "p", {"base": far_base(), "arm": box(-2, 2, 10, 60, -2, 2), "wall": box(-2, 2, 40, 60, 30, 34), "other": box(-2, 2, -34, -30, 40, 60)}, [j(axis=X, limits=[-90, 170])])
+    far, moved_there, short = told(pkg, table(150)), told(pkg, table(150, start={"j": 70})), told(pkg, table(90, start={"j": 70}))
+    assert far["overall"] == moved_there["overall"] == "fail" and short["overall"] != "fail"
+    assert any("起点换了" in r for r in compare(far, moved_there)["stop_reasons"]) and "从画的样子转到起点的那一段没查" in compare(moved_there, short)["summary_zh"]
 
 
 def test_what_is_not_looked_at_is_in_the_first_line(tmp_path):
@@ -225,22 +238,15 @@ def test_what_is_not_looked_at_is_in_the_first_line(tmp_path):
 
 def test_only_the_first_thing_hit_says_where_to_stop():
     def hit(t, v, clear, part, **more):
-        return {"row": 1, "seconds": t, "angles": {"j": v, "f": -v}, "parts": ["arm", part], "clear": {"angles": {"j": clear, "f": -clear}}, **more}
+        return {"row": 1, "seconds": t, "angles": {"j": v, "f": -v, "k": v}, "parts": ["arm", part], "clear": {"angles": {"j": clear, "f": -clear, "k": v if "joint" not in more else clear}}, **more}
     (one,) = moved._ways_out([hit(2, 53, 52, "far"), hit(1, 28, 27, "near")], {"f"})
     assert "j 27 度" in one["text"] and "f " not in one["text"] and "near" in one["text"] and "far" not in one["text"]
     assert len(moved._ways_out([hit(1, 28, 27, "a", **{"from": "平", "joint": "j"}), hit(2, 40, 39, "b", **{"from": "平", "joint": "j"}), hit(3, 5, 4, "c", **{"from": "平", "joint": "k"})], {"f"})) == 2
+    both = moved._ways_out([hit(1, 28, 27, "a", **{"from": "平", "joint": "j"}), hit(2, -28, -27, "a", **{"from": "平", "joint": "j"})], set())
+    assert ["变大" in both[0]["text"], "变小" in both[1]["text"]] == [True, True]
 
 
 def test_in_a_sweep_there_is_no_motion_to_change():
     item = {"id": "motion.limits", "title": "", "status": "fail", "status_zh": "", "category_zh": None, "summary": "", "details": {}}
     texts = [moved._entry(item, {}, {}, set(), sweep)["suggestions"][0]["text"] for sweep in (True, False)]
     assert "没有动作可改" in texts[0] and "改动作" in texts[1] and all("不要为了通过去改" in t for t in texts)
-
-
-@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no pipes that have a name")
-def test_a_motion_comes_from_a_file_that_ends(tmp_path):
-    pkg = arm(tmp_path / "p")
-    os.mkfifo(tmp_path / "pipe")
-    for where in (tmp_path / "pipe", tmp_path, tmp_path / "nothing"):
-        with pytest.raises(ValueError, match="读不了动作表"):
-            moves.read(where, pkg, moved.Linkage(pkg.joints, pkg.parts))
