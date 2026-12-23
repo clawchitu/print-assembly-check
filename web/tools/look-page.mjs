@@ -91,6 +91,7 @@ export function find(zoom) {
   };
   const nameOf = (el) => (el.getAttribute('aria-label') || el.innerText || el.textContent).trim().replaceAll(/\s+/g, ' ');
   let opened = null;
+  let list = [];
 
   return {
     start() {
@@ -122,10 +123,11 @@ export function find(zoom) {
       style.textContent = rules.join('\n');
       document.head.append(style);
     },
-    folds: () => folding().length,
+    /** 先把名单记下来：点了一个，另一个会松开，名单跟着变，按当时的名单走才不漏 */
+    folds: () => (list = folding()).length,
     unfold(i) {
-      const el = folding()[i];
-      if (!el) return null;
+      const el = list[i];
+      if (!el.isConnected || !el.checkVisibility()) return null;
       opened = el;
       el.scrollIntoView({ block: 'nearest' });
       // 不给人滚的那几层，人也滚不动，放回去

@@ -33,7 +33,7 @@ export function Menu({ label, value, items, onPick }: { label: ReactNode; value:
       el.scrollTop = rolled;
       // 没有最上层时，它按外面那层会动的（手机的抽屉）算位置，差多少补多少
       const got = el.getBoundingClientRect();
-      if (!el.showPopover) for (const k of ['left', 'top'] as const) el.style[k] = `${2 * at[k] - got[k]}px`;
+      if (!el.showPopover && got.width) for (const k of ['left', 'top'] as const) el.style[k] = `${2 * at[k] - got[k]}px`;
     };
     put();
     // 面板滚了、窗口变了，菜单跟着按钮走；菜单自己里面滚不算

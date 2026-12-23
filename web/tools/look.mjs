@@ -26,7 +26,7 @@ const SIZES = [
 ];
 
 const { values: opt } = parseArgs({ options: { shots: { type: 'string' }, only: { type: 'string' }, url: { type: 'string' }, size: { type: 'string' }, with: { type: 'string' } } });
-const CHROME = !opt.with && [process.env.CHROME, '/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find((f) => f && fs.existsSync(f));
+const CHROME = !opt.with && [...(process.env.CHROME ? [process.env.CHROME] : ['/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'])].find((f) => f && fs.existsSync(f));
 if (!CHROME && !opt.with) throw new Error('没找到 Chrome，用 CHROME=<路径> 指一个');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -116,6 +116,7 @@ if (opt.shots) fs.mkdirSync(opt.shots, { recursive: true });
 const chrome = opt.with ? await (await import(path.resolve(opt.with))).default() : await open();
 const wrong = new Map();
 let looked = 0;
+let skipped = 0;
 try {
   const work = SIZES.flatMap((size) => PLACES.map((place) => ({ size, place, big: `${size.w}×${size.h}${size.zoom ? ` 字放大 ${size.zoom} 倍` : ''}` })))
     .filter(({ size, place, big }) => !(place.wide && size.w <= 760) && !(place.own && !key) && !(place.site && key) && (!opt.only || place.name.includes(opt.only)) && (!opt.size || big.startsWith(opt.size)));
@@ -141,7 +142,7 @@ try {
       const n = await p.run(() => window.look.folds());
       for (let i = 0; i < n; i++) {
         const name = await p.run((k) => window.look.unfold(k), i);
-        if (name === null) continue;
+        if (name === null) { skipped += 1; continue; }
         await p.settle();
         await see(`点开「${name}」`);
         await p.run(() => window.look.fold());
@@ -158,6 +159,6 @@ try {
   await server?.close();
 }
 for (const e of new Set(chrome.errors)) wrong.set(`页面报错：${e}`, []);
-console.log(`看了 ${looked} 个样子，${wrong.size} 处不对`);
+console.log(`看了 ${looked} 个样子，${wrong.size} 处不对${skipped ? `；${skipped} 个点过别的就没了，没点到` : ''}`);
 for (const [what, where] of wrong) console.log(`✗ ${what}\n    ${[...new Set(where)].slice(0, 4).join('；')}${where.length > 4 ? `；一共 ${where.length} 次` : ''}`);
 process.exit(wrong.size || !looked ? 1 : 0);
