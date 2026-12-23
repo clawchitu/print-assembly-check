@@ -306,7 +306,7 @@ def lifted(part):
 def test_the_link_of_step_14_does_not_come_off_its_pin(tmp_path):
     it = broken(tmp_path / "whole", "walle_step14", lambda d, root: None, "14")["14a.held"]
     assert stays_on(it) and "套在 左 A 销 Φ2×12 上的一整圈" in it.summary
-    assert [d["parts"] for d in it.details["links"][-1]["proof"]["discs"]] == [["palm", "pin_al"]] * 2        # the hand reaches round it on both sides
+    assert [d["part"] for d in it.details["links"][-1]["proof"]["discs"]] == ["palm"] * 2        # the hand reaches round it on both sides
 
     def unpinned(data, root):
         data["steps"] = [s for s in data["steps"] if s["id"] != "14c"]

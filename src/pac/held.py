@@ -185,38 +185,43 @@ class Holding:
             self.links.append(Link(pin, n, step.id, "said", "", f"{self.label(n)} 只被 {self.label(pin)} 压着，说明里没写它穿过去；螺丝压着才不滑，这个力没查", True))
 
     def _ringed(self, k: Link) -> None:
-        """Whether the part cannot get off the pin at all (`dumbbell`). What the pin bites into is one with it only where that was
-        shown; who holds whom to the base is not asked here, so nothing is shown in a circle."""
+        """Whether the part cannot get off the pin at all (`dumbbell`). Only the pin itself and what it was
+        shown to bite can stop it; who holds whom to the base is not asked here, so nothing is shown in a circle."""
         pkg, step = self.pkg, next(s for s in self.pkg.steps if s.id == k.step)
         holes = [h for h in (pkg.holes[h] for h in step.raw["through"]) if h.part == k.b]
         head = pkg.spec_dim(pkg.standard, pkg.parts[k.a].spec, "head_diameter", "")
         if not holes or self._not_shown(step, "fits") or self._not_shown(step, "pin") or not all(d.trusted for d in (*(h.diameter for h in holes), *([head] if head else []))):
             return
-        one, line = {k.a}, [k.a]
-        while line:
-            n = line.pop()
-            new = {m for g in self.links if g.kind == "grip" and not g.why and n in (g.a, g.b) for m in (g.a, g.b)} - one - {k.b}
-            one |= new
-            line += new
-        if self._vague(k.b, *sorted(one)):
+        bites = sorted({g.b for g in self.links if g.kind == "grip" and not g.why and g.a == k.a} - {k.b})
+        if self._vague(k.b, k.a, *bites):
             return
         plane = geom.axis_plane(step.raw["axis"]["point"], step.raw["axis"]["dir"])
-        rows = [(*sorted(plane.to_local_coords(bd.Vector(*p)).Z for p in (h.start, h.end)), h.diameter.hi) for h in holes]
+
+        def rows(part: str, *fits: str) -> list[tuple[float, float, float]]:
+            return [(*sorted(plane.to_local_coords(bd.Vector(*p)).Z for p in (h.start, h.end)), max(h.diameter.hi, h.diameter.value))
+                    for h in (pkg.holes[h] for h in step.raw["through"]) if h.part == part and (not fits or h.fit in fits)]
         try:
-            got = dumbbell.prove(self.body(k.b), rows, {n: self.body(n) for n in sorted(one)}, {n for n in one if pkg.parts[n].kind == "printed"}, k.a, (head.hi - head.lo) / 2 if head else 0.0, plane)
+            tied = {}
+            for n in bites:
+                there = rows(n, *GRIPS)
+                one = [dumbbell.bitten(self.body(n), z0, z1, d / 2, plane) for z0, z1, d in there]
+                if one and all(o is not None and o.box == one[0].box for o in one):
+                    tied[n] = one[0], max(d for _, _, d in there) / 2
+            got = dumbbell.prove(self.body(k.b), rows(k.b), (k.a, pkg.parts[k.a].shape), tied, {n for n in (k.a, *bites) if pkg.parts[n].kind == "printed"},
+                                 min(head.lo, head.value) / 2 if head else None, plane)
         except Exception:  # noqa: BLE001 - a kernel error shows nothing; the link stays as it is
             return
         if got is None:
             return
-        rough = [h.label for h in holes if h.diameter.source == "estimated"] + ([f"{self.label(k.a)} 的头"] if head and head.source == "estimated" else [])
-        ends = [f"{'、'.join(self.label(n) for n in d.parts)} 里 Ø{2 * d.radius:.2f}" for d in got.discs]
-        k.why, k.unsure = "", False
-        k.how = f"{self.label(k.b)} 掉不出来：套在 {self.label(k.a)} 上的一整圈（Ø{2 * got.radius:.2f}）过不去两头的实心圆盘（{'；'.join(ends)}）" + (f"；{'、'.join(rough)} 的尺寸是估的，按最不利的算" if rough else "")
+        rough = [f"{h.label} 的孔径" for h in holes if h.diameter.source == "estimated"] + ([f"{self.label(k.a)} 的头径"] if head and head.source == "estimated" else [])
+        ends = [f"{self.label(d.part)} 里 Ø{2 * d.radius:.2f}" for d in got.discs]
+        k.why = ""             # `unsure` stays: whether the screw also presses it on to something else was not looked at
+        k.how = f"{self.label(k.b)} 掉不出来：套在 {self.label(k.a)} 上的一整圈（Ø{2 * got.radius:.2f}）过不去两头的实心圆盘（{'；'.join(ends)}）" + (f"；{'、'.join(rough)}是估的，按最不利的算" if rough else "")
         k.seen = [measured(f"ring.{k.b}", f"{self.label(k.b)} 上那一整圈的内径", 2 * got.radius)] + [
-            measured(f"disc.{i}.{k.b}", f"第 {i} 头的实心圆盘直径，至少", 2 * d.radius, at_least=True) for i, d in enumerate(got.discs, 1)]
+            measured(f"disc.{i}.{k.b}", f"第 {i} 头的实心圆盘直径，模型里至少", 2 * d.radius, at_least=True) for i, d in enumerate(got.discs, 1)]
         k.limits = [computed_limit(f"wider.{i}.{k.b}", "圆盘要比那一圈大", ">", 2 * got.radius, "圆圈过不去比它大的盘", of=f"disc.{i}.{k.b}") for i in (1, 2)]
         k.proof = {"pin": k.a, "ring": {"part": k.b, "at": [round(x, 3) + 0.0 for x in got.at], "diameter_mm": round(2 * got.radius, 3)},
-                   "discs": [{"parts": d.parts, "at": [round(x, 3) + 0.0 for x in d.at], "diameter_mm": round(2 * d.radius, 3)} for d in got.discs]}
+                   "discs": [{"part": d.part, "at": [round(x, 3) + 0.0 for x in d.at], "diameter_mm": round(2 * d.radius, 3)} for d in got.discs]}
 
     def _vague(self, *names: str) -> str:
         if bad := _bad_parts(self.pkg, names):
@@ -474,7 +479,7 @@ class Holding:
 
     def unsure(self, group) -> bool:
         """Whether something may well hold these to others, though it was not shown."""
-        return bool(self.open.keys() & group) or any(k.unsure and len({k.a, k.b} & group) == 1 for k in self.links)
+        return bool(self.open.keys() & group) or any(k.unsure and len({k.a, k.b} & group) == (2 if k.proof else 1) for k in self.links)
 
     def own(self, name: str, step: Step) -> Link | None:
         """What was meant to hold a part to something that was there before it, and was not shown to. What is held by the part does not count."""

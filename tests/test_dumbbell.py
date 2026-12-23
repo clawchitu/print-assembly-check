@@ -8,7 +8,7 @@ from synth import box, cyl
 from test_held import at, bolt, bolted
 
 from pac import dumbbell, geom
-from pac.core import PASS, UNCHECKED
+from pac.core import FAIL, PASS, UNCHECKED
 
 UP = bd.Plane.XY
 BASE = box(-15, 15, -15, 15, 0, 10) - cyl(1.25, -1, 11)
@@ -31,7 +31,7 @@ def test_a_cover_under_one_screw_does_not_come_off(tmp_path):
     proof = it.details["links"][-1]["proof"]
     assert proof["pin"] == "s" and proof["ring"]["part"] == "cover" and 10 < proof["ring"]["at"][2] < 13
     low, high = proof["discs"]
-    assert set(low["parts"]) == {"base", "s"} and high["parts"] == ["s"] and low["at"][2] <= 10 and high["at"][2] >= 13
+    assert low["part"] == "base" and high["part"] == "s" and low["at"][2] <= 10 and high["at"][2] >= 13
     assert min(low["diameter_mm"], high["diameter_mm"]) > proof["ring"]["diameter_mm"] > 3.4
 
 
@@ -63,7 +63,7 @@ def test_the_hole_counts_as_wide_as_it_may_be(tmp_path, size, kept):
     def change(d):
         d["holes"][0]["diameter"] = size
     it = cover(tmp_path, slab(), change=change)
-    assert (it.status == PASS and "c 的尺寸是估的" in it.summary) is kept
+    assert (it.status == PASS and "c 的孔径是估的" in it.summary) is kept
 
 
 def test_a_head_that_may_be_smaller_than_it_is_drawn(tmp_path):
@@ -106,6 +106,110 @@ def test_a_kernel_that_fails_shows_nothing(tmp_path, monkeypatch):
     assert cover(tmp_path, slab()).status == UNCHECKED
 
 
+# --- found in review: what is held by one screw turns on it, and so on ------------------------------
+def shared(a, b):
+    return sum(abs(s.volume) for s in geom.common_pieces(a, b))
+
+
+# 1a. a keeper over the end of a pin without a head, on one screw; all of it leans 45 degrees
+LEAN = bd.Rot(0, 45, 0)
+K_BASE = box(-10, 30, -10, 10, 0, 10) + box(14, 30, -10, 10, 10, 13.5) - cyl(1.45, -1, 11) - cyl(1.25, -1, 20, 22)
+K_LINK = box(-5, 5, -5, 5, 10.2, 13.2) - cyl(1.6, 9, 14)
+KEEPER = box(-5, 28, -5, 5, 13.5, 16.5) - cyl(1.25, 12, 18, 22)
+K_PIN, K_SCREW = cyl(1.5, 0, 13.5), bolt(22, 0, 16.5, deep=14)
+
+
+def leaning(d):
+    def f(p):
+        return [round(x, 9) for x in tuple((LEAN * bd.Pos(*p)).position)]
+    for h in d["holes"]:
+        h["from"], h["to"] = f(h["from"]), f(h["to"])
+    for s in d["steps"]:
+        if "axis" in s:
+            s["axis"] = {k: f(v) for k, v in s["axis"].items()}
+        if "path" in s:
+            s["path"]["dir"] = f(s["path"]["dir"])
+    d["standard_parts"]["p"]["length"]["value"], d["standard_parts"]["q"]["length"]["value"] = 13.5, 17
+    state, link, keeper, p, q = d["steps"]
+    d["steps"] = [state, link, p, keeper, q]            # the order in which it can be done
+
+
+def test_a_keeper_on_one_screw_swings_away(tmp_path):
+    for a in range(0, 91, 3):           # it does come off: the keeper turns on its screw, the link is lifted
+        turned = bd.Pos(22, 0, 0) * bd.Rot(0, 0, a) * bd.Pos(-22, 0, 0) * KEEPER
+        assert shared(turned, K_BASE) + shared(turned, K_PIN) + shared(turned, K_LINK) == 0
+    for k in range(40):
+        up = bd.Pos(0, 0, k / 2) * K_LINK
+        assert shared(up, turned) + shared(up, K_BASE) + shared(up, K_PIN) == 0
+    it = bolted(tmp_path / "p", {"base": LEAN * K_BASE, "link": LEAN * K_LINK, "keeper": LEAN * KEEPER},
+                {"p": (LEAN * K_PIN, [0, 0], ["l", "b"]), "q": (LEAN * K_SCREW, [22, 0], ["hk", "bk"])},
+                [at("l", "link", [0, 0], 13.2, 10.2, 3.2, "slip"), at("b", "base", [0, 0], 10, 0, 2.9, "tight"),
+                 at("hk", "keeper", [22, 0], 16.5, 13.5, 2.5, "self_tap"), at("bk", "base", [22, 0], 13.5, 0, 2.5, "self_tap")], change=leaning)["link"]
+    assert it.status != PASS, it.summary
+
+
+# 1b. upright: two half plates round the pin, each on one pin of its own
+def test_two_halves_that_each_turn_away(tmp_path):
+    base = box(-12, 12, -30, 30, 0, 10) + box(-12, 12, 15, 30, 10, 13.5) + box(-12, 12, -30, -15, 10, 13.5) - cyl(1.45, -1, 11) - cyl(1.45, -1, 20, 0, 22) - cyl(1.45, -1, 20, 0, -22)
+    link, pin = box(-5, 5, -5, 5, 10.2, 13.2) - cyl(1.6, 9, 14), cyl(1.5, 0, 16.5)
+    left = box(-8, 0, -6, 28, 13.5, 16.5) + box(-8, 5, 16, 28, 13.5, 16.5) - cyl(1.5, 12, 18) - cyl(1.45, 12, 18, 0, 22)
+    right = bd.Rot(0, 0, 180) * left
+    for a in range(0, 121, 3):
+        one = bd.Pos(0, 22, 0) * bd.Rot(0, 0, -a) * bd.Pos(0, -22, 0) * left
+        two = bd.Rot(0, 0, 180) * one
+        assert shared(one, two) + sum(shared(x, y) for x in (one, two) for y in (pin, base, link)) < 1e-3
+    for k in range(40):
+        up = bd.Pos(0, 0, k / 2) * link
+        assert sum(shared(up, x) for x in (one, two, pin, base)) < 1e-3
+    it = bolted(tmp_path / "p", {"base": base, "link": link, "left": left, "right": right},
+                {"p": (pin, [0, 0], ["l", "b"]), "pl": (cyl(1.5, 0, 16.5, 0, 22), [0, 22], ["hl", "bl"]), "pr": (cyl(1.5, 0, 16.5, 0, -22), [0, -22], ["hr", "br"])},
+                [at("l", "link", [0, 0], 13.2, 10.2, 3.2, "slip"), at("b", "base", [0, 0], 10, 0, 2.9, "tight"),
+                 at("hl", "left", [0, 22], 16.5, 13.5, 2.9, "tight"), at("bl", "base", [0, 22], 13.5, 0, 2.9, "tight"),
+                 at("hr", "right", [0, -22], 16.5, 13.5, 2.9, "tight"), at("br", "base", [0, -22], 13.5, 0, 2.9, "tight")])["link"]
+    assert it.status != PASS, it.summary
+
+
+# 2. the disc is in a solid of its own, 3.5 mm away from the one the pin bites
+@pytest.mark.parametrize("where", ["base", "pin"])
+def test_a_disc_that_is_not_tied_to_what_the_pin_bites(tmp_path, where):
+    block, cap, pin = box(-15, 15, -15, 15, 0, 10) - cyl(1.45, -1, 11), cyl(5, 13.5, 15.5) - cyl(1.5, 13, 16), cyl(1.5, 0, 15.5)
+    link = box(-4, 4, -4, 4, 10.2, 13.2) - cyl(1.6, 9, 14)
+    assert all(shared(bd.Pos(0, 0, k / 2) * x, pin) == 0 for k in range(40) for x in (cap, link))       # both slide off
+    two = bd.Compound([(block if where == "base" else pin).solids()[0], cap.solids()[0]])
+    it = bolted(tmp_path / "p", {"base": two if where == "base" else block, "link": link}, {"pin": (two if where == "pin" else pin, [0, 0], ["l", "b"])},
+                [at("l", "link", [0, 0], 13.2, 10.2, 3.2, "slip"), at("b", "base", [0, 0], 10, 0, 2.9, "tight")])["link"]
+    assert it.status != PASS, it.summary
+
+
+# 3. sizes at their worst
+def big(tmp_path, *, hole=9.1, head=None):
+    def change(d):
+        d["parts"]["s"]["kind"] = "bought"
+        if head:
+            d["standard_parts"]["s"]["head_diameter"] = head
+    return bolted(tmp_path / "p", {"base": box(-15, 15, -15, 15, 0, 10) - cyl(1.25, -1, 11), "cover": box(-9, 9, -9, 9, 10, 13) - cyl(hole / 2, 9, 14)},
+                  {"s": (bolt(0, 0, 13, head=5.0), [0, 0], ["c", "b"])}, [at("c", "cover", [0, 0], 13, 10, hole, "loose"), at("b", "base", [0, 0], 10, 0, 2.5, "self_tap")], change=change)["cover"]
+
+
+def test_a_head_that_is_smaller_than_the_hole_by_its_range(tmp_path):
+    """Drawn as its nominal 10, really 9.0 (the format allows that): it goes through a hole of 9.05."""
+    it = big(tmp_path, hole=9.05, head={"value": 10, "source": "estimated", "range": [9.0, 9.0]})
+    assert it.status != PASS, it.summary
+
+
+# 4. a clamp round a tube, drawn with 0.1 mm of air, 2 mm between its halves: it was unchecked, and is no fail
+def test_a_clamp_that_is_drawn_open_is_not_said_to_come_off(tmp_path):
+    tube, room = bd.Rot(0, 90, 0) * cyl(8, -40, 40), bd.Rot(0, 90, 0) * cyl(8.1, -50, 50)
+    low = box(-8, 8, -20, 20, -12, -1) - room - cyl(1.25, -13, 0, 0, -14) - cyl(1.25, -13, 0, 0, 14)
+    top = box(-8, 8, -20, 20, 1, 12) - room - cyl(1.7, 0, 13, 0, -14) - cyl(1.7, 0, 13, 0, 14)
+    screws, holes = {}, []
+    for i, y in enumerate((-14, 14)):
+        screws[f"s{i}"] = (bolt(0, y, 12, deep=22), [0, y], [f"t{i}", f"l{i}"])
+        holes += [at(f"t{i}", "top", [0, y], 12, 1, 3.4, "loose"), at(f"l{i}", "low", [0, y], -1, -12, 2.5, "self_tap")]
+    r = bolted(tmp_path / "p", {"tube": tube, "low": low, "top": top}, screws, holes)
+    assert FAIL not in {r["low"].status, r["top"].status}, r["top"].summary
+
+
 # --- the three looks alone -------------------------------------------------------------------------
 def test_a_ring_is_whole_and_in_one_solid():
     whole = cyl(5, 0, 2) - cyl(2, -1, 3)
@@ -114,18 +218,26 @@ def test_a_ring_is_whole_and_in_one_solid():
     assert not dumbbell.ring(geom.body(whole - box(0, 6, -.001, .001, -1, 3)), 2.02, .5, UP)
 
 
-def test_a_disc_may_be_made_of_several_but_has_no_slit():
+def test_a_disc_is_of_one_part_and_the_pin_and_has_no_slit():
+    def there(pin, sleeve, core=1.5):
+        return dumbbell.disc(dumbbell.End("x", geom.body(pin), geom.body(sleeve), core, 3), 1, UP)
     pin, sleeve = cyl(1.5, 0, 5), cyl(5, 0, 5) - cyl(1.5, -1, 6)
-    assert dumbbell.disc([geom.body(pin), geom.body(sleeve)], 3, 1, UP)
-    assert not dumbbell.disc([geom.body(sleeve)], 3, 1, UP)
-    assert not dumbbell.disc([geom.body(pin), geom.body(cyl(5, 0, 5) - cyl(1.501, -1, 6))], 3, 1, UP)
-    assert not dumbbell.disc([geom.body(pin), geom.body(sleeve - box(2, 6, -.001, .001, -1, 6))], 3, 1, UP)
+    assert there(pin, sleeve) and there(cyl(4, 0, 5), cyl(4, 0, 5), 0)
+    assert not there(cyl(1, 0, 5), sleeve) and not there(pin, cyl(5, 0, 5) - cyl(1.501, -1, 6))
+    assert not there(pin, sleeve - box(2, 6, -.001, .001, -1, 6))
+    assert not there(cyl(2.5, 0, 5), cyl(5, 0, 5) - cyl(2.5, -1, 6))         # what is wide of the pin there may be less wide
 
 
 @pytest.mark.parametrize("gap", [0.01, 1.0])
 def test_a_bar_that_is_broken_is_none(gap):
-    a, b = geom.body(cyl(1.5, 0, 5)), geom.body(cyl(1.5, 5 + gap, 10))
-    assert dumbbell.bar([a, b], 0, 4, UP) and not dumbbell.bar([a, b], 0, 9, UP) and dumbbell.bar([a, geom.body(cyl(1, 4, 10))], 0, 9, UP)
+    whole, broken = geom.body(cyl(1.5, 0, 10)), cyl(1.5, 0, 10) - box(-2, 2, -2, 2, 5, 5 + gap)
+    assert dumbbell.bar(whole, 0, 9, UP) and not any(dumbbell.bar(geom.Body([s], s[1]), 0, 9, UP) for s in geom.body(broken).solids)
+
+
+def test_only_the_solid_that_the_hole_is_in_is_bitten():
+    block, cap = cyl(5, 0, 5) - cyl(1.45, -1, 6), cyl(5, 8, 9) - cyl(1.5, 7, 10)
+    part = geom.body(bd.Compound([block.solids()[0], cap.solids()[0]]))
+    assert dumbbell.bitten(part, 0, 5, 1.45, UP).box[1][2] == pytest.approx(5) and dumbbell.bitten(part, 0, 9, 1.45, UP) is None
 
 
 # --- against a search that knows nothing of the proof ----------------------------------------------
@@ -195,8 +307,8 @@ class Bobbin:
 
 
 def shown(bobbin):
-    pin, ring = map(geom.body, bobbin.solids())
-    return dumbbell.prove(ring, [(-bobbin.HALF, bobbin.HALF, 2 * bobbin.r)], {"pin": pin}, set(), "pin", 0.0, UP) is not None
+    ring = geom.body(bobbin.solids()[1])
+    return dumbbell.prove(ring, [(-bobbin.HALF, bobbin.HALF, 2 * bobbin.r)], ("pin", bobbin.solids()[0]), {}, set(), None, UP) is not None
 
 
 def test_nothing_that_is_shown_to_stay_on_comes_off():
