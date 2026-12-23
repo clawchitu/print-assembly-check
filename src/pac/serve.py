@@ -452,9 +452,11 @@ def run(folder: str | None = None, port: int | None = None, open_page: bool = Tr
             threading.Thread(target=webbrowser.open, args=(server.address,), daemon=True).start()
         server.serve_forever()
     except KeyboardInterrupt:
-        print("停了。")
-    finally:
         for s in (signal.SIGINT, signal.SIGTERM):       # once is enough: a second one would only break off the tidying
+            signal.signal(s, signal.SIG_IGN)
+        print("停了。", flush=True)
+    finally:
+        for s in (signal.SIGINT, signal.SIGTERM):
             signal.signal(s, signal.SIG_IGN)
         server.server_close()
         work.close()
