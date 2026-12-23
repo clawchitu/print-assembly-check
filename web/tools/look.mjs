@@ -34,7 +34,7 @@ async function open() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'look-'));
   const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dir}`, '--no-first-run', '--no-default-browser-check', '--enable-unsafe-swiftshader', '--hide-scrollbars', ...(process.env.CI ? ['--no-sandbox'] : []), 'about:blank'], { stdio: 'ignore' });
   // 中途被停，浏览器也跟着停
-  process.on('exit', () => chrome.kill());
+  process.on('exit', () => { chrome.kill(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); });
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(1));
   const port = path.join(dir, 'DevToolsActivePort');
   for (let i = 0; !fs.existsSync(port) || !fs.readFileSync(port, 'utf8').includes('\n'); i++) {
@@ -56,8 +56,11 @@ async function open() {
     if (m.error) w.no(new Error(`${w.method}：${m.error.message}`));
     else w.ok(m.result);
   };
-  const send = (method, params = {}, sessionId = undefined) => new Promise((ok, no) => { waits.set(++n, { ok, no, method }); ws.send(JSON.stringify({ id: n, method, params, sessionId })); });
-  const close = async () => { chrome.kill(); await new Promise((r) => chrome.once('exit', r)); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); };
+  // 浏览器没了就说没了，别一直等
+  let gone = false;
+  ws.onclose = () => { gone = true; for (const w of waits.values()) w.no(new Error(`${w.method}：Chrome 没了`)); waits.clear(); };
+  const send = (method, params = {}, sessionId = undefined) => gone ? Promise.reject(new Error('Chrome 没了')) : new Promise((ok, no) => { waits.set(++n, { ok, no, method }); ws.send(JSON.stringify({ id: n, method, params, sessionId })); });
+  const close = async () => { if (chrome.exitCode === null && chrome.signalCode === null) { chrome.kill(); await new Promise((r) => chrome.once('exit', r)); } fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); };
   return { send, errors, close };
 }
 
@@ -127,6 +130,8 @@ try {
     try {
       await p.go(root + place.path + (key ? `#${key}` : ''));
       await place.act?.(p);
+      // 数据没取到，页面上只剩一句「取不到」，也没有字叠着：得先看见这一页该有的
+      await p.until((css) => !!document.querySelector(css), place.has);
       await see('平常');
       // 鼠标移上去才显出来的，一次都显出来
       await p.run(() => window.look.hover(true));
@@ -145,7 +150,7 @@ try {
       mark(`${place.name}｜走不下去：${e.message}`, big);
       if (opt.shots) await p.shot(path.join(opt.shots, `走不下去-${place.name}-${size.w}.png`.replaceAll(' ', '')));
     }
-    await p.close();
+    await p.close().catch(() => {});
   };
   await Promise.all(Array.from({ length: 4 }, async () => { for (let job = work.shift(); job; job = work.shift()) await one(job); }));
 } finally {
