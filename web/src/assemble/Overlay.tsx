@@ -48,6 +48,8 @@ export function Overlay({ insets, table, parts, geometry, viewer, cam, near, dra
   const [asked, ask] = useState<string | null>(null);
   const turning = useRef<{ base: Table; from: number; x: number; last: Table } | null>(null);
   const label = (id: string) => parts.find((p) => p.name === id)!.label;
+  /** 牌子从这里往右写；右边那张卡会切掉它就往左让，数字不能只剩半截 */
+  const beside = (p: Pt): CSSProperties => ({ transform: `translate(min(${p.x.toFixed(1)}px, ${(viewer.size.w - insets.right - 4).toFixed(1)}px - 100%), ${p.y.toFixed(1)}px)` });
   const middle = (id: string) => {
     const { pose, features: { box } } = pieceOf(table, id);
     return cam.project(placed(pose, scale(add(box.min, box.max), 0.5)));
@@ -187,7 +189,7 @@ export function Overlay({ insets, table, parts, geometry, viewer, cam, near, dra
 
       {!dragging && marks.map((m, i) => {
         const c = cam.project(m.at);
-        return <Fragment key={i}><span className={m.slight ? 'as-dot slight' : 'as-dot'} style={at(c)} /><p className="as-tag as-where" style={at(shift(c, 14, -30 + 32 * i))}>{m.text}</p></Fragment>;
+        return <Fragment key={i}><span className={m.slight ? 'as-dot slight' : 'as-dot'} style={at(c)} /><p className="as-tag as-where" style={beside(shift(c, 14, -30 + 32 * i))}>{m.text}</p></Fragment>;
       })}
       {first && (
         <p className="as-tag" style={at(shift(cam.project(first.target.at), 16, -34))}>
@@ -226,7 +228,7 @@ export function Overlay({ insets, table, parts, geometry, viewer, cam, near, dra
           <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 3v14M3 10h14M8 5l2-2 2 2M8 15l2 2 2-2M5 8l-2 2 2 2M15 8l2 2-2 2" /></svg>
         </button>
       )}
-      {!dragging && !h && hint && <p className="as-tag hint" style={middle(hint.id).x < insets.left + TAG ? at(shift(middle(hint.id), 22, -14)) : { transform: `${at(shift(middle(hint.id), -22, -14)).transform} translateX(-100%)` }}><b>{label(hint.id)}</b>{hint.text}</p>}
+      {!dragging && !h && hint && <p className="as-tag hint" style={middle(hint.id).x < insets.left + TAG ? beside(shift(middle(hint.id), 22, -14)) : { transform: `${at(shift(middle(hint.id), -22, -14)).transform} translateX(-100%)` }}><b>{label(hint.id)}</b>{hint.text}</p>}
       {!dragging && hover && hover !== hint?.id && hover !== h?.id && <p className="as-tag quiet" style={at(shift(middle(hover), 18, -14))}>{label(hover)}</p>}
       {section && deep && <span className="sr-only">已经沿轴线切开</span>}
     </div>

@@ -6,7 +6,7 @@ import './setup.css';
 
 export const REPO = 'https://github.com/clawchitu/print-assembly-check';
 /** 和 pyproject.toml 里的版本一样 */
-export const VERSION = '0.1.1';
+export const VERSION = '0.1.2';
 /** 和 GitHub 上那一版是同一个文件；放上去就不再改 */
 const WHEEL = `https://assembly.haoqianglyu.com/get/print_assembly_check-${VERSION}-py3-none-any.whl`;
 /**
@@ -48,6 +48,7 @@ export function Setup() {
       <h2>2. 贴这一行，回车</h2>
       <Lines key={os}>{lineFor(os)}</Lines>
       <p>这一行会装两样东西：uv（管 Python 的工具）和检查程序。别的不动。</p>
+      <p><b>用过 0.1.1 的，请再贴一次换成新版，以前的结论重查一遍</b>：旧版有几种情形会误报通过。接给过 AI 的，先拆掉再接一次。</p>
       <p>第一次要下载约 190 MB，几分钟，终端里滚的英文是下载进度。以后几秒就开。浏览器会自己打开。</p>
       <p className="small muted">在国内，第一次下载可能很慢。停住了就按 Ctrl+C，换个网络再贴一次，下完的那些不用重下。</p>
       <p className="small muted">给 uv 配过国内镜像（阿里云、腾讯云、华为云）而装不上：删掉命令里的 <code>--exclude-newer</code> 和它后面的日期，再贴。</p>
