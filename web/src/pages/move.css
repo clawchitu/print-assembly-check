@@ -32,7 +32,6 @@
 .mv-table header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .mv-table header > :first-child { margin-right: auto; }
 .mv-table header p { width: 100%; }
-.mv-table .menu-list { left: auto; right: 0; }
 .mv-table table { width: 100%; margin: 8px 0 12px; border-collapse: collapse; }
 .mv-table th { padding: 2px 4px; font-weight: 400; text-align: left; }
 .mv-table td { height: 40px; padding: 0 4px; border-top: 1px solid var(--line); }
@@ -53,7 +52,6 @@
 .mv-bar { position: absolute; z-index: 3; left: 24px; right: 24px; bottom: 20px; display: flex; align-items: center; gap: 16px; height: 88px; padding: 0 16px; }
 /* 只有撤销、重做的时候不横着占一整条，挡着 3D */
 .mv-bar.short { right: auto; height: 60px; padding: 0 12px; gap: 8px; }
-.mv-bar .menu-list { top: auto; bottom: calc(100% + 6px); left: auto; right: 0; min-width: 120px; }
 .mv-play { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--accent); color: var(--on-solid); }
 .mv-play:disabled { background: var(--track); color: var(--on-solid); }
 .mv-clock { min-width: 108px; white-space: nowrap; }

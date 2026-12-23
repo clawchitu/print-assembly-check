@@ -298,7 +298,7 @@ describe('重量和电压', () => {
     press('第 1 面朝下');
     press('6 V');
     press('空手');
-    press(/都是打印的/);
+    press(/打印件一起选料/);
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'PETG' }));
     type('screw一个几克', '0.4');
     const sent = fake.moved.length;

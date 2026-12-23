@@ -261,7 +261,9 @@ export function MoveTable({ data, motion, onChange, checked, onOwn, own: mine }:
       <p className="sr-only" role="status">{setting ? setting.big : told.head}{stop1 && `，停在第 ${sec(t, true)} 秒`}</p>
     </header>
   );
-  const choose = mine ? <h2>{motion.name}</h2> : <Menu label={motion.name} value={motion.name} items={[...new Set(data.motions.map((m) => m.motion.name))].map((n) => ({ id: n, name: n }))} onPick={(n) => load(data.motions.find((m) => m.motion.name === n)!.motion)} />;
+  const names = [...new Set(data.motions.map((m) => m.motion.name))];
+  // 只有一段的时候没得选，不给下拉
+  const choose = mine || names.length < 2 ? <h2>{motion.name}</h2> : <Menu label={<><span className="muted">动作</span> {motion.name}</>} value={motion.name} items={names.map((n) => ({ id: n, name: n }))} onPick={(n) => load(data.motions.find((m) => m.motion.name === n)!.motion)} />;
   const card = (
     <GistCard
       mark={told.mark} word={told.word} why={told.why} how={told.how ? { text: told.how, tried: '' } : null} more="" bad={told.bad} open={[free && told.items.length ? '现在摆的样子没查' : '', told.open].filter(Boolean).join('；')} opened={opened} onOpen={(on) => {
