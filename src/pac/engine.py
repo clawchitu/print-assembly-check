@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 
 from .checks import check_insert
-from . import gears, stackups, together
+from . import gears, not_drawn, stackups, together
 from .held import check_held
 from .core import Item, unchecked
 from .names import spoken
@@ -69,7 +69,9 @@ def run_checks(pkg: Package, step: str | None = None, unsaid: frozenset[str] = f
         out.append(i)
         if i.step in held and (n + 1 == len(items) or items[n + 1].step != i.step):
             out.append(held.pop(i.step))
-    return out + list(held.values())
+    last = next((s for s in reversed(pkg.steps) if s.action != "state"), None)
+    rest = not_drawn.check(pkg, last) if last and last in steps else None
+    return out + list(held.values()) + ([rest] if rest else [])
 
 
 def _folder(path: str | Path) -> Path:

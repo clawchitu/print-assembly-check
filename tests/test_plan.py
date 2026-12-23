@@ -7,6 +7,7 @@ from variants import VARIANTS
 
 from pac.core import CATEGORY_ZH, FAIL, PASS, UNCHECKED, Item
 from pac.engine import check_assembly, select_steps
+from pac.not_drawn import NOBODY_SAID
 from pac.package import PackageError, load
 from pac.report import _name, build_report, coverage, headline, plan_rows, verdict
 
@@ -18,7 +19,7 @@ HOLES = [hole("a", "top", 10, 7), hole("b", "low", 3, 0)]
 def planned(root, plan, schema="pac.assembly/2", **more):
     f = root / "assembly.json"
     d = json.loads(f.read_text(encoding="utf-8"))
-    d.update(schema=schema, plan=plan if isinstance(plan, str) else [p if isinstance(p, dict) else {"id": p, "name": f"step {p}"} for p in plan], **more)
+    d.update(schema=schema, plan=plan if isinstance(plan, str) else [p if isinstance(p, dict) else {"id": p, "name": f"step {p}"} for p in plan], **({"not_drawn": {"by": "person", "parts": {n: p["sha256"] for n, p in d["parts"].items()}, "items": []}} if schema.endswith("/2") else {}), **more)
     f.write_text(json.dumps(d), encoding="utf-8")
     return root
 
@@ -48,7 +49,7 @@ def test_plan_of_step_14(reports):
     assert v["first_line"] == ("共 28 步，查了 1 步（第 14 步），其余 27 步未查｜不通过 4（难装 3、拆不出 1）｜未查 4（其中视线、打印后松紧 2）｜通过 5｜"
                                "基准未确认，结果只供探索")
     assert (v["whole"], v["checked"], v["whole_zh"]) == (FAIL, FAIL, "不通过")
-    assert v["why_not_pass"] == ["有 4 条不通过", "有 4 条未查", "其余 27 步未查", "有 7 个件只写了装完的状态，怎么装上的没查", "基准未确认"]
+    assert v["why_not_pass"] == ["有 4 条不通过", "有 4 条未查", "其余 27 步未查", "有 7 个件只写了装完的状态，怎么装上的没查", NOBODY_SAID, "基准未确认"]
     assert r["summary_zh"].splitlines()[2] == v["first_line"] and "整套：**不通过**" in r["summary_zh"]
 
 

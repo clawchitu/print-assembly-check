@@ -19,7 +19,7 @@ from pathlib import Path
 import build123d as bd
 
 from . import __version__
-from . import fixing, geom, later
+from . import fixing, geom, later, not_drawn
 from .holes import POSITION_TOL, _chamfer
 from .locating import Session
 from .package import APPROACH, BY_VOLTAGE, MOTION_RULES, MOVES, Hole, Package, gear_depth, parse_dim
@@ -88,6 +88,8 @@ def requirements(pkg: Package) -> dict[str, dict | list | None]:
             if rated := {k: {u: _dim(x, f"{table}.{n}.{k}.{u}") for u, x in v.items()} if k in BY_VOLTAGE else _dim(v, f"{table}.{n}.{k}") for k, v in row.items() if k in MOVES}:
                 out[f"ratings.{n}"] = rated         # what it weighs and how strong a servo is said to be: only motions ask
     out |= {k: pkg.data[k] for k in ("gears", "stackups") if k in pkg.data}
+    if pkg.not_drawn is not None:
+        out["not_drawn"] = not_drawn.asked(pkg.not_drawn)
     if pkg.fixed:
         out["fixed"] = sorted(pkg.fixed)
     for j in pkg.joints:            # as read: neither its name nor the order things are written in is asked for
