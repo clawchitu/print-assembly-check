@@ -10,7 +10,7 @@ from pathlib import Path
 from .checks import check_insert
 from . import gears, not_drawn, stackups, together
 from .held import check_held
-from .core import Item, unchecked
+from .core import STATUS_ZH, Item, unchecked
 from .evidence import Evidence
 from .names import spoken
 from .odds import set_aside
@@ -115,10 +115,12 @@ def _prepare(out: Path) -> None:
         raise OutputError(f"报告写不到输出文件夹 {out}：{exc.strerror or exc}") from exc
 
 
-def _recall(known: Path) -> list[Item] | None:
-    """What was found on the models before; None when it is not there or not as it was written."""
+def _recall(known: Path, of: dict) -> list[Item] | None:
+    """What was found on the models before; None when it is not there, not as it was written, or not of these."""
     try:
-        return [Item(**{**i, "evidence": Evidence(**i["evidence"])}) for i in json.loads(known.read_text(encoding="utf-8"))]
+        kept = json.loads(known.read_text(encoding="utf-8"))
+        items = [Item(**{**i, "evidence": Evidence(**i["evidence"])}) for i in kept["items"]] if kept["of"] == of else []
+        return items if items and all(i.status in STATUS_ZH for i in items) else None
     except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
         return None
 
@@ -148,11 +150,17 @@ def check_assembly(package_dir: str | Path, step: str | None = None, out_dir: st
     if there and not out_dir:   # no report folder next to a package that is not there
         _prepare(out)
     pkg = load(package_dir)
-    found = _recall(known) if known else None
+    of = {"step": step, "parts": {n: p.sha256_found for n, p in pkg.parts.items()}}
+    if not all(p.usable for p in pkg.parts.values()):
+        known = None            # what could not be read may be there the next time, and what was found before was found on something else
+    found = _recall(known, of) if known else None
     if found is None:
         found = check_parts(pkg, step, tell=lambda s: tell(pkg, s))
         if known:
-            write(known, json.dumps([asdict(i) for i in found], ensure_ascii=False).encode("utf-8"))
+            try:
+                write(known, json.dumps({"of": of, "items": [asdict(i) for i in found]}, ensure_ascii=False).encode("utf-8"))
+            except OSError:
+                pass            # only takes longer the next time
     items = found + said_beside(pkg, step)
     report = build_report(pkg, items, step, run_info(via, client, by))
     drawn = []

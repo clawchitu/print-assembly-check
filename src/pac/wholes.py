@@ -102,8 +102,11 @@ class Wholes:
         self.found = folder / "found"
         self.found.mkdir(exist_ok=True, mode=0o700)
         for p in self.found.iterdir():
-            if time.time() - p.stat().st_mtime > KEEP:
-                p.unlink(missing_ok=True)
+            try:
+                if time.time() - p.stat().st_mtime > KEEP:
+                    shutil.rmtree(p) if p.is_dir() else p.unlink()          # a folder: somebody was stopped while writing
+            except OSError:
+                pass
         for left in folder.glob(".whole-*"):        # of a server that was killed
             if time.time() - left.stat().st_mtime > 2 * limit:
                 shutil.rmtree(left, ignore_errors=True)

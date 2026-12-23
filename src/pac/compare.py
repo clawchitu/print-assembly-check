@@ -141,7 +141,7 @@ def _compare(base: dict, head: dict) -> dict:
         (out["baseline_changed"], "两份按的基准不同"),
         (away, "起点换了，从画的样子转到新起点的那一段没查：原来碰的地方可能就在那一段里。把那一段写成第一行，从画的样子开始再查一次"),
         (still, "这段动作现在哪个关节都不转"),
-        (base["verdict"]["whole"] == PASS != head["verdict"]["whole"] and not out["new"], f"{'这段动作' if 'motion' in base else '整套'}以前通过，现在不算了：{'；'.join(head['verdict']['why_not_pass'])}"),
+        (base["verdict"]["whole"] == PASS != head["verdict"]["whole"] and not out["new"], f"{'整套' if 'motion' not in base else '体检' if base['motion']['kind'] == 'sweep' else '这段动作'}以前通过，现在不算了：{'；'.join(head['verdict']['why_not_pass'])}"),
         (out["same_version"], "两份查的是同一版，没有改东西")) if bad]
     out["stop"] = bool(out["stop_reasons"])
     out["say_again"] = next((w for w in head["verdict"]["why_not_pass"] if w.startswith(SAID_BEFORE)), None)       # no reason to stop: it is so after every new version of a part
