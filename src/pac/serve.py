@@ -384,6 +384,15 @@ class Handler(BaseHTTPRequestHandler):
             return self._assembly()
         if (m := re.fullmatch(r"/api/assemblies/([0-9a-f]{64})/check", url.path)) and (job := work.wholes.ask(m[1])):
             return self._send(202, job)
+        if m := re.fullmatch(r"/api/assemblies/([0-9a-f]{64})/not_drawn", url.path):
+            said = self._json({"items"}, "items")
+            try:
+                if found := work.wholes.say(m[1], said["items"]):
+                    return self._send(200, found)
+            except Lost as exc:
+                raise Refused(409, str(exc), parts=exc.files) from exc
+            except ValueError as exc:
+                raise Refused(400, str(exc)) from exc
         if url.path in ("/api/checks", "/api/packages", "/api/tables", "/api/motions"):
             return self._ask(url)
         if m := re.fullmatch(r"/api/jobs/([0-9a-f]{16})/cancel", url.path):

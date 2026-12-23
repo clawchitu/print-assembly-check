@@ -11,6 +11,7 @@ import type { Align, Spot } from './align';
 import { type Features, isRound } from './features';
 import { type Frame, roomFor } from './layout';
 import { type Piece, onTable } from './mate';
+import { usePointing } from './notDrawn';
 import { featureAt } from './patch';
 import { type Cam, type Drag, type Near, type Target, AROUND, depthNow, dragTo, grab, rank, targetsFor } from './near';
 import { HERE, add, dot, flat, home, len, placed, scale, sub, unit } from './pose';
@@ -65,7 +66,11 @@ const within = (a: Frame, b: Frame) => a[0] >= b[0] && a[1] >= b[1] && a[2] <= b
 
 /** 3D 和上面的圈、轴线、刻度。按住件是拖件，按住空处是转 */
 
-export function Stage(p: StageProps) {
+export function Stage(raw: StageProps) {
+  const pointing = usePointing();
+  // 在点「挨着的件」：点只是选，不拖、不对位
+  const p: StageProps & { pointing?: boolean } = pointing ? { ...raw, picked: null, onPick: pointing.onPick, aim: null, hint: null, pointing: true } : raw;
+  const asked = pointing?.at.join() ?? '';
   const host = useRef<HTMLDivElement>(null);
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const [bad, setBad] = useState(false);
@@ -109,8 +114,8 @@ export function Stage(p: StageProps) {
   useEffect(() => {
     if (!viewer || !geometry) return;
     spots.current = new Map(now.current.table.pieces.map((q) => [q.id, q.pose]));
-    viewer.setParts(parts.map((part) => ({ part: { ...part, pose: pieceOf(now.current.table, part.name).pose, role: part.name === hot ? 'new' : 'plain', about: part.name === hover && part.name !== hot, whole: !!inside && !inside.split(',').includes(part.name) }, g: geometry.get(part.mesh)! })));
-  }, [viewer, geometry, parts, hot, hover, inside]);
+    viewer.setParts(parts.map((part) => ({ part: { ...part, pose: pieceOf(now.current.table, part.name).pose, role: part.name === hot ? 'new' : 'plain', about: asked.split(',').includes(part.name) || (part.name === hover && part.name !== hot), whole: !!inside && !inside.split(',').includes(part.name) }, g: geometry.get(part.mesh)! })));
+  }, [viewer, geometry, parts, hot, hover, inside, asked]);
   useLayoutEffect(() => {
     if (!viewer || !geometry) return;
     for (const q of table.pieces) if (spots.current.get(q.id) !== q.pose) viewer.setPose(q.id, q.pose);
@@ -263,7 +268,7 @@ export function Stage(p: StageProps) {
     const q = press.current!;
     const [dx, dy] = [e.clientX - q.x, e.clientY - q.y];
     if (!q.drag) {
-      if (Math.hypot(dx, dy) < FAR) return;
+      if (Math.hypot(dx, dy) < FAR || now.current.pointing) return;
       const t = now.current.table;
       if (t.held && t.held.id !== q.id) {
         end();

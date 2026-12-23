@@ -634,6 +634,78 @@ describe('打开装配包', () => {
       await until(() => expect(whole()).toContain('上次查的'));
       expect(location.pathname).toBe('/move');
     }, 20000);
+    describe('有没有没画进来的东西', () => {
+      const said = (n: number) => JSON.parse(fake.wholes[n - 1].assembly).not_drawn;
+      beforeEach(() => localStorage.removeItem('pac.not-drawn'));
+      it('没说的写没说；人点「没有」才算，写进装配包；「改」能再列', async () => {
+        await openPack();
+        await until(() => expect(whole()).toContain('没画进来的东西　没说'));
+        expect(whole()).toContain('有没有没画进来的东西？线、扎带、密封圈、胶、弹簧');
+        press('没有');
+        await until(() => expect(whole()).toContain('没画进来的东西　没有'));
+        expect(whole()).not.toContain('没说');
+        expect(said(2)).toMatchObject({ by: 'person', items: [] });
+        expect(Object.keys(said(2).parts)).toEqual(Object.keys(JSON.parse(fake.wholes[0].assembly).parts));
+        expect(whole()).toContain('查装配包里的 28 步');
+        // 台面取回来还在
+        await beat(400);
+        cleanup();
+        forget();
+        render(<App />);
+        await until(() => expect(whole()).toContain('没画进来的东西　没有'));
+      }, 20000);
+      it('列一样：种类、挨着的件都要人点，名字替他起；差什么点不了「好了」', async () => {
+        await openPack();
+        await until(() => expect(whole()).toContain('没说'));
+        press('有，列出来');
+        expect(screen.getByRole('button', { name: '好了' })).toHaveProperty('disabled', true);
+        press('线');
+        expect(whole()).toContain('点它挨着的件');
+        expect(screen.getByRole('button', { name: '好了' })).toHaveProperty('disabled', true);
+        const box = within(document.querySelector<HTMLElement>('.nd-parts')!);
+        fireEvent.click(box.getByRole('button', { name: 'arm 件' }));
+        fireEvent.click(box.getByRole('button', { name: 'foot 件' }));
+        fireEvent.click(box.getByRole('button', { name: 'foot 件' }));
+        expect(box.getByRole('button', { name: 'arm 件' }).getAttribute('aria-pressed')).toBe('true');
+        press('好了');
+        press('再加一样');
+        press('别的');
+        fireEvent.change(screen.getByLabelText('是什么'), { target: { value: '磁铁' } });
+        fireEvent.click(within(document.querySelector<HTMLElement>('.nd-parts')!).getByRole('button', { name: 'foot 件' }));
+        press('好了');
+        expect(fake.wholes).toHaveLength(1);
+        press('就这些');
+        await until(() => expect(whole()).toContain('没画进来的东西　2 样'));
+        expect(said(2).items).toEqual([{ kind: 'wire', label: 'arm 件的线', at: ['arm'] }, { kind: 'other', label: '磁铁', at: ['foot'], note: '磁铁' }]);
+      }, 20000);
+      it('以前查过的，答了自动接着算；引擎点名没说线在哪的，写出来', async () => {
+        const got = read('report.json');
+        got.items = [...got.items, { ...got.items[0], id: 'package.not_drawn', details: { no_cable: ['肩舵机 的线'] } }];
+        fake.o.whole = { report: { report: got, assembly: read('assembly.json') } };
+        await openPack();
+        await until(() => expect(whole()).toContain('查装配包里的 28 步'));
+        press('查装配包里的 28 步');
+        await until(() => expect(whole()).toContain('查完了'));
+        expect(whole()).not.toContain('没说线在哪');
+        press('没有');
+        await until(() => expect(whole()).toContain('没说线在哪：肩舵机 的线'));
+        expect(whole()).toContain('查完了');
+      }, 20000);
+      it('换了件、重新放进来：以前说的只当底稿，要人再点；AI 填的也要人看', async () => {
+        await openPack();
+        await until(() => expect(whole()).toContain('没说'));
+        press('没有');
+        await until(() => expect(whole()).toContain('没画进来的东西　没有'));
+        cleanup();
+        forget();
+        localStorage.removeItem('pac.bench');
+        await openPack();
+        await until(() => expect(whole()).toContain('上次说过。还是没有吗？'));
+        expect(whole()).toContain('要再看一眼');
+        press('还是');
+        await until(() => expect(whole()).toContain('没画进来的东西　没有'));
+      }, 20000);
+    });
     it('停了、没查成，都没有报告可看', async () => {
       fake.o.whole = { error: '几何内核查到一半崩了，没有报告' };
       await openPack();
