@@ -279,7 +279,9 @@ def test_they_leave_no_step_unchecked(tmp_path):
     assert {k: v.status for k, v in check(pkg.root).items()} == {k: v.status for k, v in check(f.parent).items()}
 
 
-def test_they_do_not_stop_a_report_and_are_nothing_to_confirm(tmp_path):
+def test_they_do_not_stop_a_report_and_are_to_be_confirmed(tmp_path):
+    """A motion is judged by them, so whoever says that a servo is stronger changes what was agreed on."""
     pkg = servo(tmp_path)
     assert main(["check", str(pkg.root), "--step", "9", "--no-images", "--no-store"]) != 3
-    assert "stall_kgcm" not in json.dumps(requirements(pkg))
+    said = requirements(pkg)
+    assert [k for k, v in said.items() if "stall_kgcm" in json.dumps(v)] == [f"ratings.{n}" for n in pkg.standard if "stall_kgcm" in pkg.standard[n]] != []
