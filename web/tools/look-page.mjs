@@ -83,7 +83,12 @@ export function find(zoom) {
     return named ? named.getAttribute('aria-label') || `.${String(named.className.baseVal ?? named.className).split(' ')[0]}` : '窗口';
   };
 
-  const folding = () => [...document.querySelectorAll('[aria-haspopup="menu"], [aria-expanded="false"], [aria-pressed="false"], [role="switch"], summary')].filter((el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !el.disabled);
+  /** 能点开的。同一种的（标准件的长短、清单里的一行行）看头四个和最后一个 */
+  const folding = () => few([...document.querySelectorAll('[aria-haspopup="menu"], [aria-expanded="false"], [aria-pressed="false"], [role="switch"], summary')].filter((el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !el.disabled));
+  const few = (all) => {
+    const kinds = Map.groupBy(all, (el) => `${el.parentElement.className} ${el.className}`.replace(/ on\b/g, ''));
+    return all.filter((el) => [...kinds.values()].some((k) => k.indexOf(el) >= 0 && (k.indexOf(el) < 4 || k.at(-1) === el)));
+  };
   const nameOf = (el) => (el.getAttribute('aria-label') || el.innerText || el.textContent).trim().replaceAll(/\s+/g, ' ');
   let opened = null;
 
@@ -161,7 +166,8 @@ export function find(zoom) {
         }
       }
       // 一行字露一头藏一头：被别的卡片挡了（菜单、浮层本来就是盖在上面的）
-      for (const t of seen) {
+      // 贴在 3D 上的字跟着零件走，会走到卡片后面去，不算
+      for (const t of seen.filter((x) => !x.el.closest('.labels, .as-over, .mv-arc'))) {
         const y = (t.line.top + t.line.bottom) / 2;
         const open = [t.line.left + 3, (t.line.left + t.line.right) / 2, t.line.right - 3].map((x) => shows(x, y));
         const by = open.filter((o) => !o.includes(t.el));

@@ -33,6 +33,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function open() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'look-'));
   const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dir}`, '--no-first-run', '--no-default-browser-check', '--enable-unsafe-swiftshader', '--hide-scrollbars', ...(process.env.CI ? ['--no-sandbox'] : []), 'about:blank'], { stdio: 'ignore' });
+  // 中途被停，浏览器也跟着停
+  process.on('exit', () => chrome.kill());
+  for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(1));
   const port = path.join(dir, 'DevToolsActivePort');
   for (let i = 0; !fs.existsSync(port) || !fs.readFileSync(port, 'utf8').includes('\n'); i++) {
     if (i > 200) throw new Error('Chrome 没开起来');
