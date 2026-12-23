@@ -166,6 +166,7 @@ def test_a_window_down_to_the_thread(tmp_path):
 def test_loose_by_the_package_is_not_enough_beside_the_axis(tmp_path):
     def tight(d):
         d["fit_rules"] = {"tight_max_clearance": 0.0, "slip_max_clearance": 0.01}
+        d["holes"][1]["diameter"]["value"] = 2.02
     assert left(seen(tmp_path / "p", sleeve(4, 10, bore=2.02, wide=2.5), block=plate(0, 10, 2.5, x=.04), change=tight))
 
 
