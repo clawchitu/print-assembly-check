@@ -34,7 +34,7 @@ BY = {"person": "人写的", "ai": "AI 填的"}
 NOBODY_SAID = "还没说有没有没画进来的东西（线、密封圈、弹簧、胶），写上「没有」（not_drawn 的 items 写 []）或列出来就行"
 SAID_BEFORE = "有没有没画进来的东西，是按以前的件说的"
 OLD_FORMAT = ("还没说有没有没画进来的东西（线、密封圈、弹簧、胶）。这份装配包是旧格式 pac.assembly/1，写不了这一栏，先转成新格式：把 assembly.json 的 schema 改成 \"pac.assembly/2\"，"
-              "别的都不用动；再加 not_drawn，没有就把 items 写 []。确认过基准的，改完要重新确认")
+              "别的都不用动；再加 not_drawn，没有就把 items 写 []。以前有人确认过的，改完要重新确认")
 NOT_CONFIRMED = "「没有没画进来的东西」是 AI 填的，要人确认"
 NOTHING = "没画的东西：说明里写的是没有"
 
