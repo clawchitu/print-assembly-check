@@ -32,6 +32,7 @@ KINDS = {                       # {kind: (what it is, what to look at)}
 }
 BY = {"person": "人写的", "ai": "AI 填的"}
 NOBODY_SAID = "还没说有没有没画进来的东西（线、密封圈、弹簧、胶），写上「没有」（not_drawn 的 items 写 []）或列出来就行"
+SAID_BEFORE = "有没有没画进来的东西，是按以前的件说的"
 NOT_CONFIRMED = "「没有没画进来的东西」是 AI 填的，要人确认"
 NOTHING = "没画的东西：说明里写的是没有"
 
@@ -86,10 +87,14 @@ def asked(said: dict) -> dict:
     return {"by": said["by"], "name": said["name"], "parts": hashlib.sha256(canonical(said["parts"])).hexdigest()[:16], "items": rows}
 
 
+def _unread(pkg) -> list[str]:
+    return [n for n, p in pkg.parts.items() if n in pkg.not_drawn["parts"] and not p.sha256_found]
+
+
 def outdated(pkg) -> str:
     """What is not as it was when it was said; "" when nothing."""
     then, now = pkg.not_drawn["parts"], {n: p.sha256_found for n, p in pkg.parts.items()}
-    kinds = (("多了", [n for n in now if n not in then]), ("少了", [n for n in then if n not in now]), ("换了", [n for n in now if n in then and now[n] and now[n] != then[n]]), ("读不到", [n for n in now if n in then and not now[n]]))
+    kinds = (("多了", [n for n in now if n not in then]), ("少了", [n for n in then if n not in now]), ("换了", [n for n in now if n in then and now[n] and now[n] != then[n]]), ("读不到", _unread(pkg)))
     return "，".join(word + "、".join(one_line(pkg.parts[n].label if n in pkg.parts else n)[:60] for n in names[:3]) + (f" 等 {len(names)} 件" if len(names) > 3 else "") for word, names in kinds if names)
 
 
@@ -123,7 +128,9 @@ def open_(pkg, agreed: bool) -> str:
     if pkg.not_drawn is None:
         return NOBODY_SAID
     if changed := outdated(pkg):
-        return f"有没有没画进来的东西，是按以前的件说的，后来件变了（{changed}），要再看一遍、重新说"
+        if changed.startswith("读不到"):        # it comes last: nothing else has changed
+            return f"{changed}的文件，不知道换没换过，「有没有没画进来的东西」先不能算数；把文件找回来再查"
+        return f"{SAID_BEFORE}，后来件变了（{changed}），要再看一遍、重新说"
     return NOT_CONFIRMED if said_none(pkg) and pkg.not_drawn["by"] == "ai" and not agreed else ""
 
 

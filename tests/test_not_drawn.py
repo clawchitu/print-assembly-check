@@ -158,6 +158,9 @@ def test_a_file_that_is_gone_is_not_a_changed_one(tmp_path):
     pkg = package(tmp_path, [])
     pkg.parts["low"].sha256_found = None
     assert not_drawn.outdated(pkg) == "读不到low"
+    assert "把文件找回来" in not_drawn.open_(pkg, False)
+    pkg.not_drawn["parts"]["top"] = "0" * 64
+    assert "重新说" in not_drawn.open_(pkg, False)
 
 
 def test_two_reports_beside_each_other(tmp_path):
@@ -165,8 +168,11 @@ def test_two_reports_beside_each_other(tmp_path):
     pkg = package(tmp_path, [])
     items = [Item(f"{s}.path", s, "", PASS, "") for s in ("8", "9")]
     good = build_report(pkg, items, None)
-    good["verdict"]["whole"] = PASS         # as if somebody had agreed
     pkg.not_drawn["parts"]["low"] = "0" * 64
+    c = beside(good, build_report(pkg, items, None))         # was no pass before: said, but nothing to stop for
+    assert "换了low" in c["say_again"] and c["summary_zh"].count("换了low") == 1 and not any("换了low" in r for r in c["stop_reasons"])
+    good["verdict"]["whole"] = PASS         # as if somebody had agreed
+    assert beside(good, build_report(pkg, items, None))["summary_zh"].count("换了low") == 1
     assert any("整套以前通过" in r and "换了low" in r for r in beside(good, build_report(pkg, items, None))["stop_reasons"])
     pkg = package(tmp_path / "b", [WIRE])
     one, two = (build_report(pkg, [Item(f"{n}.path", "8", "", PASS, ""), *mine(pkg)], None) for n in ("8", "x"))

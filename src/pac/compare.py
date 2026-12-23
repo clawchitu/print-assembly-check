@@ -6,7 +6,7 @@ Whatever was not checked in the newer report stays unchecked, whatever it was be
 from __future__ import annotations
 
 from .core import CANNOT_MOVE, CATEGORY_ZH, FAIL, PASS, UNCHECKED
-from .not_drawn import ID as NOT_DRAWN
+from .not_drawn import ID as NOT_DRAWN, SAID_BEFORE
 from .report import ReportError
 from .requirements import differences, same
 from .text import one_line
@@ -95,7 +95,7 @@ def _compare(base: dict, head: dict) -> dict:
     why = _why_not(base, head)
     out: dict = {"base": base["report_id"], "head": head["report_id"], "comparable": why is None, "not_comparable_reason": why,
                  "counts": dict.fromkeys(GROUPS, 0), **{g: [] for g in GROUPS}, "coverage_change": None, "requirement_changes": [],
-                 "baseline_changed": False, "same_version": False, "engine_differs": False, "stop": True, "stop_reasons": []}
+                 "baseline_changed": False, "same_version": False, "engine_differs": False, "say_again": None, "stop": True, "stop_reasons": []}
     if why:
         out["stop_reasons"] = [f"比不了：{why}"]
         out["summary_zh"] = f"比不了：{why}"
@@ -141,9 +141,10 @@ def _compare(base: dict, head: dict) -> dict:
         (out["baseline_changed"], "两份按的基准不同"),
         (away, "起点换了，从画的样子转到新起点的那一段没查：原来碰的地方可能就在那一段里。把那一段写成第一行，从画的样子开始再查一次"),
         (still, "这段动作现在哪个关节都不转"),
-        (base["verdict"]["whole"] == PASS != head["verdict"]["whole"] and not out["new"], f"整套以前通过，现在不算了：{'；'.join(head['verdict']['why_not_pass'])}"),
+        (base["verdict"]["whole"] == PASS != head["verdict"]["whole"] and not out["new"], f"{'这段动作' if 'motion' in base else '整套'}以前通过，现在不算了：{'；'.join(head['verdict']['why_not_pass'])}"),
         (out["same_version"], "两份查的是同一版，没有改东西")) if bad]
     out["stop"] = bool(out["stop_reasons"])
+    out["say_again"] = next((w for w in head["verdict"]["why_not_pass"] if w.startswith(SAID_BEFORE)), None)       # no reason to stop: it is so after every new version of a part
     out["summary_zh"] = _summary(out)
     return out
 
@@ -172,6 +173,8 @@ def _summary(c: dict) -> str:
         if "start" in m:
             lines.append("- 从画的样子转到起点的那一段没查")
         lines.append("- 动作改了：" + "；".join(said or ["先后、快慢，或者不转的关节停在几度"]) + "。看看还是不是想要的动作")
+    if c["say_again"] and not any(c["say_again"] in r for r in c["stop_reasons"]):
+        lines.append(f"- {c['say_again']}")
     if c["engine_differs"]:
         lines.append("- 两份不是同一版引擎查的，规则版本相同，可以比")
     return "\n".join(lines)
