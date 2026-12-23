@@ -529,4 +529,7 @@ def strain(pkg: Package, arm: Linkage, load: Load | None, stretches: list[Stretc
     stray = [n for n in clear.bad if arm.link_of[n] is not None or n not in stands] if clear else []
     held, slow = torque_items(pkg, arm, load, stretches, over, doubts + ([f"读不了、画不准的件，看不出它跟着谁、上面还带着什么：{'、'.join(one_line(pkg.parts[n].label) for n in stray[:SHOWN])}"] if stray else []), until)
     wires, late = wire_items(pkg, arm, stretches, over, clear, until, doubts + ([f"读不了、画不准的件没算进去：{'、'.join(one_line(pkg.parts[n].label) for n in clear.bad[:SHOWN])}"] if clear and clear.bad else []))
+    if load is not None and (unsaid := [one_line(j.label) for j in arm.joints.values() if not j.servo and not j.follows]):
+        # somebody asked what the hand can hold: silence would pass for a yes
+        held.append(("torque", "舵机托不托得住", UNCHECKED, f"没写舵机的关节，托不托得住没查：{'、'.join(unsaid)}", {"without": unsaid}))
     return [*held, *wires], late or slow

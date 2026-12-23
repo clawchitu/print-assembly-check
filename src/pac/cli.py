@@ -75,6 +75,7 @@ def main(argv: list[str] | None = None) -> int:
     t.add_argument("motion", nargs="?", default=None, help="a file with the motion (pac.motion/1)")
     t.add_argument("--sweep", action="store_true", help="instead of a motion: every joint by itself, to both ends of its limits")
     t.add_argument("--json", action="store_true", help="everything that was found, as JSON")
+    t.add_argument("--no-store", action="store_true", help="do not keep the report under its id")
     t.add_argument("--patience", type=float, default=None, metavar="SECONDS", help="what is not looked at by then stays unchecked (default 120, with --sweep 600)")
     v = sub.add_parser("serve", help="a page on this computer to drop STEP files on (docs/serve.md)")
     v.add_argument("--dir", default=None, help="the folder it keeps the files in (default ~/.pac/serve)")
@@ -127,7 +128,9 @@ def _features(a) -> int:
 
 
 def _motion(a) -> int:
-    from . import moves
+    from . import moved, moves, store
+    from .joints import Linkage
+    from .report import run_info
     from .package import load
     if (a.motion is None) != a.sweep:
         raise ValueError("给一个动作表，或者写 --sweep，两样里写一样")
@@ -135,8 +138,20 @@ def _motion(a) -> int:
         raise ValueError("--patience 要大于零")
     with _kernel_to_stderr():
         pkg = load(a.package_dir)
-        r = moves.sweep(pkg, a.patience or moves.SWEEP_PATIENCE) if a.sweep else moves.check(pkg, a.motion, a.patience or moves.PATIENCE)
+        table = None if a.sweep else moves.read(a.motion, pkg, Linkage(pkg.joints, pkg.parts)).raw           # once: it may be a pipe, or change meanwhile
+        r = moves.sweep(pkg, a.patience or moves.SWEEP_PATIENCE) if a.sweep else moves.check(pkg, table, a.patience or moves.PATIENCE)
+        kept = None if a.no_store else moved.report(pkg, table, r, run_info("cli"))
     print(json.dumps(r, ensure_ascii=False, indent=1) if a.json else r["summary_zh"])
+    if kept and kept["report_id"]:
+        try:
+            store.keep(kept)
+        except store.NotLogged as exc:
+            print(f"报告存好了，但这次检查没记进 log.jsonl：{exc.strerror or exc}", file=sys.stderr)
+        except OSError as exc:          # the result is there all the same
+            print(f"报告没存进本机的存放区，以后不能按报告号取：{exc.strerror or exc}", file=sys.stderr)
+        print(f"报告号 {kept['report_id']}", file=sys.stderr if a.json else sys.stdout)
+    elif not a.no_store:
+        print("没查完，没有报告号", file=sys.stderr)
     return {"pass": 0, "fail": 1, "unchecked": 2}[r["overall"]]
 
 

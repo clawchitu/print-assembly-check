@@ -72,7 +72,7 @@
 | `motion.travel`、`motion.speed` | 关节写了 `servo` 才有：转的范围对舵机的行程 `travel_deg`，最快的一行对空载转速 `speed_dps`。没写、估的又没写范围、按哪个电压算结果不一样的，未查 |
 | `motion.clear` | 不同节的件，整段证明不碰才通过。碰了报第一次碰上：第几行、第几秒、几度、哪两个件、哪一点，和已经证明不碰的最后角度 |
 | `motion.gap` | 最近处不到 `rules.motion_min_gap`（mm，不写是 1）报余量小：最近多少、在哪，这个关节再多转几度这两节就碰、碰的是哪两个件（最多往前找 30 度）。通过时证明到的是「比它小 0.05 的数以上」，结果里写的就是那个数 |
-| `motion.torque.<关节>` | 写了 `servo` 的每个关节一条：停着不动时托不托得住后面所有的件和手上拿的，见「舵机托不托得住」 |
+| `motion.torque.<关节>` | 写了 `servo` 的每个关节一条：停着不动时托不托得住后面所有的件和手上拿的，见「舵机托不托得住」。动作表写了 `load`、可是有带动力的关节没写 `servo` 的，另有一条 `motion.torque` 报未查，列出是哪几个 |
 | `motion.torque.dynamic` | 起步急停的冲力、摩擦、夹东西的力：还不会算，一律未查 |
 | `motion.wire.<线>` | 照写的走法拉直，线够不够长，见「线够不够长」。没写线、又有舵机的，`motion.wire` 报未查 |
 | `motion.wire.pinch` | 线会不会被夹、磨、缠，弯得急不急：还不会查，一律未查 |
@@ -157,6 +157,6 @@ pac motion check <包> 动作.json                   # 查一段动作；--json 
 pac motion check <包> --sweep                    # 体检
 ```
 
-`pac motion check` 的退出码和 `pac check` 一样。结果是 `pac.motion-report/1`：`key` 是关节、动作、零件和引擎版本的指纹，任何一样变了它就变，给了多少时间不算在里面，所以 `complete` 是 `false`（时间到了没查完）的结果别按 `key` 留着；碰上和最近的那一刻带着两个件的矩阵 `matrices`。它还不进 `pac.report/2`，也不按报告号存。
+`pac motion check` 的退出码和 `pac check` 一样。结果是 `pac.motion-report/1`：`key` 是关节、动作、零件和引擎版本的指纹，任何一样变了它就变，给了多少时间不算在里面，所以 `complete` 是 `false`（时间到了没查完）的结果别按 `key` 留着；碰上和最近的那一刻带着两个件的矩阵 `matrices`。查完的另外存一份 `pac.report/2`，最后一行是报告号（`--json` 时写在标准错误里），`pac report <报告号>` 取回来，见 [report-format.md](report-format.md) 的「动作报告」；`--no-store` 不存。
 
 超过限位照样摆，另外提醒。读不了的件：写 STEP 时不摆，写明是哪个；只出 JSON 时矩阵照给，`unusable` 里列出是哪些、为什么。

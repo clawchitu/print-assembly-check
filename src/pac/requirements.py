@@ -22,7 +22,7 @@ from . import __version__
 from . import geom, later
 from .holes import POSITION_TOL, _chamfer
 from .locating import Session
-from .package import APPROACH, MOTION_RULES, MOVES, Hole, Package, gear_depth, parse_dim
+from .package import APPROACH, BY_VOLTAGE, MOTION_RULES, MOVES, Hole, Package, gear_depth, parse_dim
 from .text import canonical, deeper, no_twins, one_line, tidy
 
 SCHEMA = "pac.baseline/1"
@@ -85,6 +85,8 @@ def requirements(pkg: Package) -> dict[str, dict | list | None]:
     for table, rows in (("standard_parts", pkg.standard), ("tools", pkg.tools)):
         for n, row in rows.items():
             out[f"{table}.{n}"] = {k: v if isinstance(v, bool) else _dim(v, f"{table}.{n}.{k}") for k, v in row.items() if k not in ("label", "note") and k not in MOVES}
+            if rated := {k: {u: _dim(x, f"{table}.{n}.{k}.{u}") for u, x in v.items()} if k in BY_VOLTAGE else _dim(v, f"{table}.{n}.{k}") for k, v in row.items() if k in MOVES}:
+                out[f"ratings.{n}"] = rated         # what it weighs and how strong a servo is said to be: only motions ask
     out |= {k: pkg.data[k] for k in ("gears", "stackups") if k in pkg.data}
     if pkg.fixed:
         out["fixed"] = sorted(pkg.fixed)
