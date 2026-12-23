@@ -59,6 +59,7 @@ export function Setup() {
 
       <details>
         <summary>想删掉</summary>
+        <p>接给过 AI 的，先去「给我的 AI 用」那一页拆掉，不然它下次又会装回来。</p>
         <p>先按 Ctrl+C 关掉检查程序，别的用 uv 开着的也先关，再贴这一行。查过的报告也一起删。电脑上别的程序也用 uv 的话，它们下次要重新下载。</p>
         <Lines key={os}>{line[`${os}_remove`]}</Lines>
         <p className="small muted">还剩 uv 自己和它装的 Python，约 100 MB，别的程序也可能在用。都不要了，<Out to="https://docs.astral.sh/uv/getting-started/installation/#uninstallation">这样删</Out>。</p>

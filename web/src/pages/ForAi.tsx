@@ -6,24 +6,27 @@ import './setup.css';
 
 /** 和「怎么装」那一行里的一字不差：装的是同一份，AI 再开就不用重新下载 */
 const UVX = /uvx (--exclude-newer .+) pac serve$/.exec(lineFor('mac'))![1];
-const FIND = 'export PATH="$HOME/.local/bin:$PATH"; ';
+const PATHS = 'export PATH="$HOME/.local/bin:$PATH"; ';
+const NAME = 'print-assembly-check';
+/** 没有 uvx 就不往下走：不然接上的是个空命令 */
+const ready = (then: string) => `${PATHS}if command -v uvx >/dev/null; then ${then}; else echo '先照「怎么装」开一次'; fi`;
 // 重贴一次是换成新的，不会接两份。--scope user：在哪个文件夹里开都有
-// Codex 等一次检查只等 60 秒，整套要查几分钟；codex mcp add 没有这个选项，写进它刚写的那一段里
+// Codex 等一次检查只等 60 秒，整套要查几分钟；codex mcp add 没有这个选项，写进它刚写的那一段里。配置是个链接的，改它指的那一份
 export const TOOLS = [
   {
     name: 'Claude Code',
-    add: `${FIND}claude mcp remove --scope user pac >/dev/null 2>&1; claude mcp add --scope user pac -- "$(command -v uvx)" ${UVX} pac-mcp`,
-    remove: 'claude mcp remove --scope user pac',
+    add: ready(`claude mcp remove --scope user ${NAME} >/dev/null 2>&1; claude mcp add --scope user ${NAME} -- "$(command -v uvx)" ${UVX} pac-mcp`),
+    remove: `claude mcp remove --scope user ${NAME}`,
   },
   {
     name: 'Codex',
-    add: `${FIND}codex mcp add pac -- "$(command -v uvx)" ${UVX} pac-mcp && perl -i -pe '$_ .= "startup_timeout_sec = 60\\ntool_timeout_sec = 1800\\n" if /^\\[mcp_servers\\.pac\\]/' "\${CODEX_HOME:-$HOME/.codex}/config.toml"`,
-    remove: 'codex mcp remove pac',
+    add: ready(`codex mcp add ${NAME} -- "$(command -v uvx)" ${UVX} pac-mcp && perl -i -pe '$_ .= "startup_timeout_sec = 60\\ntool_timeout_sec = 1800\\n" if /^\\[mcp_servers\\.${NAME}\\]/' "$(perl -MCwd=realpath -e 'print realpath shift' "\${CODEX_HOME:-$HOME/.codex}/config.toml")"`),
+    remove: `codex mcp remove ${NAME}`,
   },
   // 桌面版开的程序没有终端里的 PATH，也不认配置里的 $HOME，所以借 sh 找 uvx
   {
     name: 'Claude 桌面版',
-    add: JSON.stringify({ mcpServers: { pac: { command: '/bin/sh', args: ['-c', `PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"; exec uvx ${UVX} pac-mcp`] } } }, null, 2),
+    add: JSON.stringify({ mcpServers: { [NAME]: { command: '/bin/sh', args: ['-c', `PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"; exec uvx ${UVX} pac-mcp`] } } }, null, 2),
     remove: null,
   },
 ] as const;
@@ -42,7 +45,7 @@ export function ForAi() {
       <h1>让你的 AI 自己查</h1>
       <p>接上以后，AI 能自己查一套装配、看哪里会转、查一段动作、读报告、比两份报告。</p>
       <p>经检查程序，它能看能查，改不了限位和要求，也不能替你点「看过了」、替你确认要求。AI 工具自己能不能动你电脑上的文件，在那个工具里设，我们管不着。</p>
-      <p>查的时候，零件文件不出这台电脑。AI 看到的结果、尺寸和零件名，会发给你用的那家 AI 公司。</p>
+      <p>检查程序不往外传文件。但 AI 看到的都会发给你用的那家公司：结果、尺寸、零件名、文件夹路径，也可能有剖面图和零件文件。</p>
       <p>现在是试用版，只给 Mac 的。Windows 上没试过，先不给。</p>
 
       <h2>1. 先照「<button className="link" onClick={() => go(setupPath())}>怎么装</button>」开过一次检查程序</h2>
@@ -53,7 +56,7 @@ export function ForAi() {
         ? <p>在终端里贴这一行，回车。{tool.name === 'Codex' && '它会在 Codex 的配置里加一项，并把它等的时间调长：整套要查几分钟，它默认只等 60 秒。'}</p>
         : <>
           <p>菜单栏点 Claude，再点「Settings…」，左边「Developer」，「Edit Config」。打开那个文件，贴进这一段，存。</p>
-          <p>里面已经有东西：把这一段和里面原有的一起发给 AI，让它合好。</p>
+          <p>里面已经有 mcpServers：只取 {`"${NAME}": { … }`} 那一段，贴在 {'"mcpServers": {'} 后面，后面加个逗号。别把整个文件发给 AI，里面可能有密钥。</p>
         </>}
       <Lines key={tool.name}>{tool.add}</Lines>
       {tool.name === 'Codex' && <p>第一次用，Codex 会问你准不准，点准。</p>}
@@ -61,7 +64,7 @@ export function ForAi() {
 
       <h2>3. 跟 AI 说</h2>
       <p>给它一个装配包文件夹：零件的 STEP 文件，加一个 assembly.json。</p>
-      <p>例：「查一下〔文件夹〕这套装配，哪里装不上。」</p>
+      <p>例：「查一下〔文件夹〕这套装配的第 1 步，装不装得上。」整套要查几分钟，先查一步试试。</p>
       <p>没有 assembly.json：让 AI 照<Out to={`${REPO}/blob/main/docs/assembly-format.md`}>格式说明</Out>写一个。AI 写的要求没人确认过，报告上会写着。</p>
 
       <details key={at}>
