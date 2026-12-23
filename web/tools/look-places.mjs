@@ -23,6 +23,11 @@ const joint = async (p) => {
   await pick(p, 'forearm');
 };
 const done = async (p) => { await joint(p); await p.click('设好了'); await p.click('加一个关节'); await pick(p, 'upper_arm'); await p.click('设好了'); };
+// 一个写了怎么装的装配包，零件都在
+const DIR = new URL('../../fixtures/walle_step14/', import.meta.url);
+const PACK = fs.readdirSync(DIR).filter((f) => f.endsWith('.step') || f === 'assembly.json').map((f) => new URL(f, DIR).pathname);
+const whole = async (p) => { await p.files('input[type=file]', PACK); await p.until(() => !!document.querySelector('.nd') && !document.querySelector('.viewer-note')); };
+const unseen = async (p) => { await whole(p); await p.click('有，列出来'); await p.click('线'); await p.run(() => document.querySelector('.nd-parts button').click()); await p.settle(); };
 
 export const PLACES = [
   { name: '首页', path: '/', has: 'a[href^="/r/"]' },
@@ -44,4 +49,7 @@ export const PLACES = [
   { name: '自己的 设关节', has: '.mv-setup', path: '/move', wide: true, own: true, act: joint },
   { name: '自己的 动作', has: '.mv-table tbody tr + tr', path: '/move', wide: true, own: true, act: async (p) => { await done(p); await p.slide('.slide input', -40); await p.click('＋ 记下现在的样子'); } },
   { name: '自己的 重量和线', has: '.mv-setup', path: '/move', wide: true, own: true, act: async (p) => { await done(p); await p.click('重量、电压、线'); } },
+  { name: '自己的 没画进来的东西', has: '.nd', path: '/assemble', wide: true, own: true, act: whole },
+  { name: '自己的 列没画进来的', has: '.nd-parts', path: '/assemble', wide: true, own: true, act: unseen },
+  { name: '自己的 列好了', has: '.nd ul li', path: '/assemble', wide: true, own: true, act: async (p) => { await unseen(p); await p.click('好了'); await p.click('就这些'); await p.until(() => !document.querySelector('.nd-parts') && !!document.querySelector('.nd details')); } },
 ];
