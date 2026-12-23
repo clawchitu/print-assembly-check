@@ -41,8 +41,8 @@ export function ForAi() {
     <main className="setup">
       <h1>让你的 AI 自己查</h1>
       <p>接上以后，AI 能自己查一套装配、看哪里会转、查一段动作、读报告、比两份报告。</p>
-      <p>它改不了装配包，也不能替你点「看过了」、替你确认要求。AI 工具自己能不能动你电脑上的文件，在那个工具里设，我们管不着。</p>
-      <p>零件文件不会传给我们。AI 读到的尺寸、零件名、报告，会发给你用的那家 AI 公司。</p>
+      <p>经检查程序，它能看能查，改不了限位和要求，也不能替你点「看过了」、替你确认要求。AI 工具自己能不能动你电脑上的文件，在那个工具里设，我们管不着。</p>
+      <p>查的时候，零件文件不出这台电脑。AI 看到的结果、尺寸和零件名，会发给你用的那家 AI 公司。</p>
       <p>现在是试用版，只给 Mac 的。Windows 上没试过，先不给。</p>
 
       <h2>1. 先照「<button className="link" onClick={() => go(setupPath())}>怎么装</button>」开过一次检查程序</h2>
@@ -57,7 +57,7 @@ export function ForAi() {
         </>}
       <Lines key={tool.name}>{tool.add}</Lines>
       {tool.name === 'Codex' && <p>第一次用，Codex 会问你准不准，点准。</p>}
-      {!tool.remove && <p>退出 Claude 再开。</p>}
+      {tool.remove ? <p>在 Mac 上用 {tool.name} 真查过一步。</p> : <p>退出 Claude 再开。还没在桌面版里真试过，只在终端里照这一段开起来查过一步。</p>}
 
       <h2>3. 跟 AI 说</h2>
       <p>给它一个装配包文件夹：零件的 STEP 文件，加一个 assembly.json。</p>
