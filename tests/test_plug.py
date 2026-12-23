@@ -240,3 +240,69 @@ def test_wide_may_be_rounded_but_not_absurd(tmp_path):
     for k, wide in enumerate(([0, 1e200, 0], [0.01, 1, 0], [0, 0, 0])):
         with pytest.raises(PackageError, match="perpendicular"):
             plug(tmp_path / f"b{k}", {}, port={"wide": wide})
+
+
+def hand(root, there=(), tool=None, usb=(), **kw):
+    """The other item of a plug that goes in; `tool`: (how thick, how long)."""
+    def change(d):
+        if tool:
+            d["tools"]["pliers"] = {"label": "尖嘴钳"} | dict(zip(("diameter", "reach"), tool))
+            d["steps"][-1]["tool"] = "pliers"
+    root.mkdir(parents=True, exist_ok=True)
+    assert plug(root, dict(there), usb, change=change, **kw).status == PASS
+    return {i.id: i for i in run_checks(load(root), "20")}["20.plug_hand"]
+
+
+def well(deep, wide, y=0.0):
+    """A block with a square hole round the plug, from the port outward."""
+    return box(50, 50 + deep, -80, 80, -80, 80) - box(49, 51 + deep, y - wide / 2, y + wide / 2, -wide / 2, wide / 2)
+
+
+def test_a_port_in_the_open_is_within_reach(tmp_path):
+    i = hand(tmp_path)
+    assert i.status == PASS and "是估的" in i.summary and i.details["beside"] == {}
+
+
+@pytest.mark.parametrize("there", [well(100, 16), well(100, 40), well(16, 16), well(100, 60), box(50, 150, -80, 80, -80, 80) - box(49, 110, -60, 60, -60, 60) - box(49, 151, -9, 9, -9, 9)],
+                         ids=["deep and narrow", "deep, room for fingers", "past the end of the plug", "deep, no room for the hand", "narrow further out"])
+def test_deep_down_nobody_says_that_a_hand_gets_there(tmp_path, there):
+    i = hand(tmp_path, {"case": there})
+    assert i.status == UNCHECKED and "够不够得着没查" in i.summary and i.details["fields"] == ["steps.20.tool"], i.summary
+
+
+def test_fingers_go_down_a_wide_hole_that_is_not_deep(tmp_path):
+    assert hand(tmp_path / "a", {"case": well(45, 60)}).status == PASS
+    # a slot leaves room on two sides: that is enough, whichever way it runs
+    slot = box(50, 85, -80, 80, -80, 80) - box(49, 86, -9, 9, -81, 81)
+    assert hand(tmp_path / "b", {"case": slot}).status == PASS
+
+
+@pytest.mark.parametrize("tool, status, why", [((2, 120), PASS, "尖嘴钳能从插头正后面"), ((2, 60), UNCHECKED, "尖嘴钳够不够得着没查"), ((8, 120), UNCHECKED, "尖嘴钳够不够得着没查"),
+                                               (({"value": 2, "source": "estimated"}, 120), UNCHECKED, "多粗没写"), ((2,), UNCHECKED, "能伸多长没写")])
+def test_with_a_tool_its_own_size_counts(tmp_path, tool, status, why):
+    i = hand(tmp_path, {"case": well(100, 20)}, tool)
+    assert i.status == status and why in i.summary and "tools.pliers" in i.depends_on, i.summary
+
+
+def test_a_sketch_beside_the_plug_may_be_nearer(tmp_path):
+    """The gap for the fingers is .5 more than they need."""
+    r = (12 ** 2 + 6 ** 2) ** .5 + 32 + 1.0
+    for model, want in (("exact", PASS), ("schematic", UNCHECKED)):
+        def change(d, model=model):
+            d["parts"]["case"].update(kind="bought", model=model)
+
+        root = tmp_path / model
+        assert plug(root, {"case": well(45, r)}, change=change).status == PASS
+        i = {i.id: i for i in run_checks(load(root), "20")}["20.plug_hand"]
+        assert i.status == want, i.summary
+
+
+def test_from_a_side_nobody_follows_the_hand(tmp_path):
+    assert plug(tmp_path, {"rib": wall(110)}, goes_in=6).status == PASS
+    i = {i.id: i for i in run_checks(load(tmp_path), "20")}["20.plug_hand"]
+    assert i.status == UNCHECKED and "从旁边送" in i.summary
+
+
+def test_no_hand_is_asked_for_where_the_plug_does_not_go(tmp_path):
+    plug(tmp_path, {"rib": wall(58)})
+    assert "20.plug_hand" not in {i.id for i in run_checks(load(tmp_path), "20")}

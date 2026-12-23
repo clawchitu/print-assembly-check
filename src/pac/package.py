@@ -29,7 +29,7 @@ FITS = {"tight", "slip", "loose", "self_tap"}
 NEW_FITS = {"thread", "heat_set"}      # only in pac.assembly/2
 STEP_KEYS = {"all": {"id", "action", "title", "note"}, "state": {"installed"}, "place": {"part", "secured_by"},
              "hold": {"part", "for_holes"}, "join": {"sub", "secured_by"},
-             "insert": {"part", "axis", "approach_mm", "through", "aligned_by", "removal_tool"}, "connect": {"plug", "to", "port"}}
+             "insert": {"part", "axis", "approach_mm", "through", "aligned_by", "removal_tool"}, "connect": {"plug", "to", "port", "tool"}}
 FIT_DEFAULTS = {"tight_max_clearance": 0.05, "slip_max_clearance": 0.4, "tight_max_interference": 0.1,
                 "self_tap_max_interference": 0.7}
 HEAT_SET = {"heat_set_max_interference": 0.4}       # only in pac.assembly/2

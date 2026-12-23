@@ -21,6 +21,11 @@ SIZES = {"width": "宽", "height": "厚", "body_length": "长", "bend_room": "�
 PORT_TOL = 0.1          # mm: the port must be this close to the part it is said to be on
 CABLE = 1.0             # mm, estimated: half of the thinnest cable
 WAYS = 12               # directions to a side that are tried, every 30 degrees
+FINGER = 16.0           # mm, estimated: a finger or a thumb beside the plug, as thick as it is wide
+PINCH = 10.0            # mm, estimated: how much of the end of the plug is taken hold of
+DEEP = 50.0             # mm, estimated: so far down a thumb and a finger go, from where the hand gets thick
+HAND = 45.0             # mm, estimated: half of a hand
+TURNS = 6               # ways to take hold of it that are tried, every 30 degrees
 START = 0.01            # mm in front of the port: what only touches it there is not in the way
 
 
@@ -28,7 +33,53 @@ def check_connect(sess, step: Step) -> list[Item]:
     iid, title = f"{step.id}.plug", "插头插不插得进：口前面放不放得下，外面进不进得来"
     spec = step.raw["plug"]
     deps = [*sess.pkg.installed_before(step.id), *(f"standard_parts.{spec}.{k}" for k in (*SIZES, "insert_length"))]
-    return [guarded(iid, step.id, title, deps, lambda: _plug_item(sess.pkg, step, iid, title, deps))]
+    it = guarded(iid, step.id, title, deps, lambda: _plug_item(sess.pkg, step, iid, title, deps))
+    if it.status != PASS:                   # where it does not go, nobody asks for the hand
+        return [it]
+    iid, title, deps = f"{step.id}.plug_hand", "插的时候手或工具够不够得着", deps + ([f"tools.{step.raw['tool']}"] if step.raw.get("tool") else [])
+    return [it, guarded(iid, step.id, title, deps, lambda: _hand_item(sess.pkg, step, it, iid, title, deps))]
+
+
+def _hand_item(pkg: Package, step: Step, plug: Item, iid: str, title: str, deps: list[str]) -> Item:
+    """Whether a thumb and a finger, or the two jaws of the tool that is named, get to the end of the plug from straight behind it. It is shown for a
+    hand of a size nobody has measured and for a few ways to turn it, so it can be clear, and is never said to be impossible."""
+    port, key = step.raw["port"], step.raw.get("tool")
+    if plug.details["entry"] != "straight":
+        return unchecked(iid, step.id, title, "插头要从旁边送到口前面，手跟不跟得过去、使不使得上劲没查，要拿实物试", deps)
+    side, long_, who = FINGER, DEEP, "手指"
+    if key:
+        who = pkg.tools[key].get("label", key)
+        d, reach = (pkg.spec_dim(pkg.tools, key, k, f"tools.{key}") for k in ("diameter", "reach"))
+        if lost := [(k, zh) for k, zh, x in (("diameter", "多粗", d), ("reach", "能伸多长", reach)) if x is None or not x.trusted]:
+            return unchecked(iid, step.id, title, f"{who} {'、'.join(zh for _, zh in lost)}没写，或者是估的又没写误差范围", deps, [f"tools.{key}.{k}" for k, _ in lost])
+        side, long_ = d.hi, reach.lo
+    there = pkg.installed_before(step.id)
+    plane = geom.axis_plane(port["point"], port["dir"])
+    off = plug.details["port_may_be_off_mm"]
+    dims = {k: pkg.spec_dim(pkg.standard, step.raw["plug"], k, "") for k in SIZES}
+    more = {n: off + (MODEL_SLACK if pkg.parts[n].model == "schematic" else 0.0) for n in there}
+    shapes = {n: geom.to_local(plane, pkg.parts[n].shape) for n in there}
+    if pkg.parts[step.raw["to"]].model == "exact":
+        shapes[step.raw["to"]] = geom.cut_below(shapes[step.raw["to"]], PORT_TOL)
+    low, r = max(START, dims["body_length"].lo - PINCH), math.hypot(dims["width"].hi, dims["height"].hi) / 2
+    end, far = low + long_, max(low + long_, *(s.bounding_box().max.Z for s in shapes.values())) + 1 + max(more.values())
+    near = {n: [p.bounding_box().max.Z for p in geom.common_pieces(s, geom.cylinder_z(r + side + more[n], max(START, low - more[n]), far), keep_small=True)] for n, s in shapes.items()}
+    details = {"by": key or "hand", "from_mm": round(low, 3), "beside": {n: round(max(z), 3) for n, z in near.items() if z}}
+
+    def clear(shape_for) -> bool:
+        made = {m: shape_for(m) for m in set(more.values())}
+        return not any(geom.common_pieces(s, made[more[n]], keep_small=True) for n, s in shapes.items())
+
+    def jaws(k: int, m: float) -> bd.Shape:
+        z0 = max(START, low - m)
+        return bd.Rot(0, 0, 180 * k / TURNS) * bd.Pos(0, 0, (z0 + end) / 2) * bd.Box(2 * (r + side + m), side + 2 * m, end - z0)
+    if clear(lambda m: geom.cylinder_z(HAND + m, end - m, far)) and any(clear(lambda m, k=k: jaws(k, m)) for k in range(TURNS)):
+        guess = "" if key else f"；手指按 {FINGER:g} mm 粗、伸进去 {DEEP - PINCH:g} mm 算，是估的"
+        return Item(iid, step.id, title, PASS, f"{who}能从插头正后面伸到它尾巴两侧，外面也放得下手{guess}。捏不捏得住、使多大劲没查", details, deps)
+    by = max(details["beside"], key=details["beside"].get, default=None)
+    where = f"插头旁边的 {pkg.parts[by].label} 比口高出 {details['beside'][by]:.1f} mm" if by else "插头旁边空，再往外放手的地方不够"
+    return Item(iid, step.id, title, UNCHECKED, f"未查：{where}，{who}够不够得着没查。" + ("换细一点、长一点的工具再查，或者拿实物试" if key else "用镊子、尖嘴钳的，写上用什么工具就按它查；用手的拿实物试"),
+                details | {"fields": [f"steps.{step.id}.tool"]}, deps)
 
 
 def _room(shapes: dict[str, bd.Shape], r: float, reach: float) -> tuple[float, str | None, bd.Vector | None]:
@@ -182,7 +233,7 @@ def _plug_item(pkg: Package, step: Step, iid: str, title: str, deps: list[str]) 
             return Item(iid, sid, title, UNCHECKED, f"未查：插头插上以后放得下，可{'；'.join(why + ['线按试过的方向出不去'] * (not cable))}，要核对开口和装配顺序",
                         details | ({"fields": [f"standard_parts.{spec}.insert_length"]} if not entry and back is None else {}), deps)
         how = "插头能直着从外面送进来" if entry == "straight" else "插头能从旁边送到口前面再插进去"
-        return Item(iid, sid, title, PASS, f"口前面直着空 {hi:.2f} mm 以上，{how}，线也有出口；手指伸不伸得进、捏不捏得住没查", details, deps)
+        return Item(iid, sid, title, PASS, f"口前面直着空 {hi:.2f} mm 以上，{how}，线也有出口", details, deps)
     n = min(close, key=close.get)
     kind = f"（{KIND_ZH[pkg.parts[n].model]}）" if pkg.parts[n].model != "exact" else ""
     return Item(iid, sid, title, UNCHECKED, f"未查：口前面 {close[n]:.2f} mm 处旁边有 {pkg.parts[n].label}{kind}，插头连线弯要 {lo:.2f}–{hi:.2f} mm，放不放得下要量手上的插头{'' if known else '、看插头怎么转'}",
