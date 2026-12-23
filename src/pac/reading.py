@@ -12,6 +12,7 @@ import multiprocessing as mp
 import signal
 import struct
 import sys
+import threading
 import time
 from importlib.metadata import distributions
 from pathlib import Path
@@ -163,19 +164,21 @@ class Reader:
         self.for_checks = for_checks
         self.process = None
         self.pipe = None
+        self.starting = threading.Lock()
 
     def start(self) -> None:
         here, there = mp.get_context("spawn").Pipe()
-        self.process = mp.get_context("spawn").Process(target=_serve, args=(there, self.for_checks), daemon=True)
+        process = mp.get_context("spawn").Process(target=_serve, args=(there, self.for_checks), daemon=True)
         if hasattr(signal, "pthread_sigmask"):          # Ctrl-C before it gets to where _serve ignores it: it inherits this
             before = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT})
         try:
-            self.process.start()
+            with self.starting:                         # interrupt() waits until there is something to end
+                process.start()
+                self.process, self.pipe = process, here
         finally:
             if hasattr(signal, "pthread_sigmask"):
                 signal.pthread_sigmask(signal.SIG_SETMASK, before)
         there.close()                                   # so that its end of the pipe closes with it
-        self.pipe = here
 
     def read(self, step: Path, sha: str, limit: float) -> tuple[dict, bytes | None]:
         return self.ask("part", (step, sha), limit)
@@ -204,8 +207,9 @@ class Reader:
 
     def interrupt(self) -> None:
         """From another thread: what is being read ends, and the thread that reads puts things in order."""
-        if (process := self.process) is not None:
-            process.kill()
+        with self.starting:
+            if (process := self.process) is not None:
+                process.kill()
 
     def stop(self) -> None:
         if self.process is not None:
