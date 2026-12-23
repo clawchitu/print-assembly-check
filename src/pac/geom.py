@@ -30,6 +30,8 @@ from OCP.TopExp import TopExp_Explorer
 from OCP.TopLoc import TopLoc_Location
 from OCP.TopoDS import TopoDS_Compound, TopoDS_Shape
 
+from . import bands
+
 # Intersections smaller than this are treated as numerical noise, not contact.
 VOLUME_EPS = 1e-4  # mm^3
 SKIN_TOL = 0.01     # mm: how far the triangles that stand in for a skin are from it, at most; for a small solid ...
@@ -61,6 +63,8 @@ def digest(path: Path) -> str:
 def load_step(path: Path) -> bd.Shape:
     shape = bd.import_step(str(path))
     solids = shape.solids()
+    if solids and any(-math.inf < s.volume < 0 for s in solids):
+        raise ValueError("a solid is inside out")
     if not solids or any(not 0 < s.volume < math.inf for s in solids):
         raise ValueError("no valid solids")
     if len(shape.faces()) > sum(len(s.faces()) for s in solids):
@@ -120,19 +124,38 @@ def misread(solid: bd.Solid) -> str:
 
 def triangles(solid: bd.Shape, tol: float) -> list[np.ndarray] | None:
     """The skin, face by face, as triangles (n, 3, 3), counter-clockwise seen from outside, no further than `tol` from it."""
-    BRepMesh_IncrementalMesh(solid.wrapped, tol, False, 0.5, False)
-    out = []
-    for f in solid.faces():
-        loc = TopLoc_Location()
-        t = BRep_Tool.Triangulation_s(f.wrapped, loc)
-        if t is None:
-            return None
-        move = loc.Transformation()
-        m = np.array([[move.Value(i, j) for j in range(1, 5)] for i in range(1, 4)])
-        nodes = np.array([(p.X(), p.Y(), p.Z()) for p in map(t.Node, range(1, t.NbNodes() + 1))]) @ m[:, :3].T + m[:, 3]
-        corners = nodes[np.array([k.Get() for k in map(t.Triangle, range(1, t.NbTriangles() + 1))]) - 1]
-        out.append(corners[:, ::-1] if f.wrapped.Orientation() == TopAbs_REVERSED else corners)
-    return out
+    for t in (tol, tol / 4):            # the second time only for the rims of a band that the kernel does not draw
+        BRepMesh_IncrementalMesh(solid.wrapped, t, False, 0.5, False)
+        faces = solid.faces()
+        out = [_triangles(f) for f in faces]
+        if all(k is not None for k in out):
+            return out
+        sides: dict[bd.Edge, list] = {}
+        for f in faces:
+            for e in f.edges():
+                sides.setdefault(e, []).append(f.wrapped)
+        finer = False
+        for n, f in enumerate(faces):
+            if out[n] is None:
+                out[n], more = bands.draw(f, lambda e, f=f: [o for o in sides[e] if not o.IsSame(f.wrapped)], tol)
+                if out[n] is None and not more:
+                    return None
+                finer |= more
+        if not finer:
+            return out
+    return None
+
+
+def _triangles(face: bd.Face) -> np.ndarray | None:
+    loc = TopLoc_Location()
+    t = BRep_Tool.Triangulation_s(face.wrapped, loc)
+    if t is None:
+        return None
+    move = loc.Transformation()
+    m = np.array([[move.Value(i, j) for j in range(1, 5)] for i in range(1, 4)])
+    nodes = np.array([(p.X(), p.Y(), p.Z()) for p in map(t.Node, range(1, t.NbNodes() + 1))]) @ m[:, :3].T + m[:, 3]
+    corners = nodes[np.array([k.Get() for k in map(t.Triangle, range(1, t.NbTriangles() + 1))]) - 1]
+    return corners[:, ::-1] if face.wrapped.Orientation() == TopAbs_REVERSED else corners
 
 
 def runs_through_itself(faces: list[np.ndarray], tol: float) -> bool | None:
