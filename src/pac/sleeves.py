@@ -25,24 +25,27 @@ SITS = ("heat_set", "tight", "self_tap", "thread")      # a sleeve that went int
 def hides(ctx: StepContext, part: str, bore: geom.Bore) -> dict | None:
     """The sleeve that keeps the pin off this hole of a part, and how: None when it may be touched."""
     pkg = ctx.pkg
-    if pkg.parts[part].model != "exact" or bore.offset > POSITION_TOL or ctx.pin_problems or (more := _longer(ctx)) is None:
+    if pkg.parts[part].model != "exact" or pkg.parts[part].soft or bore.offset > POSITION_TOL or ctx.pin_problems or (more := _longer(ctx)) is None:
         return None
     low, top = max(bore.z0, ctx.pin_box.min.Z - more), bore.z1
-    thick = max((s.hi for s in ctx.segments if s.z0 < top), default=math.inf)           # all of it that ever gets into this hole
+    if (thick := _thickest(ctx, top, more)) is None:
+        return None
     room = bore.diameter - (2 * SURFACE_TOL if pkg.parts[part].kind == "printed" else 0.0) - thick
+    # drawn beside each other they leave less on one side, however little the package calls loose
+    loose = room > max(pkg.fit_rules["slip_max_clearance"], 2 * (bore.offset + POSITION_TOL))
     for h in ctx.through:
         m, sleeve = ctx.matches.get(h.id), pkg.parts[h.part]
-        if (h.part == part or not sleeve.usable or sleeve.model != "exact" or sleeve.soft or m is None or not m.found or not m.drawn or m.gap or m.faults
-                or max(m.offset, math.hypot(m.x - bore.x, m.y - bore.y)) > POSITION_TOL or m.diameter / 2 + WALL > bore.diameter / 2 + POSITION_TOL
+        if (h.part == part or m is None or not m.found or not m.drawn or m.gap or m.faults or not sleeve.usable or sleeve.model != "exact" or sleeve.soft
+                or max(m.offset, math.hypot(m.x - bore.x, m.y - bore.y)) > POSITION_TOL or (inner := max(m.diameter, thick) / 2 + CLEAR) + WALL > bore.diameter / 2 + POSITION_TOL
                 or not _sits(ctx, h, part) or (less := _shorter(ctx, h.part)) is None):
             continue
         z0, z1 = max(low, m.z0 + less), min(top, m.z1 - less)
         if z1 - z0 < geom.SKIN_TOL:
             continue
         out = [(a, b) for a, b in ((low, z0), (z1, top)) if b - a > geom.SKIN_TOL]
-        if out and room <= pkg.fit_rules["slip_max_clearance"]:
+        if out and not loose:
             continue
-        inner = m.diameter / 2 + CLEAR
+        # outside of the pin, not of the hole: a thread is drawn narrower than the screw that goes into it
         wall = geom.cylinder_z(inner + WALL, z0, z1, m.x, m.y) - geom.cylinder_z(inner, z0 - 1, z1 + 1, m.x, m.y)
         if geom.left_over(wall, [geom.body(ctx.local(h.part))]) > geom.VOLUME_EPS:
             continue
@@ -56,6 +59,23 @@ def text(pkg, rows: list[dict]) -> str:
         beyond = f"，露出 {u['open_mm']:.2f} mm，孔比销大 {u['room_mm']:.2f}（都按最不利算），碰不到" if u["open_mm"] else "，碰不到"
         return f"{pkg.parts[u['part']].label} Ø{u['diameter']:.2f} 不用写：{pkg.parts[u['by']].label} 整圈包住 {u['covered_mm']:.2f} mm{beyond}"
     return "；".join(map(one, rows))
+
+
+def _thickest(ctx: StepContext, top: float, more: float) -> float | None:
+    """The diameter of all of the pin that may get below this height, `more` lower than it is drawn but never through its own seat. None when there is
+    more to it than round lengths: a countersunk or a square head, a taper."""
+    pkg, spec = ctx.pkg, ctx.pkg.parts[ctx.moving].spec
+    d = pkg.spec_dim(pkg.standard, spec, "diameter", f"standard_parts.{spec}")
+    end = max(top, min(top + more, ctx.seat))
+    on = [b for b in ctx.pin_shafts if b.offset <= POSITION_TOL and b.z0 < end]
+    if d is None or not d.trusted or not on:
+        return None
+    low = ctx.pin_box.min.Z - 1
+    wide = math.hypot(*(max(abs(a), abs(b)) for a, b in ((ctx.pin_box.min.X, ctx.pin_box.max.X), (ctx.pin_box.min.Y, ctx.pin_box.max.Y)))) + 1
+    drawn = max(b.diameter for b in on) / 2 + CLEAR
+    if wide > drawn and geom.common_volume(ctx.pin, geom.cylinder_z(wide, low, end) - geom.cylinder_z(drawn, low - 1, end + 1))[0] > geom.VOLUME_EPS:
+        return None
+    return max(s.hi for s in ctx.segments if s.z0 < end)
 
 
 def _worst(d: Dim | None) -> bool:
@@ -89,6 +109,7 @@ def _sits(ctx: StepContext, h: Hole, part: str) -> bool:
             return False
         if s.action == "insert" and s.part == h.part and any((x := pkg.holes[i]).part == part and x.fit in SITS for i in s.raw["through"]):
             return True
-        if s.action == "state" and {h.part, part} <= set(s.brings) or s.action == "place" and s.part == h.part and fixing.stops(s.raw.get("secured_by")):
+        if s.action == "state" and {h.part, part} <= set(s.brings) or (
+                s.action == "place" and s.part == h.part and isinstance(how := s.raw.get("secured_by"), dict) and fixing.stops(how)):        # a sentence says anything
             return True
     return False
