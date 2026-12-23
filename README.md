@@ -48,6 +48,8 @@ uv run pac check fixtures/walle_step14 --step 14
 - `get_report(report, issue)`：按报告号取回以前的报告，或其中一条的全部证据。
 - `compare_reports(base, head)`：比较改之前和改之后。
 
+教 AI 怎么写装配包、怎么说结果的 skill 在 [skills/print-assembly-check](skills/print-assembly-check/SKILL.md)：把这个文件夹放进 AI 工具的 skills 目录。
+
 没有一个动作能改装配包，或者替人确认要求。在 AI 客户端的 MCP 配置里加：
 
 ```json
