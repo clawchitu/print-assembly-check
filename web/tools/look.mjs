@@ -80,7 +80,7 @@ async function tab(chrome, size) {
     }
     throw new Error(`等不到：${f} ${JSON.stringify(args)}`);
   };
-  const settle = () => run(async () => { await document.fonts.ready; await new Promise((r) => setTimeout(r, 150)); });
+  const settle = () => run(async () => { await document.fonts.ready; for (let i = 0; i < 100; i++) { await new Promise((r) => setTimeout(r, 150)); if (!/正在取/.test(document.body.innerText)) break; } });
   const p = {
     send, run, until, settle, size,
     /** 点写着这几个字（或叫这个名字）的 */
