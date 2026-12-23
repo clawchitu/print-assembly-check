@@ -16,11 +16,13 @@ from dataclasses import dataclass, field
 
 from . import fixing, joints, not_drawn
 from .context import ENGAGE_MIN
-from .holes import SEARCH_RADIUS
+from .holes import POSITION_TOL, SEARCH_RADIUS
 from .locating import Session
 from .library import items
 from .package import APPROACH, FIT_DEFAULTS, Hole, Package, Step, belongs, parse_dim
 from .rough import MODEL_SLACK
+from .shallow import SURFACE_TOL
+from .sleeves import SITS
 from .text import canonical, one_line
 
 SCHEMA = "pac.table/1"
@@ -440,17 +442,24 @@ class Table:
         return [{"id": s["id"], "action": "place", "part": s["part"]} | keep] + [
             {"id": f"{s['id']}.with{i}", "action": "place", "part": n} | keep for i, n in enumerate(s.get("with", []), 1)]
 
-    def _gap(self, me: str, shaft: dict, h: dict) -> dict:
-        """How much wider the hole is than the pin, by the sizes that are checked with, and the fit that is most likely meant.
-        Where two fits are as likely nobody guesses."""
+    def _fit_rules(self) -> dict:
+        return FIT_DEFAULTS | {k: v for k, v in _obj(self.raw.get("fit_rules", {}), "fit_rules").items() if isinstance(v, (int, float))}
+
+    def _apart(self, me: str, shaft: dict, h: dict) -> tuple[float, float, float]:
+        """How much wider the hole is than the pin: by their sizes, at least, at most."""
         said = self._said_size(me, "diameter")
         try:
             pin = parse_dim(said if said is not None else shaft["d"], "")
             hole = parse_dim(h["size"], "")
         except ValueError as exc:
             raise TableError(f"件 {me} 或孔 {h['ref']} 的直径写错了") from exc
-        gap = hole.value - pin.value
-        rules = FIT_DEFAULTS | {k: v for k, v in _obj(self.raw.get("fit_rules", {}), "fit_rules").items() if isinstance(v, (int, float))}
+        return hole.value - pin.value, round(hole.lo - pin.hi, 6), round(hole.hi - pin.lo, 6)
+
+    def _gap(self, me: str, shaft: dict, h: dict) -> dict:
+        """How much wider the hole is than the pin, by the sizes that are checked with, and the fit that is most likely meant.
+        Where two fits are as likely nobody guesses."""
+        gap, near, far = self._apart(me, shaft, h)
+        rules = self._fit_rules()
 
         def meant(gap: float) -> str | None:
             if -rules["tight_max_interference"] - 1e-9 <= gap < -SAME_SIZE:
@@ -460,7 +469,6 @@ class Table:
             return "loose" if gap > rules["slip_max_clearance"] else None
 
         # as tight and as wide as they may be: where that is not one fit, one of the two would be said to be wrong
-        near, far = round(hole.lo - pin.hi, 6), round(hole.hi - pin.lo, 6)
         fit = meant(near) if meant(near) == meant(far) else None
         least, most = sorted(f"{abs(g):.2f}" for g in (near, far))
         size = f"{least} mm" if least == most else f"{least}–{most} mm"
@@ -521,6 +529,7 @@ class Table:
                     continue
                 size = h["fit"]["diameter"] if isinstance(h["fit"], dict) and "diameter" in h["fit"] else h["size"]
                 out.append(h | {"part": n, "of": label, "from": a, "to": b, "size": size})
+        out = [h for h in out if h["ref"] in fits or h["undrawn"] or h["part"] in s.get("hold", []) or not self._kept_off(h, out, shaft, d, s)]
         # of those that begin at one height the wider ones lie around the first, which is the one the pin is in
         out.sort(key=lambda h: (round(_dot(h["from"], d), 4), h["ref"] not in fits, h["d"]))
         out = [h for i, h in enumerate(out) if not i or _dot(h["from"], d) > _dot(out[i - 1]["from"], d) + 1e-4]
@@ -528,6 +537,33 @@ class Table:
             same = [k for k, x in enumerate(out) if x["part"] == h["part"]]
             h["label"] = h["label"] or (f"{h['of']} 的孔" if len(same) == 1 else f"{h['of']} 的第 {same.index(i) + 1} 个孔")
         return out, vague
+
+    def _kept_off(self, h: dict, line: list[dict], shaft: dict, d: list[float], s: dict) -> bool:
+        """Whether this hole lies round a sleeve or a nut that the pin is in, and nobody need say how tight it is there. Only whom to ask is settled here:
+        the checks look at the sleeve itself (`sleeves`), and a hole that was left out and can be touched is unchecked with them. But for one that goes on in another hole of the part: where the two
+        meet the checks may take it for that one, so it is asked for."""
+        def fit_in(a: dict, n: str) -> set[str]:
+            return {f["fit"] if isinstance(f, dict) else f for ref, f in a.get("fits", {}).items() if ref.split("/")[0] == n}
+
+        def sits(n: str) -> bool:
+            before = self.steps[:next(i for i, x in enumerate(self.steps) if x["id"] == s["id"])]
+            return any(a["action"] == "insert" and a["part"] == n and fit_in(a, h["part"]) & set(SITS) or a["action"] == "state" and {n, h["part"]} <= set(self._brings(a)) for a in before)
+        lo, hi = _dot(h["from"], d), _dot(h["to"], d)
+        outer = self.instances[h["part"]]
+        for q in self._rounds(h["part"], "hole"):
+            a, b = sorted(_dot(p, d) for p in q["at"])
+            if q["ref"] != h["ref"] and _off(q["at"][0], h["from"], d) <= SEARCH_RADIUS and max(a - hi, lo - b) < ENGAGE_MIN:
+                return False
+        if outer.get("soft") or outer.get("holes"):
+            return False
+        room = self._apart(s["part"], shaft, h)[1] - (2 * SURFACE_TOL if outer.get("kind", "printed") == "printed" else 0.0)
+        for k in line:
+            a, b = _dot(k["from"], d), _dot(k["to"], d)
+            if self.instances[k["part"]].get("soft") or k["part"] == h["part"] or k["d"] >= h["d"] or min(b, hi) - max(a, lo) < ENGAGE_MIN or _off(k["from"], h["from"], d) > POSITION_TOL or not sits(k["part"]):
+                continue
+            if a <= lo + ENGAGE_MIN and b >= hi - ENGAGE_MIN or room > max(self._fit_rules()["slip_max_clearance"], 2 * POSITION_TOL):
+                return True
+        return False
 
     # --- a package ------------------------------------------------------------------------------
     def _select(self, step: str) -> list[int]:
