@@ -1,0 +1,300 @@
+{
+ "base": "r-1eeb0961da4ffb6c",
+ "head": "r-19dea897b4d2b4cd",
+ "comparable": true,
+ "not_comparable_reason": null,
+ "rules_changed": [],
+ "counts": {
+  "new": 3,
+  "still": 1,
+  "resolved": 0,
+  "requirement_changed": 0,
+  "unchecked": 4,
+  "always_pass": 5
+ },
+ "new": [
+  {
+   "id": "14b.locating",
+   "title": "定位：不扶的时候孔会跑多远",
+   "base_status": "pass",
+   "base_category": null,
+   "head_status": "fail",
+   "head_category": "hard_to_assemble",
+   "marks": [],
+   "marks_zh": [],
+   "requirements": [],
+   "summary": "左内连杆 不扶的时候能横着跑 ≥2.0 mm，孔只容许偏 0.10 mm：没有有效定位，要靠手扶对孔"
+  },
+  {
+   "id": "14c.press",
+   "title": "压不压得动：一根销几处紧配合",
+   "base_status": "pass",
+   "base_category": null,
+   "head_status": "fail",
+   "head_category": "hard_to_assemble",
+   "marks": [
+    "requirements_changed"
+   ],
+   "marks_zh": [
+    "要求也变了"
+   ],
+   "requirements": [
+    "holes.palm.A_l.guard"
+   ],
+   "summary": "2 处紧配合（护板 2.76、顶板 2.85 mm，共 5.61 mm），要同时压过去"
+  },
+  {
+   "id": "14c.entry",
+   "title": "找孔：每层入口容许偏多少、实际会偏多少（含导向）",
+   "base_status": "unchecked",
+   "base_category": null,
+   "head_status": "fail",
+   "head_category": "hard_to_assemble",
+   "marks": [
+    "was_unchecked",
+    "requirements_changed"
+   ],
+   "marks_zh": [
+    "以前没查，不是这次改坏的",
+    "要求也变了"
+   ],
+   "requirements": [
+    "holes.palm.A_l.guard"
+   ],
+   "summary": "找孔风险：左内连杆 是活动件，不扶能偏 ≥2.0 mm，只容许 0.10 mm；看不见的孔口没有导向：左内连杆、顶板"
+  }
+ ],
+ "still": [
+  {
+   "id": "14c.removal",
+   "title": "反向顶出：刚装完这一步时能不能把销顶出来",
+   "base_status": "fail",
+   "base_category": "cannot_remove",
+   "head_status": "fail",
+   "head_category": "cannot_remove",
+   "marks": [
+    "requirements_changed"
+   ],
+   "marks_zh": [
+    "要求也变了"
+   ],
+   "requirements": [
+    "holes.palm.A_l.guard"
+   ],
+   "summary": "不能直接顶出：从另一头顶，夹爪舵机 SC09 挡住工具（离销端 3.65 mm），工具要伸 38.6 mm，1.5 内六角扳手 最短只有 30 mm；从入口那头顶，夹爪舵机 SC09 挡住销（销只能走 3.65 mm）"
+  }
+ ],
+ "resolved": [],
+ "requirement_changed": [],
+ "unchecked": [
+  {
+   "id": "14a.path",
+   "title": "放得进去吗：从外面放到位的路线",
+   "base_status": "unchecked",
+   "base_category": null,
+   "head_status": "unchecked",
+   "head_category": null,
+   "marks": [],
+   "marks_zh": [],
+   "requirements": [],
+   "summary": "未查：只看了放到位以后重不重叠，没查放进去的路线"
+  },
+  {
+   "id": "14a.held",
+   "title": "留不留得住",
+   "base_status": "unchecked",
+   "base_category": null,
+   "head_status": "pass",
+   "head_category": null,
+   "marks": [
+    "no_baseline",
+    "requirements_changed"
+   ],
+   "marks_zh": [
+    "以前没查，这次通过，没有可比的",
+    "要求也变了"
+   ],
+   "requirements": [
+    "holes.palm.A_l.guard"
+   ],
+   "summary": "左内连杆 掉不出来：套在 左 A 销 Φ2×12 上的一整圈（Ø2.24）过不去两头的实心圆盘（手掌 v3 里 Ø3.44；手掌 v3 里 Ø3.44）；只有一颗，能绕它转；按硬的件算，掰得开、压得扁的不算；圈和盘至少厚 0.8 mm 才当硬的，这个数是估的；晃多少没查"
+  },
+  {
+   "id": "14c.sight",
+   "title": "视线：装的时候看不看得见下面的孔",
+   "base_status": "unchecked",
+   "base_category": null,
+   "head_status": "unchecked",
+   "head_category": null,
+   "marks": [],
+   "marks_zh": [],
+   "requirements": [],
+   "summary": "未查：视线本轮不做（第二轮做）"
+  },
+  {
+   "id": "14c.print_fit",
+   "title": "打印出来以后的松紧",
+   "base_status": "unchecked",
+   "base_category": null,
+   "head_status": "unchecked",
+   "head_category": null,
+   "marks": [
+    "requirements_changed"
+   ],
+   "marks_zh": [
+    "要求也变了"
+   ],
+   "requirements": [
+    "holes.palm.A_l.guard"
+   ],
+   "summary": "未查：没有同机同料的试片数据，只报了设计值"
+  }
+ ],
+ "always_pass": [
+  "14a.final_clear",
+  {
+   "id": "14c.pin",
+   "title": "销的模型和说明对得上",
+   "base_status": "pass",
+   "base_category": null,
+   "head_status": "pass",
+   "head_category": null,
+   "marks": [
+    "requirements_changed"
+   ],
+   "marks_zh": [
+    "要求也变了"
+   ],
+   "requirements": [
+    "holes.palm.A_l.guard"
+   ],
+   "summary": "模型里的销在说明写的轴线上，直径和长度也一致"
+  },
+  {
+   "id": "14c.holes",
+   "title": "孔和说明对得上（逐段）",
+   "base_status": "pass",
+   "base_category": null,
+   "head_status": "pass",
+   "head_category": null,
+   "marks": [
+    "requirements_changed"
+   ],
+   "marks_zh": [
+    "要求也变了"
+   ],
+   "requirements": [
+    "holes.palm.A_l.guard"
+   ],
+   "summary": "3 段孔都在销轴上找到了，孔径和位置和说明一致"
+  },
+  {
+   "id": "14c.path",
+   "title": "整段直插：沿销轴一路压到底",
+   "base_status": "pass",
+   "base_category": null,
+   "head_status": "pass",
+   "head_category": null,
+   "marks": [
+    "requirements_changed"
+   ],
+   "marks_zh": [
+    "要求也变了"
+   ],
+   "requirements": [
+    "holes.palm.A_l.guard"
+   ],
+   "summary": "按模型尺寸，从入口上方 20 mm 一路压到底（说明写 20 mm），沿途和到位后都不碰（说明写了紧配合、自攻的孔壁除外）"
+  },
+  {
+   "id": "14c.fits",
+   "title": "每层配合（按设计值）",
+   "base_status": "pass",
+   "base_category": null,
+   "head_status": "pass",
+   "head_category": null,
+   "marks": [
+    "requirements_changed"
+   ],
+   "marks_zh": [
+    "要求也变了"
+   ],
+   "requirements": [
+    "holes.palm.A_l.guard"
+   ],
+   "summary": "护板 Ø2.00 插入 2.76：紧配合（单边 -0.004～-0.001）；左内连杆 Ø2.20 插入 4.40：滑配合（单边 +0.096～+0.099）；顶板 Ø2.00 插入 2.85：紧配合（单边 -0.004～-0.001）"
+  }
+ ],
+ "coverage_change": {
+  "total_steps": [
+   28,
+   28
+  ],
+  "checked_steps": [
+   1,
+   1
+  ],
+  "dropped_steps": [],
+  "dropped_items": []
+ },
+ "requirement_changes": [
+  {
+   "ref": "holes.palm.A_l.guard",
+   "kind": "modified",
+   "before": {
+    "part": "palm",
+    "fit": "slip",
+    "purpose": "左 A 销上端压紧",
+    "diameter": {
+     "source": "model",
+     "range": null
+    },
+    "bore": 1,
+    "reaches": [
+     1
+    ],
+    "at": null,
+    "ends": [
+     "open",
+     "open"
+    ],
+    "beyond": [
+     0.0,
+     0.0
+    ]
+   },
+   "after": {
+    "part": "palm",
+    "fit": "tight",
+    "purpose": "左 A 销上端压紧",
+    "diameter": {
+     "source": "model",
+     "range": null
+    },
+    "bore": 1,
+    "reaches": [
+     1
+    ],
+    "at": null,
+    "ends": [
+     "open",
+     "open"
+    ],
+    "beyond": [
+     0.0,
+     0.0
+    ]
+   }
+  }
+ ],
+ "baseline_changed": false,
+ "same_version": false,
+ "engine_differs": false,
+ "say_again": null,
+ "stop": true,
+ "stop_reasons": [
+  "新增 3 条不通过：14b.locating、14c.press、14c.entry",
+  "要求变了 1 处，要人确认"
+ ],
+ "summary_zh": "新增 3｜仍在 1｜解决 0｜要求变化 0｜未查 4｜一直通过 5｜停：先让人看\n- 新增 3 条不通过：14b.locating、14c.press、14c.entry\n- 要求变了 1 处，要人确认\n- 新增｜14b.locating 定位：不扶的时候孔会跑多远：左内连杆 不扶的时候能横着跑 ≥2.0 mm，孔只容许偏 0.10 mm：没有有效定位，要靠手扶对孔\n- 新增｜14c.press 压不压得动：一根销几处紧配合（要求变了：holes.palm.A_l.guard）：2 处紧配合（护板 2.76、顶板 2.85 mm，共 5.61 mm），要同时压过去\n- 新增｜14c.entry 找孔：每层入口容许偏多少、实际会偏多少（含导向）（以前没查，不是这次改坏的；要求变了：holes.palm.A_l.guard）：找孔风险：左内连杆 是活动件，不扶能偏 ≥2.0 mm，只容许 0.10 mm；看不见的孔口没有导向：左内连杆、顶板\n- 仍在｜14c.removal 反向顶出：刚装完这一步时能不能把销顶出来（要求变了：holes.palm.A_l.guard）：不能直接顶出：从另一头顶，夹爪舵机 SC09 挡住工具（离销端 3.65 mm），工具要伸 38.6 mm，1.5 内六角扳手 最短只有 30 mm；从入口那头顶，夹爪舵机 SC09 挡住销（销只能走 3.65 mm）\n- 未查｜14a.path 放得进去吗：从外面放到位的路线\n- 未查｜14a.held 留不留得住（以前没查，这次通过，没有可比的）：左内连杆 掉不出来：套在 左 A 销 Φ2×12 上的一整圈（Ø2.24）过不去两头的实心圆盘（手掌 v3 里 Ø3.44；手掌 v3 里 Ø3.44）；只有一颗，能绕它转；按硬的件算，掰得开、压得扁的不算；圈和盘至少厚 0.8 mm 才当硬的，这个数是估的；晃多少没查\n- 未查｜14c.sight 视线：装的时候看不看得见下面的孔\n- 未查｜14c.print_fit 打印出来以后的松紧"
+}

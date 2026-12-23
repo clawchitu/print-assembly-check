@@ -4,8 +4,8 @@
 
 ## 未发布 / Unreleased
 
-试用版 0.1.2 有安装包，格式和结论都还可能变。正式版本等整条手臂的考题通过后再发。
-0.1.2 is a preview with a wheel to try; formats and answers may still change. The first real release waits until the checks pass their exam on a whole robot arm.
+试用版 0.1.3 有安装包，格式和结论都还可能变。正式版本等整条手臂的考题通过后再发。
+0.1.3 is a preview with a wheel to try; formats and answers may still change. The first real release waits until the checks pass their exam on a whole robot arm.
 
 ### 有了 / Added
 
@@ -25,6 +25,7 @@
 - 齿轮咬得够不够深、沿轴能窜多少（`gears`），插头插不插得进（`connect`），估的尺寸走到范围两头会不会碰（`stackups`）。考题第 7、8、9 题查出来了，10 道题全部查得出。
 - 几个估的尺寸一起偏会不会碰（`stackup.together`）；单个尺寸多证一条：半路上不会比两头更近。
 - 头径、头高、杆径、杆长、柄径写了范围的，两头都查；工具可以写是不是套住头的套筒（`socket`），没写、杆又比头粗、头旁边放不下的报未查。顶销时手柄放不放得下、销出来以后的路也查。
+- 0.1.3：插头插得进、可是旁边放不下手的，以前整套也算通过，现在报未查；**有插头的，请重装再查一遍**。网上的样例都用这一版引擎重出。
 - 网页「反馈问题」：开 GitHub 的新问题页，只带上版本号和第几步，零件文件和报告内容不会自动带上。小窗口的「动起来」能收起关节那栏。
 - 0.1.2：**装过 0.1.1 的请重装，并把以前的结论重查一遍。** 这一版修了几种会误报通过的情形：
   - 一个件上宽窄两段接着的孔，漏写了一段，有时不报。

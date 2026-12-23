@@ -1,9 +1,9 @@
 {
  "schema": "pac.report/2",
- "report_id": "r-40165331b6659a37",
+ "report_id": "r-19dea897b4d2b4cd",
  "versions": {
-  "engine": "0.1.0",
-  "rules": 1,
+  "engine": "0.1.3",
+  "rules": 8,
   "assembly_schema": "pac.assembly/2"
  },
  "fingerprints": {
@@ -13,7 +13,7 @@
   "baseline": null
  },
  "run": {
-  "checked_at": "2026-12-22T23:02:26+00:00",
+  "checked_at": "2026-12-23T14:09:03+00:00",
   "via": "python",
   "client": null,
   "by": null
@@ -421,6 +421,7 @@
   "checked_steps": 1,
   "unchecked_steps": 27,
   "text": "共 28 步，查了 1 步（第 14 步），其余 27 步未查",
+  "fixing": null,
   "unchecked_kinds": [
    "视线",
    "打印后松紧"
@@ -777,9 +778,9 @@
     "status": "fail",
     "worst_category": "hard_to_assemble",
     "counts": {
-     "pass": 5,
+     "pass": 6,
      "fail": 4,
-     "unchecked": 4
+     "unchecked": 3
     },
     "counts_by_category": {
      "cannot_assemble": 0,
@@ -789,7 +790,7 @@
      "cannot_remove": 1,
      "low_margin": 0
     },
-    "conclusion": "难装，装上后拆不出；左内连杆放入路线等 4 项没查",
+    "conclusion": "难装，装上后拆不出；左内连杆放入路线等 3 项没查",
     "reason": null
    },
    {
@@ -1178,26 +1179,27 @@
    "not_compared": {}
   }
  },
- "headline": "难装，装上后拆不出；左内连杆放入路线等 4 项没查",
+ "headline": "难装，装上后拆不出；左内连杆放入路线等 3 项没查",
  "verdict": {
   "checked": "fail",
   "whole": "fail",
   "whole_zh": "不通过",
   "why_not_pass": [
    "有 4 条不通过",
-   "有 4 条未查",
+   "有 3 条未查",
    "其余 27 步未查",
    "有 7 个件只写了装完的状态，怎么装上的没查",
+   "还没说有没有没画进来的东西（线、密封圈、弹簧、胶），写上「没有」（not_drawn 的 items 写 []）或列出来就行",
    "基准未确认"
   ],
-  "first_line": "共 28 步，查了 1 步（第 14 步），其余 27 步未查｜不通过 4（难装 3、拆不出 1）｜未查 4（其中视线、打印后松紧 2）｜通过 5｜基准未确认，结果只供探索"
+  "first_line": "共 28 步，查了 1 步（第 14 步），其余 27 步未查｜不通过 4（难装 3、拆不出 1）｜未查 3（其中视线、打印后松紧 2）｜通过 6｜基准未确认，结果只供探索"
  },
  "overall": "fail",
  "overall_zh": "不通过",
  "counts": {
-  "pass": 5,
+  "pass": 6,
   "fail": 4,
-  "unchecked": 4
+  "unchecked": 3
  },
  "counts_by_category": {
   "cannot_assemble": 0,
@@ -1295,12 +1297,12 @@
    "step": "14a",
    "plan_step": "14",
    "title": "留不留得住",
-   "status": "unchecked",
-   "status_zh": "未查",
+   "status": "pass",
+   "status_zh": "通过",
    "category": null,
    "category_zh": null,
-   "summary": "未查：左内连杆 套在 左 A 销 Φ2×12 上，能不能掉出来还没法证明，请人看一眼：装好以后拽一拽、歪一歪 左内连杆",
-   "reason": "左内连杆 套在 左 A 销 Φ2×12 上，能不能掉出来还没法证明，请人看一眼：装好以后拽一拽、歪一歪 左内连杆",
+   "summary": "左内连杆 掉不出来：套在 左 A 销 Φ2×12 上的一整圈（Ø2.24）过不去两头的实心圆盘（手掌 v3 里 Ø3.44；手掌 v3 里 Ø3.44）；只有一颗，能绕它转；按硬的件算，掰得开、压得扁的不算；圈和盘至少厚 0.8 mm 才当硬的，这个数是估的；晃多少没查",
+   "reason": null,
    "suggestions": [],
    "unknowns": [],
    "subject": {
@@ -1373,25 +1375,104 @@
        "pin_al",
        "link_a_l"
       ],
-      "how": "左内连杆 套在 左 A 销 Φ2×12 上",
-      "shown": false,
-      "measurements": [],
-      "limits": []
+      "how": "左内连杆 掉不出来：套在 左 A 销 Φ2×12 上的一整圈（Ø2.24）过不去两头的实心圆盘（手掌 v3 里 Ø3.44；手掌 v3 里 Ø3.44）",
+      "shown": true,
+      "measurements": [
+       {
+        "key": "ring.link_a_l",
+        "label": "左内连杆 上那一整圈的内径",
+        "value": 2.24,
+        "unit": "mm",
+        "source": "geometry"
+       },
+       {
+        "key": "disc.1.link_a_l",
+        "label": "第 1 头的实心圆盘直径，模型里至少",
+        "value": 3.44,
+        "unit": "mm",
+        "source": "geometry",
+        "at_least": true
+       },
+       {
+        "key": "disc.2.link_a_l",
+        "label": "第 2 头的实心圆盘直径，模型里至少",
+        "value": 3.44,
+        "unit": "mm",
+        "source": "geometry",
+        "at_least": true
+       }
+      ],
+      "limits": [
+       {
+        "key": "wider.1.link_a_l",
+        "label": "圆盘要比那一圈大",
+        "op": ">",
+        "value": 2.24,
+        "unit": "mm",
+        "source": "computed",
+        "ref": null,
+        "basis": "geometry",
+        "basis_zh": "圆圈过不去比它大的盘",
+        "measurement": "disc.1.link_a_l"
+       },
+       {
+        "key": "wider.2.link_a_l",
+        "label": "圆盘要比那一圈大",
+        "op": ">",
+        "value": 2.24,
+        "unit": "mm",
+        "source": "computed",
+        "ref": null,
+        "basis": "geometry",
+        "basis_zh": "圆圈过不去比它大的盘",
+        "measurement": "disc.2.link_a_l"
+       },
+       {
+        "key": "thick",
+        "label": "套着的那一圈、两头挡着的盘至少这么厚，那一圈也至少这么宽",
+        "op": ">=",
+        "value": 0.8,
+        "unit": "mm",
+        "source": "engine",
+        "ref": "engine:dumbbell.THICK",
+        "basis": "guess",
+        "basis_zh": "自己定的：再薄可能掰得开；没按材料算"
+       }
+      ],
+      "proof": {
+       "pin": "pin_al",
+       "ring": {
+        "part": "link_a_l",
+        "at": [
+         -6.0,
+         22.2,
+         18.75
+        ],
+        "diameter_mm": 2.24
+       },
+       "discs": [
+        {
+         "part": "palm",
+         "at": [
+          -6.0,
+          22.2,
+          16.35
+         ],
+         "diameter_mm": 3.44
+        },
+        {
+         "part": "palm",
+         "at": [
+          -6.0,
+          22.2,
+          22.35
+         ],
+         "diameter_mm": 3.44
+        }
+       ]
+      }
      }
-    ],
-    "pulled": {
-     "ways": 36,
-     "way_out": null,
-     "with": [],
-     "stopped_by": [
-      "horn_gr",
-      "link_a_r",
-      "palm",
-      "pin_al"
-     ],
-     "stopped_by_loose": []
-    },
-    "reason": "左内连杆 套在 左 A 销 Φ2×12 上，能不能掉出来还没法证明，请人看一眼：装好以后拽一拽、歪一歪 左内连杆"
+    ]
    }
   },
   {

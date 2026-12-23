@@ -1,9 +1,10 @@
 // 假的本机检查程序，照 docs/serve-check.md 的格式回话。结果的内容抄自第 14 步的真报告，只把编号换成拼装页交来的；不代表真的查过。
 import fs from 'node:fs';
 import path from 'node:path';
+import samples from '../public/reports/samples.json';
 import { zip } from './zip';
 
-const dir = path.join(import.meta.dirname, '../public/reports/r-2994ef95cbd5c99d');
+const dir = path.join(import.meta.dirname, '../public/reports', samples.find((s) => s.name === '试改 A')!.id);
 const real = JSON.parse(fs.readFileSync(path.join(dir, 'report.json'), 'utf8'));
 const read = JSON.parse(fs.readFileSync(path.join(dir, 'assembly.json'), 'utf8'));
 

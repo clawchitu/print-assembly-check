@@ -1,19 +1,19 @@
 {
  "schema": "pac.report/2",
- "report_id": "r-adac3fadcd2ca368",
+ "report_id": "r-230b7132f7d16fa0",
  "versions": {
-  "engine": "0.1.0",
-  "rules": 1,
+  "engine": "0.1.3",
+  "rules": 8,
   "assembly_schema": "pac.assembly/2"
  },
  "fingerprints": {
-  "assembly": "662d2c4f274516e9d2efe88ea7e397144393032969ff642dc3c27fb8fce89d6f",
-  "package": "b70038358fdd3ad12da01c2008b9af39bdddb4b4213d2856beae4100f33ef7f3",
+  "assembly": "bab2f826c2fe9a5dbc03267558254b26c8a1ed15398ce836688a3fb6da920bfe",
+  "package": "ab91c203dc20fff2f74b08b51c0e7ca522a52c181113bb590de8e6ffa25779e6",
   "requirements": "cf13b6d78c29f0d187401f24a3f6e61aabed4ade141c895dda7ccb3e0eb2737d",
   "baseline": null
  },
  "run": {
-  "checked_at": "2026-12-22T23:02:59+00:00",
+  "checked_at": "2026-12-23T14:09:36+00:00",
   "via": "python",
   "client": null,
   "by": null
@@ -38,8 +38,8 @@
    "file": "palm.step",
    "label": "手掌 v3",
    "kind": "printed",
-   "sha256_expected": "e1d76694d9199537872eda89c171567557d709f3a84dae2dc8327a8a61eb79a5",
-   "sha256": "e1d76694d9199537872eda89c171567557d709f3a84dae2dc8327a8a61eb79a5",
+   "sha256_expected": "d2c096d123611041d0c6bc35899a541e70ec776d81dc3f3c7c0e13db6ae1e9dc",
+   "sha256": "d2c096d123611041d0c6bc35899a541e70ec776d81dc3f3c7c0e13db6ae1e9dc",
    "usable": true,
    "problem": null
   },
@@ -101,8 +101,8 @@
    "file": "link_a_l.step",
    "label": "左内连杆",
    "kind": "printed",
-   "sha256_expected": "1961e88566fe07bcf667ab5ca6660c7cc85febba5f3a89c353a562e2fdd41001",
-   "sha256": "1961e88566fe07bcf667ab5ca6660c7cc85febba5f3a89c353a562e2fdd41001",
+   "sha256_expected": "df416f5654b6e46f57129853b0de5e9119556daf55659a703d47a0600dc6dcde",
+   "sha256": "df416f5654b6e46f57129853b0de5e9119556daf55659a703d47a0600dc6dcde",
    "usable": true,
    "problem": null
   },
@@ -119,8 +119,8 @@
    "file": "clip.step",
    "label": "线夹（对照题加的）",
    "kind": "printed",
-   "sha256_expected": "b150bae916da67d2b5d182f3f5f9503da706818b4ea9aa1b24d607353dc7b68d",
-   "sha256": "b150bae916da67d2b5d182f3f5f9503da706818b4ea9aa1b24d607353dc7b68d",
+   "sha256_expected": "80fc0b62ee4bcdc128ed005f94df29a5cac1501edb43c136b3f63f04395c18a2",
+   "sha256": "80fc0b62ee4bcdc128ed005f94df29a5cac1501edb43c136b3f63f04395c18a2",
    "usable": true,
    "problem": null
   }
@@ -440,6 +440,7 @@
   "checked_steps": 1,
   "unchecked_steps": 27,
   "text": "共 28 步，查了 1 步（第 14 步），其余 27 步未查",
+  "fixing": null,
   "unchecked_kinds": [
    "视线",
    "打印后松紧"
@@ -1207,6 +1208,7 @@
    "有 6 条未查",
    "其余 27 步未查",
    "有 8 个件只写了装完的状态，怎么装上的没查",
+   "还没说有没有没画进来的东西（线、密封圈、弹簧、胶），写上「没有」（not_drawn 的 items 写 []）或列出来就行",
    "基准未确认"
   ],
   "first_line": "共 28 步，查了 1 步（第 14 步），其余 27 步未查｜不通过 2（装不上 1、拆不出 1）｜未查 6（其中视线、打印后松紧 2）｜通过 5｜基准未确认，结果只供探索"
