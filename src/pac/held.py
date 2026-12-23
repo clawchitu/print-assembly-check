@@ -537,6 +537,9 @@ def _item(hold: Holding, step: Step, name: str, deps: list[str], said: dict[tupl
     if name in hold.held and not loose:
         if name in hold.shut:
             ball, far = hold.shut[name]
+            if any(k.kind == "ring" and not k.why for k in hold.links if {k.a, k.b} <= hold._reached({name})):         # the ball may be in another one, and this one moves on its pin
+                return Item(iid, step.id, TITLE, PASS, f"{me} 和套着它、它套着的件分不开，这一摊被围死：里面放得下 Ø{ball:.2f} 的球，这么大的球怎么拐弯都出不去；晃多少没查，按硬的件算",
+                            details | {"shut_in": {"ball_mm": round(ball, 3)}}, deps)
             text = f"{me} 被围死：它里面放得下 Ø{ball:.2f} 的球，这么大的球怎么拐弯都出不去；X、Y、Z 每边最多能动 {far[0]:.1f}、{far[1]:.1f}、{far[2]:.1f} mm"
             return Item(iid, step.id, TITLE, PASS, text, details | {"shut_in": {"ball_mm": round(ball, 3), "play_mm": [round(x, 2) for x in far]}}, deps)
         parts = ["；".join(dict.fromkeys(k.how for k in way[-1:] if k.how)) or f"{me} 和底座连着"]

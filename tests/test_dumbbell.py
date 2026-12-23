@@ -90,6 +90,15 @@ def test_two_that_only_keep_each_other(tmp_path):
     assert r["low"].status != PASS and r["top"].status != PASS
 
 
+def test_shut_in_together_says_nothing_of_how_far_each_one_moves(tmp_path):
+    """A disc on a screw with a nut, all of it in a closed box: what is known of the ball in one of them is not said of the other."""
+    base = box(-15, 15, -15, 15, 0, 30) - box(-7, 7, -7, 7, 5, 25)
+    parts = {"base": base, "nut": cyl(3, 6, 10) - cyl(1.25, 5, 11), "cover": cyl(5, 10, 13) - cyl(1.7, 9, 14)}
+    r = bolted(tmp_path / "p", parts, {"s": (bolt(0, 0, 13, deep=6.5), [0, 0], ["c", "b"])}, [at("c", "cover", [0, 0], 13, 10, 3.4, "loose"), at("b", "nut", [0, 0], 10, 6, 2.5, "self_tap")])
+    it = r["cover"]
+    assert it.status == PASS and "这一摊被围死" in it.summary and "晃多少没查" in it.summary and "play_mm" not in it.details["shut_in"]
+
+
 def test_a_kernel_that_fails_shows_nothing(tmp_path, monkeypatch):
     def broken(*_):
         raise ValueError("no")
