@@ -49,11 +49,11 @@ export function Setup() {
       <p>这一行会装两样东西：uv（管 Python 的工具）和检查程序。别的不动。</p>
       <p>第一次要下载约 250 MB，几分钟，终端里滚的英文是下载进度。以后几秒就开。浏览器会自己打开。</p>
       <p className="small muted">在国内可能很慢，有的网络连不上 GitHub。停住了就按 Ctrl+C，换个网络再贴一次，下完的那些不用重下。</p>
+      <p className="small muted">给 uv 配过国内镜像（阿里云、腾讯云、华为云）而装不上：删掉命令里的 <code>--exclude-newer</code> 和它后面的日期，再贴。</p>
+      <p>没打开？把终端里最后几行复制给你的 AI。</p>
 
       <h2>3. 用完</h2>
       <p>在终端里按 Ctrl+C{os === 'mac' && '（是 Control，不是 ⌘）'}，或者直接关掉终端。下次还是贴这一行。</p>
-      <p>没打开？把终端里最后几行复制给你的 AI。</p>
-      <p className="small muted">给 uv 配过国内镜像（阿里云、腾讯云、华为云）而装不上：删掉命令里的 <code>--exclude-newer</code> 和它后面的日期，再贴。</p>
 
       <details>
         <summary>想删掉</summary>
