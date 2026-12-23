@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { copyText } from '../model/copy';
 import type { Issue, Model } from '../model/model';
 import { Dialog } from './Dialog';
+import { Feedback } from './Feedback';
 import { Icon } from './icons';
 import './copy.css';
 
 /** 先看清楚要发出去什么，再复制 */
-export const CopyForAi = ({ model, issue, link }: { model: Model; issue: Issue; link?: string }) => <CopyButton text={() => copyText(model, issue, link)} />;
+export const CopyForAi = ({ model, issue, link }: { model: Model; issue: Issue; link?: string }) => <span className="copy-row"><CopyButton text={() => copyText(model, issue, link)} /><Feedback step={issue.step} version={model.bundle.report.versions?.engine} /></span>;
 export function CopyButton({ text }: { text: () => string }) {
   const [open, setOpen] = useState(false);
   return (

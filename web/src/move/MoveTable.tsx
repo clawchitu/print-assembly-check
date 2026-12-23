@@ -8,6 +8,7 @@ import { useNarrow, useRect, useTight } from '../pages/useLayout';
 import { back, setupPath } from '../route';
 import type { Insets } from '../three/viewer';
 import { CopyButton } from '../ui/CopyForAi';
+import { Feedback } from '../ui/Feedback';
 import { GistCard } from '../ui/GistCard';
 import { Icon } from '../ui/icons';
 import { Menu } from '../ui/Menu';
@@ -22,6 +23,8 @@ import { type Bundle, type MotionReport, type Now, deg, itemMark, itemText, sec,
 
 const INSETS: Insets = { top: 24, right: 420, bottom: 124, left: 288 };
 const TIGHT: Insets = { ...INSETS, top: 120, right: 348, left: 272 };
+/** 关节那栏收起来以后，左边只剩一个小卡 */
+const FOLDED: Insets = { ...TIGHT, left: 132 };
 const SPEEDS = ['0.25', '0.5', '1', '2'];
 /** 记下的一行先给这么多秒 */
 const SECONDS = 2;
@@ -229,6 +232,9 @@ export function MoveTable({ data, motion, onChange, checked, onOwn, own: mine }:
 
   const narrow = useNarrow();
   const tight = useTight();
+  /** 小窗口里收起关节那栏，给 3D 让地方 */
+  const [fold, setFold] = useState(false);
+  const folded = tight && fold && !setting;
   const head = useRef<HTMLElement>(null);
   const root = useRef<HTMLElement>(null);
   const h = useRect(head);
@@ -236,7 +242,7 @@ export function MoveTable({ data, motion, onChange, checked, onOwn, own: mine }:
   const [stop, setStop] = useState<Stop>('half');
   const stops = useMemo(() => ({ low: 88, half: Math.max(88, Math.round(box.height * 0.42)), full: Math.max(88, Math.round(box.height - 56)) }), [box.height]);
   const low = stop === 'low' ? stops.low : stops.half;
-  const insets = useMemo(() => (narrow ? { top: h.height + 16, right: 8, bottom: low, left: 8 } : tight ? TIGHT : INSETS), [narrow, tight, h.height, low]);
+  const insets = useMemo(() => (narrow ? { top: h.height + 16, right: 8, bottom: low, left: 8 } : folded ? FOLDED : tight ? TIGHT : INSETS), [narrow, tight, folded, h.height, low]);
   const clock = `${onHit ? sec(t, true) : t.toFixed(1)} / ${total.toFixed(1)} 秒`;
   const bad = onHit ? hit!.joints : [];
   const stage = (
@@ -275,7 +281,7 @@ export function MoveTable({ data, motion, onChange, checked, onOwn, own: mine }:
         if (on) setTimeout(() => root.current?.querySelector('.gist-toggle')?.scrollIntoView?.({ block: 'start' }), narrow ? 350 : 0);
       }} plain={!told.items.length}
       act={told.better ? <button className="btn" onClick={() => { setUndo({ from: motion, to: told.better! }); load(told.better!); }}>改成这样</button> : undo?.to === motion ? <button className="btn" onClick={() => load(undo.from)}>改回去</button> : mine && told.fix && !('load' in told.fix && mine.act) ? <button className="btn" onClick={() => ('ask' in told.fix! ? mine.onAsk(told.fix.ask) : 'load' in told.fix! ? mine.onLoad() : mine.onJoint(told.fix!.joint))}>{'ask' in told.fix ? '去说' : 'load' in told.fix ? '去补' : '去改'}</button> : mine ? mine.act : !told.items.length && <p className="mv-acts"><a className="btn" href={setupPath()} target="_blank" rel="noreferrer">怎么装</a><button className="btn" onClick={() => load(base)}>改回去</button></p>}
-      foot={<>{told.never && <p className="small muted mv-never">{told.never}</p>}{told.items.length > 0 && !opened && <CopyButton text={() => copyText(data, motion, told)} />}</>}
+      foot={<>{told.never && <p className="small muted mv-never">{told.never}</p>}{told.items.length > 0 && !opened && <span className="copy-row"><CopyButton text={() => copyText(data, motion, told)} /><Feedback step="动起来" /></span>}</>}
     >
       {told.by && <p className="small muted mv-by">{told.by}</p>}
       <ul className="mv-items">
@@ -321,10 +327,10 @@ export function MoveTable({ data, motion, onChange, checked, onOwn, own: mine }:
       {stage}
       {header}
 
-      <aside className="card as-parts mv-joints" aria-label="关节">
-        {mine?.top}
-        <h2>关节</h2>
-        <ul>
+      <aside className={folded ? 'card as-parts mv-joints folded' : 'card as-parts mv-joints'} aria-label="关节">
+        {!folded && mine?.top}
+        <h2>关节{tight && <button className="link small" aria-expanded={!folded} aria-label={folded ? '展开关节' : '收起关节'} onClick={() => setFold(!fold)}>{folded ? '展开' : '收起'}</button>}</h2>
+        {!folded && <ul>
           {own.map((j) => {
             const [lo, hi] = j.limits ?? [-180, 180];
             const v = angles[j.id];
@@ -339,8 +345,8 @@ export function MoveTable({ data, motion, onChange, checked, onOwn, own: mine }:
               </li>
             );
           })}
-        </ul>
-        {mine?.foot}
+        </ul>}
+        {!folded && mine?.foot}
       </aside>
 
       <div className="mv-side">
