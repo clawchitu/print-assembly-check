@@ -14,7 +14,7 @@ from collections import Counter
 from itertools import groupby
 from pathlib import Path
 
-from . import __version__
+from . import __version__, fixing, not_drawn
 from .core import CATEGORY_ZH, DECIDES_ASSEMBLY, FAIL, NOT_YET, HARD, LOOSE, LOW, MISMATCH, PASS, STATUS_ZH, STUCK, UNCHECKED, CANNOT, Item
 from .later import RULE_KEYS, as_drawn, not_compared, used
 from .names import SCREW, called
@@ -238,7 +238,7 @@ def coverage(pkg: Package, rows: list[dict], items: list[Item]) -> dict:
     if parts:
         text += "，其中" + "、".join(f"第 {n} 步只查了 {'、'.join(p)}" for n, p in list(parts.items())[:3]) + (f" 等 {len(parts)} 步只查了一部分" if len(parts) > 3 else "")
     return {"total_steps": total, "checked_steps": len(done), "unchecked_steps": None if total is None else total - len(done),
-            "text": text, "unchecked_kinds": [zh for k, zh in NOT_YET.items() if any(i.check == k for i in _standing(items))],
+            "text": text, "fixing": fixing.overview(pkg.steps), "unchecked_kinds": [zh for k, zh in NOT_YET.items() if any(i.check == k for i in _standing(items))],
             "standing_unchecked": {"total": len(_standing(items)), "by_check": {k: sum(1 for i in _standing(items) if i.check == k) for k in NOT_YET}}}
 
 
@@ -255,6 +255,8 @@ def verdict(pkg: Package, items: list[Item], cover: dict, base: dict | None = No
     """What can be said of the whole assembly. It only passes when nothing is left open: every step of a
     known plan was checked in full, everything passed, and the requirements are the ones that were agreed on."""
     not_agreed, end = agreed(base or {"status": "none", "changes": []})
+    confirmed = bool(base) and base["status"] == "locked"
+    unseen = not_drawn.open_(pkg, confirmed)
     found = _count(items)
     c, kinds = found["counts"], [f"{CATEGORY_ZH[k]} {n}" for k, n in found["counts_by_category"].items() if n]
     parts = [n for n in dict.fromkeys(pkg.plan_step(i.step) for i in items)
@@ -267,9 +269,9 @@ def verdict(pkg: Package, items: list[Item], cover: dict, base: dict | None = No
         (parts, f"第 {'、'.join(parts)} 步只查了一部分"),
         (not_yet, f"有 {len(not_yet)} 个动作用到了本版还不会查的写法"), (unused, f"说明里的 {'、'.join(unused)} 本版没有查"),
         (open_, f"有 {len(open_)} 个标准件的尺寸没和模型核对，或对不上"),
-        (given, f"有 {len(given)} 个件只写了装完的状态，怎么装上的没查"), (not_agreed, not_agreed)) if bad]
+        (given, f"有 {len(given)} 个件只写了装完的状态，怎么装上的没查"), (unseen, unseen), (not_agreed, not_agreed)) if bad]
     whole = FAIL if c[FAIL] else UNCHECKED if why else PASS
-    line = [cover["text"], f"不通过 {c[FAIL]}" + (f"（{'、'.join(kinds)}）" if kinds else ""), f"未查 {c[UNCHECKED]}{_of_which(items)}", f"通过 {c[PASS]}", end]
+    line = [cover["text"], f"不通过 {c[FAIL]}" + (f"（{'、'.join(kinds)}）" if kinds else ""), f"未查 {c[UNCHECKED]}{_of_which(items)}", f"通过 {c[PASS]}", *not_drawn.line(pkg, confirmed), end]
     return {"checked": overall(items), "whole": whole, "whole_zh": STATUS_ZH[whole], "why_not_pass": why, "first_line": "｜".join(line)}
 
 
@@ -319,6 +321,8 @@ def _references(pkg: Package, step: Step, item: Item) -> list[str]:
     when that step starts and whether each is fixed, tied to a fixed one by a pin, or
     neither, as the order of the steps makes it. Rather one too many than one too few: a problem that
     goes away while something here changed is not taken for solved."""
+    if item.id == not_drawn.ID:
+        return ["not_drawn", *(f"parts.{d}" if d in pkg.parts else d for d in item.depends_on if d in pkg.parts or d.startswith("wires."))]
     out, specs = [], []
     for d in item.depends_on:
         table, _, rest = d.partition(".")
@@ -364,7 +368,7 @@ def _entry(pkg: Package, item: Item) -> dict:
             "title": item.title, "status": item.status,
             "status_zh": STATUS_ZH[item.status], "category": item.category, "category_zh": CATEGORY_ZH.get(item.category),
             "summary": item.summary, "reason": item.reason,
-            "suggestions": item.suggestions, "unknowns": item.unknowns, "subject": _subject(step),
+            "suggestions": item.suggestions, "unknowns": item.unknowns, "subject": {"part": None, "holes": []} if item.id == not_drawn.ID else _subject(step),
             "where": {"parts": ev.parts, "holes": ev.holes} if item.status == FAIL else None,
             "measurements": ev.measurements, "limits": ev.limits, "margin": item.margin, "anchors": ev.anchors, "images": [],
             "depends_on": _references(pkg, step, item), "details": item.details}
@@ -434,6 +438,7 @@ def summary_zh(report: dict, passed: bool = True) -> str:
              "",
              _md(report["headline"]) + "。",
              *([f"只查了第 {report['step_filter']} 步，其余步骤没查。"] if report["step_filter"] else []),
+             *([_md(held["text"]) + "。"] if (held := report["coverage"].get("fixing")) else []),
              ""]
     bad_inputs = [f"- {_md(n)}：{_md(v['problem'])}" for n, v in report["inputs"].items() if v["problem"]]
     if bad_inputs:

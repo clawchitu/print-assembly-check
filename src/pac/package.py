@@ -19,7 +19,7 @@ from typing import Any
 
 import build123d as bd
 
-from . import fixing, joints, later
+from . import fixing, joints, later, not_drawn
 from .geom import digest, load_step
 from .text import reason
 
@@ -217,6 +217,7 @@ class Package:
     up: tuple[float, float, float] | None = None        # of length 1, away from the ground; None = nobody said
     volts: str | None = None                            # what the servos run on, as the columns of standard_parts are named
     wires: list[Wire] = field(default_factory=list)
+    not_drawn: dict | None = None                 # what is there and in none of the models; None = nobody said
     plan: list[dict] | None = None  # every step of the whole assembly; None = the description does not say
 
     def plan_step(self, action: str) -> str:
@@ -762,7 +763,7 @@ def _parse(root: Path, data: dict) -> Package:
     if data.get("units") != "mm":
         raise PackageError('assembly.json units must be "mm"')
     _known_keys(data, {"schema", "name", "units", "frame", "source", "parts", "standard_parts", "tools", "holes",
-                       "fit_rules", "steps", "notes"} | ({"plan", "version", "patterns", "rules", "gears", "stackups", "guessed", "joints", "poses", "fixed", "up", "volts", "wires"} if new else set()), "assembly.json")
+                       "fit_rules", "steps", "notes"} | ({"plan", "version", "patterns", "rules", "gears", "stackups", "guessed", "joints", "poses", "fixed", "up", "volts", "wires", "not_drawn"} if new else set()), "assembly.json")
     _check_version(data.get("version"))
     if not isinstance(data.get("guessed", []), list) or not all(isinstance(g, str) for g in data.get("guessed", [])):
         raise PackageError("guessed: expected a list of what was guessed")
@@ -771,6 +772,8 @@ def _parse(root: Path, data: dict) -> Package:
             _check_id(s["id"], f"steps[{i}]")
             if new and str(s["id"]).partition(".")[0] in ("gear", "stackup"):
                 raise PackageError(f"steps[{i}]: {s['id']!r} is kept for what is found of gears and stackups")
+            if "not_drawn" in data and str(s["id"]).partition(".")[0].lower() == "package":
+                raise PackageError(f"steps[{i}]: {s['id']!r} is kept for what is found of the whole package")
     whole = _expand(data) if new else data
 
     parts: dict[str, Part] = {}
@@ -885,6 +888,10 @@ def _parse(root: Path, data: dict) -> Package:
         raise PackageError(str(exc)) from exc
     pkg.up, pkg.volts = _up(data["up"]) if "up" in data else None, _volts(data["volts"]) if "volts" in data else None
     pkg.wires = _wires(data.get("wires", []), parts, pkg.joints)
+    try:
+        pkg.not_drawn = not_drawn.read(data["not_drawn"], parts) if "not_drawn" in data else None
+    except not_drawn.NotDrawnError as exc:
+        raise PackageError(str(exc)) from exc
     _check_sequence(pkg)
     pkg.plan = _plan(data["plan"], steps) if "plan" in data else None
     pkg.later = later.of_package(pkg)

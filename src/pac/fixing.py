@@ -6,6 +6,7 @@ A sentence instead of a kind is how it was written before. It is taken as it alw
 """
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from typing import Any
 
@@ -80,3 +81,15 @@ def unproven(raw: dict | str) -> str:
 def asked(raw: Any) -> Any:
     """As it goes into the requirements: a note only counts where it is all there is."""
     return {k: raw[k] for k in ("kind", "note") if k in raw and (k == "kind" or raw["kind"] == "other")} if isinstance(raw, dict) else raw
+
+
+def overview(steps) -> dict | None:
+    """How the parts that are put in are said to be held, over the whole description; None when nothing is said of any."""
+    put = [s.raw.get("secured_by") for s in steps if s.action in ("place", "join") or s.raw.get("secured_by")]
+    kinds, sentences, unsaid = Counter(r["kind"] for r in put if isinstance(r, dict)), sum(isinstance(r, str) and bool(r) for r in put), sum(not r for r in put)
+    if not kinds and not sentences:
+        return None
+    said = [f"{unsaid} 处没写，引擎自己找螺丝和销"] if unsaid else []
+    said += [f"{sum(kinds.values())} 处写了靠{'、'.join(KINDS[k].label or '别的' for k in KINDS if k in kinds)}，引擎不查牢不牢"] if kinds else []
+    said += [f"{sentences} 处是旧写法的一句话，引擎不查牢不牢"] if sentences else []
+    return {"unsaid": unsaid, "kinds": dict(sorted(kinds.items())), "sentences": sentences, "text": "靠什么固定：" + "；".join(said)}

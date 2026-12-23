@@ -7,6 +7,7 @@ from test_held import BLOCKED, put
 
 from pac import fixing
 from pac.core import FAIL, PASS, UNCHECKED
+from pac.engine import check_assembly
 from pac.package import PackageError, load
 from pac.requirements import differences, requirements
 
@@ -130,3 +131,13 @@ def test_the_older_format_only_has_the_sentence(tmp_path):
     f.write_text(f.read_text(encoding="utf-8").replace("pac.assembly/2", "pac.assembly/1"), encoding="utf-8")
     with pytest.raises(PackageError, match="pac.assembly/2"):
         load(root)
+
+
+def test_the_report_says_what_the_parts_are_held_by(tmp_path):
+    def text(name, how):
+        r = check_assembly(framed(tmp_path / name, how), images=False, store=False)
+        return r["coverage"]["fixing"], r["summary_zh"]
+    glue, words, none = text("a", {"kind": "glue"}), text("b", "卡扣"), text("c", None)
+    assert glue[0]["kinds"] == {"glue": 1} and glue[0]["unsaid"] == 1 and "1 处写了靠胶，引擎不查牢不牢" in glue[1]
+    assert words[0]["sentences"] == 1 and "旧写法" in words[1]
+    assert none[0] is None and "靠什么固定" not in none[1]
