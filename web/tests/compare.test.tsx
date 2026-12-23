@@ -159,7 +159,10 @@ describe('对比页', () => {
     b.report.versions.rules = 2;
     const no = { base: A.id, head: B.id, comparable: false };
     const { container, rerender } = render(<Compare compare={no} left={A} right={buildModel(b)} issueId={null} />);
-    expect(container.textContent).toContain('不同版本的检查规则');
+    expect(container.textContent).toContain('检查规则变过，不能直接比');
+    expect(container.querySelector('li')).toBeNull();
+    rerender(<Compare compare={{ ...no, not_comparable_reason: '规则变过', rules_changed: ['几块实体的件不算整件留得住'] }} left={A} right={buildModel(b)} issueId={null} />);
+    expect([...container.querySelectorAll('li')].map((x) => x.textContent)).toEqual(['几块实体的件不算整件留得住']);
     rerender(<Compare compare={no} left={A} right={B} issueId={null} />);
     expect(container.textContent).toContain('没有一条检查对得上');
     rerender(<Compare compare={{ ...no, not_comparable_reason: '以后才有的原因' }} left={A} right={B} issueId={null} />);

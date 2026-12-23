@@ -35,6 +35,8 @@ export interface RawCompare {
   head: string;
   comparable: boolean;
   not_comparable_reason?: string | null;
+  /** 两份报告的规则版本之间改了哪几条，一条一句 */
+  rules_changed?: string[];
   new?: RawPair[];
   still?: RawPair[];
   resolved?: RawPair[];
@@ -79,7 +81,7 @@ const FROM_ENGINE = [['new', 'appeared'], ['still', 'remains'], ['resolved', 'so
 /** 不能比的原因。认得的两种说成人话，别的照抄引擎 */
 export function incomparable(left: Model, right: Model, reason?: string | null): string {
   const rules = (m: Model) => m.bundle.report.versions?.rules;
-  if (rules(left) !== rules(right)) return '两份报告是按不同版本的检查规则查的，结果不能直接比。用同一版引擎把两版都重查一遍，再对比。';
+  if (rules(left) !== rules(right)) return '检查规则变过，不能直接比。用同一版引擎把两版都重查一遍，再对比。';
   if (reason && !reason.startsWith('没有一条对得上')) return `引擎说：${reason}`;
   return '两份报告里没有一条检查对得上：可能不是同一套零件，或者查的不是同一步。先看是不是选错了；是同一套的话，两版查同一步再对比。';
 }
