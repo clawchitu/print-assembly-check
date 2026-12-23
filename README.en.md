@@ -92,7 +92,7 @@ always unchecked. **Unchecked is not a pass.**
 - What only glue, a snap, a magnet or its weight keeps in place: forces are not checked; say so with `secured_by` and it is reported as unchecked.
 - Pressing force: it does not guess. A pass for "can it be pressed" means that no two press fits are pressed at once and none
   is too tight, not that your hand is strong enough.
-- Room for a hand: not checked, and the report does not mention it.
+- Room for a hand: only checked for plugs, with an estimated size of a hand. For everything else the report does not mention it.
 - Strength, wear. In motion: pinched wires, the push of starting and stopping, how hard a gripper grips, teeth against teeth. Whether parts with joints
   stay clear of each other while they move, whether the servos hold them still and whether the wires reach can be checked: `pac motion check`.
 - Loose parts are only shifted, not turned about another point.
