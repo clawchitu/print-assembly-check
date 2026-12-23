@@ -68,6 +68,11 @@
 }
 .rail-end {
   flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  line-height: 1;
 }
 .rail-tip {
   position: fixed;

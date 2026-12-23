@@ -157,6 +157,7 @@ function EndHint({ mark, side }: { mark: Mark; side: 'left' | 'right' }) {
   return (
     <span className={`rail-end small ${side}`}>
       <StatusMark mark={mark} />
+      <span className="cell-n" aria-hidden>…</span>
       <span className="sr-only">{side === 'left' ? '往左还有' : '往右还有'}{MARK_LABEL[mark]}</span>
     </span>
   );
