@@ -192,7 +192,7 @@ export function Overlay({ insets, table, parts, geometry, viewer, cam, near, dra
         return <Fragment key={i}><span className={m.slight ? 'as-dot slight' : 'as-dot'} style={at(c)} /><p className="as-tag as-where" style={beside(shift(c, 14, -30 + 32 * i))}>{m.text}</p></Fragment>;
       })}
       {first && (
-        <p className="as-tag" style={at(shift(cam.project(first.target.at), 16, -34))}>
+        <p className="as-tag" style={beside(shift(cam.project(first.target.at), 16, -34))}>
           <b>{label(first.target.instance)}</b> {spotShort(first.target.feature)}
           {dragging && <span className="muted">{doubtful && doubtful.d < first.d ? '　这里认不准，不会自动吸上' : first.d < 60 ? '　再近一点就吸上' : ''}</span>}
         </p>
@@ -229,7 +229,7 @@ export function Overlay({ insets, table, parts, geometry, viewer, cam, near, dra
         </button>
       )}
       {!dragging && !h && hint && <p className="as-tag hint" style={middle(hint.id).x < insets.left + TAG ? beside(shift(middle(hint.id), 22, -14)) : { transform: `${at(shift(middle(hint.id), -22, -14)).transform} translateX(-100%)` }}><b>{label(hint.id)}</b>{hint.text}</p>}
-      {!dragging && hover && hover !== hint?.id && hover !== h?.id && <p className="as-tag quiet" style={at(shift(middle(hover), 18, -14))}>{label(hover)}</p>}
+      {!dragging && hover && hover !== hint?.id && hover !== h?.id && <p className="as-tag quiet" style={beside(shift(middle(hover), 18, -14))}>{label(hover)}</p>}
       {section && deep && <span className="sr-only">已经沿轴线切开</span>}
     </div>
   );

@@ -1,5 +1,5 @@
 // 重量和电压：哪面朝下、舵机几伏、手上拿多重、每个件多重。没说的写「没说」，靠它的那几条就是未查。
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Menu } from '../ui/Menu';
 import { StatusMark } from '../ui/StatusMark';
 import { type Made, type Row, STUFF, type Stuff, type voltsOf } from './load';
@@ -39,6 +39,13 @@ export interface LoadSetupProps {
 }
 export function LoadSetup({ up, volts, choices, hand, motors, pointing, onVolts, onHand, onPoint, wires, onWire, onDone }: LoadSetupProps) {
   const now = choices.find((c) => c.volts === volts);
+  // 用键盘选完或者点「换个地方」，手底下那个按钮就没了：接着停在换上来的这一个
+  const spot = useRef<HTMLButtonElement>(null);
+  const was = useRef(pointing);
+  useEffect(() => {
+    if (was.current !== pointing && document.activeElement === document.body) spot.current?.focus();
+    was.current = pointing;
+  }, [pointing]);
   return (
     <section className="card mv-setup" aria-label="重量和电压">
       <Line name="朝下">{up === 'said' ? <p>选好了，点别的圈能换</p> : <Unsaid>{up ? '件转过方向或者拿走了，再点一次' : '还没选'}</Unsaid>}</Line>
@@ -51,7 +58,7 @@ export function LoadSetup({ up, volts, choices, hand, motors, pointing, onVolts,
       </Line>
       <Line name="手上拿">
         <p className="mv-volts"><button className="btn" aria-pressed={hand?.grams === 0} onClick={() => onHand(0)}>空手</button><Grams value={hand?.grams || null} label="手上拿几克" onChange={onHand} /></p>
-        {!!hand?.grams && (pointing || !hand.on ? <><Unsaid>点一下拿在哪，重量算在那一点</Unsaid>{hand.on && <button className="link" onClick={() => onPoint(false)}>不换了</button>}</> : <p>拿在{hand.on} <button className="link" onClick={() => onPoint(true)}>换个地方</button></p>)}
+        {!!hand?.grams && (pointing || !hand.on ? <><Unsaid>点一下拿在哪，重量算在那一点</Unsaid>{hand.on && <button ref={spot} className="link" onClick={() => onPoint(false)}>不换了</button>}</> : <p>拿在{hand.on} <button ref={spot} className="link" onClick={() => onPoint(true)}>换个地方</button></p>)}
       </Line>
       <Line name="线">
         {wires.length ? <ul className="mv-wires">{wires.map((w) => <li key={w.id}><button className="link" onClick={() => onWire(w.id)}>{w.name}</button>{w.short ? <Unsaid>{w.text}</Unsaid> : <span>{w.text}</span>}</li>)}</ul> : <Unsaid>没填</Unsaid>}
