@@ -4,8 +4,8 @@
 
 ## 未发布 / Unreleased
 
-还没有正式发布过版本。第一个正式版本等整条手臂的考题通过后再发。
-Nothing has been released yet. The first release waits until the checks pass their exam on a whole robot arm.
+试用版 0.1.0 有安装包，格式和结论都还可能变。正式版本等整条手臂的考题通过后再发。
+0.1.0 is a preview with a wheel to try; formats and answers may still change. The first real release waits until the checks pass their exam on a whole robot arm.
 
 ### 有了 / Added
 

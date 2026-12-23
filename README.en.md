@@ -18,6 +18,10 @@ three problems:
 - Nothing locates the link in the middle: unless a hand holds it, its hole drifts and the pin may miss it.
 - Once in, the pin cannot be pushed back out: a servo is in the way.
 
+## One line, without Git or Node
+
+To put your own parts together in the browser, paste the line for your system (Mac or Windows) from the [setup page](https://assembly.haoqianglyu.com/setup) (in Chinese). It is a preview.
+
 ## Five-minute start
 
 You need [uv](https://docs.astral.sh/uv/). It brings its own Python 3.12.
