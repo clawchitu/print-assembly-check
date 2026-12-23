@@ -217,6 +217,10 @@ class Linkage:
             link = self.parent[link]
         return out
 
+    def carried(self, joint: str) -> list[str]:
+        """Every part that goes along when a joint turns, those of the joints further out too."""
+        return [n for n, link in self.link_of.items() if joint in self.chain(link)]
+
     def angles(self, pose: dict[str, float]) -> dict[str, float]:
         """The angle of every joint: as drawn where the pose does not say; what follows goes along."""
         check_angles(pose, list(self.joints.values()), "姿势")

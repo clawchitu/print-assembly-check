@@ -9,6 +9,7 @@ from test_turning import far_base, j, package
 
 from pac import moved, moves, requirements, store
 from pac.cli import main
+from pac.compare import compare
 from pac.package import load
 from pac.report import ReportError, read_report, report_id, summary_zh
 
@@ -103,6 +104,26 @@ def test_a_load_that_nobody_can_check_is_not_a_pass(tmp_path):
     assert told(pkg, table(20))["verdict"]["whole"] == "pass"
 
 
+def test_no_place_to_keep_reports_is_no_reason_not_to_check(tmp_path, monkeypatch):
+    monkeypatch.setenv("PAC_HOME", "~nobody-of-that-name/x")
+    assert moved.kept(arm(tmp_path / "p"), table(90)) is None
+
+
+def test_what_is_kept_is_only_given_for_the_same_question(tmp_path, monkeypatch):
+    monkeypatch.setenv("PAC_HOME", str(tmp_path / "home"))
+    pkg = arm(tmp_path / "p")
+    store.keep(r := told(pkg, table(90)))
+    assert moved.kept(pkg, table(90))[0] == r and moved.kept(pkg, table(89)) is None and moved.kept(pkg, None) is None
+    (pkg.root / requirements.NAME).write_text(json.dumps(requirements.accept(pkg, "somebody")), encoding="utf-8")
+    assert moved.kept(load(pkg.root), table(90)) is None            # somebody has agreed since: that is in the answer
+    (pkg.root / requirements.NAME).unlink()
+    assert moved.kept(load(pkg.root), table(90)) and moved.kept(change(pkg, lambda d: d["joints"][0].update(label="别的")), table(90)) is None
+    change(pkg, lambda d: d["joints"][0].pop("label"))
+    at = tmp_path / "home" / "reports" / r["report_id"] / "report.json"
+    at.write_text(at.read_text(encoding="utf-8").replace("不通过", "通过"), encoding="utf-8")
+    assert moved.kept(load(pkg.root), table(90)) is None
+
+
 def test_limits_that_a_person_agreed_to(tmp_path):
     pkg = arm(tmp_path / "p", limits=(-30, 30), wall=None)
     (pkg.root / requirements.NAME).write_text(json.dumps(requirements.accept(pkg, "somebody")), encoding="utf-8")
@@ -122,6 +143,11 @@ def test_a_stronger_servo_is_another_question(tmp_path):
     assert [c["ref"] for c in requirements.differences(said, now)] == ["ratings.s"]
     torque = next(i for i in told(pkg, table(-80, load=HAND))["items"] if i["id"] == "motion.torque.j")
     assert {"ratings.s", "load", "volts", "joints.j", "parts.arm"} <= set(torque["depends_on"]) and torque["check"] == "torque"
+
+
+def test_past_a_limit_the_way_out_is_another_motion(tmp_path):
+    r = told(arm(tmp_path / "p", limits=(-30, 30), wall=None), table(50))
+    assert "不要为了通过去改" in next(i for i in r["items"] if i["id"] == "motion.limits")["suggestions"][0]["text"]
 
 
 def test_what_is_not_in_the_baseline_is_said(tmp_path):
@@ -177,3 +203,50 @@ def test_an_assembly_is_asked_for_as_before(name):
     from pathlib import Path
     said = requirements.requirements(load(Path(__file__).parent.parent / "fixtures" / name))
     assert not [k for k in said if k.startswith("ratings.") or k in ("poses", "load")] and not isinstance(said.get("joints"), list)
+
+
+def test_the_way_to_another_start_is_not_forgotten(tmp_path):
+    """The wall is hit at 28 degrees. Beginning behind it hits nothing, and says what nobody looked at."""
+    pkg = arm(tmp_path / "p", limits=(-90, 120))
+    (tmp_path / "p" / requirements.NAME).write_text(json.dumps(requirements.accept(pkg, "somebody")), encoding="utf-8")
+    bad, behind, first = told(pkg, table(95)), told(pkg, table(95, start={"j": 90})), told(pkg, table(90, 95))
+    assert "从画的样子转到起点（j 90 度）那一段没查" in behind["verdict"]["first_line"] and "起点" not in bad["verdict"]["first_line"]
+    both = compare(bad, behind)
+    assert both["stop"] and any("起点换了" in r for r in both["stop_reasons"])
+    assert first["verdict"]["whole"] == "fail" and not any("起点" in r for r in compare(bad, first)["stop_reasons"])
+    assert not any("起点" in r for r in compare(bad, told(pkg, table(20)))["stop_reasons"])
+    assert not any("起点" in r for r in compare(behind, first)["stop_reasons"])          # as drawn again: all of it was looked at
+    again = compare(behind, told(pkg, table(94, start={"j": 90})))
+    assert not any("起点" in r for r in again["stop_reasons"]) and "从画的样子转到起点的那一段没查" in again["summary_zh"]
+    old = json.loads(json.dumps(first))
+    del old["motion"]["start"]
+    assert not any("起点" in r for r in compare(old, first)["stop_reasons"])
+
+
+def test_the_start_cannot_be_moved_in_two_steps(tmp_path):
+    """First behind one slab and into the next, then a shorter one."""
+    pkg = package(tmp_path / "p", {"base": far_base(), "arm": box(-2, 2, 10, 60, -2, 2), "wall": box(-2, 2, 40, 60, 30, 34), "other": box(-2, 2, -34, -30, 40, 60)}, [j(axis=X, limits=[-90, 170])])
+    far, moved_there, short = told(pkg, table(150)), told(pkg, table(150, start={"j": 70})), told(pkg, table(90, start={"j": 70}))
+    assert far["overall"] == moved_there["overall"] == "fail" and short["overall"] != "fail"
+    assert any("起点换了" in r for r in compare(far, moved_there)["stop_reasons"]) and "从画的样子转到起点的那一段没查" in compare(moved_there, short)["summary_zh"]
+
+
+def test_what_is_not_looked_at_is_in_the_first_line(tmp_path):
+    line = told(arm(tmp_path / "p"), {"schema": moves.SCHEMA, "name": "停", "rows": [{"to": {}, "seconds": 1}]})["verdict"]["first_line"]
+    assert "没有关节转" in line and "有 1 个关节没写舵机，托不托得住没查" in line
+
+
+def test_only_the_first_thing_hit_says_where_to_stop():
+    def hit(t, v, clear, part, **more):
+        return {"row": 1, "seconds": t, "angles": {"j": v, "f": -v, "k": v}, "parts": ["arm", part], "clear": {"angles": {"j": clear, "f": -clear, "k": v if "joint" not in more else clear}}, **more}
+    (one,) = moved._ways_out([hit(2, 53, 52, "far"), hit(1, 28, 27, "near")], {"f"})
+    assert "j 27 度" in one["text"] and "f " not in one["text"] and "near" in one["text"] and "far" not in one["text"]
+    assert len(moved._ways_out([hit(1, 28, 27, "a", **{"from": "平", "joint": "j"}), hit(2, 40, 39, "b", **{"from": "平", "joint": "j"}), hit(3, 5, 4, "c", **{"from": "平", "joint": "k"})], {"f"})) == 2
+    both = moved._ways_out([hit(1, 28, 27, "a", **{"from": "平", "joint": "j"}), hit(2, -28, -27, "a", **{"from": "平", "joint": "j"})], set())
+    assert ["变大" in both[0]["text"], "变小" in both[1]["text"]] == [True, True]
+
+
+def test_in_a_sweep_there_is_no_motion_to_change():
+    item = {"id": "motion.limits", "title": "", "status": "fail", "status_zh": "", "category_zh": None, "summary": "", "details": {}}
+    texts = [moved._entry(item, {}, {}, set(), sweep)["suggestions"][0]["text"] for sweep in (True, False)]
+    assert "没有动作可改" in texts[0] and "改动作" in texts[1] and all("不要为了通过去改" in t for t in texts)

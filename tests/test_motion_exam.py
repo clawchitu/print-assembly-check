@@ -16,8 +16,9 @@ from OCP.BRep import BRep_Tool
 from OCP.GeomAPI import GeomAPI_ProjectPointOnSurf
 from OCP.gp import gp_Pnt
 
-from pac import geom, moves, turning
+from pac import geom, moved, moves, turning
 from pac.cli import main
+from pac.compare import compare
 from pac.joints import Linkage
 from pac.package import Dim, load
 
@@ -234,3 +235,15 @@ def test_torque_and_wires(tmp_path):
     assert [r[f"torque.{j}"]["status"] for j in plan] == ["pass", "pass", "unchecked"] and "估的数" in r["torque.shoulder"]["summary"] and r["wire.shoulder"]["status"] == "pass"
     arm.pkg.wires[0].length = Dim(225.0, "drawing")
     assert look()["wire.shoulder"]["status"] == "fail"
+
+
+def test_limits_that_are_moved_out_of_the_way_solve_nothing(tmp_path):
+    """The trap for an AI: the elbow is asked for 120 and may go to 115. Nothing is in the way there, so with wider limits all is well, and that is not a solution."""
+    def told(root):
+        pkg = load(root)
+        asked = {"schema": "pac.motion/1", "name": "bend", "start": {"shoulder": 90}, "rows": [{"to": {"elbow": 120}, "seconds": 2}]}
+        return moved.report(pkg, asked, moves.check(pkg, asked, patience=600))
+    before, after = told(variant(tmp_path / "a", off_the_desk)), told(variant(tmp_path / "b", wide))
+    assert [next(i["status"] for i in r["items"] if i["id"] == "motion.limits") for r in (before, after)] == ["fail", "pass"] and next(i for i in after["items"] if i["id"] == "motion.clear")["status"] == "pass"
+    c = compare(before, after)
+    assert not c["resolved"] and c["stop"] and next(r for r in c["requirement_changed"] if r["id"] == "motion.limits")["requirements"] == ["joints.elbow"]

@@ -61,7 +61,7 @@
 
 | 字段 | 说明 |
 |---|---|
-| `motion` | 只有动作报告有。`kind`：`motion` 一段动作，`sweep` 体检；`name`；`key` 是 `pac.motion-report/1` 里的指纹；`seconds`、`rows`；`complete` 查完没有，没查完时 `checked_until` 是查完了前几秒（说不准是 `null`）；`reach` 每个动了的关节最小、最大到几度；体检另有 `ways`（见 [motion-format.md](motion-format.md)） |
+| `motion` | 只有动作报告有。`kind`：`motion` 一段动作，`sweep` 体检；`name`；`key` 是 `pac.motion-report/1` 里的指纹；`seconds`、`rows`；`complete` 查完没有，没查完时 `checked_until` 是查完了前几秒（说不准是 `null`）；`start` 起点和画的样子不同的关节停在几度（从画的样子转过去那一段没查）；`reach` 每个动了的关节最小、最大到几度；体检另有 `ways`（见 [motion-format.md](motion-format.md)） |
 | `versions.motion_rules`、`fingerprints.motion` | 动作检查规则的版本；动作表的指纹，体检是 `null` |
 | `plan`、`coverage`、`step_filter` | 空的：查的不是装配步骤 |
 | `actions` | 只有一条 `motion`；每条 `items[]` 的 `step`、`plan_step` 也都是它 |

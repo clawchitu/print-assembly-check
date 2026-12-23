@@ -43,8 +43,15 @@ With a pin to press in, 2 is the best you can get for now: line of sight and the
 
 ## Use it from an AI agent (MCP)
 
-A local stdio server with three tools: `check_assembly(package_dir, step, out_dir, images)` runs the checks, `get_report(report, issue)` brings back an earlier report by its id, or everything about one item of it, `compare_reports(base, head)` compares before and after a change. Add this to the MCP
-configuration of your client:
+A local stdio server with five tools:
+
+- `check_assembly(package_dir, step, out_dir, images)` runs the checks.
+- `get_joints(package_dir)` says what turns, which way is positive, the limits, and how to write a motion.
+- `check_motion(package_dir, motion, sweep)` checks whether a motion runs into anything, goes past a limit or is too much for a servo; `sweep` turns every joint by itself to both ends.
+- `get_report(report, issue)` brings back an earlier report by its id, or everything about one item of it.
+- `compare_reports(base, head)` compares before and after a change.
+
+None of them can change a package or agree to its requirements. Add this to the MCP configuration of your client:
 
 ```json
 {

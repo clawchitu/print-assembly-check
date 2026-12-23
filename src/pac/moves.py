@@ -79,7 +79,8 @@ def read(source: dict | Path | str, pkg: Package, arm: Linkage) -> Motion:
     """`source`: the table itself, or the file it is in."""
     if not isinstance(source, dict):
         try:
-            text = Path(source).read_bytes()
+            with Path(source).open("rb") as f:
+                text = f.read(MOST_BYTES + 1)
             if len(text) > MOST_BYTES:
                 raise MotionError(f"动作表最大 {MOST_BYTES // 1_000_000} MB")
             source = json.loads(text.decode("utf-8"), object_pairs_hook=_unique_keys)
