@@ -23,7 +23,7 @@ const place = has({ instance: text, feature: text });
 const who = one('person', 'guess');
 
 /** 引擎不认的种类、没写明的「别的」，交上去整张台面都不收 */
-const held: Test = (x) => x === null || (has({ kind: (k) => typeof k === 'string' && Object.hasOwn(HELD, k), note: maybe((n) => typeof n === 'string' && n.length <= NOTE_MOST) })(x) && ((x as Secured).kind !== 'other' || !!(x as Secured).note?.trim()));
+const held: Test = (x) => x === null || (has({ kind: (k) => typeof k === 'string' && Object.hasOwn(HELD, k), note: maybe((n) => typeof n === 'string' && n.length <= NOTE_MOST) })(x) && Object.keys(x as object).every((k) => k === 'kind' || k === 'note') && ((x as Secured).kind !== 'other' || !!(x as Secured).note?.trim()));
 
 const step = (known: Test) => has({
   id: known, n: num, far: flag, picked: flag, off: num,

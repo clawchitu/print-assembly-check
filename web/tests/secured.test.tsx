@@ -76,7 +76,7 @@ it('存下来的，引擎不认的不收', () => {
   const of = (secured: unknown) => usable({ schema: 'pac.bench/1', count: 9, parts, pieces: table.pieces.map(({ id, pose }) => ({ id, pose: [...pose] })), steps: say(table, 1, { secured } as Said).steps, own: null });
   expect(of({ kind: 'glue', note: '502' })).toBe(true);
   expect(of({ kind: 'other', note: '铆钉' })).toBe(true);
-  for (const bad of ['胶', { kind: 'nail' }, { kind: 'toString' }, { kind: 'other' }, { kind: 'other', note: ' ' }, { kind: 'glue', note: 5 }, { kind: 'glue', note: 'x'.repeat(201) }]) expect(of(bad)).toBe(false);
+  for (const bad of ['胶', { kind: 'nail' }, { kind: 'toString' }, { kind: 'other' }, { kind: 'other', note: ' ' }, { kind: 'glue', note: 5 }, { kind: 'glue', extra: 1 }, { kind: 'glue', note: 'x'.repeat(201) }]) expect(of(bad)).toBe(false);
 });
 
 it('念出来：旧的一句话、带备注的、不认识的', () => {
