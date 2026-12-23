@@ -153,3 +153,21 @@ it('从哪来回哪；直接打开地址来的回入口', async () => {
   back();
   await vi.waitFor(() => expect(location.pathname).toBe('/setup'));
 });
+
+it('只有一段动作：写名字，不给下拉；有两段才能选，写明是「动作」', async () => {
+  await open();
+  expect(screen.getByRole('heading', { name: '往后收' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /往后收/ })).toBeNull();
+  cleanup();
+  const get = globalThis.fetch;
+  globalThis.fetch = (async (url: string) => {
+    const r = await get(url);
+    if (!url.includes('moves/')) return r;
+    const data = await r.json();
+    return new Response(JSON.stringify({ ...data, motions: [...data.motions, { ...data.motions[0], motion: { ...data.motions[0].motion, name: '挥手' } }] }), { headers: { 'content-type': 'application/json' } });
+  }) as any;
+  await open();
+  press('动作 往后收');
+  fireEvent.click(screen.getByRole('menuitemradio', { name: '挥手' }));
+  expect(screen.getByRole('button', { name: '动作 挥手' })).toBeTruthy();
+});

@@ -11,6 +11,7 @@ cd web
 npm ci
 npm run dev        # 打开终端里给的地址
 npm test           # 单元测试
+npm run look       # 打包以后，用真浏览器把每一页、每个菜单走一遍：字有没有叠、有没有被裁（要有 Chrome）
 npm run build      # 类型检查 + 打包到 dist/
                    # npm run dev 时打开 /demo/index.html，看三个可复用组件在 320、380、760 宽下的样子
 ```
