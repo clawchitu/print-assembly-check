@@ -40,6 +40,7 @@ WORK = 300              # looks at one pair on one way out; there are many ways,
 ADRIFT = 1.0            # mm: a part this far from all others hangs in the air
 TITLE = "留不留得住"
 LOOK = "能不能掉出来还没法证明，请人看一眼"        # for what hangs on a screw or pin
+HARD = f"按硬的件算，掰得开、压得扁的不算；圈和盘至少厚 {dumbbell.THICK:g} mm 才当硬的，这个数是估的"
 
 
 @dataclass
@@ -220,7 +221,7 @@ class Holding:
         k.how = f"{self.label(k.b)} 掉不出来：套在 {self.label(k.a)} 上的一整圈（Ø{2 * got.radius:.2f}）过不去两头的实心圆盘（{'；'.join(ends)}）" + (f"；{'、'.join(rough)}是估的，按最不利的算" if rough else "")
         k.seen = [measured(f"ring.{k.b}", f"{self.label(k.b)} 上那一整圈的内径", 2 * got.radius)] + [
             measured(f"disc.{i}.{k.b}", f"第 {i} 头的实心圆盘直径，模型里至少", 2 * d.radius, at_least=True) for i, d in enumerate(got.discs, 1)]
-        k.limits = [computed_limit(f"wider.{i}.{k.b}", "圆盘要比那一圈大", ">", 2 * got.radius, "圆圈过不去比它大的盘", of=f"disc.{i}.{k.b}") for i in (1, 2)]
+        k.limits = [computed_limit(f"wider.{i}.{k.b}", "圆盘要比那一圈大", ">", 2 * got.radius, "圆圈过不去比它大的盘", of=f"disc.{i}.{k.b}") for i in (1, 2)] + [engine_limit("dumbbell.THICK", ">=")]
         k.proof = {"pin": k.a, "ring": {"part": k.b, "at": [round(x, 3) + 0.0 for x in got.at], "diameter_mm": round(2 * got.radius, 3)},
                    "discs": [{"part": d.part, "at": [round(x, 3) + 0.0 for x in d.at], "diameter_mm": round(2 * d.radius, 3)} for d in got.discs]}
 
@@ -544,7 +545,7 @@ def _item(hold: Holding, step: Step, name: str, deps: list[str], said: dict[tupl
         if name in hold.shut:
             ball, far = hold.shut[name]
             if any(k.kind == "ring" and not k.why for k in hold.links if {k.a, k.b} <= hold._reached({name})):         # the ball may be in another one, and this one moves on its pin
-                return Item(iid, step.id, TITLE, PASS, f"{me} 和套着它、它套着的件分不开，这一摊被围死：里面放得下 Ø{ball:.2f} 的球，这么大的球怎么拐弯都出不去；晃多少没查，按硬的件算",
+                return Item(iid, step.id, TITLE, PASS, f"{me} 和套着它、它套着的件分不开，这一摊被围死：里面放得下 Ø{ball:.2f} 的球，这么大的球怎么拐弯都出不去；晃多少没查，{HARD}",
                             details | {"shut_in": {"ball_mm": round(ball, 3)}}, deps)
             text = f"{me} 被围死：它里面放得下 Ø{ball:.2f} 的球，这么大的球怎么拐弯都出不去；X、Y、Z 每边最多能动 {far[0]:.1f}、{far[1]:.1f}、{far[2]:.1f} mm"
             return Item(iid, step.id, TITLE, PASS, text, details | {"shut_in": {"ball_mm": round(ball, 3), "play_mm": [round(x, 2) for x in far]}}, deps)
@@ -552,7 +553,7 @@ def _item(hold: Holding, step: Step, name: str, deps: list[str], said: dict[tupl
         if len({k.step for k in hold.links if not k.why and k.kind != "state" and name in (k.a, k.b)}) == 1 and step.action != "insert":
             parts += ["只有一颗，能绕它转"]
         if any(k.kind == "ring" for k in way):
-            parts += ["按硬的件算，掰得开、压得扁的不算；晃多少没查"]
+            parts += [f"{HARD}；晃多少没查"]
         if any(k.kind != "state" and any(pkg.holes[h].fit in CLAMPS for s in pkg.steps if s.id == k.step for h in s.raw["through"]) for k in way):
             parts += ["螺丝以后会不会松没查"]
         return Item(iid, step.id, TITLE, PASS, "；".join(parts), details, deps)
@@ -595,7 +596,7 @@ def _item(hold: Holding, step: Step, name: str, deps: list[str], said: dict[tupl
         first = said.setdefault((root.step, root.a, root.b), iid)
         return left((f"{root.why}：装好以后拽一拽、歪一歪 {me}" if root.why.endswith(LOOK) else f"{root.why}。查清了就能判；先在装的时候拽一拽 {me}") if first == iid else f"和 {next((hold.label(n) for n, i in hold.item_of.items() if i == first), first)} 是同一处没查清", first)
     if pull and pull.way:
-        return left(f"{me}{' 和拧在一起的件' if len(pull.group) > 1 else ''} 没连到底座，往 {toward(pull.way)} 直着拿得出来；但螺丝会不会把它夹在别的件上没查。装好以后往那边拽一拽")
+        return left(f"{me}{' 和拧在一起的件' if len(pull.group) > 1 else ''} 没连到底座，往 {toward(pull.way)} 直着拿得出来；但有没有被夹在别的件上没查。装好以后往那边拽一拽")
     if not hold.base:
         details["fields"] = ["steps[state].installed"]
         return left("没写整套装在什么上面")
