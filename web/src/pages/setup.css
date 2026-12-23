@@ -9,6 +9,12 @@
 .setup h2 {
   margin: 28px 0 8px;
 }
+.setup details {
+  margin-top: 20px;
+}
+.setup h2 .link {
+  font: inherit;
+}
 .setup a {
   color: var(--accent);
 }
@@ -35,10 +41,16 @@
 }
 .setup-acts {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 24px;
 }
 .setup-acts .btn[aria-pressed='true'] {
   border-color: var(--accent);
   color: var(--accent);
+}
+.setup ul {
+  margin: 4px 0;
+  padding-left: 1.3em;
+  list-style: disc;
 }
