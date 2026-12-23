@@ -217,6 +217,14 @@ export function agreedShort(m: Model): string {
   const { state, changes } = m.agreed;
   return { locked: '要求已锁定', changed: `要求改了 ${changes.length} 处，没重新确认`, invalid: '要求的确认记录坏了', none: '装配要求没人确认过' }[state];
 }
+/** 没画进来的东西还差什么：没人说过、说过以后件变了、AI 填的没人看过。引擎写在「为什么不算通过」里；空：不差 */
+export function unseenText(m: Model): string {
+  if (!m.bundle.assembly.not_drawn) return '没画进来的东西没人说过';
+  const why = m.bundle.report.verdict?.why_not_pass?.find((x) => x.includes('没画进来的东西'));
+  if (!why) return '';
+  if (why.includes('AI 填的')) return '没画进来的东西：AI 填了「没有」，没人看过';
+  return why.includes('读不到') ? '没画进来的东西：有零件文件读不到，先不算数' : '没画进来的东西：说过以后件变了，要重新说';
+}
 /** 要求有没有人确认过，页面上怎么说。没确认、变过、记录坏了，都不能让人以为整套通过了 */
 export function agreedText(m: Model): string {
   const { state, by, at, changes } = m.agreed;

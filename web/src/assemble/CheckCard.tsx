@@ -243,7 +243,6 @@ export function Question({ need: all, holes, table, step, nameOf, onSay, onAsk }
   }
 }
 
-/** 这一步是按什么查的：哪几样是猜的、哪几样是人定的，当场能改。正在重查时也在，改到一半不会没了 */
 /** 靠什么固定：放上去的件才问。牢不牢引擎不查，选了也不会因此通过 */
 function HeldBy({ said, onSay }: { said: Said['secured']; onSay: (v: Secured | null) => void }) {
   const [asking, ask] = useState(false);
@@ -270,6 +269,7 @@ function HeldBy({ said, onSay }: { said: Said['secured']; onSay: (v: Secured | n
   );
 }
 
+/** 这一步是按什么查的：哪几样是猜的、哪几样是人定的，当场能改。正在重查时也在，改到一半不会没了 */
 export function Basis({ got, out, holes, table, step, nameOf, onSay, onOpenStep }: { got: Checked | null; out: OutStep; holes: Hole[] } & Pick<CheckCardProps, 'table' | 'step' | 'nameOf' | 'onSay' | 'onOpenStep'>) {
   const [editing, edit] = useState<string | null>(null);
   const said = step.said ?? {};

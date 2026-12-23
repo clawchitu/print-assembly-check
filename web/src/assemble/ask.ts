@@ -247,7 +247,8 @@ export function askFor(t: Table, n: number, parts: Known[], sent: Sent, guessed:
         const from: Record<string, From> = { action: s.said?.action === action ? 'person' : 'guess', way: saidWay(t, s) ? 'person' : 'guess' };
         const out: OutStep = { id: String(s.n), action, part: s.id, way: { dir: sent.same(`${bases[0]}|dir`, back(wayOf(t, s))) }, from };
         if (action === 'place') {
-          const { snug, secured } = s.said ?? {};
+          const { snug } = s.said ?? {};
+          const secured = actionOf(t, s) === 'place' && s.said?.secured;
           return {
             ...out, ...(snug?.length && { located_by: snug }), ...(secured && { secured_by: secured }),
             from: { ...from, ...(snug?.length && { located_by: 'person' }), ...(secured && { secured_by: 'person' }) },

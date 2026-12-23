@@ -1,11 +1,11 @@
 // 「没画进来的东西」：线、扎带、软的件、胶、弹簧，真有、模型里没画的。人在页面上说，写进装配包的 not_drawn（docs/assembly-format.md）。
 // 说的时候有哪些件由检查程序照包里的记（wholes.py 的 say）；件变了就不算说过，以前说的拿来当底稿，要人再点一下。
 import { keep, keepAll, keptNow, useKept } from '../ui/useKept';
-import type { About } from './whole';
+import type { About, Pack } from './whole';
 
 export type Kind = 'wire' | 'tie' | 'soft' | 'glue' | 'spring' | 'other';
 export const KIND: Record<Kind, { name: string; of: string; hint?: string }> = {
-  wire: { name: '线', of: '的线' }, tie: { name: '扎带', of: '上的扎带' }, soft: { name: '软的', of: '上软的件', hint: '密封圈、泡棉、垫子' },
+  wire: { name: '线', of: '的线', hint: '包里已经写了怎么走的线，不用再列' }, tie: { name: '扎带', of: '上的扎带' }, soft: { name: '软的', of: '上软的件', hint: '密封圈、泡棉、垫子' },
   glue: { name: '胶', of: '上的胶', hint: '拿来固定件的不算，那写在「靠什么固定」里' }, spring: { name: '弹簧', of: '上的弹簧' }, other: { name: '别的', of: '' },
 };
 export interface Item { kind: Kind; label: string; at: string[]; note?: string }
@@ -27,9 +27,9 @@ export function nameOf(now: Now, parts: Parts, items: Item[]): string {
   const n = items.filter((i) => i.label === name || i.label.startsWith(`${name}（第 `)).length;
   return name && n ? `${name}（第 ${n + 1} 个）` : name;
 }
-/** 还差什么 */
 /** 件名是数字、字母收尾的，后面空一格 */
 const spaced = (a: string, b: string) => `${a}${/[\x21-\x7e]$/.test(a) ? ' ' : ''}${b}`;
+/** 还差什么 */
 export const lackOf = (now: Now) => (!now.kind ? '先选是什么' : now.kind === 'other' && !now.note.trim() ? '写一下是什么' : !now.at.length ? '点它挨着的件' : null);
 export const itemOf = (now: Now, parts: Parts, items: Item[]): Item => ({ kind: now.kind!, label: nameOf(now, parts, items), at: now.at, ...(now.note.trim() && now.kind === 'other' && { note: now.note.trim() }) });
 export const toggle = (now: Now, id: string): Now => ({ ...now, at: now.at.includes(id) ? now.at.filter((x) => x !== id) : [...now.at, id] });
@@ -83,11 +83,12 @@ export function remember(pack: string, parts: Parts, items: Item[]) {
   }
 }
 
-/** 正在点「挨着的件」：3D 里点哪个件都是说这个，别的事先不做。不在装配包里的件点了不算 */
+/** 正在点「挨着的件」：3D 里点哪个件都是说这个，别的事先不做。不在装配包里的件点了不算。包清掉了、换了，就不是在点了 */
 export function usePointing(): { at: string[]; onPick: (part: string | null) => void } | null {
   const [draft] = useKept<Draft | null>(DRAFT, null);
+  const [pack] = useKept<Pack | null>('whole', null);
   const parts = keptNow<Parts>(`${DRAFT}-parts`);
-  if (!draft?.now?.kind || !parts) return null;
+  if (!draft?.now?.kind || !parts || draft.key !== pack?.key) return null;
   return {
     at: draft.now.at,
     onPick: (part) => {

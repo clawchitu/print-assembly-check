@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { usable } from '../src/assemble/valid';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -26,7 +26,8 @@ vi.mock('../src/three/loader', async (orig) => {
   return { ...real, loadPart: async (url: string, get?: (u: string) => Promise<ArrayBuffer>) => real.parsePart(get ? await get(url) : new Uint8Array(fs.readFileSync(path.join(import.meta.dirname, '../public', url))).buffer) };
 });
 import { App } from '../src/App';
-import { forgetSaved } from '../src/assemble/saved';
+import { clearBench, forgetSaved } from '../src/assemble/saved';
+import { usePointing } from '../src/assemble/notDrawn';
 import { takeKey } from '../src/assemble/service';
 import { unzip } from '../src/assemble/unzip';
 import { forget, keepAll, keptNow } from '../src/ui/useKept';
@@ -677,6 +678,21 @@ describe('打开装配包', () => {
         press('就这些');
         await until(() => expect(whole()).toContain('没画进来的东西　2 样'));
         expect(said(2).items).toEqual([{ kind: 'wire', label: 'arm 件的线', at: ['arm'] }, { kind: 'other', label: '磁铁', at: ['foot'], note: '磁铁' }]);
+      }, 20000);
+      it('点到一半，包清掉或换了：3D 不再停在「点挨着的件」', async () => {
+        await openPack();
+        await until(() => expect(whole()).toContain('没说'));
+        press('有，列出来');
+        press('线');
+        const { result } = renderHook(usePointing);
+        expect(result.current).not.toBeNull();
+        const pack = keptNow<object>('whole');
+        act(() => keepAll({ whole: { ...pack, key: 'x' } }));
+        expect(result.current).toBeNull();
+        act(() => keepAll({ whole: pack }));
+        expect(result.current).not.toBeNull();
+        act(() => clearBench());
+        expect([result.current, keptNow('not-drawn')]).toEqual([null, null]);
       }, 20000);
       it('以前查过的，答了自动接着算；引擎点名没说线在哪的，写出来', async () => {
         const got = read('report.json');

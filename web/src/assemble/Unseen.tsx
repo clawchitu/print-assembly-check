@@ -24,14 +24,14 @@ export function NotDrawn({ about, pack, cables, onSaid }: { about: About; pack: 
   const [draft, setDraft] = useKept<Draft | null>(DRAFT, null);
   const [busy, setBusy] = useState(false);
   const [bad, setBad] = useState('');
-  if (!about.not_drawn) return null;
+  if (!about.not_drawn) return <p className="nd small muted">没画进来的东西：这个包是旧格式（pac.assembly/1），没有地方写，整套不会算通过。</p>;
   const state = stateOf(about, beforeOf(pack.name));
   const names = (i: Item) => i.at.map((id) => parts[id]?.label ?? id).join('、');
   const edit = (items: Item[], now: Now | null) => { letPoint(parts); setBad(''); setDraft({ key: about.key, items, now }); };
   const had = state.at === 'none' ? [] : state.items;
-  /** 动起来里填过的，还没列的，一起带上 */
+  /** 动起来里填过的，第一次列的时候带上。列过又去掉了的，不再塞回来 */
   const list = () => {
-    const more = ownWires(parts).filter((w) => !had.some((i) => i.kind === 'wire' && i.label === w.label));
+    const more = (state.at === 'none' || cables.length ? ownWires(parts) : []).filter((w) => !had.some((i) => i.kind === 'wire' && i.label === w.label));
     const items = [...had, ...more];
     edit(items, items.length && !cables.length ? null : NEW);
   };

@@ -140,6 +140,8 @@ class Wholes:
         with that in it, beside the one without. It counts for the parts of this package, so they are written down here and not by the page."""
         if (said := self._said(key)) is None:
             return None
+        if said.get("schema") == "pac.assembly/1":
+            raise not_drawn.NotDrawnError("pac.assembly/1 里没有 not_drawn 这一栏")
         parts = {n: p["sha256"] for n, p in said["parts"].items()}
         said["not_drawn"] = {"by": "person", "parts": parts, "items": items}
         not_drawn.read(said["not_drawn"], parts)

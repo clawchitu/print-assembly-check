@@ -84,11 +84,18 @@ it('念出来：旧的一句话、带备注的、不认识的', () => {
 });
 
 it('报告没有「没画进来的东西」这一栏，写明没人说过；说过就不写', () => {
-  const text = (said?: object) => {
+  const text = (said?: object, why: string[] = []) => {
     cleanup();
     const b = sampleBundle('原样');
+    b.report.verdict = { ...b.report.verdict, why_not_pass: why };
     return render(<WholeVerdict model={buildModel({ ...b, assembly: { ...b.assembly, ...(said && { not_drawn: said }) } as typeof b.assembly })} />).container.textContent;
   };
   expect(text()).toContain('没画进来的东西没人说过');
-  expect(text({ by: 'person', items: [] })).not.toContain('没画进来的东西没人说过');
+  expect(text({ by: 'person', items: [] })).not.toContain('没画进来的东西');
+  // 说过，可是引擎说不算数的，照样写出来。引擎的原话在 src/pac/not_drawn.py
+  const engine = fs.readFileSync(path.join(import.meta.dirname, '../../src/pac/not_drawn.py'), 'utf8');
+  const [before, ai] = ['SAID_BEFORE', 'NOT_CONFIRMED'].map((k) => new RegExp(`^${k} = "(.*)"$`, 'm').exec(engine)![1]);
+  expect(text({ by: 'person', items: [] }, ['有 1 条未查', `${before}，后来件变了（换了手掌），要再看一遍、重新说`])).toContain('说过以后件变了，要重新说');
+  expect(text({ by: 'ai', items: [] }, [ai])).toContain('AI 填了「没有」，没人看过');
+  expect(text({ by: 'person', items: [] }, ['读不到 手掌的文件，不知道换没换过，「有没有没画进来的东西」先不能算数；把文件找回来再查'])).toContain('有零件文件读不到');
 });

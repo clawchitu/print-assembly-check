@@ -5,6 +5,7 @@ import { type Kept, VIEW_KEY, keepAll, keptNow, onKept } from '../ui/useKept';
 import type { Extra } from './ask';
 import type { Features } from './features';
 import { LIBRARY, loadLibrary } from './library';
+import { DRAFT } from './notDrawn';
 import type { Book } from './package';
 import type { Pose } from './pose';
 import { ServiceError, bundle, keyNow, readLibrary, readPart } from './service';
@@ -101,7 +102,7 @@ export function forgetSaved() {
 export function clearBench() {
   forgetSaved();
   stopComing();
-  keepAll({ parts: [], coming: [], swap: null, table: undefined, own: undefined, whole: undefined, [VIEW_KEY]: undefined });
+  keepAll({ parts: [], coming: [], swap: null, table: undefined, own: undefined, whole: undefined, [DRAFT]: undefined, [VIEW_KEY]: undefined });
 }
 
 /** 检查程序那边没有了的零件，按人看见的名字 */

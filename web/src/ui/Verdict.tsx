@@ -1,6 +1,6 @@
 import { gistOf, othersText } from '../model/gist';
 import { ITEM_LABEL, type Mark, type Model, MARK_LABEL, issuesOf, severity, uncheckedSteps } from '../model/model';
-import { agreedShort, agreedText, changeText } from '../model/requirements';
+import { agreedShort, agreedText, changeText, unseenText } from '../model/requirements';
 import { KIND_LABEL, KIND_MARK, countKinds, overviewOf } from '../model/overview';
 import { type Tally, topLine } from '../model/verdict';
 import { StatusMark } from './StatusMark';
@@ -74,7 +74,7 @@ export function WholeVerdict({ model, size = 20 }: { model: Model; size?: number
     <div className="verdict">
       <Fixing text={model.fixing} size={size} />
       <Whole model={model} size={size} />
-      {!model.bundle.assembly.not_drawn && <p className="verdict-rest"><StatusMark mark="unchecked" size={size} />没画进来的东西没人说过</p>}
+      {unseenText(model) && <p className="verdict-rest"><StatusMark mark="unchecked" size={size} />{unseenText(model)}</p>}
       <Caveats model={model} />
     </div>
   );
