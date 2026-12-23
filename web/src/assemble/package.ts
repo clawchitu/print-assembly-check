@@ -66,6 +66,9 @@ export async function findPackage(files: File[]): Promise<Found | null> {
   }
   if (packs.length > 1) throw new PackError(`里面有 ${packs.length} 个装配包，一次放一个`);
   if (!isObject(packs[0].parts) || !Object.keys(packs[0].parts).length) throw new PackError('assembly.json 里没有写零件');
+  // 写错了当成硬的，会误报「掉不出来」：不收
+  const vague = Object.entries(packs[0].parts).find(([, p]) => isObject(p) && !['undefined', 'boolean'].includes(typeof p.soft));
+  if (vague) throw new PackError(`assembly.json 里 ${vague[0]} 的 soft 要写 true 或 false`);
   // 动作也先看过再上台：名字没写的补上，写错的说是哪一行
   let motion: Motion | null = null;
   const odd: Found['odd'] = [];
@@ -143,7 +146,7 @@ export async function leftOut(files: File[], used: File[], said: { file: string;
 export function benchOf(pack: Pack, motion: Motion | null, read: { id: string; features: Features; mesh: string }[], count: number): Kept {
   const parts = read.map(({ id, features, mesh }): BenchPart => {
     const { label, kind, model, spec, mass_g, density_gcm3, soft } = pack.parts[id];
-    const extra = Object.fromEntries(Object.entries({ model, spec, mass_g, density_gcm3, soft: soft === true }).filter(([, v]) => v !== undefined));
+    const extra = Object.fromEntries(Object.entries({ model, spec, mass_g, density_gcm3, soft: soft ?? false }).filter(([, v]) => v !== undefined));
     return { id, name: label || id, kind: kind ?? 'printed', features, mesh, extra };
   });
   const on = (id: string) => read.some((r) => r.id === id);

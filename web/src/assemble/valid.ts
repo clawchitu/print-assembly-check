@@ -68,6 +68,8 @@ export function usable(x: unknown): x is Saved {
   if (!has({ schema: one('pac.bench/1'), count: (n) => Number.isSafeInteger(n), parts: list(has({ id: text, name: text, kind: text, sha256: text, library: maybe(text), extra: maybe(has({ soft: maybe(flag) })), soft: maybe(flag) }), 1), pieces: list(isObject), steps: list(isObject) })(x)) return false;
   const s = x as unknown as Saved;
   const [ids, on] = [new Set(s.parts.map((p) => p.id)), new Set(s.pieces.map((p) => p.id))];
+  // 软不软只能有一处说：两处都写，不知道听谁的，听错了会误报「掉不出来」
+  if (s.parts.some((p) => p.soft !== undefined && (p.library !== undefined || p.extra?.soft !== undefined))) return false;
   return ids.size === s.parts.length && on.size === s.pieces.length
     && list(has({ id: (id) => ids.has(id as string), pose: list(num, 12, 12) }))(s.pieces)
     && list(step((id) => on.has(id as string)))(s.steps)

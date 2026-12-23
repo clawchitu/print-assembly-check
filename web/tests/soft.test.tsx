@@ -5,9 +5,10 @@ import { afterEach, expect, it } from 'vitest';
 import sample from '../public/parts/walle_step14.json';
 import { carry } from '../src/assemble/ask';
 import type { Features } from '../src/assemble/features';
-import { benchOf } from '../src/assemble/package';
+import { benchOf, findPackage } from '../src/assemble/package';
 import { LIKELY, SoftAsk, SoftMark } from '../src/assemble/Soft';
 import type { BenchPart, Parts } from '../src/assemble/useParts';
+import { usable } from '../src/assemble/valid';
 
 afterEach(cleanup);
 const features = sample.parts[0].features as unknown as Features;
@@ -34,4 +35,13 @@ it('库里的、样例的不给点', () => {
 });
 it.each([['TPU 指尖', true], ['左硅胶垫', true], ['密封垫圈', true], ['tpu_pad', true], ['M3 垫片', false], ['弹簧垫圈', false], ['垫块', false], ['手掌', false]])('%s：问不问 %s', (name, asks) => {
   expect(LIKELY.test(name)).toBe(asks);
+});
+it.each(['true', 1, null])('装配包里 soft 写成 %j：不收，不当成硬的', async (soft) => {
+  const text = JSON.stringify({ schema: 'pac.assembly/2', name: '臂', parts: { pad: { file: 'a.step', sha256: 'a', soft } }, steps: [] });
+  await expect(findPackage([new File([text], 'assembly.json')])).rejects.toThrow('assembly.json 里 pad 的 soft 要写 true 或 false');
+});
+it('存下来的台面：软不软写了两处、写坏的不收', () => {
+  const saved = (more: object) => ({ schema: 'pac.bench/1', count: 1, parts: [{ id: 'a', name: '垫子', kind: 'printed', sha256: 'a', ...more }], pieces: [], steps: [], own: null });
+  for (const good of [{}, { soft: true }, { soft: false }, { extra: { soft: true } }]) expect(usable(saved(good))).toBe(true);
+  for (const bad of [{ extra: { soft: false }, soft: true }, { soft: 'true' }, { extra: { soft: 1 } }, { library: 'x', soft: true }]) expect(usable(saved(bad))).toBe(false);
 });
