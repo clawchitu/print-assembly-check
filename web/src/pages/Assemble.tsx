@@ -45,8 +45,9 @@ import { LibraryPanel } from '../assemble/LibraryPanel';
 import './assemble.css';
 
 const INSETS = { top: 40, right: 420, bottom: 110, left: 280 };
-/** 标准件开着，左边多盖住一条 */
+/** 小窗口，右边那张卡窄一些 */
 const TIGHT = { ...INSETS, right: 340 };
+/** 标准件开着，左边多盖住一条 */
 const SHELVED = { ...INSETS, left: 612 };
 const FINISH: Record<string, Finish> = { printed: 'printed', bought: 'bought', standard: 'steel' };
 const HOME: [number, number, number] = [0, 0, 0];

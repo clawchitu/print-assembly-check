@@ -103,6 +103,9 @@
   text-align: center;
   text-shadow: 0 0 3px var(--surface), 0 0 3px var(--surface);
 }
+.as-over:has(.as-doubt) {
+  z-index: 3;      /* 说明弹出来时整层提到卡片上面：里面有按钮，要点得到 */
+}
 .as-doubt {
   z-index: 3;
   display: grid;
@@ -498,6 +501,14 @@
     top: var(--below, 116px);
     width: 296px;
     max-height: calc(100% - 102px - var(--below, 116px));
+  }
+  .as-confirm {
+    top: var(--below, 116px);
+    left: 276px;
+    right: 332px;
+  }
+  .as-confirm > div {
+    flex-wrap: wrap;
   }
   .as-guide {
     left: 276px;
