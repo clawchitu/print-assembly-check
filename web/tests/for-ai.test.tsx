@@ -8,7 +8,7 @@ import { afterEach, expect, it } from 'vitest';
 import { App } from '../src/App';
 import { TOOLS } from '../src/pages/ForAi';
 import line from '../src/pages/line.json';
-import { VERSION } from '../src/pages/Setup';
+import { VERSION } from '../src/about';
 
 afterEach(cleanup);
 

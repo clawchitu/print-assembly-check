@@ -1,7 +1,8 @@
 // 给我的 AI 用：把检查程序接到 Claude Code、Codex、Claude 桌面版（MCP）。命令只有 Mac 的，Windows 没试过，不给。
 import { useEffect, useState } from 'react';
 import { go, setupPath } from '../route';
-import { lineFor, Lines, Out, REPO } from './Setup';
+import { REPO } from '../about';
+import { lineFor, Lines, Out } from './Setup';
 import './setup.css';
 
 /** 和「怎么装」那一行里的一字不差：装的是同一份，AI 再开就不用重新下载 */

@@ -67,6 +67,7 @@ export const PLACES = [
   { name: '拼装 拿着件', path: '/assemble', wide: true, site: true, has: '.as-confirm', act: holding },
   { name: '拼装 标准件', cost: 3, path: '/assemble', has: '.as-library .chip', wide: true, site: true, act: (p) => p.click('标准件…') },
   { name: '动起来', path: '/move', site: true, has: '.mv-play' },
+  { name: '动起来 收起关节', path: '/move', site: true, wide: true, has: '.mv-play', act: async (p) => { await p.run(() => document.querySelector('[aria-label="收起关节"]')?.click()); await p.settle(); } },
   { name: '动起来 还没放零件', path: '/move', wide: true, own: true, has: 'input[type=file]' },
   // 要连着 pac serve（--url 后面带钥匙）
   { name: '自己的 拼装', has: '.as-parts li', path: '/assemble', wide: true, own: true, act: bench },

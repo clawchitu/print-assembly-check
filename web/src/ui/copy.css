@@ -1,6 +1,12 @@
 .copy-open {
   margin: 4px 0;
 }
+.copy-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 16px;
+}
 .copy-text {
   margin: 0;
   padding: 16px 20px;

@@ -1,0 +1,28 @@
+name: 反馈问题 / Feedback
+description: 用着不对劲，随手说一声 / something was off while using it
+body:
+  - type: markdown
+    attributes:
+      value: |
+        零件文件不会自动带上，要不要附由你决定。这里谁都看得见，不想公开的别贴。
+        Your part files are not attached; it is up to you to add them. Everything here is public.
+  - type: input
+    id: step
+    attributes:
+      label: 在做哪一步 / Which step
+      placeholder: 比如：装配第 3 步、动起来、安装
+    validations: {required: true}
+  - type: textarea
+    id: said
+    attributes:
+      label: 报告或页面怎么说 / What the report or page said
+  - type: textarea
+    id: real
+    attributes:
+      label: 实际怎样 / What really happened
+    validations: {required: true}
+  - type: input
+    id: version
+    attributes:
+      label: 版本 / Version
+      description: 网页上点过来的已经填好 / filled in when you come from the page

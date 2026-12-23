@@ -171,3 +171,19 @@ it('只有一段动作：写名字，不给下拉；有两段才能选，写明�
   fireEvent.click(screen.getByRole('menuitemradio', { name: '挥手' }));
   expect(screen.getByRole('button', { name: '动作 挥手' })).toBeTruthy();
 });
+it('小窗口能把关节那栏收起来，3D 往左占；展开又回来。大窗口没有这个钮', async () => {
+  const wide = window.matchMedia;
+  window.matchMedia = ((media: string) => ({ ...wide(media), matches: media.includes('max-width: 1000') })) as any;
+  await open();
+  const left = stage.insets.left;
+  press('收起关节');
+  expect(screen.queryByRole('slider', { name: '肘' })).toBeNull();
+  expect(stage.insets.left).toBeLessThan(left);
+  press('展开关节');
+  expect(screen.getByRole('slider', { name: '肘' })).toBeTruthy();
+  expect(stage.insets.left).toBe(left);
+  cleanup();
+  window.matchMedia = wide;
+  await open();
+  expect(screen.queryByRole('button', { name: '收起关节' })).toBeNull();
+});

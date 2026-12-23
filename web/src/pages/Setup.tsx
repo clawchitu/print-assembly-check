@@ -1,12 +1,11 @@
 // 拼自己的零件要在自己电脑上装检查程序：怎么装、装了能做什么。网站上不收零件。
 import { type ReactNode, useEffect, useState } from 'react';
+import { REPO, VERSION } from '../about';
 import { aiPath, assemblePath, go, homePath } from '../route';
+import { Feedback } from '../ui/Feedback';
 import line from './line.json';
 import './setup.css';
 
-export const REPO = 'https://github.com/clawchitu/print-assembly-check';
-/** 和 pyproject.toml 里的版本一样 */
-export const VERSION = '0.1.2';
 /** 和 GitHub 上那一版是同一个文件；放上去就不再改 */
 const WHEEL = `https://assembly.haoqianglyu.com/get/print_assembly_check-${VERSION}-py3-none-any.whl`;
 /**
@@ -53,6 +52,7 @@ export function Setup() {
       <p className="small muted">在国内，第一次下载可能很慢。停住了就按 Ctrl+C，换个网络再贴一次，下完的那些不用重下。</p>
       <p className="small muted">给 uv 配过国内镜像（阿里云、腾讯云、华为云）而装不上：删掉命令里的 <code>--exclude-newer</code> 和它后面的日期，再贴。</p>
       <p>没打开？把终端里最后几行复制给你的 AI。</p>
+      <p>哪里不对，<Feedback />：去 GitHub 上写，要有账号。零件文件不会自动带上，要不要附由你决定。</p>
 
       <h2>3. 用完</h2>
       <p>在终端里按 Ctrl+C{os === 'mac' && '（是 Control，不是 ⌘）'}，或者直接关掉终端。下次还是贴这一行。</p>
