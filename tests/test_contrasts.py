@@ -40,7 +40,10 @@ def test_guard_slip_removes_double_tight_only(results):
     assert base["14c.press"] == FAIL and r["14c.press"] == PASS
     layers = {L["hole"]: L["fit"] for L in results("guard_slip")["14c.fits"].details["layers"]}
     assert layers == {"palm.A_l.guard": "slip", "link_a_l.A": "slip", "palm.A_l.deck": "tight"}
-    assert {k: v for k, v in r.items() if k != "14c.press"} == {k: v for k, v in base.items() if k != "14c.press"}
+    # with the pin loose in the guard there is nothing over the link that is one with the pin
+    assert base["14a.held"] == PASS and r["14a.held"] == UNCHECKED
+    other = {"14c.press", "14a.held"}
+    assert {k: v for k, v in r.items() if k not in other} == {k: v for k, v in base.items() if k not in other}
 
 
 def test_locating_boss_lowers_find_hole_risk_and_keeps_double_tight(results):

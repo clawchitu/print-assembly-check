@@ -825,6 +825,18 @@ def _cut_checked(ring: bd.Shape, tool: bd.Solid, slack: float) -> bd.Shape | Non
     return bd.Compound(left) if left else None
 
 
+def left_over(shape: bd.Shape, bodies: list[Body]) -> float:
+    """mm³: how much of a simple shape lies in none of these."""
+    left: bd.Shape | None = shape
+    box = body(shape).box
+    for s, at in (x for b in bodies for x in b.solids):
+        if _overlap(at, box):
+            left = _cut_checked(left, bd.Solid(s), VOLUME_EPS)
+            if left is None:
+                return 0.0
+    return sum(abs(s.volume) for s in _solids(left))
+
+
 def cut_below(shape: bd.Shape, z: float) -> bd.Compound:
     """What of a shape is above a height."""
     b = shape.bounding_box()

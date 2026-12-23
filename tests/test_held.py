@@ -91,6 +91,11 @@ def hung(it):
     return it.status == UNCHECKED and "能不能掉出来还没法证明，请人看一眼" in it.summary
 
 
+def stays_on(it):
+    """It cannot come off its screw or pin; how far it moves is left open."""
+    return it.status == PASS and "掉不出来" in it.summary and "晃多少没查" in it.summary
+
+
 def out(it, way="+Z"):
     return it.status == FAIL and it.failure == "falls_out" and f"往 {way} " in it.summary
 
@@ -120,8 +125,7 @@ TWO_HOLES = [at("c1", "cover", [-10, 0], 13, 10, 3.4, "loose"), at("b1", "base",
 
 def test_a_magnet_under_a_screwed_cover(tmp_path):
     r = bolted(tmp_path / "p", {"base": POCKET, "magnet": MAGNET, "cover": COVER}, TWO, TWO_HOLES)
-    assert hung(r["cover"]) and r["magnet"].status == UNCHECKED and "只被没证明固定的 cover 挡着" in r["magnet"].summary
-    assert r["magnet"].details["waits_on"] == "1c.held"
+    assert stays_on(r["cover"]) and r["magnet"].status == UNCHECKED and "cover 靠螺丝或销固定，孔里有间隙" in r["magnet"].summary
     assert out(put(tmp_path / "bare", {"base": POCKET, "magnet": MAGNET})["magnet"])
 
 
@@ -133,13 +137,13 @@ def test_a_magnet_in_a_cover_that_nothing_holds_comes_off_with_it(tmp_path):
     assert out(r["cover"]) and out(r["magnet"]) and "整组" in r["magnet"].summary and "cover" in r["magnet"].summary
     screws = {n: (bolt(x, 0, 18, deep=15), [x, 0], [f"c{n[1]}", f"b{n[1]}"]) for n, x in (("s1", -10), ("s2", 10))}
     r = bolted(tmp_path / "held", parts, screws, [{**h, **({"from": [*h["from"][:2], 18]} if h["part"] == "cover" else {})} for h in TWO_HOLES])
-    assert hung(r["cover"]) and r["magnet"].status == UNCHECKED and "没证明固定的 cover" in r["magnet"].summary
+    assert stays_on(r["cover"]) and r["magnet"].status == UNCHECKED and "cover 靠螺丝或销固定" in r["magnet"].summary
 
 
-def test_a_plate_under_two_screws_is_left_for_a_person(tmp_path):
+def test_a_plate_under_two_screws_does_not_come_off(tmp_path):
     base = box(-15, 15, -8, 8, 0, 10) - cyl(1.25, -1, 11, -10) - cyl(1.25, -1, 11, 10)
     it = bolted(tmp_path / "p", {"base": base, "cover": COVER}, TWO, TWO_HOLES)["cover"]
-    assert hung(it) and it.summary.endswith("装好以后拽一拽、歪一歪 cover")
+    assert stays_on(it) and "只有一颗" not in it.summary
 
 
 @pytest.mark.parametrize("head", [True, False])
@@ -150,7 +154,7 @@ def test_a_link_on_a_pin(tmp_path, head):
     it = bolted(tmp_path / "p", {"base": base, "link": link}, {"pin": (pin, [0, 0], ["l", "b"])},
                 [at("l", "link", [0, 0], 13.2, 10.2, 3.2, "slip"), at("b", "base", [0, 0], 10, 0, 2.9, "tight")])["link"]
     if head:
-        assert hung(it)
+        assert stays_on(it)
     else:
         assert out(it)
 
@@ -192,7 +196,7 @@ def test_a_cover_that_can_turn_away_shuts_nothing_in(tmp_path):
     one = {"s1": TWO["s1"]}
     base, cover = POCKET + cyl(1.3, 0, 10, 10), COVER + cyl(1.8, 10, 13, 10)
     r = bolted(tmp_path / "p", {"base": base, "magnet": MAGNET, "cover": cover}, one, TWO_HOLES[:2])
-    assert hung(r["cover"]) and r["magnet"].status == UNCHECKED
+    assert stays_on(r["cover"]) and r["magnet"].status == UNCHECKED
 
 
 def test_two_loose_parts_do_not_keep_each_other(tmp_path):
@@ -238,9 +242,9 @@ def test_what_was_only_drawn_roughly_shuts_nothing_in(tmp_path):
 
 
 # --- one screw, and what may be wrong with it ------------------------------------------------------
-def test_what_a_screw_head_sits_on_is_left_for_a_person(tmp_path):
+def test_what_a_screw_head_sits_on_stays_on_the_screw(tmp_path):
     it = screwed(tmp_path / "p")["2.held"]
-    assert hung(it) and it.details["links"][0]["measurements"] and [k["shown"] for k in it.details["links"]] == [True, False]
+    assert stays_on(it) and it.details["links"][0]["measurements"] and [k["shown"] for k in it.details["links"]] == [True, True]
 
 
 def test_without_the_screw_the_cover_comes_off(tmp_path):
@@ -299,9 +303,10 @@ def lifted(part):
     return change
 
 
-def test_the_link_of_step_14_is_left_for_a_person(tmp_path):
-    assert broken(tmp_path / "whole", "walle_step14", lambda d, root: None, "14")["14a.held"].summary == (
-        "未查：左内连杆 套在 左 A 销 Φ2×12 上，能不能掉出来还没法证明，请人看一眼：装好以后拽一拽、歪一歪 左内连杆")
+def test_the_link_of_step_14_does_not_come_off_its_pin(tmp_path):
+    it = broken(tmp_path / "whole", "walle_step14", lambda d, root: None, "14")["14a.held"]
+    assert stays_on(it) and "套在 左 A 销 Φ2×12 上的一整圈" in it.summary
+    assert [d["part"] for d in it.details["links"][-1]["proof"]["discs"]] == ["palm"] * 2        # the hand reaches round it on both sides
 
     def unpinned(data, root):
         data["steps"] = [s for s in data["steps"] if s["id"] != "14c"]
@@ -407,7 +412,7 @@ def test_what_a_screwed_cover_presses_on_is_not_said_to_fall_out(tmp_path, betwe
         screws[f"s{i}"] = (bolt(x, 0, 19, deep=16), [x, 0], [f"c{i}", f"b{i}"])
         holes += [at(f"c{i}", "cover", [x, 0], 19, 16, 3.4, "loose"), at(f"b{i}", "base", [x, 0], 10, 0, 2.5, "self_tap")]
     r = bolted(tmp_path / "p", {"base": base, **between, "cover": cover}, screws, holes)
-    assert hung(r["cover"]) and all(r[n].status == UNCHECKED and "这个力没查" in r[n].summary for n in between)
+    assert stays_on(r["cover"]) and all(r[n].status == UNCHECKED and "这个力没查" in r[n].summary for n in between)
 
 
 def test_a_long_pin_swings_further_than_the_arm_it_sits_in(tmp_path):
@@ -579,11 +584,10 @@ def test_a_hole_whose_wall_is_whole_only_at_one_height(tmp_path, washer):
 
 
 @pytest.mark.parametrize("kind", ["one", "two", "three", "two heights", "pins"])
-def test_what_hangs_on_a_screw_is_not_shown_to_stay_and_is_no_wall(tmp_path, kind):
-    """The guard. Two proofs were tried and dropped, both after review upon review found a shape that came out and had passed:
-    that a part cannot come off a screw that stops it at both ends, and a bound on how far it moves under its screws.
-    Even in these plain cases neither may come back in through a pass. Bring them back only with a proof for every shape,
-    and change this test then."""
+def test_what_hangs_on_a_screw_stays_on_it_and_is_no_wall(tmp_path, kind):
+    """The guard. That a part cannot come off is shown by a ring between two discs (`dumbbell`), without any play in it. How far it moves
+    under its screws is not known: a bound on that was tried and dropped, for review upon review found a shape that moved further.
+    So nothing may pass because such a part is in its way. Bring that back only with a proof for every shape, and change this test then."""
     spots = {"one": [(-10, 0)], "three": [(-10, -5), (10, 0), (-10, 5)]}.get(kind, [(-10, 0), (10, 0)])
     base, cover, screws, holes = box(-15, 15, -8, 8, 0, 10) - cyl(3.1, 6, 11), box(-15, 15, -8, 8, 10, 13), {}, []
     if kind == "two heights":
@@ -595,12 +599,12 @@ def test_what_hangs_on_a_screw_is_not_shown_to_stay_and_is_no_wall(tmp_path, kin
         screws[f"s{j}"] = (bolt(x, y, top, deep=top - 1), [x, y], [f"c{j}", f"b{j}"])
         holes += [at(f"c{j}", "cover", [x, y], top, 10, 3.2, "slip"), at(f"b{j}", "base", [x, y], 10, 0, d, fit)]
     r = bolted(tmp_path / "p", {"base": base, "magnet": MAGNET, "cover": cover}, screws, holes)
-    assert hung(r["cover"]) and r["magnet"].status == UNCHECKED
+    assert stays_on(r["cover"]) and r["magnet"].status == UNCHECKED
     pkg = load(tmp_path / "p")
     hold = Holding(pkg, run_checks(pkg))
-    assert hold.rigid() == hold.held == {"base", *screws}
-    assert all(k.why for k in hold.links if k.kind == "ring") and sum(k.kind == "ring" for k in hold.links) == len(spots)
-    assert [f.name for f in dataclasses.fields(Link)] == ["a", "b", "step", "kind", "how", "why", "unsure", "seen", "limits"]         # no room for a play
+    assert hold.rigid() == {"base", *screws} and hold.held == {"base", "cover", *screws}
+    assert not any(k.why for k in hold.links if k.kind == "ring") and sum(k.kind == "ring" for k in hold.links) == len(spots)
+    assert [f.name for f in dataclasses.fields(Link)] == ["a", "b", "step", "kind", "how", "why", "unsure", "seen", "limits", "proof"]         # no room for a play
 
 
 def test_walls_are_only_what_is_one_with_the_base(tmp_path, monkeypatch):
@@ -610,7 +614,7 @@ def test_walls_are_only_what_is_one_with_the_base(tmp_path, monkeypatch):
     # shut in by the base alone, so that the proof is tried, with a screwed cover right beside it
     box_ = box(-15, 15, -8, 8, 0, 10) - cyl(3.1, 3, 9.6) - cyl(1.25, -1, 11, -10) - cyl(1.25, -1, 11, 10)
     r = bolted(tmp_path / "p", {"base": box_, "magnet": cyl(3, 3.1, 9.5), "cover": COVER}, TWO, TWO_HOLES)
-    assert r["magnet"].status == PASS and hung(r["cover"])
+    assert r["magnet"].status == PASS and stays_on(r["cover"])
     assert given and all(abs(x.volume - COVER.volume) > 1 for shapes in given for x in shapes)
 
 

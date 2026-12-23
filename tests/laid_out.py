@@ -120,6 +120,13 @@ def shape_of(report: dict, action: str) -> dict:
                          str(numbers(i["measurements"])), str(numbers(i["limits"])), sorted(s["key"] for s in i["suggestions"])) for i in report["items"] if i["step"].replace("#", ".") == action}
 
 
+def held_later(whole: dict, one: dict) -> tuple[dict, dict]:
+    """Of an action that was looked at alone: what keeps the part is put in by a later one, so it may be left open there, and nothing else."""
+    if whole.get("held", [None])[0] == "pass" and one.get("held", [None])[0] == "unchecked":
+        whole, one = ({k: v for k, v in x.items() if k != "held"} for x in (whole, one))
+    return whole, one
+
+
 def compare(package: Path, only: list[str]) -> int:
     whole = load(package)
     print("written ...", flush=True)
@@ -152,6 +159,7 @@ def compare(package: Path, only: list[str]) -> int:
             worst = max(worst, time.monotonic() - t)
             a, b = shape_of(said, id_), shape_of(got, id_)
             a = {k: v for k, v in a.items() if not k.startswith(("mesh", "float", "stackup"))}
+            a, b = held_later(a, b)
             items += len(a)
             for k in a.keys() | b.keys():
                 if a.get(k) != b.get(k):
