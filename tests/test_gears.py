@@ -723,7 +723,7 @@ def test_nobody_can_say_how_deep_very_short_teeth_have_to_reach(tmp_path):
 def test_teeth_that_are_said_too_short_are_asked_for_as_much_as_they_are_drawn(tmp_path, module, real, said, apart, want):
     """What is said may be .05 mm off the model, and with small teeth that is a lot."""
     i = involutes(tmp_path, apart, 0.1, bore=2.06, teeth=40, tip=20 + real, base=18.75, module=module, change=lambda d, _: d["gears"][0].update(addendum_coef=said))
-    assert i.status == want, i.summary
+    assert i.status == want and ("按模型上量到的齿高算" in i.summary) == (want == FAIL), i.summary
 
 
 def involutes(root, apart, thinner, bore=2.1, teeth=12, tip=7.0, base=4.75, change=lambda d, put_: None, cut=None, module=1.0):
