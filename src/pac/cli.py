@@ -99,6 +99,9 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as exc:           # PackageError and OutputError are ValueErrors
         print(f"输入有问题：{exc}", file=sys.stderr)
         return 3
+    except KeyboardInterrupt:
+        print("停了。", file=sys.stderr)
+        return 130
     except Exception:  # noqa: BLE001 - Python would exit with 1, which has a meaning here
         traceback.print_exc()
         return 4

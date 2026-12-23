@@ -4,8 +4,8 @@
 
 ## 未发布 / Unreleased
 
-试用版 0.1.0 有安装包，格式和结论都还可能变。正式版本等整条手臂的考题通过后再发。
-0.1.0 is a preview with a wheel to try; formats and answers may still change. The first real release waits until the checks pass their exam on a whole robot arm.
+试用版 0.1.1 有安装包，格式和结论都还可能变。正式版本等整条手臂的考题通过后再发。
+0.1.1 is a preview with a wheel to try; formats and answers may still change. The first real release waits until the checks pass their exam on a whole robot arm.
 
 ### 有了 / Added
 
@@ -24,6 +24,7 @@
 - 齿轮咬得够不够深、沿轴能窜多少（`gears`），插头插不插得进（`connect`），估的尺寸走到范围两头会不会碰（`stackups`）。考题第 7、8、9 题查出来了，10 道题全部查得出。
 - 几个估的尺寸一起偏会不会碰（`stackup.together`）；单个尺寸多证一条：半路上不会比两头更近。
 - 头径、头高、杆径、杆长、柄径写了范围的，两头都查；工具可以写是不是套住头的套筒（`socket`），没写、杆又比头粗、头旁边放不下的报未查。顶销时手柄放不放得下、销出来以后的路也查。
+- 0.1.1：安装包放在自己的网站上，不用连 GitHub；第一次少下 90 MB（建模库带的一批材质图片用不到，换成去掉图片的一份）；启动时先核对自己的文件和那一份，不对就不启动；按 Ctrl+C 不再冒一串报错。
 - 安装包里自带网页和样例：有 uv 就能一行打开 `pac serve`，不用 Git 和 Node。CI 在 Windows 和 Mac 上真启动一遍、查一步。
 - 插头要从外面送得到口前面、线也出得去才算通过；从旁边送的，要写插头插进口里的那一截多长（`insert_length`），没写报未查。写了插头长边朝哪（`port.wide`）就按矩形算。
 - 齿轮默认至少咬 1.7 个模数（以前 2.0，标准齿轮的轴孔一有间隙就过不了）：1.7 是估的，没有实物数据，结果里写明。咬深、重合度都按轴孔晃到最不利算；`full_turn` 可以要求量整圈齿。默认界限变了，没写这条界限的 `/2` 装配包，旧基准要重新确认一次。

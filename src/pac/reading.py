@@ -9,6 +9,7 @@ import hashlib
 import json
 import math
 import multiprocessing as mp
+import signal
 import struct
 import sys
 import time
@@ -136,7 +137,6 @@ def _do(what: str, *args):
 
 def _serve(pipe, for_checks: bool = False) -> None:
     import os
-    import signal
     signal.signal(signal.SIGINT, signal.SIG_IGN)        # Ctrl-C is for the one who started us; it ends us too
     os.dup2(2, 1)                                       # the kernel prints what it thinks of a file
     try:
@@ -166,7 +166,13 @@ class Reader:
     def start(self) -> None:
         here, there = mp.get_context("spawn").Pipe()
         self.process = mp.get_context("spawn").Process(target=_serve, args=(there, self.for_checks), daemon=True)
-        self.process.start()
+        if hasattr(signal, "pthread_sigmask"):          # Ctrl-C before it gets to where _serve ignores it: it inherits this
+            before = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT})
+        try:
+            self.process.start()
+        finally:
+            if hasattr(signal, "pthread_sigmask"):
+                signal.pthread_sigmask(signal.SIG_SETMASK, before)
         there.close()                                   # so that its end of the pipe closes with it
         self.pipe = here
 

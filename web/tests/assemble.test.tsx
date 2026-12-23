@@ -834,7 +834,7 @@ it('网站上放自己的零件：不收，直说要装什么，不像坏了', a
   const { container } = render(<App />);
   // 一行全包；网址里的版本和安装包的一样
   const version = /^version = "(.+)"/m.exec(fs.readFileSync(path.join(import.meta.dirname, '../../pyproject.toml'), 'utf8'))![1];
-  const wheel = `/releases/download/v${version}/print_assembly_check-${version}-py3-none-any.whl pac serve`;
+  const wheel = `https://assembly.haoqianglyu.com/get/print_assembly_check-${version}-py3-none-any.whl pac serve`;
   expect(container.querySelector('pre')!.textContent).toContain(wheel);
   expect(container.querySelector('pre')!.textContent).toContain('command -v uvx');
   fireEvent.click(screen.getByRole('button', { name: 'Windows' }));

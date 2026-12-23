@@ -444,8 +444,9 @@ def run(folder: str | None = None, port: int | None = None, open_page: bool = Tr
         raise ValueError(f"{port} 这个端口用不了：{exc.strerror}") from exc
     how = "浏览器会自己打开，没打开就点这个地址" if open_page else "打开这个地址"
     print(f"检查程序开着。{how}：\n  {server.address}\n地址里有口令，别发给别人。\n零件存在 {where}\n停：按 Ctrl+C", flush=True)
-    signal.signal(signal.SIGTERM, signal.default_int_handler)      # ends like Ctrl-C, with its processes
     try:
+        for s in (signal.SIGINT, signal.SIGTERM):       # both end it in order, with its processes
+            signal.signal(s, signal.default_int_handler)
         if open_page:               # beside it: some browsers do not come back before they are closed
             import webbrowser
             threading.Thread(target=webbrowser.open, args=(server.address,), daemon=True).start()
@@ -453,6 +454,8 @@ def run(folder: str | None = None, port: int | None = None, open_page: bool = Tr
     except KeyboardInterrupt:
         print("停了。")
     finally:
+        for s in (signal.SIGINT, signal.SIGTERM):       # once is enough: a second one would only break off the tidying
+            signal.signal(s, signal.SIG_IGN)
         server.server_close()
         work.close()
     return 0
