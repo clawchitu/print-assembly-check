@@ -7,7 +7,7 @@ from pathlib import Path
 import build123d as bd
 from synth import box, cyl
 
-from pac.core import FAIL, PASS
+from pac.core import FAIL, PASS, UNCHECKED
 from pac.engine import run_checks
 from pac.package import load
 
@@ -25,4 +25,5 @@ def test_the_package_in_the_skill_works(tmp_path):
     (tmp_path / "assembly.json").write_text(json.dumps(data), encoding="utf-8")
     items = {i.id: i for i in run_checks(load(tmp_path))}
     assert not [i.summary for i in items.values() if i.status == FAIL]
-    assert all(items[f"3.{k}"].status == PASS for k in ("pin", "holes", "path", "fits", "head", "tool")) and items["2.path"].status == PASS
+    assert all(items[f"3.{k}"].status == PASS for k in ("pin", "holes", "path", "fits", "head")) and items["2.path"].status == PASS
+    assert items["3.tool"].status == UNCHECKED          # nobody has measured the screwdriver
