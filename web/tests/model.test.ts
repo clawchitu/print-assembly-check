@@ -59,7 +59,7 @@ describe('三态', () => {
 
 describe('结论', () => {
   it('公开样例的三句', () => {
-    expect(headline(sample('原样'), 14)).toBe('难装，装上后拆不出；左内连杆放入路线等 4 项没查');
+    expect(headline(sample('原样'), 14)).toBe('难装，装上后拆不出；左内连杆放入路线等 3 项没查');
     expect(headline(sample('试改 A'), 14)).toBe('装上后拆不出；左内连杆放入路线等 5 项没查');
     expect(headline(sample('试改 B'), 14)).toBe('左 A 销 Φ2×12 被线夹挡住，装不上；另有 6 项没查');
   });
@@ -81,7 +81,7 @@ describe('结论', () => {
   it('按类拆开的数，和其余步数', () => {
     const m = design('original');
     expect(tally(m, 14)).toEqual([
-      { mark: 'hard', n: 3 }, { mark: 'cannot_remove', n: 1 }, { mark: 'unchecked', n: 4 }, { mark: 'pass', n: 5 },
+      { mark: 'hard', n: 3 }, { mark: 'cannot_remove', n: 1 }, { mark: 'unchecked', n: 3 }, { mark: 'pass', n: 6 },
     ]);
     expect(uncheckedSteps(m)).toBe(27);
     expect(tallySteps(m).reduce((a, t) => a + t.n, 0)).toBe(28);

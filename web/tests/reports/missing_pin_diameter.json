@@ -1,9 +1,9 @@
 {
  "schema": "pac.report/2",
- "report_id": "r-053fd868270499c5",
+ "report_id": "r-699dfa9945af70bd",
  "versions": {
-  "engine": "0.1.0",
-  "rules": 1,
+  "engine": "0.1.3",
+  "rules": 8,
   "assembly_schema": "pac.assembly/2"
  },
  "fingerprints": {
@@ -13,7 +13,7 @@
   "baseline": null
  },
  "run": {
-  "checked_at": "2026-12-22T23:02:31+00:00",
+  "checked_at": "2026-12-23T14:09:06+00:00",
   "via": "python",
   "client": null,
   "by": null
@@ -413,6 +413,7 @@
   "checked_steps": 1,
   "unchecked_steps": 27,
   "text": "共 28 步，查了 1 步（第 14 步），其余 27 步未查，其中第 14 步只查了 14a、14c",
+  "fixing": null,
   "unchecked_kinds": [
    "视线",
    "打印后松紧"
@@ -1181,6 +1182,7 @@
    "其余 27 步未查",
    "第 14 步只查了一部分",
    "有 7 个件只写了装完的状态，怎么装上的没查",
+   "还没说有没有没画进来的东西（线、密封圈、弹簧、胶），写上「没有」（not_drawn 的 items 写 []）或列出来就行",
    "基准未确认"
   ],
   "first_line": "共 28 步，查了 1 步（第 14 步），其余 27 步未查，其中第 14 步只查了 14a、14c｜不通过 1（拆不出 1）｜未查 9（其中视线、打印后松紧 2）｜通过 3｜基准未确认，结果只供探索"

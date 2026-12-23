@@ -49,8 +49,8 @@ describe('公开样例', () => {
     expect(count(c)).toEqual([1, 0, 1, 1, 5, 5]);
     expect(pair(c, '14c.press')).toMatchObject({ group: 'changed', affected: true });
     expect(pair(c, '14c.press').note).toBe('不算解决：这条用到的要求也改了（「护板」孔：配合原来是紧配合，现在是滑配合），是修好了还是要求放松了，要人看一眼。');
-    expect(why(c)).toEqual(['1 条原来有问题，这次没查成，不算解决', '两版的要求有 1 处不一样，要人确认']);
-    expect(c.stop[1].changes).toEqual(['「护板」孔：配合原来是紧配合，现在是滑配合']);
+    expect(why(c)).toEqual(['1 条原来没问题，这次没查成', '1 条原来有问题，这次没查成，不算解决', '两版的要求有 1 处不一样，要人确认']);
+    expect(c.stop[2].changes).toEqual(['「护板」孔：配合原来是紧配合，现在是滑配合']);
   });
 });
 
@@ -59,7 +59,7 @@ describe('引擎的每种说法都写成人话', () => {
   it('同一版', () => expect(why(own('original', 'original'))).toEqual(['两份查的是同一版，没有改东西']));
   it('原来通过、原来不通过，这次没查成', () => {
     const c = own('original', 'missing_pin_diameter');
-    expect(why(c)).toEqual(['2 条原来没问题，这次没查成', '3 条原来有问题，这次没查成，不算解决', '两版的要求有 1 处不一样，要人确认']);
+    expect(why(c)).toEqual(['3 条原来没问题，这次没查成', '3 条原来有问题，这次没查成，不算解决', '两版的要求有 1 处不一样，要人确认']);
     expect(pair(c, '14c.pin').note).toMatch(/^原来没问题，这次没查成，不能当它还没问题。这一处的要求也改了：/);
     expect(pair(c, '14c.press').note).toMatch(/^原来有问题，这次没查成，不算解决。/);
   });
@@ -131,7 +131,7 @@ describe('对比页', () => {
   it('新冒出来的排前面，未查那组里不通过的一边露出类别，没有内部编号', () => {
     const { container } = render(<Compare compare={sampleCompare('原样', '试改 B')} left={A} right={B} issueId={null} />);
     const t = container.textContent!;
-    expect(t.indexOf('先别接着改，有 4 件事要人看')).toBeGreaterThan(-1);
+    expect(t.indexOf('先别接着改，有 5 件事要人看')).toBeGreaterThan(-1);
     expect(container.querySelector('.pairs')!.textContent!.indexOf('新冒出来 1')).toBe(0);
     expect(container.querySelector('[data-pair="14c.press"]')!.textContent).toContain('原样难装');
     expect(t).not.toMatch(INTERNAL);

@@ -40,17 +40,21 @@ import { loadPart } from '../src/three/loader';
 import { Viewer } from '../src/three/viewer';
 
 const wide = { v: true };
+/** 两颗螺丝在一个文件里，引擎说认不准，不自动吸。要拿它试拖着吸上的，当它认得准 */
+const sure = { v: false };
+const cleared = (text: string) => text.replaceAll(/"certain":false,"doubts":\[\{"code":"several_solids"[^\]]*\]/g, '"certain":true,"doubts":[]');
 beforeAll(() => {
   window.matchMedia = ((media: string) => ({ media, matches: media.includes('reduced-motion') || (media.includes('760') && media.includes('min') === wide.v), addEventListener() {}, removeEventListener() {} })) as any;
   Element.prototype.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1440, bottom: 900, width: 1440, height: 900 }) as DOMRect;
   globalThis.fetch = (async (url: string) => {
     const f = path.join(import.meta.dirname, '../public', url);
-    return fs.existsSync(f) ? new Response(fs.readFileSync(f), { headers: { 'content-type': 'application/json' } }) : new Response('', { status: 404 });
+    return fs.existsSync(f) ? new Response(sure.v && url.includes('/parts/') ? cleared(fs.readFileSync(f, 'utf8')) : fs.readFileSync(f), { headers: { 'content-type': 'application/json' } }) : new Response('', { status: 404 });
   }) as any;
 });
 beforeEach(() => {
   views = vi.spyOn(Viewer.prototype, 'setParts');
   wide.v = true;
+  sure.v = false;
   Object.assign(window, { innerWidth: 1440 });
   history.replaceState(null, '', '/assemble');
 });
@@ -400,6 +404,7 @@ it('挨得太近的刻度合成一个，字写在一起；比到底更深的不�
 });
 
 it('转把手转到对上第二处孔，松手：停下来，还能记', async () => {
+  sure.v = true;
   const set = vi.spyOn(Viewer.prototype, 'setParts');
   const c = await open();
   const v = (set.mock.instances as unknown as Viewer[]).find((q) => q.canvas === canvas())!;
@@ -481,6 +486,7 @@ const on = (el: Element, type: string, x: number, y: number, buttons: number) =>
   act(async () => void (el.isConnected ? el : canvas()).dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, buttons }), { pointerId: 1, pointerType: 'mouse' })));
 
 it('按住把手还没动就按 Esc：以后没按键的鼠标划过把手，件不动，记过的步不丢', async () => {
+  sure.v = true;
   const c = await open();
   const state = () => c.querySelector('.as-state')!.textContent;
   await screwIn();
@@ -511,6 +517,7 @@ it('按住把手还没动就按 Esc：以后没按键的鼠标划过把手，件
 }, 20000);
 
 it('转到一半画面丢了又回来：不停在半截', async () => {
+  sure.v = true;
   const c = await open();
   const v = await screwIn();
   const knob = c.querySelector('.as-knob')!;
@@ -525,6 +532,7 @@ it('转到一半画面丢了又回来：不停在半截', async () => {
 }, 20000);
 
 it('转到一半鼠标被别处抢走：回到按下以前，还能记', async () => {
+  sure.v = true;
   const c = await open();
   await screwIn();
   const was = side().textContent;
@@ -565,6 +573,12 @@ it('先贴面、再对孔：不列整根在孔外的', async () => {
   expect([...side().querySelectorAll('section h3')].map((h) => h.textContent).filter((t) => t!.startsWith('夹爪舵盘'))).toEqual([]);
 }, 20000);
 
+it('两颗螺丝在一个文件里：引擎说认不准，拖到孔上不自动吸', async () => {
+  await open();
+  await screwIn();
+  expect(document.querySelector('.as-knob.turn')).toBeNull();
+}, 20000);
+
 it('两颗连着的螺丝：第一颗还停在孔口，也能再对第二颗', async () => {
   await open();
   align('舵机耳朵 M2×8 自攻 ×2', 's2', '手掌 v3', 'h6');
@@ -575,6 +589,7 @@ it('两颗连着的螺丝：第一颗还停在孔口，也能再对第二颗', a
 }, 20000);
 
 it('刻度：转的时候收起来；另一根手指去拖这个件、都松开以后，刻度还在', async () => {
+  sure.v = true;
   const c = await open();
   await screwIn();
   const ticks = () => c.querySelectorAll('.as-tick').length;

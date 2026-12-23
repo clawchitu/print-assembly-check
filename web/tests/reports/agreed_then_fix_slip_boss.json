@@ -1,19 +1,19 @@
 {
  "schema": "pac.report/2",
- "report_id": "r-ca7f3caabe1d287f",
+ "report_id": "r-450310f882329836",
  "versions": {
-  "engine": "0.1.0",
-  "rules": 1,
+  "engine": "0.1.3",
+  "rules": 8,
   "assembly_schema": "pac.assembly/2"
  },
  "fingerprints": {
-  "assembly": "a39e5ca300c7358c85eeaa67ac45e2854d8b2182b3953b8c5152131dd5debbca",
-  "package": "e7017f7b740da2ccd9514801e29f79a02b453093b5243fbcb98cfc87fccd6b7b",
+  "assembly": "090795f7e3c01f95a8ecfdb8aeca848b12f4713337d4e577f8e46ae5f187ca4b",
+  "package": "61e97516fe1e8d64970bdbddebf547e12fa60bc910b91e5ebdf386e44ed1066e",
   "requirements": "9241870ea6bc5b20e59988bf1b9d7e4e48493d431c6b3d0718d859bbcdf704ee",
   "baseline": "20bb6b10905468e4ef3592e316477368aac18c67c71f05e9f65a561b75dc91f9"
  },
  "run": {
-  "checked_at": "2026-12-22T23:02:53+00:00",
+  "checked_at": "2026-12-23T14:09:28+00:00",
   "via": "python",
   "client": null,
   "by": null
@@ -38,8 +38,8 @@
    "file": "palm.step",
    "label": "手掌 v3",
    "kind": "printed",
-   "sha256_expected": "531db12e8f7ca52c3f83e66b095a69aa3e0b539c08002c57e16bd09e93e820f3",
-   "sha256": "531db12e8f7ca52c3f83e66b095a69aa3e0b539c08002c57e16bd09e93e820f3",
+   "sha256_expected": "746d08ac516d32a008835598f6a3cafff8a14880a42ca5f5d91ba86f3dff3382",
+   "sha256": "746d08ac516d32a008835598f6a3cafff8a14880a42ca5f5d91ba86f3dff3382",
    "usable": true,
    "problem": null
   },
@@ -101,8 +101,8 @@
    "file": "link_a_l.step",
    "label": "左内连杆",
    "kind": "printed",
-   "sha256_expected": "87565c35762b47c25ead2020025d776657b3b7e62574c4483ddc5224941eea5b",
-   "sha256": "87565c35762b47c25ead2020025d776657b3b7e62574c4483ddc5224941eea5b",
+   "sha256_expected": "623774bfa35efb076a367c196d902ec3cf99b512646d32e45e6b49197a28d6cb",
+   "sha256": "623774bfa35efb076a367c196d902ec3cf99b512646d32e45e6b49197a28d6cb",
    "usable": true,
    "problem": null
   },
@@ -413,7 +413,7 @@
   "status": "changed",
   "fingerprint": "20bb6b10905468e4ef3592e316477368aac18c67c71f05e9f65a561b75dc91f9",
   "accepted_by": "测试",
-  "accepted_at": "2026-12-22T23:02:42+00:00",
+  "accepted_at": "2026-12-23T14:09:16+00:00",
   "changes": [
    {
     "ref": "holes.palm.A_l.guard",
@@ -470,6 +470,7 @@
   "checked_steps": 1,
   "unchecked_steps": 27,
   "text": "共 28 步，查了 1 步（第 14 步），其余 27 步未查",
+  "fixing": null,
   "unchecked_kinds": [
    "视线",
    "打印后松紧"
@@ -1237,6 +1238,7 @@
    "有 5 条未查",
    "其余 27 步未查",
    "有 7 个件只写了装完的状态，怎么装上的没查",
+   "还没说有没有没画进来的东西（线、密封圈、弹簧、胶），写上「没有」（not_drawn 的 items 写 []）或列出来就行",
    "要求和确认过的基准有 1 处不同"
   ],
   "first_line": "共 28 步，查了 1 步（第 14 步），其余 27 步未查｜不通过 1（拆不出 1）｜未查 5（其中视线、打印后松紧 2）｜通过 7｜要求和确认过的基准有 1 处不同，结果只供探索，要人确认"

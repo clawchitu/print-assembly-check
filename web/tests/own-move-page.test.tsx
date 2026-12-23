@@ -1,4 +1,5 @@
 // 自己的零件动起来：放进来、点孔设关节、排动作、松手就查。引擎是假的，见 fake-service.ts。
+import samples from '../public/reports/samples.json';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -601,7 +602,7 @@ describe('打开装配包', () => {
     expect(document.querySelector('.as-coming')).toBeNull();
   });
   describe('包里写的步骤整套查一遍', () => {
-    const read = (f: string) => JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../public/reports/r-490264b60c37d234', f), 'utf8'));
+    const read = (f: string) => JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../public/reports', samples.find((s) => s.name === '整臂新版')!.id, f), 'utf8'));
     const whole = () => document.querySelector('.as-whole')?.textContent ?? '';
     const openPack = async (...more: File[]) => {
       render(<App />);

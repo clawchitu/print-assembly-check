@@ -1,19 +1,19 @@
 {
  "schema": "pac.report/2",
- "report_id": "r-1f859a5c57b16ebe",
+ "report_id": "r-73268e2c254363f3",
  "versions": {
-  "engine": "0.1.0",
-  "rules": 1,
+  "engine": "0.1.3",
+  "rules": 8,
   "assembly_schema": "pac.assembly/2"
  },
  "fingerprints": {
-  "assembly": "df5e0686bf6c06f92ad9e8bc7dbd97d096c6072c990a17ad5dbb0be5180f1de8",
-  "package": "0a8654561c26f48d48840bcaacf292cfe46fe078e49af57a65802d19b674b74c",
+  "assembly": "58c48715b97c2382d7fe8f39997209f4508e89d809632d8dcedf926dbf77b39d",
+  "package": "6e58b26496651f198c4584898344571b61d84b2122ad7a3974bf9a1565d3ab5b",
   "requirements": "8fcf27bd526f5cfb5d92bd527004b8e127165b6c01aac21a3c9779129ec4959f",
   "baseline": null
  },
  "run": {
-  "checked_at": "2026-12-22T23:02:33+00:00",
+  "checked_at": "2026-12-23T14:09:08+00:00",
   "via": "python",
   "client": null,
   "by": null
@@ -38,8 +38,8 @@
    "file": "palm.step",
    "label": "手掌 v3",
    "kind": "printed",
-   "sha256_expected": "43a7b63e41b024b85e140fc80515b295b791ade84025601b92d8b8d99e356e30",
-   "sha256": "43a7b63e41b024b85e140fc80515b295b791ade84025601b92d8b8d99e356e30",
+   "sha256_expected": "bf58cfd928671c45d8a73666e9f082450f28aee8bdb4faff139cf48e66480bb7",
+   "sha256": "bf58cfd928671c45d8a73666e9f082450f28aee8bdb4faff139cf48e66480bb7",
    "usable": true,
    "problem": null
   },
@@ -435,6 +435,7 @@
   "checked_steps": 1,
   "unchecked_steps": 27,
   "text": "共 28 步，查了 1 步（第 14 步），其余 27 步未查",
+  "fixing": null,
   "unchecked_kinds": [
    "视线",
    "打印后松紧"
@@ -1202,6 +1203,7 @@
    "有 8 条未查",
    "其余 27 步未查",
    "有 7 个件只写了装完的状态，怎么装上的没查",
+   "还没说有没有没画进来的东西（线、密封圈、弹簧、胶），写上「没有」（not_drawn 的 items 写 []）或列出来就行",
    "基准未确认"
   ],
   "first_line": "共 28 步，查了 1 步（第 14 步），其余 27 步未查｜不通过 3（装不上 1、资料对不上 1、难装 1）｜未查 8（其中视线、打印后松紧 2）｜通过 2｜基准未确认，结果只供探索"
