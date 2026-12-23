@@ -35,7 +35,7 @@ KINDS = {
 }
 
 
-SCREWS = "靠后面的螺丝或销固定的，这一栏不用写，引擎自己会找"
+SCREWS = "靠后面的螺丝或销固定的，这一栏不用写，引擎自己会找；要拿它挡住别的件，用 state 写明已经装好"
 
 
 class FixingError(ValueError):
