@@ -58,7 +58,7 @@ def _removal_item(pkg: Package, ctx: StepContext, step: Step, iid: str, title: s
     pb = ctx.pin_box
     r_tool = tool_d.hi / 2
     r_hand = max(r_tool + HAND_ROOM, handle.hi / 2 if handle else 0.0)
-    hole_parts = {h.part for h in ctx.through} | {u["part"] for u in ctx.undeclared if not u.get("maybe")}
+    hole_parts = {h.part for h in ctx.through} | {u["part"] for u, _ in ctx.unlisted if not u.get("maybe")}
     # the tool follows the pin through every bore, so it has to be thinner than the narrowest
     room = [(h.label, _hole_range(h, ctx.matches[h.id])) for h in ctx.through if ctx.matches[h.id].found and not ctx.matches[h.id].gap]
     if any(hi - tool_d.lo <= 0 for _, (_, hi) in room):

@@ -6,7 +6,7 @@ from typing import Any
 
 import build123d as bd
 
-from . import geom, motion, shallow
+from . import geom, motion, shallow, sleeves
 from .context import StepContext, _undeclared_text
 from .core import FAIL, FIX_DESCRIPTION, PASS, UNCHECKED, Item, _bad_parts, failed, guarded, unchecked
 from .evidence import Evidence, anchor, computed_limit, engine_limit, measured, of_faults
@@ -178,7 +178,9 @@ def _holes_item(pkg: Package, ctx: StepContext, hole_parts: list[str], iid: str,
     if ctx.undeclared:
         return Item(iid, sid, title, UNCHECKED, f"未查：销还穿过说明里没写的孔：{_undeclared_text(pkg, ctx)}。"
                     "写上它在那里多紧才算得全", {"holes": rows, "undeclared": ctx.undeclared, "fields": [f"steps.{sid}.through"]}, deps)
-    return Item(iid, sid, title, PASS, f"{len(rows)} 段孔都在销轴上找到了，孔径和位置和说明一致", {"holes": rows}, deps)
+    hidden = ctx.hidden
+    return Item(iid, sid, title, PASS, f"{len(rows)} 段孔都在销轴上找到了，孔径和位置和说明一致" + (f"；{sleeves.text(pkg, hidden)}" if hidden else ""),
+                {"holes": rows} | ({"hidden": hidden} if hidden else {}), deps)
 
 
 def _hole_at(ctx: StepContext, z: float, part: str) -> Hole | None:

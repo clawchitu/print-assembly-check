@@ -8,7 +8,7 @@ from functools import cached_property
 
 import build123d as bd
 
-from . import geom, motion
+from . import geom, motion, sleeves
 from .evidence import Fault, middle
 from .holes import DIAMETER_TOL, POSITION_TOL, SEARCH_RADIUS, WALL_MISSING_MAX, WALL_SLICE, WALL_SLICE_MAX, HoleMatch, as_described, match
 from .names import BRASS, called
@@ -267,7 +267,16 @@ class StepContext:
 
     @cached_property
     def undeclared(self) -> list[dict]:
-        """Bores the pin goes through (or past) that the step does not list, those with a gap in the wall too."""
+        """Those the step should have listed: `unlisted`, but for what a sleeve keeps the pin off."""
+        return [u for u, by in self.unlisted if by is None]
+
+    @cached_property
+    def hidden(self) -> list[dict]:
+        return [by for _, by in self.unlisted if by is not None]
+
+    @cached_property
+    def unlisted(self) -> list[tuple[dict, dict | None]]:
+        """Bores the pin goes through (or past) that the step does not list, those with a gap in the wall too; and what keeps the pin off."""
         r_pin = max((b.diameter for b in self.pin_shafts if b.offset <= POSITION_TOL), default=0.0) / 2
         out = []
         for n in self.installed:
@@ -287,8 +296,9 @@ class StepContext:
                 if why and b.z1 - b.z0 <= WALL_SLICE and any(math.hypot(b.x - q.x, b.y - q.y) < 1e-3 and abs(b.diameter - q.diameter) < 1e-3 and
                                                              max(q.z0 - b.z1, b.z0 - q.z1) < 0.01 for q in [*asked, *known]):
                     continue            # the end of a round hole where something cuts into it
-                out.append({"part": n, "diameter": round(b.diameter, 3), "z": [round(b.z0, 3), round(b.z1, 3)],
-                            "offset_mm": round(b.offset, 3)} | ({"open": why} if why else {}) | ({"maybe": True} if b.diameter / 2 > r_pin + 0.5 else {}))
+                out.append(({"part": n, "diameter": round(b.diameter, 3), "z": [round(b.z0, 3), round(b.z1, 3)],
+                            "offset_mm": round(b.offset, 3)} | ({"open": why} if why else {}) | ({"maybe": True} if b.diameter / 2 > r_pin + 0.5 else {}),
+                            None if why else sleeves.hides(self, n, b)))
         return out
 
     @cached_property
