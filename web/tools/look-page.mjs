@@ -51,7 +51,8 @@ export function find(zoom) {
           const drawer = !lost.top && !!t.el.closest('.sheet') && !el.closest('.sheet');
           if ((lost.top || lost.bottom) && !rolls(s.overflowY) && !gone && !drawer) return { by: el };
         }
-        if (gone) return { gone };
+        // 框还在、字全被裁没了，也是裁掉；框收成 0 的是折起来的，能滚的滚得到，带省略号的写明了没写完
+        if (gone) return seen === t.line && s.textOverflow !== 'ellipsis' && s.webkitLineClamp === 'none' && !rolls(s.overflowX) && !rolls(s.overflowY) && deep(b) > LEAST && !el.closest('.labels, .as-over, .mv-arc') && !t.el.closest('.sheet') ? { by: el, gone } : { gone };
         seen = now;
       }
       if (s.position === 'fixed' || el.matches(':popover-open, dialog[open]')) break;
@@ -181,11 +182,11 @@ export function find(zoom) {
       const seen = [];
       for (const t of texts()) {
         const c = clipped(t);
-        if (c.gone) continue;
+        if (c.gone && !c.by) continue;
         if (c.seen) seen.push({ ...t, line: c.seen });
         else {
           const x = Math.min(innerWidth - 1, Math.max(0, (t.line.left + t.line.right) / 2)), y = (t.line.top + t.line.bottom) / 2;
-          if (!c.by || shows(x, y).includes(t.el)) bad.push(`「${short(t.text)}」被裁掉了（${where(t.el)}，出了${c.by ? where(c.by) : '窗口'}）`);
+          if (!c.by || c.gone || shows(x, y).includes(t.el)) bad.push(`「${short(t.text)}」被裁掉了（${where(t.el)}，出了${c.by ? where(c.by) : '窗口'}）`);
         }
       }
       // 一行字露一头藏一头：被别的卡片挡了（菜单、浮层本来就是盖在上面的）
