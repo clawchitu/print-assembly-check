@@ -1,6 +1,8 @@
 """Plugging in a cable: the room in front of the port."""
 import json
+import math
 
+import build123d as bd
 import pytest
 from synth import box, build, hole, plate
 
@@ -242,11 +244,11 @@ def test_wide_may_be_rounded_but_not_absurd(tmp_path):
             plug(tmp_path / f"b{k}", {}, port={"wide": wide})
 
 
-def hand(root, there=(), tool=None, usb=(), **kw):
+def hand(root, there=(), tool=None, usb=(), more=(), **kw):
     """The other item of a plug that goes in; `tool`: (how thick, how long)."""
     def change(d):
         if tool:
-            d["tools"]["pliers"] = {"label": "尖嘴钳"} | dict(zip(("diameter", "reach"), tool))
+            d["tools"]["pliers"] = {"label": "尖嘴钳"} | dict(zip(("diameter", "reach"), tool)) | dict(more)
             d["steps"][-1]["tool"] = "pliers"
     root.mkdir(parents=True, exist_ok=True)
     assert plug(root, dict(there), usb, change=change, **kw).status == PASS
@@ -268,6 +270,7 @@ def test_a_port_in_the_open_is_within_reach(tmp_path):
 def test_deep_down_nobody_says_that_a_hand_gets_there(tmp_path, there):
     i = hand(tmp_path, {"case": there})
     assert i.status == UNCHECKED and "够不够得着没查" in i.summary and i.details["fields"] == ["steps.20.tool"], i.summary
+    assert "case" in i.summary
 
 
 def test_fingers_go_down_a_wide_hole_that_is_not_deep(tmp_path):
@@ -286,13 +289,14 @@ def test_with_a_tool_its_own_size_counts(tmp_path, tool, status, why):
 
 def test_a_sketch_beside_the_plug_may_be_nearer(tmp_path):
     """The gap for the fingers is .5 more than they need."""
-    r = (12 ** 2 + 6 ** 2) ** .5 + 32 + 1.0
+    r = math.hypot(math.hypot(12, 6) / 2 + 16, 8) + .5
+    case = box(50, 95, -80, 80, -80, 80) - bd.Pos(70, 0, 0) * bd.Rot(0, 90, 0) * bd.Cylinder(r, 60)
     for model, want in (("exact", PASS), ("schematic", UNCHECKED)):
         def change(d, model=model):
             d["parts"]["case"].update(kind="bought", model=model)
 
         root = tmp_path / model
-        assert plug(root, {"case": well(45, r)}, change=change).status == PASS
+        assert plug(root, {"case": case}, change=change).status == PASS
         i = {i.id: i for i in run_checks(load(root), "20")}["20.plug_hand"]
         assert i.status == want, i.summary
 
@@ -306,3 +310,36 @@ def test_from_a_side_nobody_follows_the_hand(tmp_path):
 def test_no_hand_is_asked_for_where_the_plug_does_not_go(tmp_path):
     plug(tmp_path, {"rib": wall(58)})
     assert "20.plug_hand" not in {i.id for i in run_checks(load(tmp_path), "20")}
+
+
+def ring(low, r):
+    """A plate across the way in, with a round hole."""
+    return box(50 + low, 60 + low, -150, 150, -150, 150) - bd.Pos(55 + low, 0, 0) * bd.Rot(0, 90, 0) * bd.Cylinder(r, 20)
+
+
+def test_a_bent_tool_and_a_thick_handle(tmp_path):
+    i = hand(tmp_path / "bent", {"case": well(100, 20)}, (2, 120), more={"straight": False})
+    assert i.status == UNCHECKED and "不是直的" in i.summary and i.details["fields"] == ["tools.pliers.straight"]
+    for thick, want in ((100, PASS), (200, UNCHECKED), ({"value": 100, "source": "estimated"}, UNCHECKED)):
+        assert hand(tmp_path / str(thick)[:5].strip("{'"), {"case": ring(150, 60)}, (2, 120), more={"handle_diameter": thick}).status == want
+
+
+@pytest.mark.parametrize("usb, tool", [({"width": 70, "height": 40}, None), ({}, (40, 50))], ids=["a wide plug", "a thick tool"])
+def test_what_is_wider_than_a_hand_has_to_come_in_too(tmp_path, usb, tool):
+    """Fingers beside a wide plug need more room than the hand behind them, further out as well."""
+    assert hand(tmp_path / "in", {"case": ring(70, 46)}, tool, usb).status == UNCHECKED
+    assert hand(tmp_path / "wide", {"case": ring(70, 70)}, tool, usb).status == PASS
+
+
+def test_what_is_in_the_way_is_what_is_named(tmp_path):
+    """A low rib leaves room for the fingers; it is the plate further out that stops the hand."""
+    i = hand(tmp_path, {"rib": box(50, 65, 14, 18, -80, 80), "plate": ring(100, 30)})
+    assert i.status == UNCHECKED and "plate" in i.summary and "rib" not in i.summary, i.summary
+
+
+@pytest.mark.parametrize("turn", [0, 10, 45, 77])
+def test_a_slot_along_the_wide_side_may_be_turned(tmp_path, turn):
+    """The slot is just wide enough for a finger: the wide side of the plug says which way to try first."""
+    slot = box(50, 85, -80, 80, -80, 80) - box(49, 86, -9, 9, -100, 100)
+    a = math.radians(turn)
+    assert hand(tmp_path, {"case": bd.Rot(turn, 0, 0) * slot}, port={"wide": [0, -math.sin(a), math.cos(a)]}).status == PASS

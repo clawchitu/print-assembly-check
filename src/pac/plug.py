@@ -25,7 +25,7 @@ FINGER = 16.0           # mm, estimated: a finger or a thumb beside the plug, as
 PINCH = 10.0            # mm, estimated: how much of the end of the plug is taken hold of
 DEEP = 50.0             # mm, estimated: so far down a thumb and a finger go, from where the hand gets thick
 HAND = 45.0             # mm, estimated: half of a hand
-TURNS = 6               # ways to take hold of it that are tried, every 30 degrees
+TURNS = 12              # ways to take hold of it that are tried, every 15 degrees
 START = 0.01            # mm in front of the port: what only touches it there is not in the way
 
 
@@ -46,13 +46,18 @@ def _hand_item(pkg: Package, step: Step, plug: Item, iid: str, title: str, deps:
     port, key = step.raw["port"], step.raw.get("tool")
     if plug.details["entry"] != "straight":
         return unchecked(iid, step.id, title, "插头要从旁边送到口前面，手跟不跟得过去、使不使得上劲没查，要拿实物试", deps)
-    side, long_, who = FINGER, DEEP, "手指"
+    side, long_, who, thick = FINGER, DEEP, "手指", HAND
     if key:
         who = pkg.tools[key].get("label", key)
         d, reach = (pkg.spec_dim(pkg.tools, key, k, f"tools.{key}") for k in ("diameter", "reach"))
         if lost := [(k, zh) for k, zh, x in (("diameter", "多粗", d), ("reach", "能伸多长", reach)) if x is None or not x.trusted]:
             return unchecked(iid, step.id, title, f"{who} {'、'.join(zh for _, zh in lost)}没写，或者是估的又没写误差范围", deps, [f"tools.{key}.{k}" for k, _ in lost])
-        side, long_ = d.hi, reach.lo
+        if pkg.tools[key].get("straight") is False:
+            return unchecked(iid, step.id, title, f"{who} 写的不是直的，弯的那一截伸不伸得进没查，要拿实物试", deps, [f"tools.{key}.straight"])
+        if (handle := pkg.spec_dim(pkg.tools, key, "handle_diameter", f"tools.{key}")) and not handle.trusted:
+            return unchecked(iid, step.id, title, f"{who} 的手柄多粗是估的又没写误差范围", deps, [f"tools.{key}.handle_diameter"])
+        side, long_ = max(d.hi, d.value), min(reach.lo, reach.value)
+        thick = max(HAND, handle.hi / 2, handle.value / 2) if handle else HAND
     there = pkg.installed_before(step.id)
     plane = geom.axis_plane(port["point"], port["dir"])
     off = plug.details["port_may_be_off_mm"]
@@ -62,24 +67,30 @@ def _hand_item(pkg: Package, step: Step, plug: Item, iid: str, title: str, deps:
     if pkg.parts[step.raw["to"]].model == "exact":
         shapes[step.raw["to"]] = geom.cut_below(shapes[step.raw["to"]], PORT_TOL)
     low, r = max(START, dims["body_length"].lo - PINCH), math.hypot(dims["width"].hi, dims["height"].hi) / 2
+    thick = max(thick, r + side)            # the fingers come in there too
+    known = "wide" in port and (w := plane.to_local_coords(bd.Vector(*port["wide"]) + plane.origin))
+    turn = math.degrees(math.atan2(w.Y, w.X) if known else math.atan2(*reversed(_sideways(plane, True)[0])))
     end, far = low + long_, max(low + long_, *(s.bounding_box().max.Z for s in shapes.values())) + 1 + max(more.values())
     near = {n: [p.bounding_box().max.Z for p in geom.common_pieces(s, geom.cylinder_z(r + side + more[n], max(START, low - more[n]), far), keep_small=True)] for n, s in shapes.items()}
     details = {"by": key or "hand", "from_mm": round(low, 3), "beside": {n: round(max(z), 3) for n, z in near.items() if z}}
 
-    def clear(shape_for) -> bool:
+    def stopped(shape_for) -> list[str]:
         made = {m: shape_for(m) for m in set(more.values())}
-        return not any(geom.common_pieces(s, made[more[n]], keep_small=True) for n, s in shapes.items())
+        return [n for n, s in shapes.items() if geom.common_pieces(s, made[more[n]], keep_small=True)]
 
     def jaws(k: int, m: float) -> bd.Shape:
         z0 = max(START, low - m)
-        return bd.Rot(0, 0, 180 * k / TURNS) * bd.Pos(0, 0, (z0 + end) / 2) * bd.Box(2 * (r + side + m), side + 2 * m, end - z0)
-    if clear(lambda m: geom.cylinder_z(HAND + m, end - m, far)) and any(clear(lambda m, k=k: jaws(k, m)) for k in range(TURNS)):
-        guess = "" if key else f"；手指按 {FINGER:g} mm 粗、伸进去 {DEEP - PINCH:g} mm 算，是估的"
+        return bd.Rot(0, 0, turn + 180 * k / TURNS) * bd.Pos(0, 0, (z0 + end) / 2) * bd.Box(2 * (r + side + m), side + 2 * m, end - z0)
+    behind = stopped(lambda m: geom.cylinder_z(thick + m, end - m, far))
+    beside = any(not stopped(lambda m, k=k: jaws(k, m)) for k in range(TURNS))
+    if beside and not behind:
+        guess = f"；手按 {2 * HAND:g} mm 粗算，是估的" if key else f"；手指按 {FINGER:g} mm 粗、伸进去 {DEEP - PINCH:g} mm、手按 {2 * HAND:g} mm 粗算，都是估的"
         return Item(iid, step.id, title, PASS, f"{who}能从插头正后面伸到它尾巴两侧，外面也放得下手{guess}。捏不捏得住、使多大劲没查", details, deps)
     by = max(details["beside"], key=details["beside"].get, default=None)
-    where = f"插头旁边的 {pkg.parts[by].label} 比口高出 {details['beside'][by]:.1f} mm" if by else "插头旁边空，再往外放手的地方不够"
-    return Item(iid, step.id, title, UNCHECKED, f"未查：{where}，{who}够不够得着没查。" + ("换细一点、长一点的工具再查，或者拿实物试" if key else "用镊子、尖嘴钳的，写上用什么工具就按它查；用手的拿实物试"),
-                details | {"fields": [f"steps.{step.id}.tool"]}, deps)
+    where = [f"插头旁边的 {pkg.parts[by].label} 比口高出 {details['beside'][by]:.1f} mm"] if by and not beside else []
+    where += [f"离口 {end:.0f} mm 以外要放手的地方有 {'、'.join(pkg.parts[n].label for n in behind[:3])}"] if behind else []
+    return Item(iid, step.id, title, UNCHECKED, f"未查：{'；'.join(where)}，{who}够不够得着没查。" + ("换细一点、长一点的工具再查，或者拿实物试" if key else "用镊子、尖嘴钳的，写上用什么工具就按它查；用手的拿实物试"),
+                details | {"fields": [f"tools.{key}.diameter", f"tools.{key}.reach"] if key else [f"steps.{step.id}.tool"]}, deps)
 
 
 def _room(shapes: dict[str, bd.Shape], r: float, reach: float) -> tuple[float, str | None, bd.Vector | None]:
