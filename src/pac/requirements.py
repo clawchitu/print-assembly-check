@@ -40,7 +40,7 @@ def requirements(pkg: Package) -> dict[str, dict | list | None]:
     """{reference: what is asked there}, with the references the items of a report depend on."""
     out: dict = {"plan": [s["id"] for s in pkg.plan] if pkg.plan is not None else None,
                  "limits": {k: float(v) for k, v in (pkg.fit_rules | (pkg.rules if pkg.data["schema"] != "pac.assembly/1" else {})).items()}}
-    if "gear_min_depth_coef" not in (pkg.data.get("rules") or {}) and any(g["addendum_coef"] > 1 for g in pkg.gears):          # the default is more for long teeth
+    if "gear_min_depth_coef" not in (pkg.data.get("rules") or {}) and any(g["addendum_coef"] != 1 for g in pkg.gears):          # the default goes with how long the teeth are
         out["limits"]["gear_min_depth_coef"] = {g["id"]: gear_depth(g) for g in pkg.gears}
     sess, fixed = Session(pkg), {}
     for s in pkg.steps:

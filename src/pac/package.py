@@ -274,10 +274,10 @@ class Package:
 
 
 def gear_depth(gear: dict, rules: dict | None = None) -> float:
-    """How many modules deep the teeth have to reach: what the package says, or the default, more for teeth that are longer
-    than usual. Shorter ones get no discount: whether they carry with less is not known."""
+    """How many modules deep the teeth have to reach: what the package says, or the default for
+    teeth of this length: a share of the depth that two such wheels reach at most, twice their addendum."""
     said = (rules or {}).get("gear_min_depth_coef")
-    return said if said is not None else RULE_DEFAULTS["gear_min_depth_coef"] * max(1.0, gear["addendum_coef"])
+    return said if said is not None else RULE_DEFAULTS["gear_min_depth_coef"] * gear["addendum_coef"]
 
 
 def _vec3(raw: Any, where: str) -> tuple[float, float, float]:

@@ -692,14 +692,38 @@ def test_the_limit_goes_with_the_module(tmp_path, depth, status):
 
 
 def test_the_default_for_teeth_of_another_length(tmp_path):
-    """No discount for short ones, more for long ones; and a package that asks for less than that is told so."""
+    """As much of what they can reach as for the usual ones; and a package that asks for less than that is told so."""
     i = pair(tmp_path / "a", coef=0.85)["gear.g.mesh"]
-    assert i.status == FAIL and i.details["needed_mm"] == 1.7 and i.details["needed_is_a_guess"] and "1.7 是估的，没有实物数据" in i.summary
+    assert i.status == PASS and i.details["needed_mm"] == 1.445 and i.details["needed_is_a_guess"] and "齿顶高系数的 1.7 倍），1.7 是估的，没有实物数据" in i.summary
+    i = pair(tmp_path / "far", apart=12.3, coef=0.85)["gear.g.mesh"]
+    assert i.status == FAIL and i.details["depth_mm"] == pytest.approx(1.4, abs=0.01) and "咬得不够深" in i.summary
     limits = {x["key"]: x for x in i.evidence.limits}
     assert limits["depth_needed"]["basis"] == "guess" and "没有实物数据" in str(limits["gear_min_depth_coef"])
     i = pair(tmp_path / "b", apart=11.9, change=lambda d: d.update(rules={"gear_min_depth_coef": 1.2}))["gear.g.mesh"]
     assert i.status == PASS and "比引擎默认的 1.7 松" in i.summary and not i.details["needed_is_a_guess"]
-    assert gear_depth({"addendum_coef": 0.8}) == 1.7 and gear_depth({"addendum_coef": 1.25}) == pytest.approx(2.125) and gear_depth({"addendum_coef": 1.25}, {"gear_min_depth_coef": 1.7}) == 1.7
+    assert gear_depth({"addendum_coef": 0.8}) == pytest.approx(1.36) and gear_depth({"addendum_coef": 1.25}) == pytest.approx(2.125) and gear_depth({"addendum_coef": 1.25}, {"gear_min_depth_coef": 1.7}) == 1.7
+
+
+def test_nobody_can_say_how_deep_very_short_teeth_have_to_reach(tmp_path):
+    """Forty teeth of .7: deep enough and enough of them at a time by the usual share, which is no more than a guess there."""
+    def wheels(root, coef, **more):
+        return involutes(root, 19.95, 0.3, bore=2.06, teeth=40, tip=20 + coef, base=18.75, module=0.5, change=lambda d, _: (d["gears"][0].update(addendum_coef=coef), d.update(more)))
+    i = wheels(tmp_path / "a", 0.7)
+    assert i.status == UNCHECKED and "没有依据" in i.summary and i.details["worst_contact_ratio"] >= 1.2 and i.details["fields"] == ["rules.gear_min_depth_coef"], i.summary
+    i = wheels(tmp_path / "b", 0.7, rules={"gear_min_depth_coef": 1.2})
+    assert i.status == PASS, i.summary
+    i = wheels(tmp_path / "low", 0.7, rules={"gear_min_depth_coef": 1.0})
+    assert "引擎没有依据，按说明里写的至少 1 个模数算" in i.summary and "比引擎默认" not in i.summary
+    assert "没有依据" in wheels(tmp_path / "d", 0.79).summary
+    i = wheels(tmp_path / "c", 0.8)
+    assert i.status == PASS, i.summary
+
+
+@pytest.mark.parametrize("module, real, said, apart, want", [(0.5, 1.0, 0.91, 20.15, FAIL), (0.3, 1.0, 0.84, 12.1, FAIL), (0.5, 0.71, 0.8, 20.0, UNCHECKED)])
+def test_teeth_that_are_said_too_short_are_asked_for_as_much_as_they_are_drawn(tmp_path, module, real, said, apart, want):
+    """What is said may be .05 mm off the model, and with small teeth that is a lot."""
+    i = involutes(tmp_path, apart, 0.1, bore=2.06, teeth=40, tip=20 + real, base=18.75, module=module, change=lambda d, _: d["gears"][0].update(addendum_coef=said))
+    assert i.status == want and ("按模型上量到的齿高算" in i.summary) == (want == FAIL), i.summary
 
 
 def involutes(root, apart, thinner, bore=2.1, teeth=12, tip=7.0, base=4.75, change=lambda d, put_: None, cut=None, module=1.0):

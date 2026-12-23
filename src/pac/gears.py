@@ -24,6 +24,8 @@ HEIGHTS = 5             # cuts across the wheels, spread over the height both ha
 RING = 0.02             # mm: half of how thick such a cut is
 DEPTH_TOL = 0.005       # modules: the depth is told to this resolution, and 1.69 is less than 1.70
 NEARER = 1.5            # how far off it may be where the flanks stop the axes from coming closer, worked out from the backlash
+STUB = 0.8              # modules: how far shorter teeth than these have to reach into each other nobody can say from the usual ones
+STUB_SLACK = 0.005      # modules: rounding of a model
 BACKLASH = 0.05         # mm: teeth drawn with less room than this between them are said to have none
 UNSAID = 1.0            # mm: a hole around a pin, wider and further off its axis than this, is not its seat
 BESIDE = 1.0            # mm: a pin on the same line that ends further from the wheel than this has nothing to do with it
@@ -399,7 +401,13 @@ def _mesh_item(sess, gear: dict, step: Step, wheels, there: list[str], iid: str,
     close = ratio_at(apart - min(play, meet * NEARER))
     least = min(ratio_at(apart - min(play + may, meet * NEARER)), ratio_at(apart + play + may))
     given = pkg.data.get("rules") or {}
-    explicit, usual, coef = "gear_min_depth_coef" in given, gear_depth(gear), gear_depth(gear, given)
+    # how long the teeth are, as said and as drawn: a length that is said too small does not lower what is asked. The two together set how deep they can reach
+    drawn = [w.tip / m - w.teeth / 2 for w in (a, b)]
+    long_ = max(gear["addendum_coef"], sum(drawn) / 2)
+    explicit, usual = "gear_min_depth_coef" in given, round(gear_depth({"addendum_coef": long_}), 3)
+    coef = given["gear_min_depth_coef"] if explicit else usual
+    short_ = min(gear["addendum_coef"], *drawn)
+    stub = short_ < STUB - STUB_SLACK
     need = coef * m
     need_ratio = pkg.rules["gear_min_contact_ratio"]
     details = {"depth_mm": round(depth, 3), "worst_depth_mm": round(depth - play, 3), "needed_mm": round(need, 3), "needed_is_a_guess": not explicit, "axes_apart_mm": round(apart, 3), "play_mm": round(play, 3),
@@ -408,8 +416,10 @@ def _mesh_item(sess, gear: dict, step: Step, wheels, there: list[str], iid: str,
     say = f"{names} 的齿咬进去 {depth:.2f} mm{shaky}（{(depth - play) / m:.2f} 个模数），重合度最差 {worst:.2f}"
     say += "；量了整圈齿" if gear.get("full_turn") else "；只量了朝对方的一侧，背面的齿没查"
     if not explicit:
-        say += f"；默认至少要咬 {need:.2f} mm（{coef:g} 个模数），{RULE_DEFAULTS['gear_min_depth_coef']:g} 是估的，没有实物数据"
-    elif coef < usual:
+        say += f"；默认至少要咬 {need:.2f} mm（{coef:g} 个模数{'' if coef == RULE_DEFAULTS['gear_min_depth_coef'] else f"，齿顶高系数的 {RULE_DEFAULTS['gear_min_depth_coef']:g} 倍"}），{RULE_DEFAULTS['gear_min_depth_coef']:g} 是估的，没有实物数据" + ("；说明写的齿比模型矮，按模型上量到的齿高算" if long_ > gear["addendum_coef"] + DEPTH_TOL else "")
+    elif stub:
+        say += f"；齿顶高系数不到 {STUB:g}，这么矮的齿咬多深才够引擎没有依据，按说明里写的至少 {coef:g} 个模数算"
+    elif coef < usual - DEPTH_TOL:
         say += f"；说明里写的至少咬 {coef:g} 个模数，比引擎默认的 {usual:g} 松"
     fine = min(0.01, DEPTH_TOL * m)           # mm; no coarser for big teeth
     short, few = depth - play < need - fine, worst < need_ratio - 0.005
@@ -422,6 +432,9 @@ def _mesh_item(sess, gear: dict, step: Step, wheels, there: list[str], iid: str,
     if not short and not few:
         if jam < min(play + may, meet * NEARER):         # flanks that meet first only keep the axes from coming closer
             return Item(iid, step.id, title, UNCHECKED, f"未查：{say}；轴孔往近处晃时齿尖可能顶到对方齿根", details, deps)
+        if not explicit and stub:
+            return Item(iid, step.id, title, UNCHECKED, f"未查：{say}；齿顶高系数 {short_:.3g} 比常见的短齿 {STUB:g} 还矮，咬多深才够没有依据，要在 rules 里写 gear_min_depth_coef",
+                        details | {"fields": ["rules.gear_min_depth_coef"]}, deps)
         if slack < BACKLASH:
             say += "；提醒：按画的几乎没有侧隙，打印出来可能咬死"
         still = [pkg.parts[w.part].label for w in (a, b) if not w.hole]
