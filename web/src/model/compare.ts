@@ -46,6 +46,8 @@ export interface RawCompare {
   coverage_change?: { dropped_steps?: string[]; dropped_items?: string[] } | null;
   requirement_changes?: Change[];
   baseline_changed?: boolean;
+  /** 件换过，有没有没画进来的东西要重新说；平时空 */
+  say_again?: string | null;
   same_version?: boolean;
   engine_differs?: boolean;
   stop?: boolean;
@@ -180,6 +182,7 @@ export function readCompare(c: RawCompare, left: Model, right: Model): Compariso
     notes: [
       ...(same(plan(left), plan(right)) ? [] : ['两版的步骤分法不一样，下面按新版的步骤排。']),
       ...(c.engine_differs ? ['两份不是同一版引擎查的，规则版本一样，可以比。'] : []),
+      ...(c.say_again ? ['新版的件换过，有没有没画进来的东西要重新说一遍。'] : []),
     ],
   };
 }
