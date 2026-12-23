@@ -14,7 +14,7 @@ import math
 import re
 from dataclasses import dataclass, field
 
-from . import joints
+from . import fixing, joints
 from .context import ENGAGE_MIN
 from .holes import SEARCH_RADIUS
 from .locating import Session
@@ -258,6 +258,10 @@ class Table:
             for k in ("installed", "located_by", "with", "for_holes", "hold"):
                 if k in s:
                     _names(s[k], f"{where}的 {k}")
+            try:
+                fixing.check(s.get("secured_by"), True)
+            except fixing.FixingError as exc:
+                raise TableError(f"{where}的 {exc}") from exc
             if "shaft" in s:
                 _text(s["shaft"], f"{where}的 shaft")
             if not isinstance(s.get("aligned_by", ""), str):

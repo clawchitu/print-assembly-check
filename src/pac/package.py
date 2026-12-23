@@ -19,7 +19,7 @@ from typing import Any
 
 import build123d as bd
 
-from . import joints, later
+from . import fixing, joints, later
 from .geom import digest, load_step
 from .text import reason
 
@@ -819,6 +819,10 @@ def _parse(root: Path, data: dict) -> Package:
         if not isinstance(s, dict) or "id" not in s or s.get("action") not in {"state", "place", "hold", "insert"} | ({"join", "connect"} | later.ACTIONS if new else set()):
             raise PackageError(f"{where}: needs id and action state|place|hold|insert")
         _known_keys(s, STEP_KEYS["all"] | STEP_KEYS.get(s["action"], set()) | ({"in"} | ({"with", "tool", "secured_by"} if s["action"] == "insert" else {"path", "located_by"} if s["action"] in ("place", "join") else set()) | later.STEP if new else set()), where)
+        try:
+            fixing.check(s.get("secured_by"), new)
+        except fixing.FixingError as exc:
+            raise PackageError(f"{where}：{exc}") from exc
         for k in ("in", "sub"):
             if k in s:
                 _check_id(s[k], f"{where}.{k}")
