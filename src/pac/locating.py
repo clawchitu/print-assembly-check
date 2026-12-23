@@ -197,7 +197,7 @@ class Session:
 
     def _how(self, step_id: str, stops=fixing.stops) -> dict[str, str]:
         """{part that is not fixed: loose or wobbly}. `stops`: what of all that is said to hold a part does."""
-        key = (step_id, stops is fixing.stops)
+        key = (step_id, stops)
         if key not in self._held:
             # fixed to what: every sub-assembly starts as a frame of its own, and one that was joined to another stays one
             frame: dict[str, str] = {}
@@ -224,17 +224,29 @@ class Session:
             self._held[key] = {n: "wobbly" if n in tied else "loose" for n in here if n not in fixed}
         return self._held[key]
 
-    def said(self, step_id: str) -> dict[str, list[tuple[dict, bool]]]:
-        """{part in place when `step_id` starts: every kind of thing the description says holds it, and whether that holds all it came over with}.
-        A sentence is no kind, and what is stated to be there needs none."""
-        out: dict[str, list[tuple[dict, bool]]] = {}
+    def on_word(self, step_id: str) -> set[str]:
+        """Parts that are fixed when `step_id` starts only because of a `secured_by`: glue, a clip. Nobody has worked out whether that holds, so such
+        a part stands still itself, but is no proof that another one does."""
+        return set(self._how(step_id, _nothing)) - set(self._how(step_id))
+
+    def over_on_word(self, hold: Step, ins: Step) -> list[Step]:
+        """The joins, between a hold and the pin that relies on it, that are fixed only by what is said, and not stated to be in place after that."""
+        ids = [s.id for s in self.pkg.steps]
+        after = self.pkg.steps[ids.index(hold.id):ids.index(ins.id)]
+        return [s for i, s in enumerate(after) if s.action == "join" and hold.part in self.pkg.carried(s) and s.raw.get("secured_by")
+                and not any(q.action == "state" and hold.part in q.brings for q in after[i:])]
+
+    def said(self, step_id: str) -> dict[str, list[tuple[dict | str, bool]]]:
+        """{part in place when `step_id` starts: everything the description says holds it, and whether that holds all it came over with}.
+        What is stated to be there needs none."""
+        out: dict[str, list[tuple[dict | str, bool]]] = {}
         for s in self.pkg.steps:
             if s.id == step_id:
                 break
             if s.action == "state":
                 for n in s.brings:
                     out.pop(n, None)
-            elif isinstance(raw := s.raw.get("secured_by"), dict):
+            elif raw := s.raw.get("secured_by"):
                 for n in self.pkg.carried(s):
                     out.setdefault(n, []).append((raw, s.action == "join"))
         here = set(self.pkg.installed_before(step_id))
@@ -255,9 +267,9 @@ class Session:
                 where = s.where
         return None
 
-    def play(self, hold: Step, ins: Step, wobbly_stops: bool = False, rough_stops: bool = True) -> dict | None:
-        """How far the held part can wander, sideways to the pin of `ins`. With `wobbly_stops`, parts
-        held by a pin or screw, or by what others may not lean on, count as a stop too, as if they stood exactly where they are drawn. Without
+    def play(self, hold: Step, ins: Step, wobbly_stops: bool = False, rough_stops: bool = True, said_stops: bool = False) -> dict | None:
+        """How far the held part can wander, sideways to the pin of `ins`. With `said_stops`, parts that only a `secured_by` fixes are stops too. With
+        `wobbly_stops`, these and parts held by a pin or screw, or by what others may not lean on, as if they stood exactly where they are drawn. Without
         `rough_stops`, parts that are not drawn as they are stop nothing."""
         pkg = self.pkg
         deps = [hold.part] + [n for n in pkg.installed_before(hold.id) if n != hold.part]
@@ -267,7 +279,8 @@ class Session:
             return {"error": f"第 {hold.id} 步是在 {hold.where} 这一摊上扶的，第 {away} 步把整摊并了过去，没写靠什么固定，或者写的那种不算装牢，并过去以后还对不对得准算不出"}
         rough = set(rough_parts(pkg, deps[1:]))
         rough_stops = rough_stops or not rough
-        key = (hold.id, ins.id, wobbly_stops, rough_stops)
+        word = set() if wobbly_stops or said_stops else self.on_word(hold.id)
+        key = (hold.id, ins.id, wobbly_stops, rough_stops, bool(word))
         if key not in self._play:
             # search past what the holes allow, or "not stopped yet" could pass for "stays inside"
             ctx, pin = self.ctx(ins), _pin_diameter(pkg, ins)
@@ -275,10 +288,10 @@ class Session:
                        if m.found] if pin else []
             limit, way = max([PLAY_LIMIT] + [a + 0.5 for a in allowed]), (*ctx.plane.x_dir, *ctx.plane.z_dir)
             # sideways to one of two pins that run the same way is sideways to the other
-            shared = (hold.id, wobbly_stops, rough_stops, limit, *(round(x, 9) for x in way))
+            shared = (hold.id, wobbly_stops, rough_stops, bool(word), limit, *(round(x, 9) for x in way))
             if shared not in self._play_along:
                 self._play_along[shared] = lateral_play(pkg, hold, hold.part, ctx.plane, limit, (
-                    self.not_fixed(hold.id, ("loose",)) - self._given(hold.id) if wobbly_stops else self.not_fixed(hold.id)) | (set() if rough_stops else rough))
+                    self.not_fixed(hold.id, ("loose",)) - self._given(hold.id) if wobbly_stops else self.not_fixed(hold.id)) | word | (set() if rough_stops else rough))
             self._play[key] = self._play_along[shared]
         return self._play[key]
 
@@ -342,14 +355,22 @@ def _locating_item(sess: Session, step: Step, ins: Step, iid: str, title: str, d
             return unchecked(iid, step.id, title, f"{h.label}（{h.id}）在模型里没找到，算不出容许量", deps)
         if m.problems:
             return unchecked(iid, step.id, title, f"{h.label}（{h.id}）本身就不对（{'；'.join(m.problems)}），对不对得正没有意义", deps)
-    free = play["max_free_mm"]
     worst = margins(play)
+    lean = sess.on_word(step.id)
+    if lean and (play["unbounded"] or worst["margin_mm"] < 0):
+        play = sess.play(step, ins, said_stops=True)            # what is not enough even so is not enough
+        worst = margins(play)
+    else:
+        lean = set()
+    free = play["max_free_mm"]
     free_s = f"≥{free:.1f}" if play["unbounded"] else f"{free:.2f}"
     label = pkg.parts[step.part].label
     details = {"play": play, "holes": rows}
     rough = [n for n in rough_parts(pkg, deps[:-1]) if n != step.part]
     if rough:
         details["rough_stops"] = rough
+    if worst["margin_mm"] >= 0 and not play["unbounded"] and (why := _on_whose_word(sess, step, ins, play, lean, details)):
+        return Item(iid, step.id, title, UNCHECKED, why, details | {"fields": ["steps[state].installed"]}, deps)
     if worst["margin_mm"] >= 0 and not play["unbounded"] and rough:
         sure = sess.play(step, ins, rough_stops=False)
         if "error" in sure or sure["unbounded"] or margins(sure)["margin_mm"] < 0:
@@ -359,7 +380,7 @@ def _locating_item(sess: Session, step: Step, ins: Step, iid: str, title: str, d
     if worst["margin_mm"] >= 0 and not play["unbounded"]:
         return Item(iid, step.id, title, PASS,
                     f"{label} 最多能横着跑 {free_s} mm，不超过孔容许的 {mm(worst['allowed_mm'])} mm："
-                    "放上去孔就基本对正（只算平移，转动没查）" + _on_whose_word(sess, step, ins, play, details), details, deps)
+                    "放上去孔就基本对正（只算平移，转动没查）", details, deps)
     given = sess._given(step.id)
     wobbly = sess.not_fixed(step.id, ("wobbly",)) | given
     if wobbly:
@@ -370,13 +391,10 @@ def _locating_item(sess: Session, step: Step, ins: Step, iid: str, title: str, d
             stops = [n for n in second["stopped_by"] if n in wobbly] or sorted(wobbly)
             if weak := [n for n in stops if n in given]:
                 said = sess.said(step.id)
-                pinned = [n for n in stops if n in sess.not_fixed(step.id, ("wobbly",))]
                 return unchecked(iid, step.id, title, "要靠 " + "、".join(f"{pkg.parts[n].label}（{_weak(said.get(n, []))}）" for n in weak) +
-                                 " 挡住，这样留住的件推得动，不算挡块。扶着它装，或者换成推不动的固定方式" +
-                                 (f"；{_names(pkg, pinned)} 还被销或螺丝带着，确实装牢的，在后面写明它已经装好" if pinned else ""), deps, ["steps[state].installed"] if pinned else [])
-            put = [f"steps.{s.id}.secured_by" for s in pkg.steps if s.action == "place" and s.part in stops]
+                                 " 挡住，这样留住的件推得动，不算挡块。扶着它装，或者真的装牢以后，在后面加一步 state 写明它已经装好", deps, ["steps[state].installed"])
             return unchecked(iid, step.id, title, "要靠 " + "、".join(pkg.parts[n].label for n in stops) +
-                             " 挡住，可它只是被销或螺丝带着，没写靠什么固定，会不会一起动没算。确实装牢的，写上靠什么（卡扣、胶）；是销或螺丝本身的，在后面写明它已经装好", deps, [*put, "steps[state].installed"])
+                             " 挡住，可它只是被销或螺丝带着，会不会一起动没算。确实装牢的，在后面加一步 state，写明它已经装好", deps, ["steps[state].installed"])
         margins(play)
     lead = pkg.spec_dim(pkg.standard, pkg.parts[ins.part].spec, "tip_chamfer", f"standard_parts.{pkg.parts[ins.part].spec}")
     if not play["unbounded"] and worst["margin_mm"] + (lead.lo if lead else LEAD_GUESS) >= 0:
@@ -392,24 +410,30 @@ def _locating_item(sess: Session, step: Step, ins: Step, iid: str, title: str, d
                   "没有有效定位，要靠手扶对孔", details, deps, hold_advice(pkg, ins, [step.part]), ["只算了平移，转动没查"], lambda: _loose_evidence(pkg, ctx, pin, step.part, play, worst))
 
 
-def _on_whose_word(sess: Session, step: Step, ins: Step, play: dict, details: dict) -> str:
-    """What stops it may stand still only because somebody said so."""
-    said = {n: rows for n, rows in sess.said(step.id).items() if n in play["stopped_by"]}
-    ids = [s.id for s in sess.pkg.steps]
-    over = [s for s in sess.pkg.steps[ids.index(step.id):ids.index(ins.id)] if s.action == "join" and step.part in sess.pkg.carried(s) and isinstance(s.raw.get("secured_by"), dict)]
-    if not said and not over:
+def _on_whose_word(sess: Session, step: Step, ins: Step, play: dict, lean: set[str], details: dict) -> str:
+    """Why it is not known to stay over its holes, when that hangs on a `secured_by`; empty when it does not."""
+    label = sess.pkg.parts[step.part].label
+    by = sorted(set(play["stopped_by"]) & lean) or sorted(lean)
+    over = sess.over_on_word(step, ins)
+    if not by and not over:
         return ""
-    details["relies_on_said"] = {n: [raw["kind"] for raw, _ in rows] for n, rows in said.items()} | ({step.part: [s.raw["secured_by"]["kind"] for s in over]} if over else {})
-    words = ["挡住它的" + "、".join(f"{sess.pkg.parts[n].label}是说明里写的靠「{_named(rows)}」固定" for n, rows in said.items())] if said else []
+    said = sess.said(step.id)
+    details["relies_on_said"] = {n: [fixing.kind(raw) for raw, _ in said.get(n, [])] for n in by} | ({step.part: [fixing.kind(s.raw["secured_by"]) for s in over]} if over else {})
+    words = ["要靠 " + "、".join(sess.pkg.parts[n].label + (f"（说明里写靠「{_named(said[n])}」固定）" if n in said else "（它连着的件，说明里写了靠什么固定）") for n in by) + f" 挡住，{label} 才对得准"] if by else []
     words += [f"第 {s.id} 步把整摊并过去，是说明里写的靠「{fixing.name(s.raw['secured_by'])}」固定" for s in over]
-    return "；" + "；".join(words) + "，牢不牢没查"
+    after = "、".join([sess.pkg.parts[n].label for n in by] + ([f"并过去的 {label}"] if over else []))
+    return "未查：" + "；".join(words) + f"，牢不牢没查。确认装牢了，在后面加一步 state，写明 {after} 已经装好；没把握的，扶着它装，或者换别的件定位"
 
 
-def _named(rows: list[tuple[dict, bool]]) -> str:
+def _nothing(raw) -> bool:
+    return False
+
+
+def _named(rows: list[tuple[dict | str, bool]]) -> str:
     return "、".join(dict.fromkeys(fixing.name(raw) for raw, _ in rows))
 
 
-def _weak(rows: list[tuple[dict, bool]]) -> str:
+def _weak(rows: list[tuple[dict | str, bool]]) -> str:
     """What gives way of all that a part is said to be held by."""
     weak = [(raw, along) for raw, along in rows if not fixing.stops(raw)]
     if not weak:

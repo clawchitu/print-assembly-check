@@ -505,7 +505,7 @@ def _entry_item(sess: Session, step: Step, iid, title, deps, layers, why, pin) -
             if L["declared_fit"] in ("self_tap", "thread", "heat_set"):
                 row["allowed_mm"] = allowed = max(allowed, POSITION_TOL)
             hold = hold_of(L["part"])
-            play = sess.play(hold, step) if hold else None
+            play = sess.play(hold, step, said_stops=True) if hold else None
             if not play or "error" in play:
                 row.update(source="会动的件，没有写怎么对位，或算不出它能跑多远", expected_offset_mm=None, status=UNCHECKED)
                 unknown.append(L["label"])
@@ -515,7 +515,9 @@ def _entry_item(sess: Session, step: Step, iid, title, deps, layers, why, pin) -
                 state = verdict.status
                 own = next((r for r in verdict.details.get("holes", []) if r["hole"] == L["hole"]), None)
                 if state == FAIL and own and own["margin_mm"] >= 0 and not play["unbounded"]:
-                    state = UNCHECKED if verdict.details.get("rough_stops") else PASS       # ... unless another hole of the part is what fails
+                    sure = sess.play(hold, step)                # ... unless another hole of the part is what fails
+                    held = not sure["unbounded"] and round(own["allowed_mm"] - sure["max_free_mm"] - own["hole_offset_mm"], 3) >= 0 and not sess.over_on_word(hold, step)
+                    state = PASS if held and not verdict.details.get("rough_stops") else UNCHECKED
                 row.update(source=f"活动件 {pkg.parts[L['part']].label}，靠第 {hold.id} 步定位", expected_offset_mm=off,
                            status=state)
                 row["at_least"] = play["unbounded"]

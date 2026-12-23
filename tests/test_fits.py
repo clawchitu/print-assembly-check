@@ -260,7 +260,7 @@ def test_the_last_hold_of_a_part_counts(tmp_path):
     parts = {**GOOD, "link": box(-2, 2, -2, 2, 4, 6) - cyl(1.2, 3, 7),
              "walls": box(-3, 3, -3, 3, 4, 6) - box(-2.04, 2.04, -2.04, 2.04, 3, 7)}
     before = [{"id": "2", "action": "place", "part": "link"}, {"id": "3", "action": "hold", "part": "link", "for_holes": ["m"]},
-              {"id": "4", "action": "place", "part": "walls", "secured_by": "胶水"}, {"id": "5", "action": "hold", "part": "link", "for_holes": ["m"]}]
+              {"id": "4", "action": "state", "installed": ["walls"]}, {"id": "5", "action": "hold", "part": "link", "for_holes": ["m"]}]
     for ids in (["3", "5"], ["5", "3"]):
         root = build(tmp_path / ids[0], parts, [HOLES[0], hole("m", "link", 6, 4, 2.4), HOLES[1]], before=before, insert={"aligned_by": ids})
         assert check(root)["entry"].status == PASS

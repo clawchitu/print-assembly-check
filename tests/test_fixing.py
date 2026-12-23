@@ -53,12 +53,21 @@ def framed(root, how, before=()):
     return root
 
 
-def test_only_what_does_not_give_way_may_be_leaned_on(tmp_path):
+def test_nothing_that_is_only_said_to_be_held_may_be_leaned_on(tmp_path):
+    """Whatever it is: glue that nobody has pulled at is no proof. Stated to be in place it is, and what is no use even as a wall still fails."""
     for kind, k in fixing.KINDS.items():
         it = check(framed(tmp_path / kind, said(kind)), "3")["locating"]
-        assert it.status == (PASS if k.stops else UNCHECKED), kind
+        assert it.status == UNCHECKED, kind
         assert fixing.name(said(kind)) in it.summary and ("牢不牢没查" in it.summary) == k.stops and it.details.get("relies_on_said") == ({"frame": [kind]} if k.stops else None)
+        assert "state" in it.summary and it.details["fields"] == ["steps[state].installed"]
     assert check(framed(tmp_path / "bare", None), "3")["locating"].status == FAIL
+    root = framed(tmp_path / "there", said("glue"))
+    f = root / "assembly.json"
+    d = json.loads(f.read_text(encoding="utf-8"))
+    d["steps"].insert([s["id"] for s in d["steps"]].index("f") + 1, {"id": "t", "action": "state", "installed": ["frame"]})
+    f.write_text(json.dumps(d), encoding="utf-8")
+    it = check(root, "3")["locating"]
+    assert it.status == PASS and "relies_on_said" not in it.details
 
 
 def joined(root, frame, join, deep=False, there=False):
@@ -78,17 +87,17 @@ def joined(root, frame, join, deep=False, there=False):
 
 @pytest.mark.parametrize("frame, join, more, want, words", [
     ("magnet", "glue", {}, UNCHECKED, "frame（说明里写靠「磁铁吸」留住）"), ("glue", "magnet", {"deep": True}, UNCHECKED, "它那一摊靠「磁铁吸」"), ("glue", "magnet", {}, UNCHECKED, "它那一摊靠「磁铁吸」"),
-    (None, "magnet", {}, FAIL, "没有有效定位"), (None, "glue", {}, FAIL, "没有有效定位"), ("press_fit", "glue", {}, PASS, "靠「压进窝里、胶」固定"), ("magnet", "glue", {"there": True}, PASS, "孔就基本对正")])
+    (None, "magnet", {}, FAIL, "没有有效定位"), (None, "glue", {}, FAIL, "没有有效定位"), ("press_fit", "glue", {}, UNCHECKED, "靠「压进窝里、胶」固定"), ("glue", "glue", {"there": True}, PASS, "孔就基本对正"), ("magnet", "glue", {"there": True}, PASS, "孔就基本对正")])
 def test_what_comes_over_keeps_what_was_said_of_it(tmp_path, frame, join, more, want, words):
     it = joined(tmp_path, frame and said(frame), said(join), **more)
     assert it.status == want and words in it.summary, it.summary
-    assert ("relies_on_said" in it.details) == (want == PASS and not more)
+    assert ("relies_on_said" in it.details) == (frame == "press_fit")
 
 
 def test_what_is_held_on_a_bench_and_glued_over(tmp_path):
     """The hold is on the bench, the pin comes after the joint."""
     parts = {"top": plate(7, 10), "low": plate(0, 3), "link": box(-2, 2, -2, 2, 4, 6) - cyl(1.1, 3, 7), "frame": box(-9, 9, -9, 9, 4, 6) - box(-2.03, 2.03, -2.03, 2.03, 3, 7)}
-    for kind, want in (("glue", PASS), ("magnet", UNCHECKED)):
+    for kind, want in (("glue", UNCHECKED), ("magnet", UNCHECKED)):
         root = build(tmp_path / kind, parts, [hole("a", "top", 10, 7), hole("m", "link", 6, 4), hole("b", "low", 3, 0)], installed=["top", "low"], through=["a", "m", "b"], insert={"aligned_by": "3"},
                      before=[{"id": "s", "action": "state", "in": "k", "installed": ["frame"]}, {"id": "2", "action": "place", "in": "k", "part": "link"},
                              {"id": "3", "action": "hold", "in": "k", "part": "link", "for_holes": ["m"]}, {"id": "j", "action": "join", "sub": "k", "secured_by": said(kind)}])
@@ -96,14 +105,14 @@ def test_what_is_held_on_a_bench_and_glued_over(tmp_path):
         f.write_text(json.dumps(json.loads(f.read_text(encoding="utf-8")) | {"schema": "pac.assembly/2"}), encoding="utf-8")
         it = check(root, "3")["locating"]
         assert it.status == want, it.summary
-        assert it.details.get("relies_on_said") == ({"link": ["glue"]} if want == PASS else None) and ("第 j 步把整摊并过去" in it.summary) == (want == PASS)
+        assert it.details.get("relies_on_said") == ({"link": ["glue"]} if kind == "glue" else None) and ("是说明里写的靠「胶」固定，牢不牢没查" in it.summary) == (kind == "glue")
 
 
-def test_a_sentence_is_taken_as_it_always_was(tmp_path):
+def test_a_sentence_counts_like_glue(tmp_path):
     """Also when it is the name of a kind that others may not lean on."""
     for words in ("magnet", "卡扣"):
         it = check(framed(tmp_path / words, words), "3")["locating"]
-        assert it.status == PASS and "说明里写" not in it.summary and "relies_on_said" not in it.details
+        assert it.status == UNCHECKED and f"说明里写靠「{words}」固定" in it.summary and it.details["relies_on_said"] == {"frame": [words]}
     it = held(tmp_path, "in an open pocket", "magnet")
     assert it.status == UNCHECKED and "靠「magnet」留住，引擎不查这种力" in it.summary
 

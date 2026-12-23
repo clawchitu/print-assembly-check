@@ -1,8 +1,9 @@
 """What a part is held by, when that is neither a screw nor a pin the engine looks at: `secured_by` of a step. docs/assembly-format.md.
 
-A kind says two things. Does it stay in: nobody works out how well glue sticks, so none of these is ever a pass. And may others lean on it:
-what is glued or clicked in does not give way, and somebody said so; what only lies there or is pulled by a magnet does.
-A sentence instead of a kind is how it was written before. It is taken as it always was, and nobody guesses which kind it means.
+Nobody works out how well glue sticks, so none of these is ever a pass. What a kind says is whether the part stands still itself: what is glued or
+clicked in does, on somebody's word; what only lies there or is pulled by a magnet does not. Either way it is no proof that another part, which leans
+on it, stays where it is (`Session.on_word`): that takes a `state`, which somebody has confirmed.
+A sentence instead of a kind is how it was written before. It counts like glue, and nobody guesses which kind it means.
 """
 from __future__ import annotations
 
@@ -19,7 +20,7 @@ LONG = 200              # characters of a note
 class Kind:
     label: str
     open: str                   # what of it nobody looks at
-    stops: bool = False         # whether others may lean on it
+    stops: bool = False         # whether the part itself stands still
     checked: bool = False       # whether the engine finds out when it does not hold; tests/test_fixing.py wants an example that fails
 
 
@@ -61,8 +62,12 @@ def check(raw: Any, new: bool) -> None:
 
 
 def stops(raw: Any) -> bool:
-    """Whether a part that is held like this may be leaned on."""
+    """Whether a part that is held like this stands still itself."""
     return KINDS[raw["kind"]].stops if isinstance(raw, dict) else bool(raw)
+
+
+def kind(raw: dict | str) -> str:
+    return raw if isinstance(raw, str) else raw["kind"]
 
 
 def name(raw: dict | str) -> str:
