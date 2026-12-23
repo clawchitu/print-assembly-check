@@ -413,7 +413,7 @@ def test_every_reason_the_engine_gives_is_said_in_chinese():
 def test_another_kernel_is_another_engine(monkeypatch):
     found = [d for n in ("build123d", "cadquery-ocp", "cadquery-ocp-novtk") for d in reading.distributions(name=n)]
     assert len({d.name for d in found}) >= 2, "a package has another name now: then old results pass for new ones"
-    names = ["features.py", "geom.py", "holes.py", "reading.py"]
+    names = ["bands.py", "features.py", "geom.py", "holes.py", "reading.py"]
     assert reading.engine(names) == reading.ENGINE
     monkeypatch.setattr(reading, "distributions", lambda name: [type("D", (), {"name": name, "version": "0"})])
     assert reading.engine(names) != reading.ENGINE
