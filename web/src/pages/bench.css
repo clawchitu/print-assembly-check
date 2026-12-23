@@ -78,7 +78,41 @@
   display: flex;
   align-items: center;
   gap: 16px;
+  min-width: 0;
   margin-left: auto;
+}
+.bar-row > .small,
+.bar-right > .small {
+  white-space: nowrap;
+}
+.bar-right > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 半个屏幕宽：标题里有的不再写一遍，滑块短一点，按钮和开关都留住 */
+@media (max-width: 1000px) {
+  .bar-row > .small {
+    display: none;
+  }
+  /* 这一句别处没有，挪到底下那一排的上面 */
+  .bar-right > span {
+    position: absolute;
+    left: 0;
+    bottom: calc(100% + 6px);
+    padding: 2px 10px;
+    border-radius: var(--r);
+    background: var(--surface);
+  }
+  .bar-right {
+    gap: 10px;
+  }
+  .bar-right .cut {
+    font-size: 0;
+    gap: 0;
+  }
+  .bar-right .cut input {
+    width: 56px;
+  }
 }
 .rail-row {
   gap: 12px;

@@ -103,7 +103,7 @@ export function Weights({ rows, motors, unknown, onSay }: { rows: Row[]; /** 有
       <h2>件多重</h2>
       {!motors ? <p className="small muted mv-note">先给关节选舵机</p> : !rows.length ? <p className="small muted mv-note">{unknown ? '标准件库没取到，不知道哪些没有重量' : '都有重量了'}</p> : <>
         <p className="small muted mv-note">称过最准。只说料的，按空心到实心算，常说不准</p>
-        {prints.length > 1 && <div className="mv-note"><Menu label={`这 ${prints.length} 种都是打印的`} value="" items={kinds.filter((k) => k.id !== 'steel' && k.id !== 'brass')} onPick={(id) => onSay(shas(prints), { of: id as Stuff })} /></div>}
+        {prints.length > 1 && <div className="mv-note"><Menu label={`这 ${prints.length} 种打印件一起选料`} value="" items={kinds.filter((k) => k.id !== 'steel' && k.id !== 'brass')} onPick={(id) => onSay(shas(prints), { of: id as Stuff })} /></div>}
         {unknown && <p className="small mv-note">标准件库没取到，库里的件没列出来</p>}
         {list(big)}
         {small.length > 0 && <div className="mv-note"><button className="link" aria-expanded={open} onClick={() => setOpen(!open)}>螺丝、销 {small.length} 种{left > 0 && `，${left} 种没说`} {open ? '︿' : '›'}</button>{metal.length > 1 && <button className="btn" onClick={() => { onSay(shas(metal), { of: 'steel' }); setOpen(true); }}>这 {metal.length} 种都是钢的</button>}</div>}

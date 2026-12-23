@@ -418,7 +418,7 @@ function Bench({ list, all: every, up, over, wants }: { list: BenchPart[]; all: 
                     </p>
                   )}
                 </div>
-                {free && !held && geometry && <button className="link small" aria-label={`对位：${p.name}`} onClick={() => { closeList(); setAligning(p.id); pick(p.id); }}>对位…</button>}
+                {free && !held && geometry && <button className="link small as-to-align" aria-label={`对位：${p.name}`} onClick={() => { closeList(); setAligning(p.id); pick(p.id); }}>对位…</button>}
               </li>
             );
           })}

@@ -195,16 +195,16 @@ export function Overlay({ insets, table, parts, geometry, viewer, cam, near, dra
           {dragging && <span className="muted">{doubtful && doubtful.d < first.d ? '　这里认不准，不会自动吸上' : first.d < 60 ? '　再近一点就吸上' : ''}</span>}
         </p>
       )}
-      {!dragging && rings.filter((n) => !n.sure).map((n) => (
+      {!dragging && apart(rings.filter((n) => !n.sure).map((n) => ({ n, at: cam.project(n.target.at) }))).map(({ n, at: c }) => (
         <Fragment key={n.target.key}>
           <button
-            className="as-ask" style={at(cam.project(n.target.at))}
+            className="as-ask" style={at(c)}
             aria-label={`${label(n.target.instance)} 的${spotShort(n.target.feature)}，认不准`} aria-expanded={asked === n.target.key}
             onPointerEnter={() => ask(n.target.key)} onFocus={() => ask(n.target.key)} onClick={() => ask(n.target.key)}
           >
             ?
           </button>
-          {asked === n.target.key && <Doubt near={n} name={label(n.target.instance)} style={at(shift(cam.project(n.target.at), 14, 14))} onUse={onUse} onClose={() => ask(null)} />}
+          {asked === n.target.key && <Doubt near={n} name={label(n.target.instance)} style={at(shift(c, 14, 14))} onUse={onUse} onClose={() => ask(null)} />}
         </Fragment>
       ))}
 
@@ -233,6 +233,17 @@ export function Overlay({ insets, table, parts, geometry, viewer, cam, near, dra
   );
 }
 const shift = (p: Pt, x: number, y: number): Pt => ({ x: p.x + x, y: p.y + y });
+/** 问号挨得太近就往右排开，不叠成一团 */
+function apart<T extends { at: Pt }>(marks: T[]): T[] {
+  const out: T[] = [];
+  for (const m of marks) {
+    let c = m.at;
+    while (out.some((o) => Math.hypot(o.at.x - c.x, o.at.y - c.y) < ASK)) c = shift(c, ASK, 0);
+    out.push({ ...m, at: c });
+  }
+  return out;
+}
+const ASK = 20;
 
 function Doubt({ near, name, style, onUse, onClose }: { near: Near; name: string; style: CSSProperties; onUse: (n: Near) => void; onClose: () => void }) {
   return (
