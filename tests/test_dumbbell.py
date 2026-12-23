@@ -409,3 +409,62 @@ def test_soft_is_yes_or_no_and_asked_of_the_package(tmp_path):
     assert asked["parts.cover"]["soft"] is True and "soft" not in asked["parts.base"]
     with pytest.raises(PackageError, match="soft"):
         cover(tmp_path / "x", slab(), change=lambda d: d["parts"]["cover"].update(soft="yes"))
+
+
+# what only something soft ties to the base
+
+CUP = box(-10, 13, -10, 10, -3, 0) + (box(-5, 5, -5, 5, 0, 10) - cyl(3.1, 4, 11))      # a cup on a plate
+POST = cyl(3, 0, 10, 10, 0) - cyl(1.25, -1, 11, 10, 0)                                 # stands beside it
+MAGNET, LID = cyl(3, 4, 9.9), cyl(1.5, 1, 10.5, 10, 0) + cyl(15, 10.5, 13.5, 10, 0)    # a screw with a wide head, over the cup
+
+
+def one(*names, soft=()):
+    def change(d):
+        d["steps"] = [s for s in d["steps"] if s.get("part") not in names]
+        d["steps"][0]["installed"] += names
+        for n in soft:
+            d["parts"][n]["soft"] = True
+    return change
+
+
+@pytest.mark.parametrize("soft, status", [((), PASS), (("post",), UNCHECKED)])
+def test_a_screw_in_something_soft_is_no_wall(tmp_path, soft, status):
+    r = bolted(tmp_path / "p", {"base": CUP, "post": POST, "magnet": MAGNET}, {"s": (LID, [10, 0], ["p"])},
+               [at("p", "post", [10, 0], 10, 0, 2.5, "self_tap")], change=one("post", soft=soft))
+    assert r["magnet"].status == status, r["magnet"].summary
+
+
+@pytest.mark.parametrize("soft, status", [((), PASS), (("hinge",), UNCHECKED)])
+def test_a_lid_on_a_soft_hinge_is_no_wall(tmp_path, soft, status):
+    parts = {"base": box(-10, 10, -10, 10, 0, 20) - box(-7, 7, -7, 7, 5, 21), "hinge": box(10, 12, -10, 10, 10, 23),
+             "lid": box(-10, 10, -10, 10, 20.2, 23), "in": box(-6, 6, -6, 6, 6, 18)}
+    it = put(tmp_path / "p", parts, change=one("hinge", "lid", soft=soft))["in"]
+    assert it.status == status, it.summary
+
+
+@pytest.mark.parametrize("soft, status", [((), PASS), (("q",), UNCHECKED)])
+def test_a_screw_in_a_soft_pin_is_no_wall(tmp_path, soft, status):
+    base = CUP + box(6, 14, -5, 5, -9, 0) - cyl(2.95, -10, 1, 10, 0)
+    post = cyl(3, -9, 10, 10, 0) - cyl(1.25, 0, 11, 10, 0)
+    def change(d):
+        d["standard_parts"]["q"]["diameter"]["value"] = 6.0
+        for n in soft:
+            d["parts"][n]["soft"] = True
+    r = bolted(tmp_path / "p", {"base": base, "magnet": MAGNET}, {"q": (post, [10, 0], ["b"]), "s": (LID, [10, 0], ["p"])},
+               [at("b", "base", [10, 0], 0, -9, 5.9, "tight"), at("p", "q", [10, 0], 10, 0, 2.5, "self_tap")], change=change)
+    assert r["magnet"].status == status, r["magnet"].summary
+
+
+def test_the_way_out_past_the_lid_on_a_soft_post_is_there():
+    turned = bd.Pos(10, 0, 3) * bd.Rot(0, 60, 0) * bd.Pos(-10, 0, -3) * LID
+    assert not any(geom.common_pieces(bd.Pos(0, 0, z) * MAGNET, x) for z in range(0, 41, 2) for x in (turned, CUP))
+
+
+def test_a_soft_foot_under_the_box_changes_nothing(tmp_path):
+    parts = {"base": box(-15, 15, -15, 15, 0, 30) - box(-7, 7, -7, 7, 5, 25), "foot": box(-5, 5, -5, 5, -2, 0), "in": box(-6, 6, -6, 6, 6, 18)}
+    assert put(tmp_path / "p", parts, change=one("foot", soft=("foot",)))["in"].status == PASS
+
+
+def test_a_pin_in_something_soft_says_that_the_bite_is_open(tmp_path):
+    r = bolted(tmp_path / "p", {"base": BASE, "cover": slab()}, SCREW, [at("c", "cover", [0, 0], 13, 10, 2.5, "self_tap"), IN_BASE], change=soft("cover"))
+    assert r["cover"].status != PASS or "cover 写了是软的，咬不咬得住没查" in r["cover"].summary, r["cover"].summary

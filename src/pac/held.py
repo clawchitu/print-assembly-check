@@ -256,13 +256,18 @@ class Holding:
         at = self.body(a).shifted(*(way * PRESS))
         return at.near(self.body(b)) and bool(geom.common_pieces(at, self.body(b))) and not geom.common_pieces(self.body(a), self.body(b))
 
-    def rigid(self) -> set[str]:
+    def rigid(self, bends: bool = False) -> set[str]:
         """What cannot move at all: the base, and the screws and pins that bite into it. Not what these hold in turn: a part
         with room around its screws can turn a little, and at the end of a long arm that is a lot. Every formula that was
-        tried for how far left out some shape of hole or screw, so none is used: no number goes into a pass."""
+        tried for how far left out some shape of hole or screw, so none is used: no number goes into a pass.
+        Nor what only something soft ties to the rest. How the parts of the base hang together is not written, so with a soft one
+        among them just one of the others is sure to be one with itself: the biggest. `bends`: as if nothing was soft."""
         out, more = set(self.base), True
+        if not bends and self._soft(*self.base):
+            stiff = [n for n in self.begun["main"] if self.solid(n) and not self._soft(n)]
+            out = {max(stiff, key=lambda n: math.prod(b - a for a, b in zip(*self.body(n).box)))} if stiff else set()
         while more:
-            new = {k.a for k in self.links if k.kind == "grip" and not k.why and k.b in out} - out
+            new = {k.a for k in self.links if k.kind == "grip" and not k.why and k.b in out and (bends or not self._soft(k.a))} - out
             out, more = out | new, bool(new)
         return out
 
@@ -291,7 +296,7 @@ class Holding:
                 lot = frozenset(self._reached({n}))
                 lots.update(dict.fromkeys(lot, lot))
             return lots[n]
-        walls = [n for n in self.there if n in self.rigid() and self.solid(n) and self.pieces(n) == 1 and not self._soft(n)]
+        walls = [n for n in self.there if n in self.rigid() and self.solid(n) and self.pieces(n) == 1]
         need, ways = list(dict.fromkeys(lot_of(n) for n in asked if n not in self.held)), {}
         for lot in need:
             ways[lot] = self._ways(lot)
@@ -561,6 +566,8 @@ def _item(hold: Holding, step: Step, name: str, deps: list[str], said: dict[tupl
             parts += ["只有一颗，能绕它转"]
         if any(k.kind == "ring" for k in way):
             parts += [f"{HARD}；晃多少没查"]
+        if soft := next((s for k in way if k.kind in ("grip", "ring") and (s := hold._soft(k.b, k.a))), ""):
+            parts += [f"{soft} 写了是软的，咬不咬得住没查"]
         if any(k.kind != "state" and any(pkg.holes[h].fit in CLAMPS for s in pkg.steps if s.id == k.step for h in s.raw["through"]) for k in way):
             parts += ["螺丝以后会不会松没查"]
         return Item(iid, step.id, TITLE, PASS, "；".join(parts), details, deps)
@@ -617,6 +624,9 @@ def _item(hold: Holding, step: Step, name: str, deps: list[str], said: dict[tupl
         return left(f"{me} 被 {hold.label(apart[0])} 挡着，可是 {hold._in_pieces(apart[0])}")
     if soft := hold._soft(name, *sorted(group - {name}), *sorted(pull.by)):
         return left(f"{me} 没证明留得住：直着拉都被挡住，但 {soft} 写了是软的，压一压、弯一弯能不能让它出来没法证明。装好以后使劲拽一拽")
+    if hung := sorted(pull.by & (hold.rigid(bends=True) - hold.rigid())):
+        soft = hold._soft(*sorted(hold.rigid(bends=True)))
+        return left(f"{me} 没证明留得住：直着拉都被挡住，但 {hold.label(hung[0])} 和底座之间可能只隔着写了是软的 {soft}，弯一弯能不能让它出来没法证明。装好以后把 {hold.label(hung[0])} 往旁边掰一掰，看它出不出得来")
     walls = "、".join(hold.label(n) for n in sorted(pull.by)[:3]) + (" 等" if len(pull.by) > 3 else "")
     if turning:
         who = "、".join(hold.label(n) for n in turning[:3]) + (" 等" if len(turning) > 3 else "")
