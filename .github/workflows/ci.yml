@@ -96,8 +96,8 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then
             home=$(cygpath -w "$home")
             export USERPROFILE="$home" LOCALAPPDATA="$home\\AppData\\Local" APPDATA="$home\\AppData\\Roaming" TEMP="$home\\tmp" TMP="$home\\tmp"
-            python tools/try_serve.py windows wheel
+            python tools/try_serve.py windows wheel remove
           else
             export HOME="$home" TMPDIR="$home/tmp"
-            python3 tools/try_serve.py mac wheel
+            python3 tools/try_serve.py mac wheel remove
           fi

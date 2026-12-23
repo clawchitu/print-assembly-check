@@ -37,4 +37,4 @@ inside three.js, and the texts taken from xiaobu-robot.
 
 - The geometry kernel, Open CASCADE Technology (LGPL-2.1 with the OCCT exception, https://github.com/Open-Cascade-SAS/OCCT), comes as separate shared
   libraries inside `cadquery-ocp-novtk`, whose Python bindings are Apache-2.0 (https://github.com/CadQuery/OCP). That wheel does not carry the text of the LGPL.
-- `build123d` (Apache-2.0), `lib3mf` (BSD-3-Clause), `certifi` (MPL-2.0), `matplotlib` (its own BSD-like license), NumPy and SciPy (BSD-3-Clause).
+- `build123d` (Apache-2.0), `lib3mf` (BSD-3-Clause), `certifi` (MPL-2.0), `matplotlib` (its own license, based on the PSF one), NumPy and SciPy (BSD-3-Clause).

@@ -3,6 +3,7 @@ the sample are read, a step is checked, and the answer comes back. CI runs it on
 
     python tools/try_serve.py mac dist           the line of web/src/pages/line.json, with the wheel that is in dist/
     python tools/try_serve.py windows dist
+    python tools/try_serve.py mac dist remove    and then the line that takes it off again; not in your own home folder
 """
 from __future__ import annotations
 
@@ -20,10 +21,13 @@ from pathlib import Path
 LINES = Path(__file__).parents[1] / "web" / "src" / "pages" / "line.json"
 
 
-def main(which: str, folder: str) -> int:
+def main(which: str, folder: str, remove: str = "") -> int:
     wheel, = Path(folder).resolve().glob("*.whl")
     line = json.loads(LINES.read_text(encoding="utf-8"))[which].replace("{wheel}", wheel.as_uri()) + " --no-open"
-    command = ["powershell", "-NoProfile", "-Command", line] if which == "windows" else ["/bin/sh", "-c", line]
+
+    def shell(said: str) -> list[str]:
+        return ["powershell", "-NoProfile", "-Command", said] if which == "windows" else ["/bin/sh", "-c", said]
+    command = shell(line)
     sys.stdout.reconfigure(encoding="utf-8")
     began = time.monotonic()
     p = subprocess.Popen(command, stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", start_new_session=os.name != "nt")
@@ -67,7 +71,6 @@ def main(which: str, folder: str) -> int:
         print(json.dumps(found, ensure_ascii=False)[:600])
         assert (found.get("14c.path"), found.get("14c.press")) == ("pass", "fail"), "not what is known of the sample"
         print(f"checked a step after {time.monotonic() - began:.0f} s")
-        return 0
     finally:                    # the shell, uv, and what they started
         if os.name == "nt":
             subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], stdout=subprocess.DEVNULL)
@@ -75,6 +78,13 @@ def main(which: str, folder: str) -> int:
             with contextlib.suppress(ProcessLookupError):       # it ended by itself
                 os.killpg(p.pid, signal.SIGTERM)
         p.wait(30)
+    if remove:                  # only in a home folder made for this: it empties the cache of uv
+        kept = Path.home() / ".pac"
+        assert kept.is_dir(), kept
+        subprocess.run(shell(json.loads(LINES.read_text(encoding="utf-8"))[f"{which}_remove"]), check=True, timeout=300)
+        assert not kept.exists(), "the reports are still there"
+        print("removed")
+    return 0
 
 
 if __name__ == "__main__":

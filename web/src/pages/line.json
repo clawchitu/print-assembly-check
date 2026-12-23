@@ -1,6 +1,6 @@
 {
  "mac": "export PATH=\"$HOME/.local/bin:$PATH\"; command -v uvx >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | UV_INSTALL_DIR=\"$HOME/.local/bin\" sh; uvx --exclude-newer 2026-12-23T00:00:00Z --python 3.12 --from {wheel} pac serve",
  "windows": "$env:Path = \"$HOME\\.local\\bin;$env:Path\"; if (!(Get-Command uvx -ErrorAction SilentlyContinue)) { $env:UV_NO_MODIFY_PATH = 1; $env:UV_INSTALL_DIR = \"$HOME\\.local\\bin\"; powershell -ExecutionPolicy ByPass -c \"irm https://astral.sh/uv/install.ps1 | iex\" }; uvx --exclude-newer 2026-12-23T00:00:00Z --python cpython-3.12-windows-x86_64 --from {wheel} pac serve",
- "mac_remove": "export PATH=\"$HOME/.local/bin:$PATH\"; uv cache clean; uv python uninstall 3.12; rm -rf \"$HOME/.pac\"",
- "windows_remove": "$env:Path = \"$HOME\\.local\\bin;$env:Path\"; uv cache clean; uv python uninstall 3.12; Remove-Item -Recurse -Force \"$HOME\\.pac\""
+ "mac_remove": "export PATH=\"$HOME/.local/bin:$PATH\"; uv cache clean; rm -rf \"$HOME/.pac\"",
+ "windows_remove": "$env:Path = \"$HOME\\.local\\bin;$env:Path\"; uv cache clean; Remove-Item -Recurse -Force -ErrorAction SilentlyContinue \"$HOME\\.pac\""
 }

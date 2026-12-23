@@ -57,9 +57,9 @@ export function Setup() {
 
       <details>
         <summary>想删掉</summary>
-        <p>贴这一行，查过的报告也一起删。电脑上别的程序也用 uv 的话，它们下次要重新下载。</p>
+        <p>先按 Ctrl+C 关掉检查程序，再贴这一行。查过的报告也一起删。电脑上别的程序也用 uv 的话，它们下次要重新下载。</p>
         <Lines key={os}>{line[`${os}_remove`]}</Lines>
-        <p className="small muted">uv 自己<Out to="https://docs.astral.sh/uv/getting-started/installation/#uninstallation">这样删</Out>。</p>
+        <p className="small muted">还剩 uv 自己和它装的 Python，约 100 MB，别的程序也可能在用。都不要了，<Out to="https://docs.astral.sh/uv/getting-started/installation/#uninstallation">这样删</Out>。</p>
       </details>
       <p className="muted small">装好占 1.3 GB。Linux 用 Mac 那一行。程序是开源的，<Out to={REPO}>源代码在这里</Out>。</p>
       <p className="setup-acts"><button className="btn solid" onClick={() => go(assemblePath())}>先拼样例</button><button className="btn" onClick={() => go(homePath())}>回入口</button></p>
