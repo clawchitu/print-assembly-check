@@ -39,6 +39,7 @@ export const PLACES = [
   { name: '对比 整臂', cost: 3, path: `/r/${samples[1].id}..${samples[0].id}`, has: '.pane-card, .sheet' },
   { name: '拼装 手机上', path: '/assemble', has: '.link, .as-parts' },
   { name: '拼装 样例', path: '/assemble', wide: true, site: true, has: '.as-parts li' },
+  { name: '拼装 一步的细节', path: '/assemble', wide: true, site: true, has: '.as-held', act: async (p) => { await p.click('帮我摆好'); await p.click('点开看细节'); } },
   { name: '拼装 标准件', cost: 3, path: '/assemble', has: '.as-library .chip', wide: true, site: true, act: (p) => p.click('标准件…') },
   { name: '动起来', path: '/move', site: true, has: '.mv-play' },
   { name: '动起来 还没放零件', path: '/move', wide: true, own: true, has: 'input[type=file]' },

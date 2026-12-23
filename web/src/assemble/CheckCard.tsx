@@ -314,11 +314,11 @@ export function Basis({ got, out, holes, table, step, nameOf, onSay, onOpenStep 
     <section className="as-guess gist-side">
       <h3>{listed.length ? `猜的 ${listed.length} 处，猜对了结果才算数` : '这一步是按什么查的'}</h3>
       <ul>
-        {!insert && <HeldBy said={said.secured} onSay={(secured) => onSay({ secured })} />}
         {base && <li><span>底座是 {lotOf(table, step.n).bases.map(nameOf).join('、')}</span><i>猜的</i></li>}
         {rows.map((r) => <li key={r.key}><span>{r.text}</span><i>{listed.includes(mine + r.key) ? '猜的' : r.guess ? '' : '你定的'}</i>{r.fix}</li>)}
         {[...before].map(([n, k]) => <li key={n}><span>第 {n} 步里有 {k} 处</span><i>猜的</i><button className="link" onClick={() => onOpenStep(n)}>去看</button></li>)}
         {odd > 0 && <li><span>还有 {odd} 处，这一页说不出是哪一样</span><i>猜的</i></li>}
+        {!insert && <HeldBy said={said.secured} onSay={(secured) => onSay({ secured })} />}
       </ul>
     </section>
   );

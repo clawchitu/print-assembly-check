@@ -198,6 +198,7 @@
   width: 240px;
   display: flex;
   flex-direction: column;
+  overflow-y: auto;
 }
 .as-parts h2 {
   padding: 10px 16px 2px;
@@ -205,8 +206,10 @@
   font-weight: 600;
 }
 .as-parts ul {
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 auto;
+  height: 0;
+  /* 上面的卡再长也留三行，放不下就整块滚 */
+  min-height: 140px;
   overflow-y: auto;
   padding: 0 8px 8px;
 }
@@ -233,6 +236,9 @@
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+.as-parts li:has(.as-to-align) .as-acts {
+  padding-right: 48px;
 }
 /* 只有「对位…」平常藏着、叠在右下角；别的链接都照常排 */
 .as-parts li .as-to-align {
@@ -694,6 +700,11 @@
   padding: 0 16px 12px;
   border-bottom: 1px solid var(--line);
 }
+/* 正在列没画进来的：点件都算「挨着」，别的先收起来 */
+.as-parts:has(.nd-list) > :not(.as-whole),
+.as-whole:has(.nd-list) > :not(.nd) {
+  display: none;
+}
 .as-parts .as-whole h2 {
   padding: 10px 0 0;
 }
@@ -709,14 +720,21 @@
 .nd p {
   margin: 0;
 }
+.nd p > svg {
+  display: inline-block;
+  vertical-align: -2px;
+}
 .nd ul {
   flex: none;
+  height: auto;
+  min-height: 0;
   margin: 0;
   padding: 0;
   overflow: visible;
 }
-.nd li {
+.nd ul li {
   display: block;
+  min-height: 0;
   padding: 2px 0;
   border: 0;
 }

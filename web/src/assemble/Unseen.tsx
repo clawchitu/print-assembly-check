@@ -49,7 +49,7 @@ export function NotDrawn({ about, pack, cables, onSaid }: { about: About; pack: 
     }
   };
   const alert = bad && <p className="small bad-text" role="alert">{bad}</p>;
-  if (draft?.key === about.key) return <div className="nd"><Listing {...{ parts, draft, busy }} onEdit={edit} onDone={() => void say(draft.items)} onClose={() => setDraft(null)} />{alert}</div>;
+  if (draft?.key === about.key) return <div className="nd nd-list"><Listing {...{ parts, draft, busy }} onEdit={edit} onDone={() => void say(draft.items)} onClose={() => setDraft(null)} />{alert}</div>;
   const count = had.length ? `${had.length} 样` : '没有';
   const gone = had.filter((i) => goneIn(i, parts).length);
   return (

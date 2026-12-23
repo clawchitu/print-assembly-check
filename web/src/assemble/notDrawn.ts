@@ -23,11 +23,13 @@ export const DRAFT = 'not-drawn';
 export function nameOf(now: Now, parts: Parts, items: Item[]): string {
   if (now.name.trim()) return now.name.trim();
   if (!now.kind || !now.at.length) return '';
-  const name = now.kind === 'other' ? now.note.trim() : `${parts[now.at[0]].label}${KIND[now.kind].of}`;
+  const name = now.kind === 'other' ? now.note.trim() : spaced(parts[now.at[0]].label, KIND[now.kind].of);
   const n = items.filter((i) => i.label === name || i.label.startsWith(`${name}（第 `)).length;
   return name && n ? `${name}（第 ${n + 1} 个）` : name;
 }
 /** 还差什么 */
+/** 件名是数字、字母收尾的，后面空一格 */
+const spaced = (a: string, b: string) => `${a}${/[\x21-\x7e]$/.test(a) ? ' ' : ''}${b}`;
 export const lackOf = (now: Now) => (!now.kind ? '先选是什么' : now.kind === 'other' && !now.note.trim() ? '写一下是什么' : !now.at.length ? '点它挨着的件' : null);
 export const itemOf = (now: Now, parts: Parts, items: Item[]): Item => ({ kind: now.kind!, label: nameOf(now, parts, items), at: now.at, ...(now.note.trim() && now.kind === 'other' && { note: now.note.trim() }) });
 export const toggle = (now: Now, id: string): Now => ({ ...now, at: now.at.includes(id) ? now.at.filter((x) => x !== id) : [...now.at, id] });
