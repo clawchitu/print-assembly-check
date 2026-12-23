@@ -49,7 +49,7 @@ export function Overlay({ insets, table, parts, geometry, viewer, cam, near, dra
   const turning = useRef<{ base: Table; from: number; x: number; last: Table } | null>(null);
   const label = (id: string) => parts.find((p) => p.name === id)!.label;
   /** 牌子从这里往右写；右边那张卡会切掉它就往左让，左边让到零件清单为止，还放不下就折行，字不能只剩半截 */
-  const beside = (p: Pt): CSSProperties => ({ maxWidth: Math.max(120, Math.min(320, viewer.size.w - insets.right - insets.left + 4)), transform: `translate(max(${insets.left - 8}px, min(${p.x.toFixed(1)}px, ${(viewer.size.w - insets.right - 4).toFixed(1)}px - 100%)), ${p.y.toFixed(1)}px)` });
+  const beside = (p: Pt, widest = 320): CSSProperties => ({ maxWidth: Math.max(120, Math.min(widest, viewer.size.w - insets.right - insets.left + 4)), transform: `translate(max(${insets.left - 8}px, min(${p.x.toFixed(1)}px, ${(viewer.size.w - insets.right - 4).toFixed(1)}px - 100%)), ${p.y.toFixed(1)}px)` });
   const middle = (id: string) => {
     const { pose, features: { box } } = pieceOf(table, id);
     return cam.project(placed(pose, scale(add(box.min, box.max), 0.5)));
@@ -70,6 +70,9 @@ export function Overlay({ insets, table, parts, geometry, viewer, cam, near, dra
   const perMm = m0 && m1 ? Math.hypot(m1.x - m0.x, m1.y - m0.y) / 10 : 0;
   // 牌子放在轴线旁边，横着的轴放下面
   const side = m0 && m1 && Math.abs(m1.y - m0.y) >= Math.abs(m1.x - m0.x) ? { x: 26, y: 0 } : { x: 0, y: 26 };
+
+  // 横着的轴，刻度一个挨一个往右排；靠右那几个会让到同一处，那就一人一行
+  const stack = !!on && side.x === 0 && ticksOf(deep!, perMm).some((t) => on(t.depth).x + TAG > viewer.size.w - insets.right) ? 30 : 0;
 
   // ── 转多少 ──
   // 转的过程中按按下时的样子算：对上第二处时「转多少」就定了，把手不能跟着没
@@ -189,7 +192,7 @@ export function Overlay({ insets, table, parts, geometry, viewer, cam, near, dra
 
       {!dragging && marks.map((m, i) => {
         const c = cam.project(m.at);
-        return <Fragment key={i}><span className={m.slight ? 'as-dot slight' : 'as-dot'} style={at(c)} /><p className="as-tag as-where" style={beside(shift(c, 14, -30 + 32 * i))}>{m.text}</p></Fragment>;
+        return <Fragment key={i}><span className={m.slight ? 'as-dot slight' : 'as-dot'} style={at(c)} /><p className="as-tag as-where" style={beside(shift(c, 14, -30 + 32 * i), 260)}>{m.text}</p></Fragment>;
       })}
       {first && (
         <p className="as-tag" style={beside(shift(cam.project(first.target.at), 16, -34))}>
@@ -210,9 +213,9 @@ export function Overlay({ insets, table, parts, geometry, viewer, cam, near, dra
         </Fragment>
       ))}
 
-      {deep && on && h && !dragging && isOpen(h, 'slide') && !turning.current && ticksOf(deep, perMm).map((t) => (
+      {deep && on && h && !dragging && isOpen(h, 'slide') && !turning.current && ticksOf(deep, perMm).map((t, i) => (
         <button
-          key={t.depth} className={Math.abs(t.depth - deep.now) < 1e-6 ? 'as-tick on' : 'as-tick'} style={beside(shift(on(t.depth), side.x + 2, side.y - 14))}
+          key={t.depth} className={Math.abs(t.depth - deep.now) < 1e-6 ? 'as-tick on' : 'as-tick'} style={beside(shift(on(t.depth), side.x + 2, side.y - 14 + stack * i))}
           aria-pressed={Math.abs(t.depth - deep.now) < 1e-6} onClick={() => onDrop(setDepth(table, t.depth))}
         >
           {t.text}

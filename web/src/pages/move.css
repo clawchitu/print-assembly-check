@@ -82,7 +82,7 @@
 .mv-arc circle.open { fill: var(--surface); }
 .mv-arc > span, .mv-arc > button { position: absolute; left: 0; top: 0; }
 .mv-stop { padding: 0 6px; border-radius: 6px; background: var(--surface); color: var(--accent); font-weight: 600; box-shadow: var(--shadow); }
-.mv-tag { padding: 3px 10px; border: 1px solid var(--accent); border-radius: var(--r); background: var(--surface); white-space: nowrap; box-shadow: var(--shadow); }
+.mv-tag { padding: 3px 10px; border: 1px solid var(--accent); border-radius: var(--r); background: var(--surface); width: max-content; overflow-wrap: anywhere; box-shadow: var(--shadow); }
 .mv-arc .as-knob { pointer-events: auto; cursor: grab; }
 .mv-time .spot.unchecked { background: none; }
 .mv-time .spot.unchecked span { color: var(--muted); }

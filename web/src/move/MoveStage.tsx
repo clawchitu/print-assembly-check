@@ -236,8 +236,8 @@ function Arc({ viewer, insets, j, base, now, limits, onTurn, local }: ArcProps) 
   const knob = px(spot(now));
   const stops = ([[limits[0], lo], [limits[1], hi]] as const).map(([set, at]) => ({ set, q: px(spot(at)), away: px(spot(at, 1.42)) }));
   const tag = px(spot(now, 1.5));
-  /** 字的正中在这里；会伸到两边的卡片、上面的标题底下，就往里让 */
-  const inside = ({ x, y }: { x: number; y: number }) => ({ transform: `translate(max(${insets.left}px, min(${x.toFixed(1)}px - 50%, ${viewer.size.w - insets.right}px - 100%)), ${Math.max(insets.top + 14, y).toFixed(1)}px) translateY(-50%)` });
+  /** 字的正中在这里；会伸到两边的卡片、上面的标题底下，就往里让；还放不下就折行 */
+  const inside = ({ x, y }: { x: number; y: number }) => ({ maxWidth: Math.max(100, viewer.size.w - insets.right - insets.left), transform: `translate(max(${insets.left}px, min(${x.toFixed(1)}px - 50%, ${viewer.size.w - insets.right}px - 100%)), ${Math.max(insets.top + 14, y).toFixed(1)}px) translateY(-50%)` });
   return (
     <div className="mv-arc">
       <svg aria-hidden="true">

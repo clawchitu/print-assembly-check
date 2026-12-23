@@ -39,11 +39,17 @@ export interface LoadSetupProps {
 }
 export function LoadSetup({ up, volts, choices, hand, motors, pointing, onVolts, onHand, onPoint, wires, onWire, onDone }: LoadSetupProps) {
   const now = choices.find((c) => c.volts === volts);
-  // 用键盘选完或者点「换个地方」，手底下那个按钮就没了：接着停在换上来的这一个
+  // 用键盘选完或者点「换个地方」，手底下那个按钮就没了：接着停在换上来的这一个。用鼠标的不动
   const spot = useRef<HTMLButtonElement>(null);
   const was = useRef(pointing);
+  const keys = useRef(false);
   useEffect(() => {
-    if (was.current !== pointing && document.activeElement === document.body) spot.current?.focus();
+    const on = (e: Event) => { keys.current = e.type === 'keydown'; };
+    for (const k of ['keydown', 'pointerdown']) addEventListener(k, on, true);
+    return () => { for (const k of ['keydown', 'pointerdown']) removeEventListener(k, on, true); };
+  }, []);
+  useEffect(() => {
+    if (was.current !== pointing && keys.current && document.activeElement === document.body) spot.current?.focus();
     was.current = pointing;
   }, [pointing]);
   return (
