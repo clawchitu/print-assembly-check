@@ -625,8 +625,8 @@ def _item(hold: Holding, step: Step, name: str, deps: list[str], said: dict[tupl
     if soft := hold._soft(name, *sorted(group - {name}), *sorted(pull.by)):
         return left(f"{me} 没证明留得住：直着拉都被挡住，但 {soft} 写了是软的，压一压、弯一弯能不能让它出来没法证明。装好以后使劲拽一拽")
     if hung := sorted(pull.by & (hold.rigid(bends=True) - hold.rigid())):
-        soft = hold._soft(*sorted(hold.rigid(bends=True)))
-        return left(f"{me} 没证明留得住：直着拉都被挡住，但 {hold.label(hung[0])} 和底座之间可能只隔着写了是软的 {soft}，弯一弯能不能让它出来没法证明。装好以后把 {hold.label(hung[0])} 往旁边掰一掰，看它出不出得来")
+        soft = "、".join(hold.label(n) for n in sorted(hold.rigid(bends=True)) if pkg.parts[n].soft)        # which of them is in between is not looked for
+        return left(f"{me} 没证明留得住：直着拉都被挡住，但 {hold.label(hung[0])} 和底座之间可能只靠软的件连着（写了是软的：{soft}），弯一弯能不能让它出来没法证明。装好以后把 {hold.label(hung[0])} 往旁边掰一掰，看它出不出得来")
     walls = "、".join(hold.label(n) for n in sorted(pull.by)[:3]) + (" 等" if len(pull.by) > 3 else "")
     if turning:
         who = "、".join(hold.label(n) for n in turning[:3]) + (" 等" if len(turning) > 3 else "")

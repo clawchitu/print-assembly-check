@@ -466,5 +466,7 @@ def test_a_soft_foot_under_the_box_changes_nothing(tmp_path):
 
 
 def test_a_pin_in_something_soft_says_that_the_bite_is_open(tmp_path):
-    r = bolted(tmp_path / "p", {"base": BASE, "cover": slab()}, SCREW, [at("c", "cover", [0, 0], 13, 10, 2.5, "self_tap"), IN_BASE], change=soft("cover"))
-    assert r["cover"].status != PASS or "cover 写了是软的，咬不咬得住没查" in r["cover"].summary, r["cover"].summary
+    tight = [at("c", "cover", [0, 0], 13, 10, 2.9, "tight"), at("b", "base", [0, 0], 10, 0, 2.9, "tight")]
+    parts = {"base": box(-15, 15, -15, 15, 0, 10) - cyl(1.45, -1, 11), "cover": slab(1.45)}
+    r = bolted(tmp_path / "p", parts, {"q": (cyl(1.5, 0, 13), [0, 0], ["c", "b"])}, tight, change=soft("cover"))
+    assert r["cover"].status == PASS and "cover 写了是软的，咬不咬得住没查" in r["cover"].summary, r["cover"].summary
