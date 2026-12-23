@@ -1,4 +1,5 @@
 // 存下来的台面收不收。文件可能是别人改过的、旧版的、写了一半的：摆不出来的不收，免得打开就坏、刷新还坏，还盖掉原来的。
+import { HELD, NOTE_MOST, type Secured } from '../model/secured';
 import { STUFF } from '../move/load';
 import type { Own } from '../move/own';
 import type { Book } from './package';
@@ -21,11 +22,14 @@ const axis = has({ point: vec, dir: vec });
 const place = has({ instance: text, feature: text });
 const who = one('person', 'guess');
 
+/** 引擎不认的种类、没写明的「别的」，交上去整张台面都不收 */
+const held: Test = (x) => x === null || (has({ kind: (k) => typeof k === 'string' && Object.hasOwn(HELD, k), note: maybe((n) => typeof n === 'string' && n.length <= NOTE_MOST) })(x) && Object.keys(x as object).every((k) => k === 'kind' || k === 'note') && ((x as Secured).kind !== 'other' || !!(x as Secured).note?.trim()));
+
 const step = (known: Test) => has({
   id: known, n: num, far: flag, picked: flag, off: num,
   mates: list(has({ kind: one('coaxial', 'flush'), mine: text, to: (x) => place(x) && known((x as { instance: string }).instance), flip: flag }), 1),
   open: list(has({ kind: one('slide', 'turn', 'flip', 'slide_on'), settled_by: one(null, 'mate', 'person', 'same_shape') })),
-  said: maybe(has({ action: maybe(text), dir: maybe(vec), hold: maybe(list(text)), snug: maybe(list(text)), fits: maybe(map(text)), holes: maybe(map(text)) })),
+  said: maybe(has({ action: maybe(text), dir: maybe(vec), hold: maybe(list(text)), snug: maybe(list(text)), fits: maybe(map(text)), holes: maybe(map(text)), secured: maybe(held) })),
   air: maybe(has({ mm: num, by: who, at: place, for: maybe(num) })),
 });
 /** 哪面朝下、几伏、件多重，人在页面上说过的 */
@@ -61,9 +65,11 @@ const own: Test = (x) => {
 };
 
 export function usable(x: unknown): x is Saved {
-  if (!has({ schema: one('pac.bench/1'), count: (n) => Number.isSafeInteger(n), parts: list(has({ id: text, name: text, kind: text, sha256: text, library: maybe(text), extra: maybe(isObject) }), 1), pieces: list(isObject), steps: list(isObject) })(x)) return false;
+  if (!has({ schema: one('pac.bench/1'), count: (n) => Number.isSafeInteger(n), parts: list(has({ id: text, name: text, kind: text, sha256: text, library: maybe(text), extra: maybe(has({ soft: maybe(flag) })), soft: maybe(flag) }), 1), pieces: list(isObject), steps: list(isObject) })(x)) return false;
   const s = x as unknown as Saved;
   const [ids, on] = [new Set(s.parts.map((p) => p.id)), new Set(s.pieces.map((p) => p.id))];
+  // 软不软只能有一处说（库里的由库说）：两处都写，不知道听谁的，听错了会误报「掉不出来」
+  if (s.parts.some((p) => [p.library, p.extra?.soft, p.soft].filter((x) => x !== undefined).length > 1)) return false;
   return ids.size === s.parts.length && on.size === s.pieces.length
     && list(has({ id: (id) => ids.has(id as string), pose: list(num, 12, 12) }))(s.pieces)
     && list(step((id) => on.has(id as string)))(s.steps)

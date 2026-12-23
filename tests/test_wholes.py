@@ -198,6 +198,38 @@ def test_no_answer_is_no_report(there, monkeypatch, limit, crash, text):
     assert ask(there, "GET", f"/api/assemblies/{about['key']}")[1]["result"] is None
 
 
+def test_what_a_person_says_at_the_page_is_written_into_the_package(there):
+    first = said()
+    about = add(there, first, agreed='{"a": 1}')[1]
+    assert about["not_drawn"] == {} and about["parts"].keys() == first["parts"].keys()
+    a, b = list(first["parts"])[:2]
+    items = [{"kind": "wire", "label": "肩线", "at": [a, b]}]
+    status, new = post(there, f"/api/assemblies/{about['key']}/not_drawn", {"items": items})
+    assert status == 200 and new["key"] != about["key"] and new["result"] is None
+    now = json.loads((there.work.wholes.folder / new["key"] / "assembly.json").read_text("utf-8"))
+    assert now.pop("not_drawn") == {"by": "person", "parts": {n: p["sha256"] for n, p in first["parts"].items()}, "items": items}
+    assert now == first and (there.work.wholes.folder / new["key"] / "baseline.json").read_text() == '{"a": 1}'
+    assert new["not_drawn"]["items"] == items and new["not_drawn"]["by"] == "person"
+    assert ask(there, "GET", f"/api/assemblies/{about['key']}")[1]["not_drawn"] == {}          # that one stays as it was
+    again = post(there, f"/api/assemblies/{new['key']}/not_drawn", {"items": []})[1]
+    assert again["not_drawn"]["items"] == []
+
+
+@pytest.mark.parametrize("items", [None, {}, [1], [{"kind": "wire", "label": "线"}], [{"kind": "wire", "label": "线", "at": ["nobody"]}], [{"kind": "other", "label": "它", "at": ["palm"]}]])
+def test_what_is_said_wrongly_at_the_page_is_refused(there, items):
+    key = add(there, said())[1]["key"]
+    status, body = post(there, f"/api/assemblies/{key}/not_drawn", {"items": items})
+    assert status == 400 and "not_drawn" in body["error"]
+    assert post(there, f"/api/assemblies/{'0' * 64}/not_drawn", {"items": []})[0] == 404
+
+
+def test_the_first_format_has_no_place_for_it(there):
+    old = add(there, said() | {"schema": "pac.assembly/1"})[1]
+    assert old["not_drawn"] is None and "pac.assembly/2" in old["not_drawn_why"] and add(there, said())[1]["not_drawn_why"] is None       # and how to get one
+    assert post(there, f"/api/assemblies/{old['key']}/not_drawn", {"items": []})[0] == 400
+    assert add(there, said() | {"not_drawn": {"by": "nobody"}})[1]["not_drawn"] == {}
+
+
 def test_what_is_wrong_in_it_is_said(there):
     about = add(there, said() | {"steps": [{"id": "1", "action": "fly"}]})[1]
     job = wait(there, post(there, f"/api/assemblies/{about['key']}/check", {})[1])

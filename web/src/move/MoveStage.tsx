@@ -2,6 +2,7 @@
 import { type PointerEvent, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { Label, Role, ScenePart } from '../model/scene';
 import type { Pose, Vec3 } from '../model/types';
+import { usePointing } from '../assemble/notDrawn';
 import { loadMesh } from '../assemble/useParts';
 import type { PartGeometry } from '../three/loader';
 import { type Insets, type View, Viewer } from '../three/viewer';
@@ -46,7 +47,9 @@ export interface MoveStageProps {
   insets: Insets;
 }
 
-export function MoveStage(p: MoveStageProps) {
+export function MoveStage(raw: MoveStageProps) {
+  const pointing = usePointing();
+  const p: MoveStageProps = pointing ? { ...raw, onPick: pointing.onPick, asking: pointing.at, pivots: undefined, ground: undefined } : raw;
   const host = useRef<HTMLDivElement>(null);
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const [geometry, setGeometry] = useState<Map<string, PartGeometry> | null>(null);

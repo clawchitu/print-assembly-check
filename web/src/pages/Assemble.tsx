@@ -5,6 +5,7 @@ import { AlignPanel } from '../assemble/AlignPanel';
 import { WholeCheck } from '../assemble/WholeCheck';
 import { Busy, whyNot } from '../assemble/CheckCard';
 import type { State } from '../assemble/checker';
+import { SoftAsk, SoftMark } from '../assemble/Soft';
 import { Stage, type StageProps } from '../assemble/Stage';
 import { ConfirmBar, HeldCard, StepCard } from '../assemble/StepCard';
 import { type Spot, alignOf } from '../assemble/align';
@@ -34,7 +35,7 @@ import { Switch } from '../ui/Switch';
 import { Icon } from '../ui/icons';
 import { go, homePath, setupPath, movePath } from '../route';
 import { Notice } from './Notice';
-import { useRect } from './useLayout';
+import { useRect, useTight } from './useLayout';
 import { AddMore, OwnNeeds, Start, useDrop } from '../assemble/PartsIn';
 import { GUIDE, carries, nextOf, placeNext } from '../assemble/guide';
 import { keyNow } from '../assemble/service';
@@ -44,6 +45,8 @@ import { LibraryPanel } from '../assemble/LibraryPanel';
 import './assemble.css';
 
 const INSETS = { top: 40, right: 420, bottom: 110, left: 280 };
+/** 小窗口，右边那张卡窄一些 */
+const TIGHT = { ...INSETS, right: 340 };
 /** 标准件开着，左边多盖住一条 */
 const SHELVED = { ...INSETS, left: 612 };
 const FINISH: Record<string, Finish> = { printed: 'printed', bought: 'bought', standard: 'steel' };
@@ -103,6 +106,7 @@ function Bench({ list, all: every, up, over, wants }: { list: BenchPart[]; all: 
   const room = useRef<StageProps['room']['current']>(null);
   const head = useRef<HTMLElement>(null);
   const headH = useRect(head).height;
+  const tight = useTight();
   const list1 = useRef<HTMLUListElement>(null);
 
   // ───────── 模型 ─────────
@@ -372,7 +376,7 @@ function Bench({ list, all: every, up, over, wants }: { list: BenchPart[]; all: 
         <Notice title="零件模型取不到"><p>检查一下网络，再刷新这一页。</p></Notice>
       ) : (
         <Stage
-          table={table} parts={scene} geometry={geometry} insets={shelf ? SHELVED : INSETS} section={cut}
+          table={table} parts={scene} geometry={geometry} insets={tight ? TIGHT : shelf ? SHELVED : INSETS} section={cut}
           picked={aligning ? null : picked} onPick={pick} onLive={setLive} onDrop={drop} onUse={use} point={point ?? (shownNow ? asking : null)} marks={where.marks} faces={where.faces}
           reach={reach} room={room} calm={parts.flatMap((p) => (p.at ? [p.id] : []))}
           aim={align} onAim={aimAt} onSpot={choose}
@@ -409,7 +413,7 @@ function Bench({ list, all: every, up, over, wants }: { list: BenchPart[]; all: 
                 {thumbs?.[p.id] ? <img src={thumbs[p.id]} width="36" height="36" alt="" /> : <span className="no-pic" aria-hidden="true" />}
                 <div>
                   <p title={p.name}>{up || p.library ? <button className="as-name" aria-pressed={picked === p.id} onClick={() => !held && !aligning && pick(picked === p.id ? null : p.id)}>{p.name}</button> : p.name}</p>
-                  <p className="small">{status(p.id)}</p>
+                  <p className="small"><SoftMark p={p} />{status(p.id)}</p>
                   {(up || p.library) && picked === p.id && !held && !aligning && (
                     <p className="as-acts small">
                       <button className="link" aria-label={`再来一个：${p.name}`} onClick={() => every.again(p.id)}>再来一个</button>
@@ -417,6 +421,7 @@ function Bench({ list, all: every, up, over, wants }: { list: BenchPart[]; all: 
                       {canTake(table, p.id) && shownParts.length > 1 && <button className="link" aria-label={`拿走：${p.name}`} onClick={() => { put(takeAway(table, p.id), `拿走了 ${p.name}，能撤销`); pick(null); }}>拿走</button>}
                     </p>
                   )}
+                  {up && !held && !aligning && <SoftAsk p={p} on={picked === p.id} up={up} />}
                 </div>
                 {free && !held && geometry && <button className="link small as-to-align" aria-label={`对位：${p.name}`} onClick={() => { closeList(); setAligning(p.id); pick(p.id); }}>对位…</button>}
               </li>

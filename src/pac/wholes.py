@@ -19,6 +19,7 @@ import threading
 import time
 from pathlib import Path, PureWindowsPath
 
+from . import not_drawn
 from .checking import ENGINE, KEEP
 from .reading import Reader, Stopped, refers_to_files
 from .requirements import NAME as AGREED
@@ -134,6 +135,19 @@ class Wholes:
         write(at / "assembly.json", assembly.encode("utf-8"))       # last: it says the rest is there
         return self.about(key)
 
+    def say(self, key: str, items: list) -> dict | None:
+        """Somebody at the page said what is there and in none of the models (docs/assembly-format.md, `not_drawn`): the same package
+        with that in it, beside the one without. It counts for the parts of this package, so they are written down here and not by the page."""
+        if (said := self._said(key)) is None:
+            return None
+        if said.get("schema") == "pac.assembly/1":
+            raise not_drawn.NotDrawnError(not_drawn.OLD_FORMAT)
+        parts = {n: p["sha256"] for n, p in said["parts"].items()}
+        said["not_drawn"] = {"by": "person", "parts": parts, "items": items}
+        not_drawn.read(said["not_drawn"], parts)
+        agreed = self.folder / key / AGREED
+        return self.add(json.dumps(said, ensure_ascii=False, indent=1), agreed.read_text("utf-8") if agreed.is_file() else None)
+
     def _said(self, key: str) -> dict | None:
         try:
             return json.loads((self.folder / key / "assembly.json").read_bytes())
@@ -155,7 +169,15 @@ class Wholes:
         found = self.result(key)
         with self.lock:
             job = next((j for j in reversed(self.jobs.values()) if j["key"] == key and j["status"] in ("queued", "running")), None)
-        return {"key": key, "steps": len(plan) if isinstance(plan, list) else None, "actions": sum(isinstance(s, dict) and s.get("action") != "state" for s in steps) if isinstance(steps, list) else 0,
+        if old := said.get("schema") == "pac.assembly/1":       # has no place for it: the page says how to get one
+            open_ = None
+        else:
+            try:
+                open_ = not_drawn.read(said["not_drawn"], said["parts"]) if "not_drawn" in said else {}
+            except not_drawn.NotDrawnError:             # the check says so
+                open_ = {}
+        return {"not_drawn": open_, "not_drawn_why": not_drawn.OLD_FORMAT if old else None, "parts": {n: {"label": p["label"] if isinstance(p.get("label"), str) else n, "sha256": p["sha256"]} for n, p in said["parts"].items()},
+                "key": key, "steps": len(plan) if isinstance(plan, list) else None, "actions": sum(isinstance(s, dict) and s.get("action") != "state" for s in steps) if isinstance(steps, list) else 0,
                 "job": job and job["id"], "result": found and {"report_id": found["report_id"], "checked_at": found["checked_at"], "counts": found["report"]["counts"]}}
 
     def report(self, id_: str) -> dict | None:

@@ -5,6 +5,7 @@ import type { Features } from './features';
 import { keptCheck, keptLook } from './kept';
 import type { AskedMove } from '../move/own';
 import type { MotionReport } from '../move/result';
+import type { Item } from './notDrawn';
 import type { About, Told, WholeJob } from './whole';
 
 const KEY = 'pac.key';
@@ -199,6 +200,8 @@ export const partMesh = async (sha256: string) => (await ask(`/api/parts/${sha25
 
 /** 记下一个装配包的原文，零件要先传过。只记，不查 */
 export const addWhole = (assembly: string, agreed?: string) => post<About>('/api/assemblies', { assembly, ...(agreed !== undefined && { agreed }) });
+/** 人在页面上说的「没画进来的东西」，写进这个包；回的是新的一份 */
+export const sayNotDrawn = (key: string, items: Item[]) => post<About>(`/api/assemblies/${key}/not_drawn`, { items });
 export const wholeOf = (key: string, signal: AbortSignal) => call<About>(`/api/assemblies/${key}`, { signal });
 export const startWhole = (key: string) => post<WholeJob>(`/api/assemblies/${key}/check`);
 export const wholeJob = (id: string, signal: AbortSignal) => call<WholeJob>(`/api/jobs/${id}`, { signal });

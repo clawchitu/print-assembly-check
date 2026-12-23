@@ -25,6 +25,8 @@ export interface BenchPart {
   library?: string;
   /** 装配包里写的，照抄着交给引擎 */
   extra?: Extra;
+  /** 软的、会弯的。人在页面上点的；没说过是空的 */
+  soft?: boolean;
   /** 人拖过来放在哪：件的正中间。没有就自己找空处 */
   at?: Vec3;
 }
@@ -55,6 +57,7 @@ export interface Parts {
   /** 同一个文件再放一个 */
   again: (id: string) => void;
   setKind: (id: string, kind: string) => void;
+  setSoft: (id: string, soft: boolean) => void;
   /** 用不了的那几行，看过了收起来 */
   dismiss: (key: number) => void;
 }
@@ -258,6 +261,7 @@ export function useParts(): Parts {
       if (p) put([{ ...p, at: undefined }]);
     },
     setKind: (id, kind) => setList((l) => l.map((p) => (p.id === id ? { ...p, kind } : p))),
+    setSoft: (id, soft) => setList((l) => l.map((p) => (p.id === id ? { ...p, soft } : p))),
     dismiss: (key) => setComing((c) => c.filter((x) => x.key !== key)),
   };
 }

@@ -61,6 +61,7 @@ export function Compare({ compare, left, right, ...rest }: Props & { compare: Ra
   return (
     <Notice title={compare.comparable ? '对比打不开' : '这两版不能对比'}>
       <p>{compare.comparable ? '对比的文件和这两份报告对不上，可能坏了或放错了。用引擎重新对比一遍再放进来。' : incomparable(left, right, compare.not_comparable_reason)}</p>
+      {!compare.comparable && !!compare.rules_changed?.length && <><p>改了这几条：</p><ul>{compare.rules_changed.map((x) => <li key={x}>{x}</li>)}</ul></>}
       {only}
     </Notice>
   );

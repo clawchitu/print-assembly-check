@@ -1,26 +1,32 @@
 // 左栏顶上：从装配包打开的，能把包里写的步骤整套查一遍。和台上的零件、关节分开放：查的不是台上摆的。
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { go, reportPath } from '../route';
 import { StatusMark } from '../ui/StatusMark';
-import { keep, useKept } from '../ui/useKept';
+import { keep, keptNow, useKept } from '../ui/useKept';
 import { Busy } from './CheckCard';
+import { lostSoft } from './Soft';
+import { NotDrawn } from './Unseen';
+import type { BenchPart } from './useParts';
 import { type Pack, useWhole } from './whole';
 
 /** 从报告回来，回到哪一页 */
 export const BACK_KEY = 'whole-back';
 
 export function WholeCheck() {
-  const [pack] = useKept<Pack | null>('whole', null);
+  const [pack, setPack] = useKept<Pack | null>('whole', null);
+  /** 刚说完、以前查过的：接着就查，零件不用重量，几秒的事 */
+  const [again, setAgain] = useState('');
   if (!pack) return null;
-  return pack.why ? <Box name={pack.name}><p className="small muted">包里写的步骤查不了：{pack.why}</p></Box> : <Of key={pack.key} pack={pack} />;
+  const old = lostSoft(keptNow<BenchPart[]>('parts') ?? []) && <p className="as-old small" role="note"><StatusMark mark="unchecked" size={14} /><span>这张台面是以前存的，没记下包里哪些件是软的，现在都当硬的查。把装配包重新放进来就有了。</span></p>;
+  return <>{old}{pack.why ? <Box name={pack.name}><p className="small muted">包里写的步骤查不了：{pack.why}</p></Box> : <Of key={pack.key} pack={pack} ask={again === pack.key} onSaid={(key, had) => { if (had) setAgain(key); setPack({ ...pack, key }); }} />}</>;
 }
 const Box = ({ name, children }: { name: string; children: ReactNode }) => <section className="as-whole" aria-label="装配包"><h2>{name}</h2>{children}</section>;
 
-function Of({ pack }: { pack: Pack }) {
-  const all = useWhole(pack.key);
+function Of({ pack, ask, onSaid }: { pack: Pack; ask: boolean; onSaid: (key: string, had: boolean) => void }) {
+  const all = useWhole(pack.key, ask);
   const { now } = all;
   // 包里没写怎么装的（只摆着、会动的），没有步骤可查，不占地方
-  return now.at === 'wait' || (now.at === 'ready' && !now.about.actions) ? null : <Box name={pack.name}><Told {...all} /></Box>;
+  return now.at === 'wait' || (now.at === 'ready' && !now.about.actions) ? null : <Box name={pack.name}><Told {...all} />{(now.at === 'ready' || now.at === 'done') && <NotDrawn about={now.about} pack={pack} cables={now.at === 'done' ? now.cables : []} onSaid={(key) => onSaid(key, now.at === 'done')} />}</Box>;
 }
 function Told({ now, start, stop, retry }: ReturnType<typeof useWhole>) {
   if (now.at === 'lost') return <p className="small muted">要查包里写的步骤，把装配包重新放进来。</p>;

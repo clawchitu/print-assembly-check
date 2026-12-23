@@ -95,7 +95,8 @@
 
 | 请求 | 回什么 |
 |---|---|
-| `POST /api/assemblies`，内容 `{"assembly": "assembly.json 的原文", "agreed": "baseline.json 的原文"}`，`agreed` 可以不写 | 200：`key`、`steps`（计划几步，没写计划是 `null`）、`actions`（写了做法的几个动作）、`job`（正在查的任务号或 `null`）、`result`（查过的：`report_id`、`checked_at`、`counts`，没有是 `null`）。只记下来，不查 |
+| `POST /api/assemblies`，内容 `{"assembly": "assembly.json 的原文", "agreed": "baseline.json 的原文"}`，`agreed` 可以不写 | 200：`key`、`steps`（计划几步，没写计划是 `null`）、`actions`（写了做法的几个动作）、`job`（正在查的任务号或 `null`）、`result`（查过的：`report_id`、`checked_at`、`counts`，没有是 `null`）、`parts`（每个件的 `label` 和 `sha256`）、`not_drawn`（包里怎么说的；没说过、写错了是 `{}`，/1 没有这一栏是 `null`）、`not_drawn_why`（/1 怎么转成写得了的；别的是 `null`）。只记下来，不查 |
+| `POST /api/assemblies/<key>/not_drawn`，内容 `{"items": [...]}` | 200，和第一行一样，是新的 `key`：同一个包，加上人在页面上说的「没画进来的东西」（`by` 写 `person`，`parts` 由服务照这个包写）。`items` 的写法见 [assembly-format.md](assembly-format.md)。原来那份不动 |
 | `POST /api/assemblies/<key>/check` | 202 和一个任务，`kind` 是 `"assembly"`；查的时候多 `at`、`of`：查到第几步，共几步。已经在查的还是那个任务，查过的直接是 `done` |
 | `GET /api/assemblies/<key>` | 和第一行一样 |
 | `GET /api/reports/<报告号>` | `report`（和命令行的 `report.json` 一样）、`assembly`、`checked_at`、`boxes`（每个件占的方框，画图用） |

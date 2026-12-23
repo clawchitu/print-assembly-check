@@ -84,6 +84,11 @@ describe('引擎的每种说法都写成人话', () => {
     expect(pair(c, '14c.removal').note).toBe('比原来更严重：原来拆不出，现在拆不出。');
     expect(c.notes).toEqual(['两份不是同一版引擎查的，规则版本一样，可以比。']);
   });
+  it('件换过要重新说一遍的，写一句，不算要停', () => {
+    const c = readCompare(stubCompare(A, A, { say_again: '有没有没画进来的东西，是按以前的件说的' }), A, A)!;
+    expect([c.stop, c.notes]).toEqual([[], ['新版的件换过，有没有没画进来的东西要重新说一遍。']]);
+    expect(readCompare(stubCompare(A, A, { say_again: null }), A, A)!.notes).toEqual([]);
+  });
   it('说要停、原因不认识：也要停', () => expect(why(readCompare(stubCompare(A, A, { stop: true }), A, A)!)).toEqual([UNKNOWN]));
   it('引擎写的原因比页面认得的多：说还有别的', () => {
     const c = structuredClone(sampleCompare('原样', '试改 A'));
@@ -159,7 +164,10 @@ describe('对比页', () => {
     b.report.versions.rules = 2;
     const no = { base: A.id, head: B.id, comparable: false };
     const { container, rerender } = render(<Compare compare={no} left={A} right={buildModel(b)} issueId={null} />);
-    expect(container.textContent).toContain('不同版本的检查规则');
+    expect(container.textContent).toContain('检查规则变过，不能直接比');
+    expect(container.querySelector('li')).toBeNull();
+    rerender(<Compare compare={{ ...no, not_comparable_reason: '规则变过', rules_changed: ['几块实体的件不算整件留得住'] }} left={A} right={buildModel(b)} issueId={null} />);
+    expect([...container.querySelectorAll('li')].map((x) => x.textContent)).toEqual(['几块实体的件不算整件留得住']);
     rerender(<Compare compare={no} left={A} right={B} issueId={null} />);
     expect(container.textContent).toContain('没有一条检查对得上');
     rerender(<Compare compare={{ ...no, not_comparable_reason: '以后才有的原因' }} left={A} right={B} issueId={null} />);

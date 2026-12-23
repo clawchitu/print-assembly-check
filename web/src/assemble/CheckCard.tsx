@@ -1,7 +1,9 @@
 // 一步查得怎么样：正在查、结果、哪几样是猜的、还差哪一样要问。一次只问一样；没答就是没查，不替人编。
 import { type ReactNode, useEffect, useReducer, useState } from 'react';
 import type { Issue } from '../model/model';
+import { HELD, type Held, NOTE_MOST, type Secured, heldText } from '../model/secured';
 import { IssueList } from '../ui/IssueList';
+import { Menu } from '../ui/Menu';
 import { StatusMark } from '../ui/StatusMark';
 import { type Fit, type OutStep, type Said, actionOf, backward, canInsert, holdable, lotOf, wayOf } from './ask';
 import type { Link, State } from './checker';
@@ -241,6 +243,32 @@ export function Question({ need: all, holes, table, step, nameOf, onSay, onAsk }
   }
 }
 
+/** 靠什么固定：放上去的件才问。牢不牢引擎不查，选了也不会因此通过 */
+function HeldBy({ said, onSay }: { said: Said['secured']; onSay: (v: Secured | null) => void }) {
+  const [asking, ask] = useState(false);
+  const [note, write] = useState('');
+  const items = [...(Object.keys(HELD) as Held[]).map((id) => ({ id, name: id === 'other' ? '别的…' : HELD[id].name, note: HELD[id].moves && '推得动，别的件不能靠它挡住' })), ...(said ? [{ id: '', name: '不说了' }] : [])];
+  const pick = (id: string) => {
+    ask(id === 'other');
+    write('');
+    if (id !== 'other') onSay(id ? { kind: id as Held } : null);
+  };
+  return (
+    <li className="as-held">
+      <span>靠什么固定</span>
+      <Menu label={said ? heldText(said) : '没说'} value={said && said.kind !== 'other' ? said.kind : ''} items={items} onPick={pick} />
+      {said && !asking && <i>你定的</i>}
+      {asking && (
+        <form className="as-held-note" onSubmit={(e) => { e.preventDefault(); if (note.trim()) { onSay({ kind: 'other', note: note.trim() }); ask(false); } }}>
+          <input autoFocus aria-label="靠什么固定" placeholder="靠什么" maxLength={NOTE_MOST} value={note} onChange={(e) => write(e.target.value)} />
+          <button className="btn" disabled={!note.trim()}>好了</button>
+        </form>
+      )}
+      <small className="muted">{said ? '牢不牢引擎不查，要自己看' : '后面有螺丝或销固定它的，不用选'}</small>
+    </li>
+  );
+}
+
 /** 这一步是按什么查的：哪几样是猜的、哪几样是人定的，当场能改。正在重查时也在，改到一半不会没了 */
 export function Basis({ got, out, holes, table, step, nameOf, onSay, onOpenStep }: { got: Checked | null; out: OutStep; holes: Hole[] } & Pick<CheckCardProps, 'table' | 'step' | 'nameOf' | 'onSay' | 'onOpenStep'>) {
   const [editing, edit] = useState<string | null>(null);
@@ -290,6 +318,7 @@ export function Basis({ got, out, holes, table, step, nameOf, onSay, onOpenStep 
         {rows.map((r) => <li key={r.key}><span>{r.text}</span><i>{listed.includes(mine + r.key) ? '猜的' : r.guess ? '' : '你定的'}</i>{r.fix}</li>)}
         {[...before].map(([n, k]) => <li key={n}><span>第 {n} 步里有 {k} 处</span><i>猜的</i><button className="link" onClick={() => onOpenStep(n)}>去看</button></li>)}
         {odd > 0 && <li><span>还有 {odd} 处，这一页说不出是哪一样</span><i>猜的</i></li>}
+        {!insert && <HeldBy said={said.secured} onSay={(secured) => onSay({ secured })} />}
       </ul>
     </section>
   );

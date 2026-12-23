@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { buildModel } from '../model/model';
 import { KIND_LABEL, countKinds, overviewOf } from '../model/overview';
 import type { RawAssembly, RawReport } from '../model/types';
+import type { Said } from './notDrawn';
 import { ServiceError, keyNow, wait, wholeOf, wholeJob, wholeReport, startWhole, stopWhole } from './service';
 
 /** 台上是从哪个装配包打开的。why：它的步骤查不了，为什么 */
@@ -14,6 +15,11 @@ export interface About {
   steps: number | null;
   /** 写了做法的有几个。一个都没有就没什么可查 */
   actions: number;
+  parts: Record<string, { label: string; sha256: string }>;
+  /** 没画进来的东西，包里怎么说的。没说过是空的；旧格式没有这一栏，是 null */
+  not_drawn: Said | Record<string, never> | null;
+  /** 旧格式的话，怎么转成写得了的：检查程序的原话 */
+  not_drawn_why?: string | null;
   job: string | null;
   result: { report_id: string; checked_at: string } | null;
 }
@@ -27,7 +33,7 @@ export type Whole =
   | { at: 'gone'; why: string }
   | { at: 'ready'; about: About; note: string }
   | { at: 'busy'; about: About; job: WholeJob }
-  | { at: 'done'; about: About; id: string; when: string; says: string; fresh: boolean };
+  | { at: 'done'; about: About; id: string; when: string; says: string; fresh: boolean; /** 引擎点名的：插头、舵机的线没说在哪 */ cables: string[] };
 
 /** 「12 月 22 日 14:05」，照这台电脑的时间 */
 export function whenText(iso: string): string {
@@ -41,9 +47,9 @@ export function saysOf({ report, assembly }: Pick<Told, 'report' | 'assembly'>):
 }
 
 /** 查到哪了、上次查的怎么样。换一页、刷新都接得上：都问检查程序，不自己记 */
-export function useWhole(key: string): { now: Whole; start: () => void; stop: () => void; retry: () => void } {
+export function useWhole(key: string, ask = false): { now: Whole; start: () => void; stop: () => void; retry: () => void } {
   const [now, set] = useState<Whole>({ at: 'wait' });
-  const [turn, again] = useState({ n: 0, ask: false });
+  const [turn, again] = useState({ n: 0, ask });
   useEffect(() => {
     const cut = new AbortController();
     const say = (w: Whole) => { if (!cut.signal.aborted) set(w); };
@@ -69,7 +75,9 @@ export function useWhole(key: string): { now: Whole; start: () => void; stop: ()
       }
       if (!about.result) return say({ at: 'ready', about, note });
       const { report_id: id, checked_at } = about.result;
-      say({ at: 'done', about, id, when: whenText(checked_at), says: saysOf(await wholeReport(id, cut.signal)), fresh });
+      const got = await wholeReport(id, cut.signal);
+      const lost = (got.report.items.find((i) => i.id === 'package.not_drawn')?.details as { no_cable?: unknown } | undefined)?.no_cable;
+      say({ at: 'done', about, id, when: whenText(checked_at), says: saysOf(got), fresh, cables: Array.isArray(lost) ? lost.map(String) : [] });
     };
     go().catch((e) => say(e instanceof ServiceError && e.status === 404 ? { at: 'lost' } : { at: 'gone', why: e instanceof ServiceError && e.kind === 'refused' ? `没查成：${e.message || '检查程序回的东西看不懂'}` : '连不上这台电脑上的检查程序' }));
     return () => cut.abort();

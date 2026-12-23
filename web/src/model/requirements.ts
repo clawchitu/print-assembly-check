@@ -1,5 +1,6 @@
 // 要求：说明里引擎没法从模型核实、要人确认一次的内容（见 docs/report-format.md「要求和基准」）。
 // 这里只把报告写的换成人话，不自己判断变没变。
+import { heldText } from './secured';
 import { fitName } from './detail';
 import { type Model, partLabel } from './model';
 import type { Change } from './types';
@@ -83,7 +84,7 @@ function say(m: Model, ref: string, value: any, old?: Model): Said {
           for_holes: [STEP_KEY.for_holes, (v) => list(v, hole)],
           aligned_by: [STEP_KEY.aligned_by, (v) => list(v, title)],
           removal_tool: [STEP_KEY.removal_tool, (v) => (v ? named('tools', v, '工具') : '没写')],
-          secured_by: [STEP_KEY.secured_by, plain],
+          secured_by: [STEP_KEY.secured_by, heldText],
           approach_mm: [STEP_KEY.approach_mm, mm],
           path: [STEP_KEY.path],
           port: [STEP_KEY.port],
@@ -102,7 +103,7 @@ function say(m: Model, ref: string, value: any, old?: Model): Said {
         fields: Object.fromEntries(Object.keys({ ...was?.parts, ...a.parts, ...value }).map((p) => [p, [part(p), (v: any) => (v === undefined ? '还没装' : (FIXED[v] ?? plain(v)))]])),
       };
     case 'parts':
-      return { what: part(id), fields: { ...fixed, kind: ['种类', (v) => KIND[v] ?? plain(v)], spec: ['规格', (v) => (v ? named('standard_parts', v, '标准件') : '没写')] } };
+      return { what: part(id), fields: { ...fixed, kind: ['种类', (v) => KIND[v] ?? plain(v)], spec: ['规格', (v) => (v ? named('standard_parts', v, '标准件') : '没写')], soft: ['软不软', (v) => (v ? '软的' : '没写，当硬的')] } };
     case 'holes':
       return {
         what: [...(a.holes ?? []), ...(was?.holes ?? [])].some((h) => String(h.id) === id) ? `${hole(id)}孔` : value?.part ? `${part(value.part)}上的一个孔` : '一个孔',
@@ -215,6 +216,14 @@ export function askedOf(m: Model, refs: string[]): string[] {
 export function agreedShort(m: Model): string {
   const { state, changes } = m.agreed;
   return { locked: '要求已锁定', changed: `要求改了 ${changes.length} 处，没重新确认`, invalid: '要求的确认记录坏了', none: '装配要求没人确认过' }[state];
+}
+/** 没画进来的东西还差什么：没人说过、说过以后件变了、AI 填的没人看过。引擎写在「为什么不算通过」里；空：不差 */
+export function unseenText(m: Model): string {
+  if (!m.bundle.assembly.not_drawn) return '没画进来的东西没人说过';
+  const why = m.bundle.report.verdict?.why_not_pass?.find((x) => x.includes('没画进来的东西'));
+  if (!why) return '';
+  if (why.includes('AI 填的')) return '没画进来的东西：AI 填了「没有」，没人看过';
+  return why.includes('读不到') ? '没画进来的东西：有零件文件读不到，先不算数' : '没画进来的东西：说过以后件变了，要重新说';
 }
 /** 要求有没有人确认过，页面上怎么说。没确认、变过、记录坏了，都不能让人以为整套通过了 */
 export function agreedText(m: Model): string {

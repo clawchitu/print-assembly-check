@@ -91,6 +91,13 @@ export class FakeService {
       this.wholes.push(JSON.parse(text));
       return { status: 200, body: this.#about(String(this.wholes.length)) };
     }
+    const told = /^\/api\/assemblies\/(\w+)\/not_drawn$/.exec(url);
+    if (told) {
+      const was = this.wholes[Number(told[1]) - 1];
+      const said = JSON.parse(was.assembly);
+      this.wholes.push({ ...was, assembly: JSON.stringify({ ...said, not_drawn: { by: 'person', parts: Object.fromEntries(Object.entries<any>(said.parts).map(([id, p]) => [id, p.sha256])), items: JSON.parse(text).items } }) });
+      return { status: 200, body: this.#about(String(this.wholes.length)) };
+    }
     const whole = /^\/api\/assemblies\/(\w+)(\/check)?$/.exec(url);
     if (whole && !this.wholes[Number(whole[1]) - 1]) return { status: 404, body: { error: '没有这个' } };
     if (whole && this.o.whole?.broken) return { status: 500, body: { error: '磁盘读不了' } };
@@ -131,7 +138,9 @@ export class FakeService {
     const { steps = 28, actions = 5, report, error } = this.o.whole ?? {};
     const j = this.#jobs.get(`w${n}`);
     const over = j && !j.stop && Date.now() - j.at >= (this.o.slow ?? 0);
-    return { key: n, steps, actions, job: j && !j.stop && !over ? `w${n}` : null, result: over && !error && report ? { report_id: report.report.report_id, checked_at: WHEN } : null };
+    const said = JSON.parse(this.wholes[Number(n) - 1].assembly);
+    const parts = Object.fromEntries(Object.entries<any>(said.parts ?? {}).map(([id, p]) => [id, { label: p.label ?? id, sha256: p.sha256 }]));
+    return { key: n, parts, not_drawn: said.schema === 'pac.assembly/1' ? null : (said.not_drawn ?? {}), not_drawn_why: said.schema === 'pac.assembly/1' ? '这份装配包是旧格式，先转成新格式' : null, steps, actions, job: j && !j.stop && !over ? `w${n}` : null, result: over && !error && report ? { report_id: report.report.report_id, checked_at: WHEN } : null };
   }
 
   /** 引擎找到的孔和还缺的松紧。填上了的不再猜 */

@@ -84,6 +84,8 @@ it('松手就查；还没说松紧的问一句，答了再查，结果上写明�
   await until(() => expect(fake.asked.at(-1).table.steps[1].fits).toEqual({ [`${id(PALM)}/h2`]: 'tight' }));
   await until(() => expect(side().querySelector('.issue-list')).toBeTruthy());
   expect(screen.queryByRole('group', { name: /要哪一种/ })).toBeNull();
+  // 压进去的靠孔固定，不问靠什么
+  expect(side().querySelector('.as-held')).toBeNull();
   // 底座、放还是压、从哪边进
   expect(side().querySelector('.as-guess h3')!.textContent).toBe('猜的 3 处，猜对了结果才算数');
   expect(side().querySelector('.as-guess')!.textContent).toMatch(/底座是 手掌 v3猜的.*从上往下猜的.*压紧不动你定的/);
