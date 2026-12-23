@@ -7,6 +7,9 @@ export const LIKELY = /TPU|TPE|硅胶|橡胶|密封|垫(?![片圈块])/i;
 const mine = (p: BenchPart) => !p.sample && !p.library && p.extra?.soft === undefined;
 export const isSoft = (p: BenchPart) => p.extra?.soft ?? p.soft ?? false;
 
+/** 从装配包打开的件都写着软不软。一个都没写：是以前的页面存的，那时没记 */
+export const lostSoft = (parts: BenchPart[]) => parts.some((p) => !p.library) && parts.every((p) => p.extra?.soft === undefined);
+
 /** 「软的 · 在台上」前面那两个字 */
 export const SoftMark = ({ p }: { p: BenchPart }) => (isSoft(p) ? <span className="muted">软的 · </span> : null);
 

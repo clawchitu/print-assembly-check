@@ -2,9 +2,11 @@
 import { type ReactNode, useState } from 'react';
 import { go, reportPath } from '../route';
 import { StatusMark } from '../ui/StatusMark';
-import { keep, useKept } from '../ui/useKept';
+import { keep, keptNow, useKept } from '../ui/useKept';
 import { Busy } from './CheckCard';
+import { lostSoft } from './Soft';
 import { NotDrawn } from './Unseen';
+import type { BenchPart } from './useParts';
 import { type Pack, useWhole } from './whole';
 
 /** 从报告回来，回到哪一页 */
@@ -15,7 +17,8 @@ export function WholeCheck() {
   /** 刚说完、以前查过的：接着就查，零件不用重量，几秒的事 */
   const [again, setAgain] = useState('');
   if (!pack) return null;
-  return pack.why ? <Box name={pack.name}><p className="small muted">包里写的步骤查不了：{pack.why}</p></Box> : <Of key={pack.key} pack={pack} ask={again === pack.key} onSaid={(key, had) => { if (had) setAgain(key); setPack({ ...pack, key }); }} />;
+  const old = lostSoft(keptNow<BenchPart[]>('parts') ?? []) && <p className="as-old small" role="note"><StatusMark mark="unchecked" size={14} /><span>这张台面是以前存的，没记下包里哪些件是软的，现在都当硬的查。把装配包重新放进来就有了。</span></p>;
+  return <>{old}{pack.why ? <Box name={pack.name}><p className="small muted">包里写的步骤查不了：{pack.why}</p></Box> : <Of key={pack.key} pack={pack} ask={again === pack.key} onSaid={(key, had) => { if (had) setAgain(key); setPack({ ...pack, key }); }} />}</>;
 }
 const Box = ({ name, children }: { name: string; children: ReactNode }) => <section className="as-whole" aria-label="装配包"><h2>{name}</h2>{children}</section>;
 

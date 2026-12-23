@@ -33,7 +33,9 @@ const unseen = async (p) => { await whole(p); await p.click('有，列出来'); 
 
 /** 一个名字像软的，一个点了是软的 */
 const softer = async (p) => {
-  const pad = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'look-')), '左指尖硅胶垫.step');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'look-'));
+  process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
+  const pad = path.join(dir, '左指尖硅胶垫.step');
   fs.copyFileSync(ARM[2], pad);
   await p.files('input[type=file]', [ARM[8], ARM[7], pad]);
   await p.until(() => document.querySelectorAll('.as-parts li').length === 3 && !document.querySelector('.viewer-note'));

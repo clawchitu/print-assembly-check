@@ -443,7 +443,7 @@
 .as-confirm {
   position: absolute;
   right: 420px;
-  top: 88px;
+  top: var(--below, 116px);
   z-index: 2;
   padding: 12px 14px;
 }
@@ -462,11 +462,6 @@
 }
 .as-confirm.shake {
   animation: as-shake 0.3s;
-}
-@media (max-width: 1150px) {
-  .as-confirm {
-    top: var(--below, 116px);
-  }
 }
 @keyframes as-shake {
   25% { transform: translateX(-5px); }
@@ -830,6 +825,11 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0 10px;
+}
+.as-old {
+  display: flex;
+  gap: 6px;
+  padding: 10px 16px 0;
 }
 .as-soft {
   display: flex;
