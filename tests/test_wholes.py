@@ -1,14 +1,18 @@
 """A whole package checked from the page of `pac serve` (docs/serve-check.md): the same as `pac check` says, and nothing when it did not finish."""
 import errno
 import json
+import os
+import shutil
 import threading
 import time
+from dataclasses import asdict
 from pathlib import Path
 
 import pytest
 from test_serve import ask, put, wait
 
-from pac import wholes
+from pac import engine, wholes
+from pac.core import Item
 from pac.engine import check_assembly
 from pac.geom import digest
 from pac.serve import Server, Work
@@ -86,6 +90,78 @@ def test_it_finds_what_the_command_line_finds(there, tmp_path):
     assert str(there.work.folder) not in json.dumps(got)
     assert not list(there.work.folder.glob(".whole-*"))
     assert post(there, f"/api/assemblies/{about['key']}/check", {})[1]["status"] == "done"       # what is known is not done again
+
+
+def test_only_what_is_said_beside_the_models_is_worked_out_again(there, tmp_path, monkeypatch):
+    """It is quick, and word for word what it would be from the start."""
+    first = add(there, said())[1]
+    wait(there, post(there, f"/api/assemblies/{first['key']}/check", {})[1])
+    told = said()
+    told["not_drawn"] = {"by": "person", "parts": {n: p["sha256"] for n, p in told["parts"].items()}, "items": [{"kind": "wire", "label": "肩线", "at": [next(iter(told["parts"]))]}]}
+    second = add(there, told)[1]
+    assert second["key"] != first["key"]
+    job = wait(there, post(there, f"/api/assemblies/{second['key']}/check", {})[1])
+    assert job["status"] == "done" and "at" not in job
+    result = ask(there, "GET", f"/api/assemblies/{second['key']}")[1]["result"]
+    got = ask(there, "GET", f"/api/reports/{result['report_id']}")[1]["report"]
+    root = tmp_path / "p"
+    shutil.copytree(STEP14, root)
+    (root / "assembly.json").write_text(json.dumps(told, ensure_ascii=False), encoding="utf-8")
+    fresh = check_assembly(root, images=False, store=False)
+    assert got["report_id"] == fresh["report_id"] and any(i["check"] == "not_drawn" for i in got["items"])
+    monkeypatch.setattr(engine, "check_parts", lambda *a, **k: pytest.fail("looked at the models again"))
+    kept = there.work.wholes.found / f"{there.work.wholes._models(second['key'])}.json"
+    assert check_assembly(root, images=False, store=False, known=kept)["report_id"] == fresh["report_id"]
+
+
+@pytest.mark.parametrize("bad_first", [False, True])
+def test_a_file_that_is_not_as_it_was_is_not_answered_from_memory(there, bad_first):
+    """Nor is what could not be checked kept until somebody changes the package."""
+    def checked(told):
+        about = add(there, told)[1]
+        assert wait(there, post(there, f"/api/assemblies/{about['key']}/check", {})[1])["status"] == "done"
+        result = ask(there, "GET", f"/api/assemblies/{about['key']}")[1]["result"]
+        return ask(there, "GET", f"/api/reports/{result['report_id']}")[1]["report"]
+    first, second = (said() | {"name": f"坏过 {bad_first}"} for _ in range(2))
+    second["not_drawn"] = {"by": "person", "parts": {n: p["sha256"] for n, p in second["parts"].items()}, "items": []}
+    add(there, first)
+    name, part = next(iter(first["parts"].items()))
+    f = there.work.wholes.files / f"{part['sha256']}.step"
+    good = f.read_bytes()
+    try:
+        for n, told in enumerate((first, second)):
+            bad = bad_first == (n == 0)
+            f.write_bytes(good[: len(good) // 2] if bad else good)
+            got = checked(told)
+            on_it = [i["status"] for i in got["items"] if f"parts.{name}" in i["depends_on"] and i["check"] != "not_drawn"]
+            assert got["inputs"][name]["usable"] is not bad and on_it and ("pass" in on_it) is not bad
+    finally:
+        f.write_bytes(good)
+
+
+def test_what_was_kept_and_is_broken_is_found_again(tmp_path):
+    f, of = tmp_path / "k.json", {"step": None, "parts": {"a": "1"}}
+    row = asdict(Item("1.path", "1", "", "pass", ""))
+    for kept in ([1], None, {}, [], "", {"of": of}, {"of": of, "items": []}, {"of": of, "items": [{"id": "x"}]}, {"of": of, "items": [row | {"status": "ok"}]},
+                 {"of": of | {"step": "1"}, "items": [row]}, {"of": of | {"parts": {"a": "2"}}, "items": [row]}):
+        f.write_text(json.dumps(kept))
+        assert engine._recall(f, of) is None
+    f.write_text("{")
+    assert engine._recall(f, of) is None
+    f.write_text(json.dumps({"of": of, "items": [row]}))
+    assert engine._recall(f, of) == [Item("1.path", "1", "", "pass", "")]
+
+
+def test_that_it_cannot_be_kept_does_not_matter(tmp_path):
+    assert check_assembly(STEP14, out_dir=tmp_path / "out", images=False, store=False, known=tmp_path / "gone" / "k.json")["items"]
+
+
+def test_what_is_left_of_a_stopped_one_does_not_stop_the_next_start(tmp_path):
+    left = tmp_path / "found" / ".pac-x"
+    left.mkdir(parents=True)
+    os.utime(left, (0, 0))
+    wholes.Wholes(tmp_path).close()
+    assert not left.exists()
 
 
 def test_another_engine_has_to_find_it_again(there, monkeypatch):

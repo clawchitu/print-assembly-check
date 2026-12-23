@@ -67,12 +67,16 @@ def place(files: Path, into: Path, sha: str, pose: list[float], scratch: Path | 
 
 def package(folder: Path, root: Path, data: dict, places: dict, scratch: Path | None = None) -> None:
     """Write the draft down as a package in `root`."""
-    parts = {}
+    parts, stands = {}, {}
     for i, (n, (sha, pose)) in enumerate(places.items(), 1):
         there, found = place(folder / "files", folder / "placed", sha, pose, scratch)
         name = f"{i:03d}_{n}.step"
         shutil.copyfile(there, root / name)
         parts[n] = {"file": name, "sha256": found} | data["parts"][n]
+        stands[n] = (sha, found)
+    said = data.get("not_drawn")
+    if isinstance(said, dict) and isinstance(said.get("parts"), dict):          # the page knows a part by the file that was sent; here it is one where it stands
+        data = data | {"not_drawn": said | {"parts": {n: stands[n][1] if n in stands and stands[n][0] == sha else sha for n, sha in said["parts"].items()}}}
     (root / "assembly.json").write_bytes((json.dumps(data | {"parts": parts}, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
 
 
@@ -108,8 +112,9 @@ def check(folder: Path, draft: dict, scratch: Path | None = None) -> dict:
     return {"report": report, "assembly": assembly, "inputs": inputs, "other_ways": ways}
 
 
-def whole(root: Path, out: Path, at: Path) -> dict:
-    """The report of a package, as `pac check <root>` writes it, kept under its id like that one. `at` says meanwhile which step it is at."""
+def whole(root: Path, out: Path, at: Path, known: Path | None = None) -> dict:
+    """The report of a package, as `pac check <root>` writes it, kept under its id like that one. `at` says meanwhile which step it is at.
+    `known`: see `check_assembly`."""
     from .engine import check_assembly
     from .report import plan_rows
     from .store import write
@@ -122,7 +127,7 @@ def whole(root: Path, out: Path, at: Path) -> dict:
                 write(at, json.dumps({"at": rows.index(step) + 1, "of": len(rows)}).encode())
             except OSError:
                 pass                # only for whoever is waiting; on Windows somebody may be reading it
-    check_assembly(root, out_dir=out, images=False, via="serve", tell=tell)
+    check_assembly(root, out_dir=out, images=False, via="serve", tell=tell, known=known)
     return json.loads((out / "report.json").read_bytes())
 
 

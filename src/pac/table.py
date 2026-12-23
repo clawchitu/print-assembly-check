@@ -14,7 +14,7 @@ import math
 import re
 from dataclasses import dataclass, field
 
-from . import fixing, joints
+from . import fixing, joints, not_drawn
 from .context import ENGAGE_MIN
 from .holes import SEARCH_RADIUS
 from .locating import Session
@@ -35,7 +35,7 @@ OTHERS = 12             # ways in that are tried when the one that was guessed i
 SAME_WAY = math.cos(math.radians(2))
 OURS = {"mates", "open", "page", "name"}                    # the page's own: may be there, are not looked at
 TOP = {"schema", "name", "instances", "steps", "page"}
-TURNS = {"joints", "poses", "fixed", "up", "volts", "wires"} # as in assembly.json (docs/motion-format.md): only for what moves, no step asks for them
+TURNS = {"joints", "poses", "fixed", "up", "volts", "wires", "not_drawn"}      # as in assembly.json: only for what moves (docs/motion-format.md) and for the whole, no step asks for them
 WEIGHS = ("mass_g", "density_gcm3")                          # of an instance, as of a part there: only for what moves too
 AS_IT_IS = {"tools", "standard_parts", "fit_rules", "rules", "gears", "stackups"}          # as in assembly.json
 INSTANCE = {"id", "file", "pose", "label", "kind", "model", "size", "spec", "library", "holes", "from", "mass_g", "density_gcm3"} | OURS
@@ -174,6 +174,11 @@ class Table:
         self.steps = self._steps(raw.get("steps"))
         used = {n for s in self.steps for n in self._brings(s)}
         self.used = [n for n in self.instances if n in used]
+        if "not_drawn" in raw:
+            try:
+                not_drawn.read(raw["not_drawn"], self.used)
+            except not_drawn.NotDrawnError as exc:
+                raise TableError(str(exc)) from exc
         files = dict.fromkeys(self.instances[n]["file"] for n in self.used)
         if bad := [f for f in files if not (parts.get(f) or {}).get("usable")]:
             raise PartsMissing(bad)
