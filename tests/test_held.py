@@ -754,3 +754,43 @@ def test_one_piece_that_is_shut_in_does_not_keep_the_other(tmp_path):
     base = box(-15, 15, -15, 15, 0, 30) - box(-7, 7, -7, 7, 5, 25)
     two = bd.Compound([box(-3, 3, -3, 3, 6, 12).solids()[0], box(-3, 3, -3, 3, 40, 42).solids()[0]])
     assert put(tmp_path / "p", {"base": base, "in": two})["in"].status != PASS
+
+
+def two(*shapes):
+    return bd.Compound([s for x in shapes for s in x.solids()])
+
+
+@pytest.mark.parametrize("begun", [["a", "b"], ["b", "a"]])
+def test_a_piece_in_a_joined_lot_that_only_words_keep(tmp_path, begun):
+    base, b = box(-15, 15, -15, 15, 0, 10) - cyl(1.25, -1, 11), box(-6, 6, -6, 6, 10, 13) - cyl(1.25, 9, 14)
+    a = two(box(6, 12, -6, 6, 10, 13), box(6, 12, -6, 6, 13.5, 16))         # the upper one lies loose
+    root = tmp_path / "p"
+
+    def change(d):
+        d["steps"] = [d["steps"][0], {"id": "1b", "action": "state", "in": "k", "installed": begun},
+                      {"id": "1c", "action": "join", "sub": "k", "path": {"dir": ALONG_Z, "approach_mm": 30}}, d["steps"][-1]]
+    with pytest.raises(KeyError):       # bolted() wants a "part" in every step; the package is written by then
+        bolted(root, {"base": base, "b": b, "a": a}, {"s": (bolt(0, 0, 13), [0, 0], ["t", "g"])},
+               [at("t", "b", [0, 0], 13, 10, 2.5, "self_tap"), at("g", "base", [0, 0], 10, 0, 2.5, "self_tap")], change=change)
+    assert {i.id: i for i in run_checks(load(root))}["1c.held"].status != PASS
+
+
+def test_a_loose_piece_of_the_base_is_no_wall(tmp_path):
+    base = two(box(-15, 15, -15, 15, 0, 20) - box(-7, 7, -7, 7, 5, 21), box(-15, 15, -15, 15, 20.5, 24))       # the lid lies loose
+    it = put(tmp_path / "p", {"base": base, "in": box(-5, 5, -5, 5, 6, 16)}, change=lambda d: d["steps"][1].pop("path"))["in"]
+    assert it.status != PASS
+
+
+def test_two_pieces_in_a_shut_box_are_said_to_be_two(tmp_path):
+    base = box(-15, 15, -15, 15, 0, 30) - box(-7, 7, -7, 7, 5, 25)
+    it = put(tmp_path / "p", {"base": base, "in": two(box(-3, 3, -3, 3, 6, 12), box(-3, 3, -3, 3, 14, 20))})["in"]
+    assert it.status == UNCHECKED and "2 块互不相连的实体" in it.summary and "bought" in it.summary
+
+
+def test_many_pieces_are_counted_quickly(tmp_path, monkeypatch):
+    many, looked, real = two(*(cyl(1, 10, 11, 3 * (k % 10), 3 * (k // 10)) for k in range(100))), [], held.geom.nearest
+    put(tmp_path / "p", {"base": box(-20, 40, -20, 40, 0, 10), "in": many})
+    hold = Holding.__new__(Holding)
+    hold.pkg, hold._bodies, hold._pieces = load(tmp_path / "p"), {}, {}
+    monkeypatch.setattr(held.geom, "nearest", lambda *a: (looked.append(1), real(*a))[1])
+    assert hold.pieces("in") == 100 and not looked

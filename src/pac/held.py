@@ -99,7 +99,7 @@ class Holding:
             if s.action == "insert":
                 self._insert(s)
         for k in self.links:
-            if k.kind != "state" and not k.why and (loose := next((n for n in (k.b, k.a) if self.pieces(n) > 1), None)):
+            if not k.why and (loose := next((n for n in (k.b, k.a) if self.pieces(n) > 1), None)):
                 k.why, k.unsure = self._in_pieces(loose), True
         self.held = self._reached(self.base)
         self.shut: dict[str, tuple] = {}         # {part: thickest ball in it, how far that can go, or how thick a one gets out}
@@ -125,19 +125,21 @@ class Holding:
         What is bought comes as one thing, however many solids it is drawn with."""
         if name not in self._pieces:
             part = self.pkg.parts[name]
-            left = list(part.shape.solids()) if part.usable and part.kind == "printed" else []
+            left = [geom.Body([s], s[1]) for s in self.body(name).solids] if part.usable and part.kind == "printed" else []
             self._pieces[name] = 0 if left else 1
             while left:
                 line, self._pieces[name] = [left.pop()], self._pieces[name] + 1
                 while line:
                     s = line.pop()
-                    near = [t for t in left if geom.nearest(s, t)[0] <= ONE]
-                    left = [t for t in left if t not in near]
-                    line += near
+                    apart = []
+                    for t in left:
+                        tied = geom._overlap(s.box, t.box, ONE) and geom.nearest(bd.Solid(s.solids[0][0]), bd.Solid(t.solids[0][0]))[0] <= ONE
+                        (line if tied else apart).append(t)
+                    left = apart
         return self._pieces[name]
 
     def _in_pieces(self, name: str) -> str:
-        return f"{self.label(name)} 的文件里有 {self.pieces(name)} 块互不相连的实体，留住一块不等于留住别的；连成一块，或者拆成几个件"
+        return f"{self.label(name)} 的文件里有 {self.pieces(name)} 块互不相连的实体，留住一块不等于留住别的；连成一块，或者拆成几个件；是买来的一整个，就把 kind 写成 bought"
 
     def _not_shown(self, step: Step, check: str) -> str:
         """Why a check of an insert is nothing to build on; "" when it passed."""
@@ -235,7 +237,7 @@ class Holding:
                 lot = frozenset(self._reached({n}))
                 lots.update(dict.fromkeys(lot, lot))
             return lots[n]
-        walls = [n for n in self.there if n in self.rigid() and self.solid(n)]
+        walls = [n for n in self.there if n in self.rigid() and self.solid(n) and self.pieces(n) == 1]
         need, ways = list(dict.fromkeys(lot_of(n) for n in asked if n not in self.held)), {}
         for lot in need:
             ways[lot] = self._ways(lot)
@@ -491,7 +493,8 @@ def _item(hold: Holding, step: Step, name: str, deps: list[str], said: dict[tupl
     me = hold.label(name) if step.action != "join" else f"{step.raw['sub']} 这一摊（{hold.label(name)}）"
     details = {"links": [{"by": k.step, "parts": [k.a, k.b], "how": k.how or k.why, "shown": not k.why, "measurements": k.seen, "limits": k.limits} for k in way]}
 
-    if name in hold.held:
+    loose = [n for n in ([m for s in pkg.steps if s.action == "state" and s.where == step.raw["sub"] for m in s.installed] if step.action == "join" else [name]) if hold.pieces(n) > 1]
+    if name in hold.held and not loose:
         if name in hold.shut:
             ball, far = hold.shut[name]
             text = f"{me} 被围死：它里面放得下 Ø{ball:.2f} 的球，这么大的球怎么拐弯都出不去；X、Y、Z 每边最多能动 {far[0]:.1f}、{far[1]:.1f}、{far[2]:.1f} mm"
@@ -515,6 +518,8 @@ def _item(hold: Holding, step: Step, name: str, deps: list[str], said: dict[tupl
     group = set(pull.group if pull and pull.way else hold._reached({name}))
     force = hold.force(group)
     out = f"，不算这个力，往 {toward(pull.way)} 拿得出来" if pull and pull.way else ""
+    if loose and not (pull and pull.way):
+        return left(hold._in_pieces(loose[0]))
     if force:
         return left(f"{me} {fixing.unproven(force)}{out}。装的时候拽一拽、倒过来看掉不掉")
     if maybe := sorted(hold.open.keys() & group):
