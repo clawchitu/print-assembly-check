@@ -27,6 +27,7 @@ const done = async (p) => { await joint(p); await p.click('设好了'); await p.
 export const PLACES = [
   { name: '首页', path: '/', has: 'a[href^="/r/"]' },
   { name: '怎么装', path: '/setup', has: 'pre, code' },
+  { name: '给我的 AI 用', path: '/ai', has: 'pre, code' },
   { name: '没有这一页', path: '/nothing', has: 'button, a' },
   ...samples.map((s) => ({ name: `报告 ${s.name}`, path: `/r/${s.id}`, has: '.gist, .whole-title' })),
   { name: '对比 试改', path: `/r/${samples[2].id}..${samples[3].id}`, has: '.pane-card, .sheet' },

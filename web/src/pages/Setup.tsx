@@ -1,10 +1,10 @@
 // 拼自己的零件要在自己电脑上装检查程序：怎么装、装了能做什么。网站上不收零件。
 import { type ReactNode, useEffect, useState } from 'react';
-import { assemblePath, go, homePath } from '../route';
+import { aiPath, assemblePath, go, homePath } from '../route';
 import line from './line.json';
 import './setup.css';
 
-const REPO = 'https://github.com/clawchitu/print-assembly-check';
+export const REPO = 'https://github.com/clawchitu/print-assembly-check';
 /** 和 pyproject.toml 里的版本一样 */
 export const VERSION = '0.1.1';
 /** 和 GitHub 上那一版是同一个文件；放上去就不再改 */
@@ -14,9 +14,9 @@ const WHEEL = `https://assembly.haoqianglyu.com/get/print_assembly_check-${VERSI
  * --exclude-newer：别的包只要那天以前的，过几年贴同一行，装到的还是试过的那些
  */
 type Os = 'mac' | 'windows';
-const lineFor = (os: Os) => line[os].replace('{wheel}', WHEEL);
+export const lineFor = (os: Os) => line[os].replace('{wheel}', WHEEL);
 
-function Lines({ children }: { children: string }) {
+export function Lines({ children }: { children: string }) {
   const [said, say] = useState('');
   const copy = () => navigator.clipboard.writeText(children).then(() => say('复制好了'), () => say('没复制成，选中自己复制'));
   return (
@@ -26,7 +26,7 @@ function Lines({ children }: { children: string }) {
     </div>
   );
 }
-const Out = ({ to, children }: { to: string; children: ReactNode }) => <a href={to} target="_blank" rel="noreferrer">{children}</a>;
+export const Out = ({ to, children }: { to: string; children: ReactNode }) => <a href={to} target="_blank" rel="noreferrer">{children}</a>;
 
 export function Setup() {
   const [os, setOs] = useState<Os>(/Windows/.test(navigator.userAgent) ? 'windows' : 'mac');
@@ -55,6 +55,7 @@ export function Setup() {
 
       <h2>3. 用完</h2>
       <p>在终端里按 Ctrl+C{os === 'mac' && '（是 Control，不是 ⌘）'}，或者直接关掉终端。下次还是贴这一行。</p>
+      <p>想让你的 AI 自己查？<button className="link" onClick={() => go(aiPath())}>给我的 AI 用 ›</button></p>
 
       <details>
         <summary>想删掉</summary>

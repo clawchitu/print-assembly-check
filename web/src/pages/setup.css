@@ -9,6 +9,12 @@
 .setup h2 {
   margin: 28px 0 8px;
 }
+.setup details {
+  margin-top: 20px;
+}
+.setup h2 .link {
+  font: inherit;
+}
 .setup a {
   color: var(--accent);
 }
@@ -35,6 +41,7 @@
 }
 .setup-acts {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 24px;
 }
