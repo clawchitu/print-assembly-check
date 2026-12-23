@@ -3,13 +3,15 @@
 //   npm run look -- --shots <文件夹> [--only 动起来] [--size 1350×700]    只走一部分，留图
 //   npm run look -- --part 1/4    分成四份，只走第一份（CI 里并着走）
 //   npm run look -- --url 'http://127.0.0.1:…/#key=…'    连着 pac serve 走，多看自己的零件那几页
-// 用机器上的 Chrome（CHROME=… 可以指别的），不多装东西。--with <模块>：换别的浏览器，模块给出 { tab, errors, close }
+// 用机器上的 Chrome（CHROME=… 可以指别的），不多装东西。--with <模块>：换别的浏览器，模块给出 { tab, errors, close }，等画完、不画 3D 像素这些要它自己做
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { preview } from 'vite';
+import { deal } from './look-deal.mjs';
+import { drawn } from './look-draw.mjs';
 import { find } from './look-page.mjs';
 import { PLACES } from './look-places.mjs';
 
@@ -79,7 +81,7 @@ async function tab(chrome, size) {
   // 镜头直接到位，不一帧帧飞过去
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   // 只看字和菜单，不看 3D 里画了什么。CI 没有显卡，每个像素都是处理器画的，时间大半花在这上面：不留图就不上色，场景、标注、点选照算
-  if (!opt.shots) await send('Page.addScriptToEvaluateOnNewDocument', { source: "for (const k of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements']) WebGL2RenderingContext.prototype[k] = () => {};" });
+  if (!opt.shots && !size.draw) await send('Page.addScriptToEvaluateOnNewDocument', { source: "for (const k of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements']) WebGL2RenderingContext.prototype[k] = () => {};" });
   if (size.phone) await send('Emulation.setTouchEmulationEnabled', { enabled: true });
   const run = async (f, ...args) => {
     const r = await send('Runtime.evaluate', { expression: `(${f})(...${JSON.stringify(args)})`, awaitPromise: true, returnByValue: true });
@@ -94,7 +96,7 @@ async function tab(chrome, size) {
     throw new Error(`等不到：${f} ${JSON.stringify(args)}`);
   };
   // 最后等两帧：标注跟着 3D 走，机器忙时晚一帧才到位，量早了会说它被裁掉
-  const settle = () => run(async () => { await document.fonts.ready; for (let i = 0; i < 100; i++) { await new Promise((r) => setTimeout(r, 150)); if (!/正在取/.test(document.body.innerText)) break; } await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r)))); });
+  const settle = () => run(async () => { await document.fonts.ready; for (let i = 0; i < 100; i++) { await new Promise((r) => setTimeout(r, 150)); if (!/正在取/.test(document.body.innerText)) break; } await new Promise((r, no) => { const late = setTimeout(() => no(new Error('等了 10 秒，这一页不出画面')), 10000); requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => { clearTimeout(late); r(); }))); }); });
   const p = {
     send, run, until, settle, size,
     /** 点写着这几个字（或叫这个名字）的 */
@@ -130,14 +132,7 @@ try {
   const part = opt.part && (([n, of]) => ({ n, of }))(opt.part.split('/').map(Number));
   const work = SIZES.flatMap((size) => PLACES.map((place) => ({ size, place, big: `${size.w}×${size.h}${size.zoom ? ` 字放大 ${size.zoom} 倍` : ''}` })))
     .filter(({ size, place, big }) => !(place.wide && size.w <= 760) && !(place.own && !key) && !(place.site && key) && (!opt.only || place.name.includes(opt.only)) && (!opt.size || big.startsWith(opt.size)));
-  // 分给几份并着走：先发重的，每次给手上最轻的那份。别按序号轮，多一页就全错位，慢的会挤进同一份
-  const heavy = ({ size, place }) => (place.cost ?? 1) * (size.deep ? 5 : 1);
-  work.sort((a, b) => heavy(b) - heavy(a));
-  if (part) {
-    const load = Array(part.of).fill(0);
-    const mine = work.filter((job) => { const to = load.indexOf(Math.min(...load)); load[to] += heavy(job); return to === part.n - 1; });
-    work.splice(0, work.length, ...mine);
-  }
+  const mine = deal(work, part);
   const one = async ({ size, place, big }) => {
     const began = Date.now();
     const p = await (chrome.tab ?? tab.bind(null, chrome))(size, find);
@@ -175,7 +170,13 @@ try {
     await p.close().catch(() => {});
     took.push({ what: `${place.name} ${big}`, s: Math.round((Date.now() - began) / 1000) });
   };
-  await Promise.all(Array.from({ length: 4 }, async () => { for (let job = work.shift(); job; job = work.shift()) await one(job); }));
+  // 真画一遍，分份时只有第一份做
+  if (!opt.with && !key && !opt.only && !opt.size && (part?.n ?? 1) === 1) {
+    const p = await tab(chrome, { ...SIZES[0], draw: true });
+    try { for (const what of await drawn(p, root)) wrong.set(what, []); } catch (e) { wrong.set(`真画 3D 走不下去：${e.message}`, []); }
+    await p.close().catch(() => {});
+  }
+  await Promise.all(Array.from({ length: 4 }, async () => { for (let job = mine.shift(); job; job = mine.shift()) await one(job); }));
 } finally {
   await chrome.close();
   await server?.close();

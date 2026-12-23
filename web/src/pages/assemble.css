@@ -21,6 +21,8 @@
   cursor: grabbing;
 }
 .as-over {
+  /* 牌子只在 3D 里分前后，不盖到卡片上 */
+  isolation: isolate;
   overflow: hidden;
   pointer-events: none;
 }
@@ -489,6 +491,26 @@
 }
 .as-guide p {
   display: grid;
+}
+/* 小窗口三栏摆不开：右边那张收窄，挪到标题下面，不压着它；提示竖着排 */
+@media (max-width: 1000px) {
+  .as-side {
+    top: var(--below, 116px);
+    width: 296px;
+    max-height: calc(100% - 102px - var(--below, 116px));
+  }
+  .as-guide {
+    left: 276px;
+    right: 332px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    max-width: none;
+  }
+  /* 放不下，提示里写着同一句 */
+  .as-tag.hint {
+    display: none;
+  }
 }
 .as-guide .btn {
   flex: none;

@@ -21,7 +21,7 @@ class Guard extends Component<{ fallback: ReactNode; onFail: () => void; childre
 export function Stage3D(props: Props) {
   return (
     <Guard onFail={() => props.onState?.(false)} fallback={<div className="viewer"><NoStage insets={props.insets} image={props.fallback} label={props.label} /></div>}>
-      <Suspense fallback={null}>
+      <Suspense fallback={<p className="sr-only" role="status">正在取模型…</p>}>
         <Stage {...props} />
       </Suspense>
     </Guard>

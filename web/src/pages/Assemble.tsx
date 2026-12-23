@@ -34,7 +34,7 @@ import { Switch } from '../ui/Switch';
 import { Icon } from '../ui/icons';
 import { go, homePath, setupPath, movePath } from '../route';
 import { Notice } from './Notice';
-import { useRect } from './useLayout';
+import { useRect, useTight } from './useLayout';
 import { AddMore, OwnNeeds, Start, useDrop } from '../assemble/PartsIn';
 import { GUIDE, carries, nextOf, placeNext } from '../assemble/guide';
 import { keyNow } from '../assemble/service';
@@ -45,6 +45,7 @@ import './assemble.css';
 
 const INSETS = { top: 40, right: 420, bottom: 110, left: 280 };
 /** 标准件开着，左边多盖住一条 */
+const TIGHT = { ...INSETS, right: 340 };
 const SHELVED = { ...INSETS, left: 612 };
 const FINISH: Record<string, Finish> = { printed: 'printed', bought: 'bought', standard: 'steel' };
 const HOME: [number, number, number] = [0, 0, 0];
@@ -103,6 +104,7 @@ function Bench({ list, all: every, up, over, wants }: { list: BenchPart[]; all: 
   const room = useRef<StageProps['room']['current']>(null);
   const head = useRef<HTMLElement>(null);
   const headH = useRect(head).height;
+  const tight = useTight();
   const list1 = useRef<HTMLUListElement>(null);
 
   // ───────── 模型 ─────────
@@ -372,7 +374,7 @@ function Bench({ list, all: every, up, over, wants }: { list: BenchPart[]; all: 
         <Notice title="零件模型取不到"><p>检查一下网络，再刷新这一页。</p></Notice>
       ) : (
         <Stage
-          table={table} parts={scene} geometry={geometry} insets={shelf ? SHELVED : INSETS} section={cut}
+          table={table} parts={scene} geometry={geometry} insets={tight ? TIGHT : shelf ? SHELVED : INSETS} section={cut}
           picked={aligning ? null : picked} onPick={pick} onLive={setLive} onDrop={drop} onUse={use} point={point ?? (shownNow ? asking : null)} marks={where.marks} faces={where.faces}
           reach={reach} room={room} calm={parts.flatMap((p) => (p.at ? [p.id] : []))}
           aim={align} onAim={aimAt} onSpot={choose}

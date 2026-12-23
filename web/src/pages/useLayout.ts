@@ -9,6 +9,8 @@ const media = (query: string) => {
   return () => useSyncExternalStore(listen, () => matchMedia(query).matches);
 };
 export const useNarrow = media('(max-width: 760px)');
+/** 三栏摆不开的小窗口：右边那张卡收窄，挪到标题下面（assemble.css 里同一个数） */
+export const useTight = media('(max-width: 1000px)');
 export const useWide = media('(min-width: 1100px)');
 
 /** 元素的外框，大小变了会更新 */
