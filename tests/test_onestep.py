@@ -15,7 +15,7 @@ import build123d as bd
 import pytest
 from OCP.BRepBuilderAPI import BRepBuilderAPI_NurbsConvert
 
-from laid_out import compare, laid_out, shape_of
+from laid_out import compare, held_later, laid_out, shape_of
 from pac import checking, geom, not_drawn, onestep, reading, route, serve
 from pac.checking import Checks
 from pac.cli import main
@@ -123,7 +123,8 @@ def test_the_sample_needs_no_upload_and_gives_what_the_written_package_gives(ser
     assert r["report"]["step_filter"] == "14" and r["missing"] == [] and [h["fit"]["fit"] for h in r["holes"]] == ["tight", "slip", "tight"]
     for action in ("14a", "14b", "14c"):
         assert shape_of(r["report"], action) == shape_of(written, action)
-        assert shape_of(result(server, sample["table"], action)["report"], action) == shape_of(written, action)
+        whole, alone = held_later(shape_of(written, action), shape_of(result(server, sample["table"], action)["report"], action))
+        assert alone == whole
     assert ask(server, "POST", "/api/samples/..")[0] == ask(server, "POST", "/api/samples/other")[0] == 404
 
 
