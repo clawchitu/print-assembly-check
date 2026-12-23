@@ -10,6 +10,7 @@ from .package import FIT_DEFAULTS, HEAT_SET, RULE_DEFAULTS, SOURCE_ZH, Dim, Hole
 BASIS_ZH = {"project": "项目自己的规矩", "standard": "标准或规格书", "experience": "经验值，未核实", "guess": "自己推的", "geometry": "按尺寸算的"}
 # Every number the engine itself judges by: (label, unit, basis, why this number). Values stay where they are used.
 ENGINE = {
+    "bands.SAME": ("补画一整圈的锥面、圆柱面时，边上的点离按公式算的位置最多", "mm", "guess", "自己定的计算精度"),
     "geom.SKIN_TOL": ("查实体有没有自己穿过自己时，三角面离真面最多", "mm", "guess", "自己定的计算精度"),
     "geom.SKIN_SHARE": ("小件的三角面离真面最多是大小的", "", "guess", "自己定的计算精度"),
     "geom.SKIN_RAYS": ("先在整个表面上挑多少个点直穿过去看", "个", "guess", "自己定的：明显坏的很快就看出来"),
