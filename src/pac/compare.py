@@ -5,9 +5,10 @@ Whatever was not checked in the newer report stays unchecked, whatever it was be
 """
 from __future__ import annotations
 
-from .core import CATEGORY_ZH, FAIL, PASS, UNCHECKED
+from .core import CANNOT_MOVE, CATEGORY_ZH, FAIL, PASS, UNCHECKED
 from .report import ReportError
 from .requirements import differences, same
+from .text import one_line
 
 GROUPS = {"new": "新增", "still": "仍在", "resolved": "解决", "requirement_changed": "要求变化", "unchecked": "未查", "always_pass": "一直通过"}
 MARKS = {"was_unchecked": "以前没查，不是这次改坏的", "requirements_changed": "要求也变了", "moved": "出问题的地方多了", "worse": "更重了",
@@ -15,12 +16,33 @@ MARKS = {"was_unchecked": "以前没查，不是这次改坏的", "requirements_
 
 
 def _why_not(base: dict, head: dict) -> str | None:
-    a, b = (r["versions"]["rules"] for r in (base, head))
+    if why := _other_question(base.get("motion"), head.get("motion")):
+        return why
+    a, b = ("、".join(str(r["versions"][k]) for k in ("rules", *(["motion_rules"] if r.get("motion") else []))) for r in (base, head))
     if a != b:
         return f"两份是按不同版本的规则查的（{a} 和 {b}），先用同一版重查"
     if not {i["id"] for i in base["items"]} & {i["id"] for i in head["items"]}:
         return "没有一条对得上，不像同一套零件，或者查的不是同一步"
     return None
+
+
+def _other_question(a: dict | None, b: dict | None) -> str | None:
+    """Reports of motions: only the same motion, or two sweeps, can be held against each other."""
+    if bool(a) != bool(b):
+        return "一份查的是装配，一份查的是动作"
+    if not a:
+        return None
+    if a["kind"] != b["kind"]:
+        return "一份是体检，一份是一段动作，问的不是一回事"
+    if a["name"] != b["name"]:
+        return "不是同一段动作（名字不同）；改的是同一段，就用同一个名字"
+    return None
+
+
+def _motion_change(a: dict, b: dict, rewritten: bool) -> dict:
+    """What the motion does not do any more, or does now: changing it is a fair way out, but somebody should see what was given up."""
+    turns = {j: [a["reach"].get(j), b["reach"].get(j)] for j in dict.fromkeys([*a["reach"], *b["reach"]]) if a["reach"].get(j) != b["reach"].get(j)}
+    return ({"rewritten": True} if rewritten else {}) | {k: [a[k], b[k]] for k in ("seconds", "rows") if a[k] != b[k]} | ({"reach": turns} if turns else {})
 
 
 def _asked_otherwise(ref: str, base: dict, head: dict) -> bool:
@@ -32,17 +54,20 @@ def _asked_otherwise(ref: str, base: dict, head: dict) -> bool:
     return not same(a, b)
 
 
-def _pair(old: dict | None, new: dict | None, was: dict, now: dict) -> tuple[str, list[str], list[str]]:
-    """(group, marks, the requirements behind this item that changed)"""
+def _pair(old: dict | None, new: dict | None, was: dict, now: dict, added: bool = False) -> tuple[str, list[str], list[str]]:
+    """(group, marks, the requirements behind this item that changed). `added`: what only the new one depends on counts too: a weight that
+    is said for the first time can hold up an arm."""
     refs = []
     if old:
         used = set(new["depends_on"]) if new else set(old["depends_on"])
         refs = [d for d in old["depends_on"] if d not in used or _asked_otherwise(d, was, now)]
+        if added and new:
+            refs += [d for d in new["depends_on"] if d not in old["depends_on"]]
     before, after = (i["status"] if i else None for i in (old, new))
     asked = ["requirements_changed"] if refs else []
     if after == FAIL:
         if before == FAIL:
-            order = list(CATEGORY_ZH)
+            order = [CANNOT_MOVE, *CATEGORY_ZH]
             marks = ["worse"] if order.index(new["category"]) < order.index(old["category"]) else []
             more = any(set(new["where"][k]) - set(old["where"][k]) for k in ("parts", "holes"))
             return "still", marks + (["moved"] if more else []) + asked, refs
@@ -79,7 +104,7 @@ def _compare(base: dict, head: dict) -> dict:
     marked: dict[str, list[str]] = {}
     for n in [*new, *(k for k in old if k not in new)]:
         a, b = old.get(n), new.get(n)
-        group, marks, refs = _pair(a, b, was, now)
+        group, marks, refs = _pair(a, b, was, now, added="motion" in base)
         for m in marks:
             marked.setdefault(m, []).append(n)
         out[group].append(n if group == "always_pass" and not marks else {
@@ -93,8 +118,12 @@ def _compare(base: dict, head: dict) -> dict:
     out["requirement_changes"] = differences(was, now)
     out["baseline_changed"] = base["fingerprints"]["baseline"] != head["fingerprints"]["baseline"]
     out["same_version"] = base["fingerprints"]["package"] == head["fingerprints"]["package"]
+    if base.get("motion"):
+        out["same_version"] = out["same_version"] and base["fingerprints"]["motion"] == head["fingerprints"]["motion"]
+        out["motion_change"] = _motion_change(base["motion"], head["motion"], base["fingerprints"]["motion"] != head["fingerprints"]["motion"])
     out["engine_differs"] = base["versions"]["engine"] != head["versions"]["engine"]
     drop = out["coverage_change"]
+    still = "motion" in base and base["motion"]["reach"] and not head["motion"]["reach"]
     out["stop_reasons"] = [text for bad, text in (
         (out["new"], f"新增 {len(out['new'])} 条不通过：{_ids(out['new'])}"),
         (marked.get("regressed"), f"以前通过，这次没查成：{_ids(marked.get('regressed', []))}"),
@@ -105,6 +134,7 @@ def _compare(base: dict, head: dict) -> dict:
         (marked.get("moved"), f"出问题的地方多了：{_ids(marked.get('moved', []))}"),
         (out["requirement_changes"], f"要求变了 {len(out['requirement_changes'])} 处，要人确认"),
         (out["baseline_changed"], "两份按的基准不同"),
+        (still, "这段动作现在哪个关节都不转"),
         (out["same_version"], "两份查的是同一版，没有改东西")) if bad]
     out["stop"] = bool(out["stop_reasons"])
     out["summary_zh"] = _summary(out)
@@ -116,6 +146,10 @@ def _ids(rows: list, most: int = 6) -> str:
     return "、".join(names[:most]) + (f" 等 {len(names)} 条" if len(names) > most else "")
 
 
+def _reach(r: list[float] | None) -> str:
+    return "不动" if r is None else f" {r[0]:g} 到 {r[1]:g} 度"
+
+
 def _summary(c: dict) -> str:
     lines = ["｜".join(f"{zh} {c['counts'][g]}" for g, zh in GROUPS.items()) + ("｜停：先让人看" if c["stop"] else "｜没有要停的")]
     lines += [f"- {r}" for r in c["stop_reasons"]]
@@ -125,6 +159,10 @@ def _summary(c: dict) -> str:
             says += [f"要求变了：{'、'.join(r['requirements'])}"] if r["requirements"] and g != "unchecked" else []
             text = r["summary"] if g != "unchecked" or says else None      # what never was checked is known already
             lines.append(f"- {zh}｜{r['id']} {r['title']}" + (f"（{'；'.join(says)}）" if says else "") + (f"：{text}" if text else ""))
+    if m := c.get("motion_change"):
+        said = [f"{one_line(j)} 原来{_reach(a)}，现在{_reach(b)}" for j, (a, b) in m.get("reach", {}).items()]
+        said += [f"{zh}从 {m[k][0]:g} 变成 {m[k][1]:g}" for k, zh in (("seconds", "秒数"), ("rows", "行数")) if k in m]
+        lines.append("- 动作改了：" + "；".join(said or ["先后、快慢，或者不转的关节停在几度"]) + "。看看还是不是想要的动作")
     if c["engine_differs"]:
         lines.append("- 两份不是同一版引擎查的，规则版本相同，可以比")
     return "\n".join(lines)

@@ -9,7 +9,7 @@ from __future__ import annotations
 import hashlib
 
 from . import __version__, moves
-from .core import CATEGORY_ZH, FAIL, LOW, PASS, STATUS_ZH, UNCHECKED, advice
+from .core import CANNOT_MOVE, CATEGORY_ZH, FAIL, LOW, PASS, STATUS_ZH, UNCHECKED, advice
 from .joints import Linkage
 from .package import Package
 from .report import RULES, SCHEMA, agreed, report_id, run_info
@@ -17,7 +17,6 @@ from .requirements import compare, fingerprint, requirements
 from .text import canonical, one_line, tidy
 
 STEP = "motion"
-CANNOT_MOVE = "cannot_move"
 SAID = {"torque": "舵机托不托得住", "wire": "线够不够长"}         # the titles of these have a name in them that somebody else gave
 CATEGORIES = {CANNOT_MOVE: "动不了", LOW: CATEGORY_ZH[LOW]}         # worst first
 STRAIN = ("travel", "speed", "torque", "wire")          # these also depend on servos, weights and wires

@@ -13,6 +13,7 @@ STATUS_ZH = {PASS: "通过", FAIL: "不通过", UNCHECKED: "未查"}
 # what a failure means for the one who assembles it, worst first
 CANNOT, MISMATCH, LOOSE, HARD, STUCK, LOW = "cannot_assemble", "data_mismatch", "comes_loose", "hard_to_assemble", "cannot_remove", "low_margin"
 CATEGORY_ZH = {CANNOT: "装不上", MISMATCH: "资料对不上", LOOSE: "留不住", HARD: "难装", STUCK: "拆不出", LOW: "余量小"}
+CANNOT_MOVE = "cannot_move"             # only of motions (`moved`), and worse than any of these: not in CATEGORY_ZH, which every report of an assembly counts
 # (check, kind of failure) -> category. As drawn it collides or does not go in: it cannot be assembled. The model is
 # not what the description says, or the way it says is shut and another is not: one of the two has to be put right first. It goes, but only by feel, with force in several places or an extra hand: hard.
 FAILURES = {
