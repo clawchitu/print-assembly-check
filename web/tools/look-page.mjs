@@ -83,8 +83,9 @@ export function find(zoom) {
     return named ? named.getAttribute('aria-label') || `.${String(named.className.baseVal ?? named.className).split(' ')[0]}` : '窗口';
   };
 
-  /** 能点开的。同一种的（标准件的长短、清单里的一行行）看头四个和最后一个 */
-  const folding = () => few([...document.querySelectorAll('[aria-haspopup="menu"], [aria-expanded="false"], [aria-pressed="false"], [role="switch"], summary')].filter((el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !el.disabled));
+  /** 能点开的 */
+  const folding = () => [...document.querySelectorAll('[aria-haspopup="menu"], [aria-expanded="false"], [aria-pressed="false"], [role="switch"], summary')].filter((el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !el.disabled);
+  /** 同一种的（标准件的长短、清单里的一行行）看头四个和最后一个 */
   const few = (all) => {
     const kinds = Map.groupBy(all, (el) => `${el.parentElement.className} ${el.className}`.replace(/ on\b/g, ''));
     return all.filter((el) => [...kinds.values()].some((k) => k.indexOf(el) >= 0 && (k.indexOf(el) < 4 || k.at(-1) === el)));
@@ -124,10 +125,12 @@ export function find(zoom) {
       document.head.append(style);
     },
     /** 先把名单记下来：点了一个，另一个会松开，名单跟着变，按当时的名单走才不漏 */
-    folds: () => (list = folding()).length,
+    folds: () => (list = few(folding()).map((el) => ({ el, name: nameOf(el) }))).length,
     unfold(i) {
-      const el = list[i];
-      if (!el.isConnected || !el.checkVisibility()) return null;
+      const was = list[i];
+      // 重画过的不是原来那个了，按名字再找
+      const el = was.el.isConnected && was.el.checkVisibility() ? was.el : folding().find((x) => nameOf(x) === was.name);
+      if (!el) return null;
       opened = el;
       el.scrollIntoView({ block: 'nearest' });
       // 不给人滚的那几层，人也滚不动，放回去
