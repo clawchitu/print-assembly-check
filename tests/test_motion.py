@@ -242,7 +242,7 @@ def test_kernel_that_gives_up_on_a_distance_shows_nothing(monkeypatch):
     def gives_up(*_):
         raise RuntimeError("no distance")
     assert motion.travel(rail(0, 0, .4), rail(1.4, 2.25, .8), "rail", 10, 0).status == PASS
-    monkeypatch.setattr(bd.Face, "distance_to", gives_up)
+    monkeypatch.setattr(bd.Face, "distance_to_with_closest_points", gives_up)
     assert motion.travel(rail(0, 0, .4), rail(1.4, 2.25, .8), "rail", 10, 0).status == UNCHECKED
     assert motion.travel(rail(0, 0, .4), rail(1.0, 2.25, .8), "rail", 10, 0).status == FAIL
 
