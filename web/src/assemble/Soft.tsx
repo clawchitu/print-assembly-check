@@ -21,6 +21,7 @@ export function SoftAsk({ p, on, up }: { p: BenchPart; on: boolean; up: Parts })
         <span>是软的吗？</span>
         <button className="link" onClick={() => up.setSoft(p.id, true)}>是软的</button>
         <button className="link" onClick={() => up.setSoft(p.id, false)}>是硬的</button>
+        <span className="muted">没答之前当硬的查</span>
       </p>
     );
   }
@@ -28,7 +29,7 @@ export function SoftAsk({ p, on, up }: { p: BenchPart; on: boolean; up: Parts })
   return (
     <p className="as-soft small">
       <button className="link" onClick={() => up.setSoft(p.id, !p.soft)}>{p.soft ? '改回硬的' : '这件是软的'}</button>
-      {!p.soft && <span className="muted">TPU、橡胶。标了以后不拿它当挡得住的件。</span>}
+      {!p.soft && <span className="muted">TPU、橡胶这类</span>}
     </p>
   );
 }
