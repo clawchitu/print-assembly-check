@@ -46,7 +46,7 @@ def _hand_item(pkg: Package, step: Step, plug: Item, iid: str, title: str, deps:
     port, key = step.raw["port"], step.raw.get("tool")
     if plug.details["entry"] != "straight":
         return unchecked(iid, step.id, title, "插头要从旁边送到口前面，手跟不跟得过去、使不使得上劲没查，要拿实物试", deps)
-    side, long_, who, thick = FINGER, DEEP, "手指", HAND
+    side, long_, who, thick, handle = FINGER, DEEP, "手指", HAND, None
     if key:
         who = pkg.tools[key].get("label", key)
         d, reach = (pkg.spec_dim(pkg.tools, key, k, f"tools.{key}") for k in ("diameter", "reach"))
@@ -82,15 +82,22 @@ def _hand_item(pkg: Package, step: Step, plug: Item, iid: str, title: str, deps:
         z0 = max(START, low - m)
         return bd.Rot(0, 0, turn + 180 * k / TURNS) * bd.Pos(0, 0, (z0 + end) / 2) * bd.Box(2 * (r + side + m), side + 2 * m, end - z0)
     behind = stopped(lambda m: geom.cylinder_z(thick + m, end - m, far))
-    beside = any(not stopped(lambda m, k=k: jaws(k, m)) for k in range(TURNS))
-    if beside and not behind:
-        guess = f"；手按 {2 * HAND:g} mm 粗算，是估的" if key else f"；手指按 {FINGER:g} mm 粗、伸进去 {DEEP - PINCH:g} mm、手按 {2 * HAND:g} mm 粗算，都是估的"
+    beside = None               # what is in the way of the fingers, held the way where the fewest parts are
+    for k in range(TURNS):
+        found = stopped(lambda m, k=k: jaws(k, m))
+        beside = found if beside is None or len(found) < len(beside) else beside
+        if not beside:
+            break
+    if not beside and not behind:
+        guess = f"；{'手柄' if thick > max(HAND, r + side) else '手'}按 {2 * max(thick, HAND):g} mm 粗算{'' if thick > max(HAND, r + side) else '，是估的'}" if key else f"；手指按 {FINGER:g} mm 粗、伸进去 {DEEP - PINCH:g} mm、手按 {2 * HAND:g} mm 粗算，都是估的"
         return Item(iid, step.id, title, PASS, f"{who}能从插头正后面伸到它尾巴两侧，外面也放得下手{guess}。捏不捏得住、使多大劲没查", details, deps)
-    by = max(details["beside"], key=details["beside"].get, default=None)
-    where = [f"插头旁边的 {pkg.parts[by].label} 比口高出 {details['beside'][by]:.1f} mm"] if by and not beside else []
-    where += [f"离口 {end:.0f} mm 以外要放手的地方有 {'、'.join(pkg.parts[n].label for n in behind[:3])}"] if behind else []
-    return Item(iid, step.id, title, UNCHECKED, f"未查：{'；'.join(where)}，{who}够不够得着没查。" + ("换细一点、长一点的工具再查，或者拿实物试" if key else "用镊子、尖嘴钳的，写上用什么工具就按它查；用手的拿实物试"),
-                details | {"fields": [f"tools.{key}.diameter", f"tools.{key}.reach"] if key else [f"steps.{step.id}.tool"]}, deps)
+
+    def names(them: list[str]) -> str:
+        return "、".join(pkg.parts[n].label for n in them[:3]) + (" 等" if len(them) > 3 else "")
+    where = [f"插头旁边要伸{who}的地方有 {names(beside)}"] if beside else []
+    where += [f"离口 {end:.0f} mm 以外要放手的地方有 {names(behind)}"] if behind else []
+    return Item(iid, step.id, title, UNCHECKED, f"未查：{'；'.join(where)}，{who}够不够得着没查。" + (f"换细一点、长一点{'、手柄小一点' if handle else ''}的工具再查，或者拿实物试" if key else "用镊子、尖嘴钳的，写上用什么工具就按它查；用手的拿实物试"),
+                details | {"fields": [f"tools.{key}.{k}" for k in ("diameter", "reach", *(["handle_diameter"] if handle else []))] if key else [f"steps.{step.id}.tool"]}, deps)
 
 
 def _room(shapes: dict[str, bd.Shape], r: float, reach: float) -> tuple[float, str | None, bd.Vector | None]:

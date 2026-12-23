@@ -343,3 +343,21 @@ def test_a_slot_along_the_wide_side_may_be_turned(tmp_path, turn):
     slot = box(50, 85, -80, 80, -80, 80) - box(49, 86, -9, 9, -100, 100)
     a = math.radians(turn)
     assert hand(tmp_path, {"case": bd.Rot(turn, 0, 0) * slot}, port={"wide": [0, -math.sin(a), math.cos(a)]}).status == PASS
+
+
+def round_well(r, deep=40):
+    return box(50, 50 + deep, -80, 80, -80, 80) - bd.Pos(50 + deep / 2, 0, 0) * bd.Rot(0, 90, 0) * bd.Cylinder(r, deep + 2)
+
+
+@pytest.mark.parametrize("there, says, not_", [
+    ({"case": round_well(23.5)}, "手指的地方有 case", "放手"), ({"case": well(30, 30), "rod": box(50, 100, 13.5, 14.5, -1, 1)}, "手指的地方有 case", "放手"),
+    ({"case": well(40, 16), "plate": ring(100, 10)}, "手指的地方有 case；离口 58 mm 以外要放手的地方有 plate", "、plate")], ids=["the corners of a finger", "a rod that is higher", "both"])
+def test_each_place_names_what_is_there(tmp_path, there, says, not_):
+    i = hand(tmp_path, there)
+    assert i.status == UNCHECKED and says in i.summary and not_ not in i.summary, i.summary
+
+
+def test_a_handle_that_is_in_the_way_is_said_to_be(tmp_path):
+    i = hand(tmp_path, {"case": ring(150, 60)}, (2, 120), more={"handle_diameter": 200})
+    assert "手柄小一点" in i.summary and "tools.pliers.handle_diameter" in i.details["fields"]
+    assert "手柄按 200 mm" in hand(tmp_path / "in", {}, (2, 120), more={"handle_diameter": 200}).summary
