@@ -1,5 +1,5 @@
 // 地址：/ 入口，/r/<编号>[#问题号] 一份报告，/r/<编号>..<编号>[#问题号] 对比两版。
-// /assemble 拼装页，/move 动起来，/setup 怎么在自己电脑上装检查程序。
+// /assemble 拼装页，/move 动起来，/setup 怎么在自己电脑上装检查程序，/ai 怎么接到 AI 工具上。
 // 地址里只有编号，没有路径和零件名。
 import { useSyncExternalStore } from 'react';
 
@@ -10,6 +10,7 @@ export type Route =
   | { page: 'assemble' }
   | { page: 'move' }
   | { page: 'setup' }
+  | { page: 'ai' }
   | { page: 'unknown' };
 
 const BASE = import.meta.env.BASE_URL;
@@ -20,6 +21,7 @@ export function parseRoute(pathname: string, hash = ''): Route {
   if (/^assemble\/?$/.test(path)) return { page: 'assemble' };
   if (/^move\/?$/.test(path)) return { page: 'move' };
   if (/^setup\/?$/.test(path)) return { page: 'setup' };
+  if (/^ai\/?$/.test(path)) return { page: 'ai' };
   const m = /^r\/([^/]+)\/?$/.exec(path);
   if (!m) return { page: 'unknown' };
   const issue = decode(hash.replace(/^#/, '')) || null;
@@ -41,6 +43,7 @@ export const homePath = () => BASE;
 export const assemblePath = () => `${BASE}assemble`;
 export const movePath = () => `${BASE}move`;
 export const setupPath = () => `${BASE}setup`;
+export const aiPath = () => `${BASE}ai`;
 
 export function go(path: string, replace = false) {
   if (path === location.pathname + location.hash) return;

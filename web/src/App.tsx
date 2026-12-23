@@ -3,6 +3,7 @@ import { Bench } from './pages/Bench';
 import { Compare, OnlyOne } from './pages/Compare';
 import { Home } from './pages/Home';
 import { Notice } from './pages/Notice';
+import { ForAi } from './pages/ForAi';
 import { Setup } from './pages/Setup';
 import { addRecent, readRecent } from './pages/recent';
 import { type Sample, loadSamples } from './pages/source';
@@ -35,6 +36,7 @@ export function App() {
   if (route.page === 'assemble') return <Suspense fallback={<p className="pad muted" role="status">正在打开…</p>}><Assemble /></Suspense>;
   if (route.page === 'move') return <Suspense fallback={<p className="pad muted" role="status">正在打开…</p>}><Move /></Suspense>;
   if (route.page === 'setup') return <Setup />;
+  if (route.page === 'ai') return <ForAi />;
   return <Notice title="打不开">{FAIL_TEXT.bad_link}</Notice>;
 }
 
