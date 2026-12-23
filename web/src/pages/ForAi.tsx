@@ -55,8 +55,13 @@ export function ForAi() {
       {tool.remove
         ? <p>在终端里贴这一行，回车。{tool.name === 'Codex' && '它会在 Codex 的配置里加一项，并把它等的时间调长：整套要查几分钟，它默认只等 60 秒。'}</p>
         : <>
-          <p>菜单栏点 Claude，再点「Settings…」，左边「Developer」，「Edit Config」。打开那个文件，贴进这一段，存。</p>
-          <p>里面已经有 mcpServers：只取 {`"${NAME}": { … }`} 那一段，贴在 {'"mcpServers": {'} 后面，后面加个逗号。别把整个文件发给 AI，里面可能有密钥。</p>
+          <p>菜单栏点 Claude，再点「Settings…」，左边「Developer」，「Edit Config」，打开那个文件：</p>
+          <ul>
+            <li>是空的：整段贴进去。</li>
+            <li>有内容，没有 mcpServers：去掉下面这一段最外面的一对大括号，贴在文件开头的 {'{'} 后面，末尾加个逗号。</li>
+            <li>已经有 mcpServers：只取 {`"${NAME}": { … }`} 那一段，贴在 {'"mcpServers": {'} 后面。里面还有别的，末尾加个逗号。</li>
+          </ul>
+          <p>别把整个文件发给 AI，里面可能有密钥。</p>
         </>}
       <Lines key={tool.name}>{tool.add}</Lines>
       {tool.name === 'Codex' && <p>第一次用，Codex 会问你准不准，点准。</p>}
