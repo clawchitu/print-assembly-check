@@ -74,6 +74,7 @@ export function WholeVerdict({ model, size = 20 }: { model: Model; size?: number
     <div className="verdict">
       <Fixing text={model.fixing} size={size} />
       <Whole model={model} size={size} />
+      {!model.bundle.assembly.not_drawn && <p className="verdict-rest"><StatusMark mark="unchecked" size={size} />没画进来的东西没人说过</p>}
       <Caveats model={model} />
     </div>
   );

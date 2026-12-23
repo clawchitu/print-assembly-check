@@ -1,5 +1,6 @@
 // 要求：说明里引擎没法从模型核实、要人确认一次的内容（见 docs/report-format.md「要求和基准」）。
 // 这里只把报告写的换成人话，不自己判断变没变。
+import { heldText } from './secured';
 import { fitName } from './detail';
 import { type Model, partLabel } from './model';
 import type { Change } from './types';
@@ -83,7 +84,7 @@ function say(m: Model, ref: string, value: any, old?: Model): Said {
           for_holes: [STEP_KEY.for_holes, (v) => list(v, hole)],
           aligned_by: [STEP_KEY.aligned_by, (v) => list(v, title)],
           removal_tool: [STEP_KEY.removal_tool, (v) => (v ? named('tools', v, '工具') : '没写')],
-          secured_by: [STEP_KEY.secured_by, plain],
+          secured_by: [STEP_KEY.secured_by, heldText],
           approach_mm: [STEP_KEY.approach_mm, mm],
           path: [STEP_KEY.path],
           port: [STEP_KEY.port],

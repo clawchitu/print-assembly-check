@@ -1,4 +1,5 @@
 // 存下来的台面收不收。文件可能是别人改过的、旧版的、写了一半的：摆不出来的不收，免得打开就坏、刷新还坏，还盖掉原来的。
+import { HELD, NOTE_MOST, type Secured } from '../model/secured';
 import { STUFF } from '../move/load';
 import type { Own } from '../move/own';
 import type { Book } from './package';
@@ -21,11 +22,14 @@ const axis = has({ point: vec, dir: vec });
 const place = has({ instance: text, feature: text });
 const who = one('person', 'guess');
 
+/** 引擎不认的种类、没写明的「别的」，交上去整张台面都不收 */
+const held: Test = (x) => x === null || (has({ kind: (k) => typeof k === 'string' && Object.hasOwn(HELD, k), note: maybe((n) => typeof n === 'string' && n.length <= NOTE_MOST) })(x) && ((x as Secured).kind !== 'other' || !!(x as Secured).note?.trim()));
+
 const step = (known: Test) => has({
   id: known, n: num, far: flag, picked: flag, off: num,
   mates: list(has({ kind: one('coaxial', 'flush'), mine: text, to: (x) => place(x) && known((x as { instance: string }).instance), flip: flag }), 1),
   open: list(has({ kind: one('slide', 'turn', 'flip', 'slide_on'), settled_by: one(null, 'mate', 'person', 'same_shape') })),
-  said: maybe(has({ action: maybe(text), dir: maybe(vec), hold: maybe(list(text)), snug: maybe(list(text)), fits: maybe(map(text)), holes: maybe(map(text)) })),
+  said: maybe(has({ action: maybe(text), dir: maybe(vec), hold: maybe(list(text)), snug: maybe(list(text)), fits: maybe(map(text)), holes: maybe(map(text)), secured: maybe(held) })),
   air: maybe(has({ mm: num, by: who, at: place, for: maybe(num) })),
 });
 /** 哪面朝下、几伏、件多重，人在页面上说过的 */

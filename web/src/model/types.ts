@@ -85,6 +85,8 @@ export interface PlanRow {
 }
 
 export interface RawAssembly {
+  /** 没画进来的东西。没有这一栏就是没人说过 */
+  not_drawn?: { by: string; name?: string; items: { kind: string; label: string; at: string[]; note?: string }[] };
   parts: Record<string, { label: string; kind: string; spec?: string; sha256?: string }>;
   standard_parts?: Record<string, { label?: string; length?: Quantity; diameter?: Quantity }>;
   gears?: { id: string; a: { part: string }; b: { part: string } }[];

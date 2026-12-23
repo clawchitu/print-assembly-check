@@ -1,5 +1,6 @@
 // 台上的样子 → 交给引擎查的台面（pac.table/1，docs/serve-check.md）。引擎还要、台上又没有的，能推的先填好，写明是猜的；推不出的不填。
 import { bookFor, notAsked } from './package';
+import type { Secured } from '../model/secured';
 import type { Vec3 } from '../model/types';
 import { type Round, isRound } from './features';
 import { find, onTable } from './mate';
@@ -20,6 +21,8 @@ export interface Said {
   snug?: string[];
   /** 「件/哪个孔」→ 松紧。unknown：问过，人不知道 */
   fits?: Record<string, Fit | 'unknown'>;
+  /** 放上去的件靠什么固定。null：说过又收回了 */
+  secured?: Secured | null;
   /** 认不准的孔是不是给它穿的。说了是，再答松紧才算点了名 */
   holes?: Record<string, 'yes' | 'no' | 'unknown'>;
 }
@@ -42,6 +45,7 @@ export interface OutStep {
   way?: { dir: Vec3 };
   hold?: string[];
   located_by?: string[];
+  secured_by?: Secured;
   fits?: Record<string, Fit>;
   from: Record<string, From>;
 }
@@ -242,7 +246,13 @@ export function askFor(t: Table, n: number, parts: Known[], sent: Sent, guessed:
         // 标的是实际交出去的那个值是谁定的
         const from: Record<string, From> = { action: s.said?.action === action ? 'person' : 'guess', way: saidWay(t, s) ? 'person' : 'guess' };
         const out: OutStep = { id: String(s.n), action, part: s.id, way: { dir: sent.same(`${bases[0]}|dir`, back(wayOf(t, s))) }, from };
-        if (action === 'place') return s.said?.snug?.length ? { ...out, located_by: s.said.snug, from: { ...from, located_by: 'person' } } : out;
+        if (action === 'place') {
+          const { snug, secured } = s.said ?? {};
+          return {
+            ...out, ...(snug?.length && { located_by: snug }), ...(secured && { secured_by: secured }),
+            from: { ...from, ...(snug?.length && { located_by: 'person' }), ...(secured && { secured_by: 'person' }) },
+          };
+        }
         const guess = guessed[fitsKey(t, s)];
         // 换了方向，不再穿过的孔就不交
         const through = throughOf(t, s).map(refOf);

@@ -954,3 +954,26 @@
 .pages { display: grid; grid-template-columns: 1fr 1fr; width: 168px; height: 36px; margin-left: auto; padding: 2px; box-sizing: border-box; flex: none; border-radius: var(--r); background: var(--track); }
 .pages button { text-align: center; border-radius: calc(var(--r) - 2px); color: var(--muted); }
 .pages [aria-current] { background: var(--surface); color: var(--ink); font-weight: 600; }
+.as-guess .as-held > small {
+  flex-basis: 100%;
+}
+.as-held .btn {
+  height: 32px;
+  padding: 0 10px;
+}
+.as-held-note {
+  display: flex;
+  flex-basis: 100%;
+  gap: 6px;
+}
+.as-held-note input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
