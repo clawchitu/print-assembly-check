@@ -26,7 +26,7 @@ from .text import canonical, one_line
 from .turning import Between, Found, Late, Pair, Stretch, between, follow, skin
 
 SCHEMA, REPORT = "pac.motion/1", "pac.motion-report/1"
-RULES = 2                       # goes up when the same input gets another answer
+RULES = 3                       # goes up when the same input gets another answer
 MOST_ROWS, MOST_SECONDS, MOST_BYTES = 2000, 600.0, 1_000_000
 LEAST_SECONDS, MOST_DEGREES = 0.001, 3600.0      # of a row in which something moves, so that there is time to look at; and of any angle
 GAP = 1.0                       # mm that parts of different links keep while they move, when rules.motion_min_gap does not say (what xiaobu's arm was designed with)
@@ -102,7 +102,7 @@ def read(source: dict | Path | str, pkg: Package, arm: Linkage) -> Motion:
     def pose(raw: Any, what: str) -> dict[str, float]:
         if isinstance(raw, str):
             if raw not in pkg.poses:
-                raise MotionError(f"{what} 要到 {raw!r}，可是没有这个姿势（有：{'、'.join(pkg.poses) or '一个都没有'}）")
+                raise MotionError(f"{what} 要到 {raw!r}，可是没有这个姿势（有：{'、'.join(one_line(p)[:60] for p in pkg.poses) or '一个都没有'}）")
             raw = pkg.poses[raw]
         if not isinstance(raw, dict):
             raise MotionError(f"{what} 要写一个姿势的名字，或者 {{关节: 度数}}")
@@ -499,8 +499,9 @@ def sweep(pkg: Package, patience: float = SWEEP_PATIENCE) -> dict:
         items += [_item(k, t, UNCHECKED, "没有一个姿势在限位以内，没查") for k, t in (("clear", CLEAR), ("gap", ROOM.format(clear.gap)))]
     else:
         items += [*_clear_items(clear, found, runs, until, said, cut=[w for w, c in zip(said, cut) if c]), *_gear_items(pkg, arm, runs)]
+    done = found.late is None and time.monotonic() < until          # as in `check`
     ways = [w | _way(clear, found, r, runs[r], w["joint"], cut[r]) for r, w in enumerate(said)]
-    return _report(pkg, "体检", {"sweep": True}, sum(s.end for r in runs for s in r), items, ways, found.late is None)
+    return _report(pkg, "体检", {"sweep": True}, sum(s.end for r in runs for s in r), items, ways, done)
 
 
 def _way(clear: Clear, found: _Result, r: int, way: list[Stretch], joint: str, cut: bool) -> dict:
@@ -533,7 +534,7 @@ def _gear_items(pkg: Package, arm: Linkage, runs: list[list[Stretch]]) -> list[d
             continue
         rel = between(arm, a, b)
         if any(s.angles[j] != s.to[j] for run in runs for s in run for j in (*rel.of_a, *rel.of_b)):
-            out.append(_item(f"gear.{g['id']}", "齿轮转起来齿和齿碰不碰", UNCHECKED, f"{pkg.parts[g['a']['part']].label}和{pkg.parts[g['b']['part']].label}的齿面还不会查", {"gear": g["id"]}))
+            out.append(_item(f"gear.{g['id']}", "齿轮转起来齿和齿碰不碰", UNCHECKED, f"{one_line(pkg.parts[g['a']['part']].label)}和{one_line(pkg.parts[g['b']['part']].label)}的齿面还不会查", {"gear": g["id"]}))
     return out
 
 

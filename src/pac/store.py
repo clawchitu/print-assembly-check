@@ -80,9 +80,10 @@ def _read(folder: Path) -> dict:
     return report
 
 
-def keep(report: dict, folder: Path, log: bool = True) -> Path:
+def keep(report: dict, folder: Path = Path(), log: bool = True) -> Path:
     """Put the report written to `folder` into the store. One with the same id says the same: it only takes
-    its place when that one cannot be read, is not the one its folder says or has fewer pictures."""
+    its place when that one cannot be read, is not the one its folder says or has fewer pictures. A report without
+    pictures needs no folder."""
     at = home() / "reports" / report["report_id"]
     at.mkdir(parents=True, exist_ok=True)
     try:
@@ -100,7 +101,7 @@ def keep(report: dict, folder: Path, log: bool = True) -> Path:
         run, pack = report["run"], report["package"]
         line = {"report_id": report["report_id"], "checked_at": run.get("checked_at"), "via": run.get("via"), "package": pack["name"],
                 "version": (pack["version"] or {}).get("name"), "step": report["step_filter"], "overall": report["overall"],
-                "fingerprint": report["fingerprints"]["package"]}
+                "fingerprint": report["fingerprints"]["package"]} | ({"motion": report["motion"]["name"], "key": report["motion"]["key"]} if "motion" in report else {})
         try:
             with (home() / "log.jsonl").open("a", encoding="utf-8") as f:
                 f.write(json.dumps(line, ensure_ascii=False) + "\n")

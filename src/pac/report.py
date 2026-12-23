@@ -242,7 +242,7 @@ def coverage(pkg: Package, rows: list[dict], items: list[Item]) -> dict:
             "standing_unchecked": {"total": len(_standing(items)), "by_check": {k: sum(1 for i in _standing(items) if i.check == k) for k in NOT_YET}}}
 
 
-def _agreed(base: dict) -> tuple[str, str]:
+def agreed(base: dict) -> tuple[str, str]:
     """What is to be said about the requirements: (why this cannot be a pass, the end of the first line)."""
     n = len(base["changes"])
     return {"none": ("基准未确认", "基准未确认，结果只供探索"),
@@ -254,7 +254,7 @@ def _agreed(base: dict) -> tuple[str, str]:
 def verdict(pkg: Package, items: list[Item], cover: dict, base: dict | None = None) -> dict:
     """What can be said of the whole assembly. It only passes when nothing is left open: every step of a
     known plan was checked in full, everything passed, and the requirements are the ones that were agreed on."""
-    not_agreed, end = _agreed(base or {"status": "none", "changes": []})
+    not_agreed, end = agreed(base or {"status": "none", "changes": []})
     found = _count(items)
     c, kinds = found["counts"], [f"{CATEGORY_ZH[k]} {n}" for k, n in found["counts_by_category"].items() if n]
     parts = [n for n in dict.fromkeys(pkg.plan_step(i.step) for i in items)
@@ -421,6 +421,8 @@ def build_report(pkg: Package, items: list[Item], step: str | None, run: dict | 
 
 def summary_zh(report: dict, passed: bool = True) -> str:
     """summary.md, from nothing but the report. `passed`: with a line for every item that passed."""
+    if report.get("motion"):
+        return _motion_zh(report, passed)
     c, kinds = report["counts"], [f"{CATEGORY_ZH[k]} {n}" for k, n in report["counts_by_category"].items() if n]
     plan = {s["id"]: s for s in report["plan"]["steps"] if s["checked"]}
     lines = [TITLE + f"{_md(report['package']['name'])}",
@@ -487,6 +489,22 @@ def summary_zh(report: dict, passed: bool = True) -> str:
         lines += ["备注：", *[f"- {_md(n)}" for n in report["notes"]], ""]
     lines += [f"报告号 {report['report_id']}", ""]
     return "\n".join(lines)
+
+
+def _motion_zh(report: dict, passed: bool) -> str:
+    """The same for what came of a motion (`moved`)."""
+    c, v = report["counts"], report["verdict"]
+    lines = [f"# 动作检查：{_md(report['package']['name'])}，{_md(report['motion']['name'])}", "", _md(v["first_line"]), "",
+             f"**{v['whole_zh']}**（通过 {c[PASS]}，不通过 {c[FAIL]}，未查 {c[UNCHECKED]}）。未查的不算通过。" + (f"还不能算通过：{'，'.join(map(_md, v['why_not_pass']))}。" if v["why_not_pass"] else ""), "",
+             _md(report["headline"]) + "。", ""]
+    for i in report["items"]:
+        lines += _item_lines(i) if passed or i["status"] != PASS else []
+    if not passed and c[PASS]:
+        lines += ["", f"通过的 {c[PASS]} 条没列在这里。"]
+    if ways := report["motion"].get("ways"):
+        lines += ["", "每个关节单独转：", ""]
+        lines += [f"- 从「{_md(w['pose'])}」转{_md(w['label'])}，{w['from']:g} → {w['to']:g} 度：" + (STATUS_ZH[w["status"]] if w["clear_to"] is None else f"{STATUS_ZH[w['status']]}，到 {w['clear_to']:g} 度为止不碰") for w in ways]
+    return "\n".join([*lines, "", f"报告号 {report['report_id']}" if report["report_id"] else "没查完，没有报告号", ""])
 
 
 def _base(step: str) -> str:
