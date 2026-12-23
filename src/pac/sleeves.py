@@ -28,7 +28,7 @@ def hides(ctx: StepContext, part: str, bore: geom.Bore) -> dict | None:
     if pkg.parts[part].model != "exact" or pkg.parts[part].soft or bore.offset > POSITION_TOL or ctx.pin_problems or (more := _longer(ctx)) is None:
         return None
     low, top = max(bore.z0, ctx.pin_box.min.Z - more), bore.z1
-    if (thick := _thickest(ctx, top, more)) is None:
+    if (thick := _thickest(ctx, bore, more)) is None:
         return None
     room = bore.diameter - (2 * SURFACE_TOL if pkg.parts[part].kind == "printed" else 0.0) - thick
     # drawn beside each other they leave less on one side, however little the package calls loose
@@ -61,12 +61,13 @@ def text(pkg, rows: list[dict]) -> str:
     return "；".join(map(one, rows))
 
 
-def _thickest(ctx: StepContext, top: float, more: float) -> float | None:
-    """The diameter of all of the pin that may get below this height, `more` lower than it is drawn but never through its own seat. None when there is
+def _thickest(ctx: StepContext, bore: geom.Bore, more: float) -> float | None:
+    """The diameter of all of the pin that may get into this hole, `more` lower than it is drawn; not a head that is too wide for it. None when there is
     more to it than round lengths: a countersunk or a square head, a taper."""
     pkg, spec = ctx.pkg, ctx.pkg.parts[ctx.moving].spec
     d = pkg.spec_dim(pkg.standard, spec, "diameter", f"standard_parts.{spec}")
-    end = max(top, min(top + more, ctx.seat))
+    head = min((s.lo for s in ctx.segments if s.z1 > ctx.seat), default=0.0)
+    end = max(bore.z1, min(bore.z1 + more, ctx.seat)) if head > bore.diameter + 2 * SURFACE_TOL else bore.z1 + more
     on = [b for b in ctx.pin_shafts if b.offset <= POSITION_TOL and b.z0 < end]
     if d is None or not d.trusted or not on:
         return None

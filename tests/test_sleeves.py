@@ -179,3 +179,10 @@ def test_a_sentence_does_not_say_that_it_is_held(tmp_path):
 
 def test_a_soft_block_is_as_wide_as_it_likes(tmp_path):
     assert left(seen(tmp_path / "p", sleeve(4, 10), change=lambda d: d["parts"]["block"].update(soft=True)))
+
+
+def test_a_head_that_fits_into_the_hole_is_not_stopped_by_it(tmp_path):
+    """Drawn just above the mouth: nothing there keeps it from going in."""
+    pin = cyl(1, -1, 10.05) + cyl(1.45, 10.05, 13)
+    r = look(tmp_path / "p", sleeve(0, 8), pin, plate(0, 10, 3.0), 2.2, length={"value": 14, "source": "drawing", "range": [13, 15]})
+    assert r["holes"].status != "pass", r["holes"].summary
