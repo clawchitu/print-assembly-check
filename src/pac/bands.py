@@ -38,7 +38,7 @@ def _rim(points: np.ndarray) -> np.ndarray | None:
 
 
 def draw(face, beside, tol: float) -> tuple[np.ndarray | None, bool]:
-    """(the triangles, counter-clockwise seen from outside, no further than `tol` from the face; whether finer rims would help when there are none).
+    """(the triangles, counter-clockwise seen from outside, no further than `tol` (and SAME) from the face; whether finer rims would help when there are none).
     `beside(edge)`: the other faces at an edge."""
     s = BRepAdaptor_Surface(face.wrapped, True)
     kind = s.GetType()

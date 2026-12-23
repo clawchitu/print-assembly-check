@@ -55,6 +55,18 @@ def test_a_band_is_as_good_as_the_kernel_draws_it(undrawn, solid, tol):
         assert max(f.distance_to(bd.Vector(*p)) for p in np.einsum("k,nkj->nj", np.array(w) / sum(w), t)) <= tol
 
 
+@pytest.mark.parametrize("many, fine", [((8, 8), False), ((90, 8), False), ((90, 61), True), ((61, 90), True)])
+def test_rims_that_are_too_coarse_are_asked_for_again(monkeypatch, many, fine):
+    """However unlike the two are, a triangle is no further off than it may be, or there is none."""
+    face = next(f for f in countersunk().faces() if f.geom_type == bd.GeomType.CONE)
+    monkeypatch.setattr(bands, "_drawn", lambda e, f: np.array([[*bd.Edge(e).position_at(k / n + 0.013 * (n == 61))] for n in [many[bd.Edge(e).length > 15]] for k in range(n + 1)]))
+    got, more = bands.draw(face, lambda e: [face.wrapped], 0.01)
+    assert (got is not None, more) == (fine, not fine)
+    if fine:
+        spots = np.einsum("mk,nkj->mnj", np.array([(1, 1, 1), (3, 3, 0), (0, 3, 3), (3, 0, 3)]) / [[3], [6], [6], [6]], got).reshape(-1, 3)
+        assert max(face.distance_to(bd.Vector(*p)) for p in spots) <= 0.01
+
+
 def test_the_part_is_used_and_all_is_found_on_it(undrawn, monkeypatch, tmp_path):
     bd.export_step(countersunk(), str(tmp_path / "s.step"))
     got = find(geom.load_step(tmp_path / "s.step"))
