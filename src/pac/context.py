@@ -19,6 +19,7 @@ from .shallow import SURFACE_TOL
 SWEEP_STEP = 0.5        # mm for extra collision witnesses only; never used to establish clearance
 FINE_STEP = 0.1         # mm, extra witnesses on a moving part that is not a stack of cylinders
 ENGAGE_MIN = 0.1        # mm: a pin that overlaps a declared hole by less than this is not in it
+MEET_TOL = 1e-3          # mm: two holes that lie over each other by no more than this only meet end to end
 BISECT_TOL = 0.01       # mm: first contact is located to this resolution
 SPEC_TOL = 0.02         # mm: modelled pin diameter vs. standard_parts
 LENGTH_TOL = 0.05       # mm: modelled pin length vs. standard_parts
@@ -278,7 +279,8 @@ class StepContext:
     def unlisted(self) -> list[tuple[dict, dict | None]]:
         """Bores the pin goes through (or past) that the step does not list, those with a gap in the wall too; and what keeps the pin off."""
         r_pin = max((b.diameter for b in self.pin_shafts if b.offset <= POSITION_TOL), default=0.0) / 2
-        out = []
+        r_pin = max([r_pin] + [geom.reach_from_axis(self.local(n)) for n in self.step.raw.get("with", []) if self.pkg.parts[n].usable])      # a washer goes in with it
+        out, self._wider = [], []
         for n in self.installed:
             if not self.pkg.parts[n].usable:
                 continue
@@ -289,8 +291,12 @@ class StepContext:
                 if (not b.parallel or b.offset > SEARCH_RADIUS or b.diameter / 2 > near or
                         b.z1 - max(b.z0, self.pin_box.min.Z) <= 0.1):
                     continue
-                if any(min(b.z1, m.z1) - max(b.z0, m.z0) > 0 for m in known):
+                # where the step between two ends is not square they do lie over each other: it is the same one when it is as wide, or is over there
+                if any(min(b.z1, m.z1) - max(b.z0, m.z0) > MEET_TOL and (abs(b.diameter - m.diameter) <= DIAMETER_TOL and math.hypot(b.x - m.x, b.y - m.y) <= POSITION_TOL or
+                                                                       max(m.z0 - max(b.z0, self.pin_box.min.Z), b.z1 - m.z1) <= 0.1) for m in known):
                     continue
+                if any(max(m.z0 - b.z1, b.z0 - m.z1) <= MEET_TOL and b.diameter > m.diameter and math.hypot(b.x - m.x, b.y - m.y) <= POSITION_TOL for m in known) and self._only_wider(n, b):
+                    continue            # a listed hole that goes on wider, for the head say
                 why = b.why if isinstance(b, geom.OpenBore) else None
                 asked = [q for q in whole if q.z1 - max(q.z0, self.pin_box.min.Z) > 0.1]
                 if why and b.z1 - b.z0 <= WALL_SLICE and any(math.hypot(b.x - q.x, b.y - q.y) < 1e-3 and abs(b.diameter - q.diameter) < 1e-3 and
@@ -300,6 +306,45 @@ class StepContext:
                             "offset_mm": round(b.offset, 3)} | ({"open": why} if why else {}) | ({"maybe": True} if b.diameter / 2 > r_pin + 0.5 else {}),
                             None if why else sleeves.hides(self, n, b)))
         return out
+
+    @property
+    def wider(self) -> list[tuple[str, float, bool]]:
+        """The wider ends of listed holes that are not asked for: the part, the diameter, whether the head of the screw goes in."""
+        return list(dict.fromkeys(self._wider)) if self.unlisted is not None else []
+
+    def _only_wider(self, part: str, bore) -> bool:
+        """Whether nothing can be tight in this end of a hole, which only goes on wider: whatever of the pin is in it is loose there with every size at its
+        worst, or it is the head of a screw, round which `head` asks for room, whatever comes of that. Nothing else is in there, or meant to be."""
+        shank = [s.hi for s in self.segments if s.z0 < self.seat - 1e-6]
+        if self.pin_problems or not shank or self._something_in(part, bore):
+            return False
+        def rough(n: str) -> float:
+            return 2 * SURFACE_TOL if self.pkg.parts[n].kind == "printed" else 0.0
+        body, low, r = self.local(part), self.pin_box.min.Z - 1, (max(shank) + rough(self.moving)) / 2
+        loose = max(self.pkg.fit_rules["slip_max_clearance"], 2 * (bore.offset + POSITION_TOL)) + rough(part) + (2 * MODEL_SLACK if self.pkg.parts[part].model != "exact" else 0.0)
+        top = min(bore.z1, self.seat)
+        if bore.diameter - 2 * r <= loose or top - bore.z0 > MEET_TOL and geom.common_volume(body, geom.cylinder_z(r + loose / 2, bore.z0 + MEET_TOL, top))[0] > geom.VOLUME_EPS:
+            return False                # the wall may be round for a part of the way only, and closer beside that
+        if geom.common_volume(self.pin, geom.cylinder_z(r + 50, low, self.seat - 1e-3) - geom.cylinder_z(max(shank) / 2 + 0.01, low - 1, self.seat + 1))[0] > geom.VOLUME_EPS:
+            return False                # a taper, a square neck
+        for n in self.step.raw.get("with", []):         # washers, which `head` does not count
+            size = self.pkg.spec_dim(self.pkg.standard, self.pkg.parts[n].spec, "outer_diameter", "") if self.pkg.parts[n].spec else None
+            if not self.pkg.parts[n].usable or bore.diameter - max(2 * geom.reach_from_axis(self.local(n)), size.hi if size else 0.0) - rough(n) <= loose:
+                return False
+        headed = min(bore.z1, self.pin_box.max.Z) > self.seat + MEET_TOL
+        if headed and not any(h.fit in ("thread", "self_tap") for h in self.through):
+            return False
+        self._wider.append((part, round(bore.diameter, 3), headed))
+        return True
+
+    def _something_in(self, part: str, bore) -> bool:
+        """Whether another part is in this end of a hole when the pin comes, or the description has one there: a nut, a sleeve, that may be missing."""
+        for h in self.pkg.holes.values():
+            (x, y), z = self.hole_local(h)
+            if not (h.part == part and h in self.through) and math.hypot(x, y) <= SEARCH_RADIUS and min(bore.z1, max(z)) - max(bore.z0, min(z)) > MEET_TOL:
+                return True
+        room = geom.cylinder_z(bore.diameter / 2 - 0.01, bore.z0 + 0.01, bore.z1 - 0.01, bore.x, bore.y)
+        return any(not self.pkg.parts[n].usable or geom.common_volume(self.local(n), room)[0] > geom.VOLUME_EPS for n in self.installed if n != part)
 
     @cached_property
     def segments(self) -> list[Segment]:
