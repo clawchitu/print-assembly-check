@@ -16,6 +16,10 @@
 - 中间的连杆没有定位，不用手扶住，孔就会跑偏，销可能找不到孔。
 - 销装进去以后顶不出来，下面被舵机挡着。
 
+## 不装 Git 和 Node，一行打开
+
+想在网页里拼自己的零件，照[怎么装](https://assembly.haoqianglyu.com/setup)贴一行（Mac、Windows 各一行）。现在是试用版。
+
 ## 五分钟跑起来
 
 要先装 [uv](https://docs.astral.sh/uv/)。它会自己准备 Python 3.12。

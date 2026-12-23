@@ -73,17 +73,12 @@ jobs:
 
   start:          # one line in a terminal opens it, where most people are: no git, no Node, a home folder with a space and Chinese in it
     needs: web
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-latest
     timeout-minutes: 20
-    continue-on-error: ${{ matrix.os == 'macos-latest' }}      # shown red, but it holds nobody up
-    strategy:
-      fail-fast: false
-      matrix:         # GitHub is short of Macs: a job may wait for half an hour and never start. So they run on main, not on every PR
-        os: ${{ fromJSON(github.event_name == 'push' && '["windows-latest", "macos-latest"]' || '["windows-latest"]') }}
-    defaults:
+    defaults: &bash
       run:
         shell: bash
-    steps:
+    steps: &start
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
@@ -96,8 +91,17 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then
             home=$(cygpath -w "$home")
             export USERPROFILE="$home" LOCALAPPDATA="$home\\AppData\\Local" APPDATA="$home\\AppData\\Roaming" TEMP="$home\\tmp" TMP="$home\\tmp"
-            python tools/try_serve.py windows wheel
+            python tools/try_serve.py windows wheel remove
           else
             export HOME="$home" TMPDIR="$home/tmp"
-            python3 tools/try_serve.py mac wheel
+            python3 tools/try_serve.py mac wheel remove
           fi
+
+  start_mac:      # GitHub is short of Macs: a job may wait for half an hour and never start. So it runs on main only, and `test` does not ask for it
+    needs: web
+    if: github.event_name == 'push'
+    runs-on: macos-latest
+    timeout-minutes: 20
+    continue-on-error: true
+    defaults: *bash
+    steps: *start

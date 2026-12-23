@@ -30,3 +30,11 @@ Not in this repository. The pages that `npm run build` makes contain them, and s
 (`pac/site/` in the wheel), written by the build itself, say what is in them: `licenses.md` has the names, versions and full license texts of the
 npm packages; `THIRD_PARTY_NOTICES.md` (here `web/THIRD_PARTY_NOTICES.md`) has what that list cannot see: the meshoptimizer decoder that comes
 inside three.js, and the texts taken from xiaobu-robot.
+
+## Installed beside it, not in this repository or in the wheel
+
+`uv` or `pip` fetches these from PyPI under their own licenses; nothing of them is copied here. `uv.lock` has the full list. The ones to know about:
+
+- The geometry kernel, Open CASCADE Technology (LGPL-2.1 with the OCCT exception, https://github.com/Open-Cascade-SAS/OCCT), comes as separate shared
+  libraries inside `cadquery-ocp-novtk`, whose Python bindings are Apache-2.0 (https://github.com/CadQuery/OCP). That wheel does not carry the text of the LGPL.
+- `build123d` (Apache-2.0), `lib3mf` (BSD-3-Clause), `certifi` (MPL-2.0), `matplotlib` (its own license, based on the PSF one), NumPy and SciPy (BSD-3-Clause).
