@@ -95,17 +95,17 @@
 
 ## 最慢的十条测试
 
-12-22 在 CI 上量的（四核，和同一份里的别的测试一起跑），秒。只许提速，答案一条不变。
+提速以后，12-22 在 CI 上量的（四核，和同一份里的别的测试一起跑），秒。提速以前最长的是 882，八份里最久的一份 15 分 37 秒，现在 13 分 36 秒。只许提速，答案一条不变。
 
 | 秒 | 测试 |
 |---|---|
-| 882 | `test_exam.py::test_problem[9-new]` |
-| 800 | `test_exam.py::test_problem[7-new]` |
-| 655 | `test_exam.py::test_problem[7-old]` |
-| 577 | `test_exam.py::test_problem[9-old]` |
-| 347 | `test_exam.py::test_whole_arm_in_one_go` |
-| 237 | `test_exam.py::test_problem[2-new]` |
-| 229 | `test_motion_exam.py::test_arm_alone` |
-| 217 | `test_kept.py::test_the_kept_answers_are_what_the_engine_says_now`（这次没跑完就停了） |
-| 164 | `test_motion_exam.py::test_robot` |
-| 161 | `test_exam.py::test_problem[2-old]` |
+| 448 | `test_exam.py::test_problem[7-old]` |
+| 308 | `test_exam.py::test_problem[7-new]` |
+| 301 | `test_exam.py::test_whole_arm_in_one_go` |
+| 187 | `test_kept.py::test_the_kept_answers_are_what_the_engine_says_now` |
+| 187 | `test_motion_exam.py::test_arm_alone` |
+| 178 | `test_exam.py::test_problem[2-old]` |
+| 175 | `test_motion_exam.py::test_robot` |
+| 169 | `test_motion_exam.py::test_torque_and_wires` |
+| 141 | `test_exam.py::test_problem[2-new]` |
+| 130 | `test_onestep.py::test_a_hole_nobody_can_be_sure_of_is_never_passed_on_any_way_out` |
