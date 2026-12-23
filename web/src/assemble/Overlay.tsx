@@ -71,8 +71,10 @@ export function Overlay({ insets, table, parts, geometry, viewer, cam, near, dra
   // 牌子放在轴线旁边，横着的轴放下面
   const side = m0 && m1 && Math.abs(m1.y - m0.y) >= Math.abs(m1.x - m0.x) ? { x: 26, y: 0 } : { x: 0, y: 26 };
 
-  // 横着的轴，刻度一个挨一个往右排；靠右那几个会让到同一处，那就一人一行
-  const stack = !!on && side.x === 0 && ticksOf(deep!, perMm).some((t) => on(t.depth).x + TAG > viewer.size.w - insets.right) ? 30 : 0;
+  // 横着的轴，刻度一个挨一个往右排；靠右那几个会让到同一处，那就从最低的那个往下，一人一行
+  const spots = on ? ticksOf(deep!, perMm).map((t) => on(t.depth)) : [];
+  const low = side.x === 0 && spots.some((q) => q.x + TAG > viewer.size.w - insets.right) ? Math.max(...spots.map((q) => q.y)) : null;
+  const row = (q: Pt, i: number) => shift(low === null ? q : { x: q.x, y: low + 30 * i }, side.x + 2, side.y - 14);
 
   // ── 转多少 ──
   // 转的过程中按按下时的样子算：对上第二处时「转多少」就定了，把手不能跟着没
@@ -215,7 +217,7 @@ export function Overlay({ insets, table, parts, geometry, viewer, cam, near, dra
 
       {deep && on && h && !dragging && isOpen(h, 'slide') && !turning.current && ticksOf(deep, perMm).map((t, i) => (
         <button
-          key={t.depth} className={Math.abs(t.depth - deep.now) < 1e-6 ? 'as-tick on' : 'as-tick'} style={beside(shift(on(t.depth), side.x + 2, side.y - 14 + stack * i))}
+          key={t.depth} className={Math.abs(t.depth - deep.now) < 1e-6 ? 'as-tick on' : 'as-tick'} style={beside(row(on(t.depth), i))}
           aria-pressed={Math.abs(t.depth - deep.now) < 1e-6} onClick={() => onDrop(setDepth(table, t.depth))}
         >
           {t.text}
