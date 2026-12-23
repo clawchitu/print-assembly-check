@@ -781,6 +781,22 @@ def test_a_loose_piece_of_the_base_is_no_wall(tmp_path):
     assert it.status != PASS
 
 
+def test_a_box_of_two_pieces_says_so_and_not_to_make_the_way_out_smaller(tmp_path):
+    base = two(box(-15, 15, -15, 15, 0, 30) - box(-7, 7, -7, 7, 5, 25), box(60, 65, 0, 5, 0, 5))
+    it = put(tmp_path / "p", {"base": base, "in": box(-3, 3, -3, 3, 6, 12)})["in"]
+    assert it.status == UNCHECKED and "2 块互不相连的实体" in it.summary and "出口收小" not in it.summary
+
+
+@pytest.mark.parametrize("begun", [["a", "b", "c"], ["b", "a", "c"], ["c", "b", "a"]])
+def test_a_part_in_pieces_does_not_part_the_others_whichever_comes_first(tmp_path, begun):
+    a = two(box(-5, 5, 20, 25, 0, 5), box(-5, 5, 20, 25, 6, 9))
+    put(tmp_path / "p", {"a": a, "b": box(-15, 15, -15, 15, 0, 10), "c": box(-5, 5, -5, 5, 10, 15)})
+    pkg = load(tmp_path / "p")
+    pkg.steps[0].installed = begun
+    hold = Holding(pkg, [], [])
+    assert {frozenset((k.a, k.b)) for k in hold.links if not k.why} >= {frozenset("bc")} and all(k.why for k in hold.links if "a" in (k.a, k.b))
+
+
 def test_two_pieces_in_a_shut_box_are_said_to_be_two(tmp_path):
     base = box(-15, 15, -15, 15, 0, 30) - box(-7, 7, -7, 7, 5, 25)
     it = put(tmp_path / "p", {"base": base, "in": two(box(-3, 3, -3, 3, 6, 12), box(-3, 3, -3, 3, 14, 20))})["in"]

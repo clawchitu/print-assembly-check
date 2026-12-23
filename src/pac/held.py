@@ -93,7 +93,8 @@ class Holding:
         self.base = set(own.get("main", []))
         self.begun = own
         for names in own.values():
-            self.links += [Link(names[0], n, "", "state", "一开始就写着是连好的") for n in names[1:]]
+            hub = next((n for n in names if self.pieces(n) == 1), names[0])         # by a part in pieces nothing could be told of the others
+            self.links += [Link(hub, n, "", "state", "一开始就写着是连好的") for n in names if n != hub]
         self.open: dict[str, str] = {}          # {pin: why it may well be held by a hole although no hole that is written grips it}
         for s in pkg.steps:
             if s.action == "insert":
@@ -552,6 +553,8 @@ def _item(hold: Holding, step: Step, name: str, deps: list[str], said: dict[tupl
         names = sorted(pull.loose)
         first = said.setdefault(("loose", *names), next((i for n in names if (i := hold.item_of.get(n)) and i != iid), iid))
         return left(f"{me} 只被没证明固定的 {'、'.join(hold.label(n) for n in names[:3])}{' 等' if len(names) > 3 else ''} 挡着", first)
+    if apart := sorted(n for n in pull.by if hold.pieces(n) > 1):
+        return left(f"{me} 被 {hold.label(apart[0])} 挡着，可是 {hold._in_pieces(apart[0])}")
     walls = "、".join(hold.label(n) for n in sorted(pull.by)[:3]) + (" 等" if len(pull.by) > 3 else "")
     if turning:
         who = "、".join(hold.label(n) for n in turning[:3]) + (" 等" if len(turning) > 3 else "")

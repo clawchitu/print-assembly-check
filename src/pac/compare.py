@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from .core import CANNOT_MOVE, CATEGORY_ZH, FAIL, PASS, UNCHECKED
 from .not_drawn import ID as NOT_DRAWN, SAID_BEFORE
-from .report import ReportError
+from .report import RULES, RULES_CHANGED, ReportError
 from .requirements import differences, same
 from .text import one_line
 
@@ -19,12 +19,20 @@ MARKS = {"was_unchecked": "以前没查，不是这次改坏的", "requirements_
 def _why_not(base: dict, head: dict) -> str | None:
     if why := _other_question(base.get("motion"), head.get("motion")):
         return why
-    a, b = ("、".join(str(r["versions"][k]) for k in ("rules", *(["motion_rules"] if r.get("motion") else []))) for r in (base, head))
+    a, b = (r["versions"]["rules"] for r in (base, head))
     if a != b:
-        return f"两份是按不同版本的规则查的（{a} 和 {b}），先用同一版重查"
+        return f"规则变过，不能直接比（{a} 和 {b}）：{'；'.join(_rules_changed(a, b)) or '改了什么这一版引擎不知道'}。用同一版引擎把两份都重查一遍再比"
+    if base.get("motion") and base["versions"]["motion_rules"] != head["versions"]["motion_rules"]:
+        return f"动作检查的规则变过，不能直接比（{base['versions']['motion_rules']} 和 {head['versions']['motion_rules']}）。用同一版引擎把两份都重查一遍再比"
     if not {i["id"] for i in base["items"]} & {i["id"] for i in head["items"]} - {NOT_DRAWN}:          # that one has the same name in any package
         return "没有一条对得上，不像同一套零件，或者查的不是同一步"
     return None
+
+
+def _rules_changed(a: int, b: int) -> list[str]:
+    """What is judged otherwise between two versions of the rules, whichever of them is the newer."""
+    old, new = sorted((a, b))
+    return [text for v, text in sorted(RULES_CHANGED.items()) if old < v <= new] + (["还有这一版引擎不认识的改动"] if new > RULES >= old else [])
 
 
 def _other_question(a: dict | None, b: dict | None) -> str | None:
@@ -94,6 +102,7 @@ def compare(base: dict, head: dict) -> dict:
 def _compare(base: dict, head: dict) -> dict:
     why = _why_not(base, head)
     out: dict = {"base": base["report_id"], "head": head["report_id"], "comparable": why is None, "not_comparable_reason": why,
+                 "rules_changed": _rules_changed(*(r["versions"]["rules"] for r in (base, head))),
                  "counts": dict.fromkeys(GROUPS, 0), **{g: [] for g in GROUPS}, "coverage_change": None, "requirement_changes": [],
                  "baseline_changed": False, "same_version": False, "engine_differs": False, "say_again": None, "stop": True, "stop_reasons": []}
     if why:
