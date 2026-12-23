@@ -69,8 +69,8 @@ def run_checks(pkg: Package, step: str | None = None, unsaid: frozenset[str] = f
         out.append(i)
         if i.step in held and (n + 1 == len(items) or items[n + 1].step != i.step):
             out.append(held.pop(i.step))
-    last = next(s for s in reversed(pkg.steps) if s.action != "state")
-    rest = not_drawn.check(pkg, last) if last in steps else None
+    last = next((s for s in reversed(pkg.steps) if s.action != "state"), None)
+    rest = not_drawn.check(pkg, last) if last and last in steps else None
     return out + list(held.values()) + ([rest] if rest else [])
 
 

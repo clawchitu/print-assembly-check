@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections import Counter
 from typing import TYPE_CHECKING, Any
 
 from .fixing import LONG
@@ -18,6 +19,8 @@ if TYPE_CHECKING:
 
 ID = "package.not_drawn"        # belongs to no step, so that the same item is found again when a step is added
 TITLE = "没画进来的东西"
+NAME = 40
+OF_A_SERVO = {"stall_kgcm", "speed_dps", "travel_deg"}      # what only the row of a servo has in standard_parts
 SHOWN = 6                       # names in the sentence; all of them are in the details
 KINDS = {                       # {kind: (what it is, what to look at)}
     "wire": ("线", "线走哪里，合上时压不压得到、转动时扯不扯得到"),
@@ -28,7 +31,7 @@ KINDS = {                       # {kind: (what it is, what to look at)}
     "other": ("别的", "占多大地方，碰不碰得到旁边的件"),
 }
 BY = {"person": "人写的", "ai": "AI 填的"}
-NOBODY_SAID = "还没说有没有没画进来的东西（线、密封圈、弹簧、胶），写上「没有」或列出来就行"
+NOBODY_SAID = "还没说有没有没画进来的东西（线、密封圈、弹簧、胶），写上「没有」（not_drawn 的 items 写 []）或列出来就行"
 NOT_CONFIRMED = "「没有没画进来的东西」是 AI 填的，要人确认"
 NOTHING = "没画的东西：说明里写的是没有"
 
@@ -86,7 +89,7 @@ def asked(said: dict) -> dict:
 def outdated(pkg) -> str:
     """What is not as it was when it was said; "" when nothing."""
     then, now = pkg.not_drawn["parts"], {n: p.sha256_found for n, p in pkg.parts.items()}
-    kinds = (("多了", [n for n in now if n not in then]), ("少了", [n for n in then if n not in now]), ("换了", [n for n in now if n in then and now[n] != then[n]]))
+    kinds = (("多了", [n for n in now if n not in then]), ("少了", [n for n in then if n not in now]), ("换了", [n for n in now if n in then and now[n] and now[n] != then[n]]), ("读不到", [n for n in now if n in then and not now[n]]))
     return "，".join(word + "、".join(one_line(pkg.parts[n].label if n in pkg.parts else n)[:60] for n in names[:3]) + (f" 等 {len(names)} 件" if len(names) > 3 else "") for word, names in kinds if names)
 
 
@@ -97,9 +100,14 @@ def _wires(pkg) -> list[dict]:
 
 def _no_cable(pkg) -> list[str]:
     """Plugs and servos that no wire is said to go to."""
-    wired = {n for r in [*_wires(pkg), *(r for r in pkg.not_drawn["items"] if r["kind"] == "wire")] for n in r["at"]}
-    out = [f"第 {s.id} 步的插头" for s in pkg.steps if s.action == "connect" and s.raw["to"] not in wired]
-    servos = {j.servo for j in pkg.joints if j.servo}
+    wires = [*_wires(pkg), *(r for r in pkg.not_drawn["items"] if r["kind"] == "wire")]
+    wired = {n for r in wires for n in r["at"]}
+    out, plugs = [], Counter()
+    for s in pkg.steps:
+        if s.action == "connect":           # each has a cable of its own: two plugs in one part need two
+            plugs[s.raw["to"]] += 1
+            out += [f"第 {s.id} 步的插头"] if plugs[s.raw["to"]] > sum(s.raw["to"] in r["at"] for r in wires) else []
+    servos = {j.servo for j in pkg.joints if j.servo} | {n for n, row in pkg.standard.items() if OF_A_SERVO & row.keys()}         # also when nobody said what it turns
     there = {n: p for n, p in pkg.parts.items() if p.spec in servos}
     out += [f"{one_line(p.label) or n} 的线" for n, p in there.items() if n not in wired]          # each has its own, also when two are of one kind
     out += [f"关节 {j.id} 的舵机" for j in pkg.joints if j.servo and j.servo not in {p.spec for p in there.values()} and not wired & {j.base, *j.moves}]
@@ -123,7 +131,8 @@ def line(pkg, agreed: bool) -> list[str]:
     """For the first line of a report: that nothing is said to be missing, and by whom."""
     if not said_none(pkg):
         return []
-    who = pkg.not_drawn["name"] + (" " if pkg.not_drawn["name"] else "") + BY[pkg.not_drawn["by"]]
+    name = re.sub("[「」｜|（）()]", "", pkg.not_drawn["name"])[:NAME]           # so that it does not go on as if this program said it
+    who = (f"「{name}」" if name else "") + BY[pkg.not_drawn["by"]]
     return [f"{NOTHING}（{who}" + ("" if pkg.not_drawn["by"] == "person" else "，有人确认过" if agreed else "，没有人确认") + "）"]
 
 

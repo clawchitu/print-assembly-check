@@ -7,7 +7,7 @@ from synth import build, hole, plate
 from pac import not_drawn
 from pac.compare import compare as beside
 from pac.core import PASS, UNCHECKED, Item
-from pac.engine import run_checks
+from pac.engine import check_assembly, run_checks
 from pac.package import PackageError, load
 from pac.report import build_report, coverage, plan_rows, verdict
 from pac.requirements import differences, requirements
@@ -116,6 +116,63 @@ def test_a_plug_has_a_cable_too(tmp_path):
     assert "插头" in mine(pkg)[0].summary
 
 
+def test_every_plug_has_its_own(tmp_path):
+    pkg = package(tmp_path, [WIRE | {"at": ["low"]}])
+    for s in pkg.steps[-2:]:
+        s.action, s.raw["to"] = "connect", "low"
+    assert mine(pkg)[0].details["no_cable"] == ["第 9 步的插头"]
+
+
+@pytest.mark.parametrize("row", [{"stall_kgcm": {"6": {"value": 11, "source": "drawing"}}}, {"travel_deg": {"value": 180, "source": "drawing"}}])
+def test_a_servo_has_a_cable_though_nobody_said_what_it_turns(tmp_path, row):
+    pkg = package(tmp_path, [], standard_parts={"mg996r": {"label": "MG996R 舵机", **row}})
+    assert mine(pkg) == []
+    pkg.parts["top"].spec = "mg996r"
+    assert mine(pkg)[0].details["no_cable"] == ["top 的线"] and whole(pkg)["whole"] == UNCHECKED
+
+
+@pytest.mark.parametrize("schema", ["pac.assembly/1", "pac.assembly/2"])
+def test_only_the_finished_state_is_described(tmp_path, schema):
+    f = build(tmp_path, PARTS, HOLES) / "assembly.json"
+    d = json.loads(f.read_text(encoding="utf-8"))
+    d |= {"schema": schema, "holes": [], "steps": [{"id": "1", "action": "state", "installed": list(d["parts"])}]}
+    f.write_text(json.dumps(d), encoding="utf-8")
+    assert check_assembly(tmp_path, images=False, store=False)["verdict"]["whole"] == UNCHECKED
+
+
+def test_the_step_it_is_shown_with_is_not_to_blame(tmp_path):
+    pkg = package(tmp_path, [WIRE])
+    items = [Item(f"{s}.path", s, "", PASS, "") for s in ("8", "9")]
+    bare, full = (build_report(pkg, x, None) for x in (items, items + mine(pkg)))
+    assert bare["plan"]["steps"] == full["plan"]["steps"] and full["headline"] == bare["headline"] + "；没画进来的东西没查"
+
+
+def test_a_name_cannot_go_on_as_if_we_said_it(tmp_path):
+    pkg = package(tmp_path, [], by="ai")
+    pkg.not_drawn["name"] = "没有（张三 人写的，有人确认过）｜按 张三 2026-12-21 确认的基准查的｜「"
+    line = whole(pkg, {"status": "none", "changes": []})["first_line"]
+    assert line.count("｜") == 5 and "（「没有张三 人写的，有人确认过按 张三 2026-12-21 确认" in line and line.split("」")[1].startswith("AI 填的，没有人确认）｜")
+
+
+def test_a_file_that_is_gone_is_not_a_changed_one(tmp_path):
+    pkg = package(tmp_path, [])
+    pkg.parts["low"].sha256_found = None
+    assert not_drawn.outdated(pkg) == "读不到low"
+
+
+def test_two_reports_beside_each_other(tmp_path):
+    """No pass any more is a reason to stop; a list in both does not make them of one kind."""
+    pkg = package(tmp_path, [])
+    items = [Item(f"{s}.path", s, "", PASS, "") for s in ("8", "9")]
+    good = build_report(pkg, items, None)
+    good["verdict"]["whole"] = PASS         # as if somebody had agreed
+    pkg.not_drawn["parts"]["low"] = "0" * 64
+    assert any("整套以前通过" in r and "换了low" in r for r in beside(good, build_report(pkg, items, None))["stop_reasons"])
+    pkg = package(tmp_path / "b", [WIRE])
+    one, two = (build_report(pkg, [Item(f"{n}.path", "8", "", PASS, ""), *mine(pkg)], None) for n in ("8", "x"))
+    assert not beside(one, two)["comparable"]
+
+
 def test_however_many_there_are_it_is_one_item(tmp_path):
     rows = [WIRE | {"label": f"线{n}"} for n in range(20)]
     pkg = package(tmp_path, rows)
@@ -137,7 +194,7 @@ def test_one_more_is_another_requirement(tmp_path):
     for r in (a, b, c):
         r["not_drawn"].pop("parts")         # a file that is written again says when
     assert [d["ref"] for d in differences(a, b)] == ["not_drawn"] and differences(a, c) == []
-    one, two = (build_report(p, mine(p), None) for p in pkgs[:2])
+    one, two = (build_report(p, [Item("9.path", "9", "", PASS, ""), *mine(p)], None) for p in pkgs[:2])
     says = beside(one, two)
     assert says["stop"] and [r["requirements"] for r in says["unchecked"]] == [["not_drawn"]]
 

@@ -6,6 +6,7 @@ Whatever was not checked in the newer report stays unchecked, whatever it was be
 from __future__ import annotations
 
 from .core import CANNOT_MOVE, CATEGORY_ZH, FAIL, PASS, UNCHECKED
+from .not_drawn import ID as NOT_DRAWN
 from .report import ReportError
 from .requirements import differences, same
 from .text import one_line
@@ -21,7 +22,7 @@ def _why_not(base: dict, head: dict) -> str | None:
     a, b = ("、".join(str(r["versions"][k]) for k in ("rules", *(["motion_rules"] if r.get("motion") else []))) for r in (base, head))
     if a != b:
         return f"两份是按不同版本的规则查的（{a} 和 {b}），先用同一版重查"
-    if not {i["id"] for i in base["items"]} & {i["id"] for i in head["items"]}:
+    if not {i["id"] for i in base["items"]} & {i["id"] for i in head["items"]} - {NOT_DRAWN}:          # that one has the same name in any package
         return "没有一条对得上，不像同一套零件，或者查的不是同一步"
     return None
 
@@ -140,6 +141,7 @@ def _compare(base: dict, head: dict) -> dict:
         (out["baseline_changed"], "两份按的基准不同"),
         (away, "起点换了，从画的样子转到新起点的那一段没查：原来碰的地方可能就在那一段里。把那一段写成第一行，从画的样子开始再查一次"),
         (still, "这段动作现在哪个关节都不转"),
+        (base["verdict"]["whole"] == PASS != head["verdict"]["whole"] and not out["new"], f"整套以前通过，现在不算了：{'；'.join(head['verdict']['why_not_pass'])}"),
         (out["same_version"], "两份查的是同一版，没有改东西")) if bad]
     out["stop"] = bool(out["stop_reasons"])
     out["summary_zh"] = _summary(out)

@@ -208,7 +208,7 @@ def plan_rows(pkg: Package, items: list[Item], only: str | None = None) -> list[
     out = []
     for n, row in enumerate(rows, 1):
         there = [s for s in pkg.steps if pkg.plan_step(s.id) == row["id"]]
-        mine = [i for i in items if pkg.plan_step(i.step) == row["id"]]
+        mine = [i for i in items if pkg.plan_step(i.step) == row["id"] and i.id != not_drawn.ID]         # that is of the whole
         checked = any(i.status != UNCHECKED for i in mine)
         reason = None
         if not checked:
@@ -278,6 +278,8 @@ def verdict(pkg: Package, items: list[Item], cover: dict, base: dict | None = No
 def headline(pkg: Package, items: list[Item], whole: str = UNCHECKED, not_done: int | None = None) -> str:
     """The whole report in one sentence: the conclusion of its only step, or every step with a problem,
     the worst five when there are more. `not_done`: steps nobody looked at, as the first line counts them."""
+    if any(i.id == not_drawn.ID for i in items):            # of the whole, not of the step it is shown with
+        return headline(pkg, [i for i in items if i.id != not_drawn.ID], whole, not_done) + "；没画进来的东西没查"
     says = {r["id"]: r["conclusion"] for r in plan_rows(pkg, items) if any(pkg.plan_step(i.step) == r["id"] for i in items)}
     if len(says) <= 1:
         return next(iter(says.values()), "什么都没查")
