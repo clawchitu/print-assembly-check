@@ -19,7 +19,7 @@ from pathlib import Path
 import build123d as bd
 
 from . import __version__
-from . import geom, later
+from . import fixing, geom, later
 from .holes import POSITION_TOL, _chamfer
 from .locating import Session
 from .package import APPROACH, BY_VOLTAGE, MOTION_RULES, MOVES, Hole, Package, gear_depth, parse_dim
@@ -50,10 +50,10 @@ def requirements(pkg: Package) -> dict[str, dict | list | None]:
             row["installed"] = sorted(s.installed)
             fixed |= dict.fromkeys(s.installed, "state")
         elif s.action == "place":
-            row["secured_by"] = r.get("secured_by")
+            row["secured_by"] = fixing.asked(r.get("secured_by"))
             fixed.setdefault(s.part, "secured" if r.get("secured_by") else "placed")
         elif s.action == "join":
-            row |= {"sub": r["sub"], "secured_by": r.get("secured_by")}
+            row |= {"sub": r["sub"], "secured_by": fixing.asked(r.get("secured_by"))}
         elif s.action == "hold":
             row["for_holes"] = list(r["for_holes"])
         elif s.action == "insert":
@@ -64,7 +64,7 @@ def requirements(pkg: Package) -> dict[str, dict | list | None]:
                     "direction": [round(v / size, 6) + 0.0 for v in (x, y, z)],
                     "off_axis": {n: _beside(pkg.holes[n], r["axis"]) for n in r["through"]}}
             fixed.setdefault(s.part, "inserted")
-            row |= {k: r[k] for k in ("with", "tool", "secured_by") if k in r}
+            row |= {k: fixing.asked(r[k]) if k == "secured_by" else r[k] for k in ("with", "tool", "secured_by") if k in r}
         elif s.action == "connect":
             row |= {k: r[k] for k in ("plug", "to")} | {"port": {k: v for k, v in r["port"].items() if k != "note"}}
         row |= {k: r[k] for k in ("path", "located_by") if k in r}

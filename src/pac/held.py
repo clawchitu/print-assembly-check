@@ -21,7 +21,7 @@ from itertools import product
 
 import build123d as bd
 
-from . import cavity, geom, motion
+from . import cavity, fixing, geom, motion
 from .core import FAIL, PASS, UNCHECKED, Item, _bad_parts, advice, failed, guarded, unchecked
 from .evidence import Evidence, anchor, computed_limit, engine_limit, measured
 from .package import Package, Step
@@ -402,8 +402,8 @@ class Holding:
             out.append(k)
         return out[::-1]
 
-    def force(self, group) -> str | None:
-        """The words that say what holds one of these."""
+    def force(self, group) -> str | dict | None:
+        """What the description says holds one of these (`fixing`)."""
         return next((s.raw["secured_by"] for s in self.pkg.steps if s.raw.get("secured_by") and (group & set(s.brings) or s.action == "join" and group & set(subjects(self.pkg, s)))), None)
 
     def unsure(self, group) -> bool:
@@ -492,7 +492,7 @@ def _item(hold: Holding, step: Step, name: str, deps: list[str], said: dict[tupl
     force = hold.force(group)
     out = f"，不算这个力，往 {toward(pull.way)} 拿得出来" if pull and pull.way else ""
     if force:
-        return left(f"{me} 说明里写靠「{force}」留住，引擎不查这种力{out}。装的时候拽一拽、倒过来看掉不掉")
+        return left(f"{me} {fixing.unproven(force)}{out}。装的时候拽一拽、倒过来看掉不掉")
     if maybe := sorted(hold.open.keys() & group):
         return left(f"{hold.open[maybe[0]]}。查清了就能判；先在装的时候拽一拽 {me}")
     if pull and pull.way and not hold.unsure(group):

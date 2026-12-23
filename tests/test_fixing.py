@@ -1,0 +1,94 @@
+"""What a part is said to be held by. Whatever is added to the table goes through all of these by itself."""
+import json
+
+import pytest
+from synth import box, build, check, cyl, hole, plate
+from test_held import BLOCKED, put
+
+from pac import fixing
+from pac.core import FAIL, PASS, UNCHECKED
+from pac.package import PackageError, load
+from pac.requirements import differences, requirements
+
+MAGNET = {"base": box(-8, 8, -8, 8, 0, 4) - cyl(3.2, 2, 5), "magnet": cyl(3, 2, 4)}
+THREE = {"in an open pocket": (MAGNET, (0, 0, -1)), "in the air": ({"base": box(-10, 10, -10, 10, -2, 0), "piece": box(-3, 3, -3, 3, 5, 9)}, (0, 0, -1)), "shut in": (BLOCKED, (0, -1, 0))}
+DOES_NOT_HOLD: dict = {}        # {kind that the engine checks: (the three arguments of `put` for a package in which it does not hold)}
+
+
+def said(kind):
+    return {"kind": kind} | ({"note": "两道橡皮筋"} if kind == "other" else {})
+
+
+def held(tmp_path, where, how):
+    parts, path = THREE[where]
+    return next(iter(put(tmp_path / "p", parts, path=path, change=lambda d: how and d["steps"][1].update(secured_by=how)).values()))
+
+
+@pytest.mark.parametrize("where, bare", [("in an open pocket", FAIL), ("in the air", FAIL), ("shut in", PASS)])
+def test_nothing_that_is_said_makes_a_part_stay(tmp_path, where, bare):
+    """It is what it was, or unchecked: never one pass more."""
+    assert held(tmp_path / "bare", where, None).status == bare
+    for kind, k in fixing.KINDS.items():
+        it = held(tmp_path / kind, where, said(kind))
+        assert it.status == (bare if k.checked or bare == PASS else UNCHECKED), kind
+        if it.status == UNCHECKED:
+            assert k.open in it.summary and fixing.name(said(kind)) in it.summary
+
+
+def test_a_kind_that_is_checked_comes_with_one_that_fails(tmp_path):
+    assert {n for n, k in fixing.KINDS.items() if k.checked} == set(DOES_NOT_HOLD), "先交反例：引擎会查的种类，要有一个留不住、报不通过的样例"
+    for kind, (parts, path, how) in DOES_NOT_HOLD.items():
+        assert FAIL in {i.status for i in put(tmp_path / kind, parts, path=path, change=how).values()}
+
+
+def framed(root, how, before=()):
+    """A link in a frame that only somebody's word keeps in place: does the frame hold the link over its hole?"""
+    parts = {"top": plate(7, 10), "low": plate(0, 3), "link": box(-2, 2, -2, 2, 4, 6) - cyl(1.1, 3, 7), "frame": box(-9, 9, -9, 9, 4, 6) - box(-2.03, 2.03, -2.03, 2.03, 3, 7)}
+    steps = [*before, {"id": "f", "action": "place", "part": "frame", **({"secured_by": how} if how is not None else {})}, {"id": "2", "action": "place", "part": "link"},
+             {"id": "3", "action": "hold", "part": "link", "for_holes": ["m"]}]
+    build(root, parts, [hole("a", "top", 10, 7), hole("m", "link", 6, 4), hole("b", "low", 3, 0)], before=steps, through=["a", "m", "b"], insert={"aligned_by": "3"})
+    f = root / "assembly.json"
+    f.write_text(json.dumps(json.loads(f.read_text(encoding="utf-8")) | {"schema": "pac.assembly/2"}), encoding="utf-8")
+    return root
+
+
+def test_only_what_does_not_give_way_may_be_leaned_on(tmp_path):
+    for kind, k in fixing.KINDS.items():
+        it = check(framed(tmp_path / kind, said(kind)), "3")["locating"]
+        assert it.status == (PASS if k.stops else UNCHECKED), kind
+        assert fixing.name(said(kind)) in it.summary and ("牢不牢没查" in it.summary) == k.stops and it.details.get("relies_on_said") == ({"frame": kind} if k.stops else None)
+    assert check(framed(tmp_path / "bare", None), "3")["locating"].status == FAIL
+
+
+def test_a_sentence_is_taken_as_it_always_was(tmp_path):
+    """Also when it is the name of a kind that others may not lean on."""
+    for words in ("magnet", "卡扣"):
+        it = check(framed(tmp_path / words, words), "3")["locating"]
+        assert it.status == PASS and "说明里写" not in it.summary and "relies_on_said" not in it.details
+    it = held(tmp_path, "in an open pocket", "magnet")
+    assert it.status == UNCHECKED and "靠「magnet」留住，引擎不查这种力" in it.summary
+
+
+def test_what_is_agreed_on(tmp_path):
+    def asked(name, how):
+        return requirements(load(framed(tmp_path / name, how)))
+    words, glue, noted, magnet, band, other = (asked(str(n), how) for n, how in enumerate(
+        ("胶", {"kind": "glue"}, {"kind": "glue", "note": "502"}, {"kind": "magnet"}, said("other"), {"kind": "other", "note": "铁丝"})))
+    assert words["steps.f"]["secured_by"] == "胶" and glue == noted
+    assert [c["ref"] for c in differences(words, glue)] == ["steps.f"] and {"steps.f", "before.2"} <= {c["ref"] for c in differences(glue, magnet)}
+    assert [c["ref"] for c in differences(band, other)] == ["steps.f"]
+
+
+@pytest.mark.parametrize("how, words", [({"kind": "bluetack"}, "可以选：glue"), ({"kind": ["glue"]}, "可以选"), ({}, "可以选"), ({"kind": "other"}, "写明靠什么"), ({"kind": "other", "note": " "}, "写明靠什么"),
+                                        ({"kind": "glue", "strength": 5}, "strength"), ({"kind": "glue", "note": 5}, "文字"), (["glue"], "一句话"), (True, "一句话")])
+def test_what_is_not_in_the_table_is_refused(tmp_path, how, words):
+    with pytest.raises(PackageError, match=words):
+        load(framed(tmp_path / "p", how))
+
+
+def test_the_older_format_only_has_the_sentence(tmp_path):
+    root = framed(tmp_path / "p", {"kind": "glue"})
+    f = root / "assembly.json"
+    f.write_text(f.read_text(encoding="utf-8").replace("pac.assembly/2", "pac.assembly/1"), encoding="utf-8")
+    with pytest.raises(PackageError, match="pac.assembly/2"):
+        load(root)

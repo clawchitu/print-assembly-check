@@ -5,7 +5,7 @@ import math
 
 import build123d as bd
 
-from . import geom
+from . import fixing, geom
 from .context import StepContext
 from .core import FAIL, PASS, UNCHECKED, Item, _bad_parts, advice, failed, guarded, unchecked
 from .evidence import Evidence, anchor, computed_limit, dimension, measured
@@ -190,7 +190,7 @@ class Session:
     def not_fixed(self, step_id: str, how: tuple[str, ...] = ("loose", "wobbly")) -> set[str]:
         """Parts in place when `step_id` starts that the description does not declare fixed.
 
-        Fixed means listed in a `state` step or placed with `secured_by`. Everything else may move:
+        Fixed means listed in a `state` step or placed with a `secured_by` that can be leaned on (`fixing`). Everything else may move:
         wobbly when a pin or screw ties it to a fixed part, loose when nothing does. How far a pinned
         part can move is not worked out, so it is never taken for a stop, however tight the pin."""
         if step_id not in self._held:
@@ -201,9 +201,9 @@ class Session:
             for s in self.pkg.steps:
                 if s.id == step_id:
                     break
-                if s.action == "state" or s.action == "place" and s.raw.get("secured_by"):
+                if s.action == "state" or s.action == "place" and fixing.stops(s.raw.get("secured_by")):
                     frame |= dict.fromkeys(s.brings, s.where)
-                elif s.action == "join" and s.raw.get("secured_by"):
+                elif s.action == "join" and fixing.stops(s.raw.get("secured_by")):
                     frame |= {n: s.where for n, f in frame.items() if f == s.raw["sub"]}
                 elif s.action == "insert":
                     links.append({s.part} | {self.pkg.holes[h].part for h in s.raw["through"]})
@@ -219,26 +219,41 @@ class Session:
             self._held[step_id] = {n: "wobbly" if n in tied else "loose" for n in here if n not in fixed}
         return {n for n, h in self._held[step_id].items() if h in how}
 
+    def said(self, step_id: str) -> dict[str, dict]:
+        """{part in place when `step_id` starts: the kind of thing the description says holds it}. A sentence is no kind."""
+        out: dict[str, dict] = {}
+        for s in self.pkg.steps:
+            if s.id == step_id:
+                break
+            if isinstance(raw := s.raw.get("secured_by"), dict):
+                out |= dict.fromkeys(s.brings if s.action != "join" else [n for t in self.pkg.steps if t.where == s.raw["sub"] for n in t.brings], raw)
+        here = set(self.pkg.installed_before(step_id))
+        return {n: raw for n, raw in out.items() if n in here}
+
+    def _given(self, step_id: str) -> set[str]:
+        """Parts that something is said to hold which others may not lean on: a magnet, their own weight."""
+        return {n for n, raw in self.said(step_id).items() if not fixing.stops(raw)} & self.not_fixed(step_id)
+
     def _taken_along(self, hold: Step, ins: Step) -> str | None:
         """The join, between a hold and the pin that relies on it, that takes the held part along without fixing it."""
         ids, where = [s.id for s in self.pkg.steps], hold.where
         for s in self.pkg.steps[ids.index(hold.id):ids.index(ins.id)]:
             if s.action == "join" and s.raw["sub"] == where:
-                if not s.raw.get("secured_by"):
+                if not fixing.stops(s.raw.get("secured_by")):
                     return s.id
                 where = s.where
         return None
 
     def play(self, hold: Step, ins: Step, wobbly_stops: bool = False, rough_stops: bool = True) -> dict | None:
         """How far the held part can wander, sideways to the pin of `ins`. With `wobbly_stops`, parts
-        held by a pin or screw count as a stop too, as if they stood exactly where they are drawn. Without
+        held by a pin or screw, or by what others may not lean on, count as a stop too, as if they stood exactly where they are drawn. Without
         `rough_stops`, parts that are not drawn as they are stop nothing."""
         pkg = self.pkg
         deps = [hold.part] + [n for n in pkg.installed_before(hold.id) if n != hold.part]
         if _bad_parts(pkg, deps):
             return None
         if away := self._taken_along(hold, ins):
-            return {"error": f"第 {hold.id} 步是在 {hold.where} 这一摊上扶的，第 {away} 步把整摊并了过去，没写靠什么固定，并过去以后还对不对得准算不出"}
+            return {"error": f"第 {hold.id} 步是在 {hold.where} 这一摊上扶的，第 {away} 步把整摊并了过去，没写靠什么固定，或者写的那种不算装牢，并过去以后还对不对得准算不出"}
         rough = set(rough_parts(pkg, deps[1:]))
         rough_stops = rough_stops or not rough
         key = (hold.id, ins.id, wobbly_stops, rough_stops)
@@ -251,8 +266,8 @@ class Session:
             # sideways to one of two pins that run the same way is sideways to the other
             shared = (hold.id, wobbly_stops, rough_stops, limit, *(round(x, 9) for x in way))
             if shared not in self._play_along:
-                self._play_along[shared] = lateral_play(pkg, hold, hold.part, ctx.plane, limit, self.not_fixed(
-                    hold.id, ("loose",) if wobbly_stops else ("loose", "wobbly")) | (set() if rough_stops else rough))
+                self._play_along[shared] = lateral_play(pkg, hold, hold.part, ctx.plane, limit, (
+                    self.not_fixed(hold.id, ("loose",)) - self._given(hold.id) if wobbly_stops else self.not_fixed(hold.id)) | (set() if rough_stops else rough))
             self._play[key] = self._play_along[shared]
         return self._play[key]
 
@@ -333,14 +348,19 @@ def _locating_item(sess: Session, step: Step, ins: Step, iid: str, title: str, d
     if worst["margin_mm"] >= 0 and not play["unbounded"]:
         return Item(iid, step.id, title, PASS,
                     f"{label} 最多能横着跑 {free_s} mm，不超过孔容许的 {mm(worst['allowed_mm'])} mm："
-                    "放上去孔就基本对正（只算平移，转动没查）", details, deps)
-    wobbly = sess.not_fixed(step.id, ("wobbly",))
+                    "放上去孔就基本对正（只算平移，转动没查）" + _on_whose_word(sess, step, play, details), details, deps)
+    given = sess._given(step.id)
+    wobbly = sess.not_fixed(step.id, ("wobbly",)) | given
     if wobbly:
         second = sess.play(step, ins, wobbly_stops=True)
         if second is None or "error" in second:
             return unchecked(iid, step.id, title, "它要靠销或螺丝带着的件挡住，能晃多少算不出：" + (second or {}).get("error", "有件不能用"), deps)
         if not second["unbounded"] and margins(second)["margin_mm"] >= 0:
             stops = [n for n in second["stopped_by"] if n in wobbly] or sorted(wobbly)
+            if weak := [n for n in stops if n in given]:
+                said = sess.said(step.id)
+                return unchecked(iid, step.id, title, "要靠 " + "、".join(f"{pkg.parts[n].label}（说明里写靠「{fixing.name(said[n])}」留住）" for n in weak) +
+                                 " 挡住，这样留住的件推得动，不算挡块。扶着它装，或者换成推不动的固定方式", deps)
             put = [f"steps.{s.id}.secured_by" for s in pkg.steps if s.action == "place" and s.part in stops]
             return unchecked(iid, step.id, title, "要靠 " + "、".join(pkg.parts[n].label for n in stops) +
                              " 挡住，可它只是被销或螺丝带着，没写靠什么固定，会不会一起动没算。确实装牢的，写上靠什么（卡扣、胶）；是销或螺丝本身的，在后面写明它已经装好", deps, [*put, "steps[state].installed"])
@@ -357,6 +377,15 @@ def _locating_item(sess: Session, step: Step, ins: Step, iid: str, title: str, d
     return failed(iid, step.id, title, "no_locator",
                   f"{label} 不扶的时候能横着跑 {free_s} mm，孔只容许偏 {mm(worst['allowed_mm'])} mm："
                   "没有有效定位，要靠手扶对孔", details, deps, hold_advice(pkg, ins, [step.part]), ["只算了平移，转动没查"], lambda: _loose_evidence(pkg, ctx, pin, step.part, play, worst))
+
+
+def _on_whose_word(sess: Session, step: Step, play: dict, details: dict) -> str:
+    """What stops it may stand still only because somebody said so."""
+    said = {n: raw for n, raw in sess.said(step.id).items() if n in play["stopped_by"]}
+    if not said:
+        return ""
+    details["relies_on_said"] = {n: raw["kind"] for n, raw in said.items()}
+    return "；挡住它的" + "、".join(f"{sess.pkg.parts[n].label}是说明里写的靠「{fixing.name(raw)}」固定" for n, raw in said.items()) + "，牢不牢没查"
 
 
 def _names(pkg: Package, names: list[str]) -> str:
