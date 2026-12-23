@@ -30,7 +30,15 @@ def results(tmp_path_factory):
     return get
 
 
-LONG = ("test_exam.py", "test_kept.py")          # some of these take as long as hundreds of others: they look at a whole arm
+# Some take as long as hundreds of others: they look at a whole arm. In the CI each of these lots has a machine of its own to begin
+# on, the longest first. Those that ask for the same actions of the same arm are one lot: an action is checked once on each machine.
+LONG = ("test_exam.py::test_problem[*old]", "test_exam.py::test_problem[*new]", "test_exam.py::test_whole_arm_in_one_go", "test_motion_exam.py::test_robot",
+        "test_kept.py::*", "test_motion_exam.py::test_arm_alone")
+
+
+def _lot(item) -> int | None:
+    name = item.nodeid.rpartition("/")[2]
+    return next((k for k, long in enumerate(LONG) if name.startswith((ends := long.split("*"))[0]) and name.endswith(ends[-1])), None)
 
 
 def pytest_collection_modifyitems(config, items):
@@ -39,9 +47,13 @@ def pytest_collection_modifyitems(config, items):
     if part:
         k, n = map(int, part.split("/"))
         assert 1 <= k <= n
-        config.hook.pytest_deselected(items=[i for at, i in enumerate(items) if at % n != k - 1])
-        items[:] = [i for at, i in enumerate(items) if at % n == k - 1]
-        items.sort(key=lambda i: i.path.name not in LONG)           # the rest runs beside them; at the end there is nothing left to
+        lots = [(_lot(i), i) for i in items]
+        rest = [i for lot, i in lots if lot is None]
+        mine = [i for lot, i in lots if lot is not None and lot % n == k - 1] + rest[k - 1::n]
+        side = int(os.environ.get("PYTEST_XDIST_WORKER_COUNT", 1))
+        mine = [i for j in range(side) for i in mine[j::side]]          # each worker is given a piece of the list to begin with: the long ones first in every piece
+        config.hook.pytest_deselected(items=list(set(items) - set(mine)))
+        items[:] = mine
 
 
 @pytest.fixture

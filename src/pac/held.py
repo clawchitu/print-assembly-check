@@ -31,6 +31,7 @@ from .text import toward
 
 STOP = 0.5              # mm³: what a pulled part runs into has to be in its way by so much
 PULLS = (0.5, 1.0, 2.0, 3.0, 5.0, 8.0, 13.0, 21.0, 34.0)       # mm: how far out it is first looked for something in the way
+WAY_DIGITS = 7          # two ways that agree to so many digits are looked at once
 FACES = 12              # further ways to pull, out of the faces of the part
 WORK = 300              # looks at one pair on one way out; there are many ways, and one that is not shown in this is left open
 ADRIFT = 1.0            # mm: a part this far from all others hangs in the air
@@ -314,23 +315,30 @@ class Holding:
         return next((n for m in sorted(lot) for n in among if self._hits(m, n, way)), None)
 
     def _hits(self, m: str, n: str, way) -> bool:
-        if (m, n, way) not in self._hit:
-            me, it = self.body(m), self.body(n)
-            at = [me.shifted(*(t * x for x in way)) for t in PULLS]
-            # where their boxes share most first; where these share less than STOP, the parts do too
-            most = sorted(((v, k) for k, a in enumerate(at) if (v := _shared(a, it)) >= STOP), reverse=True)
-            hit, broken = False, None
-            for _, k in most:
-                try:
-                    hit = sum(abs(s.volume) for s in geom.common_pieces(at[k], it)) >= STOP
-                except Exception as exc:  # noqa: BLE001 - another place may still show it; if none does, it was not told
-                    broken = exc
-                if hit:
-                    break
-            if broken and not hit:
-                raise broken
-            self._hit[m, n, way] = self._hit[n, m, tuple(-x for x in way)] = hit        # it is the same to pull the other one back
-        return self._hit[m, n, way]
+        key = tuple(round(x, WAY_DIGITS) + 0.0 for x in way)         # out of two faces that are parallel the same way comes twice, a hair apart
+        if (m, n, key) not in self._hit:
+            hit = self._runs_into(self.body(m), self.body(n), way)
+            self._hit[m, n, key] = self._hit[n, m, tuple(0.0 - x for x in key)] = hit        # it is the same to pull the other one back
+        return self._hit[m, n, key]
+
+    @staticmethod
+    def _runs_into(me: geom.Body, it: geom.Body, way) -> bool:
+        (lo, hi), (a, b) = me.box, it.box
+        if any(lo[i] + min(0.0, PULLS[-1] * x) > b[i] or a[i] > hi[i] + max(0.0, PULLS[-1] * x) for i, x in enumerate(way)):
+            return False                    # all the way past each other
+        at = [me.shifted(*(t * x for x in way)) for t in PULLS]
+        # where their boxes share most first; where these share less than STOP, the parts do too
+        most = sorted(((v, k) for k, a in enumerate(at) if (v := _shared(a, it)) >= STOP), reverse=True)
+        broken = None
+        for _, k in most:
+            try:
+                if sum(abs(s.volume) for s in geom.common_pieces(at[k], it)) >= STOP:
+                    return True
+            except Exception as exc:  # noqa: BLE001 - another place may still show it; if none does, it was not told
+                broken = exc
+        if broken:
+            raise broken
+        return False
 
     def _way_out(self, lot, others: list[str], way) -> tuple[str | None, float]:
         """(None, how far) when it was shown to go all this way and past everything; else what is in the way, or what could not be told."""

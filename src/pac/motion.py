@@ -54,7 +54,7 @@ def _apart(a, b):
 
 def _distance(a, b) -> float:
     try:
-        return a.distance_to(b)
+        return geom.distance(a, b) if isinstance(b, bd.Shape) and not isinstance(b, bd.Face) else a.distance_to(b)
     except Exception:       # noqa: BLE001  the kernel gave up on these two: nothing is shown
         return -math.inf
 

@@ -135,7 +135,7 @@ def _worst(pkg: Package, m: str, f: str, bodies: dict[str, geom.Body], way: bd.V
         by = way * (side * t)
         if pieces := geom.common_pieces(bodies[f], bodies[m].shifted(*by)):
             return 0.0, side * t, pieces, ""
-        gap = pkg.parts[m].shape.moved(bd.Location(by)).distance_to(pkg.parts[f].shape)
+        gap = geom.distance(pkg.parts[m].shape.moved(bd.Location(by)), pkg.parts[f].shape)
         if gap < best[0] - 1e-6:
             best = (gap, side * t, [])
         shown &= gap >= min(STEP, t)            # else something thin may be in between
@@ -194,7 +194,7 @@ def _stackup_item(pkg: Package, stack: dict, step: Step, iid: str, title: str, d
             if geom.common_pieces(bodies[f], bodies[m]):
                 already.append((m, f))
                 continue
-            now = pkg.parts[m].shape.distance_to(pkg.parts[f].shape)
+            now = geom.distance(pkg.parts[m].shape, pkg.parts[f].shape)
             for end, d in ends.items():
                 gap, moved, pieces, why = _worst(pkg, m, f, bodies, way, d, asked) if d else (now, 0.0, [], "")
                 target = min(now, asked) - CLOSER

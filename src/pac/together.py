@@ -147,7 +147,7 @@ def _item(pkg: Package, step: Step, iid: str, deps: list[str]) -> Item:
             doubts.append(f"{pair} 按画的已经重叠，没法比")
             continue
         one, other = pkg.parts[m].shape, pkg.parts[f].shape
-        now = one.distance_to(other)
+        now = geom.distance(one, other)
         own = [i for i in by if {m, f} & set(rows[i]["moves"]) and rows[i]["relative_to"] in (m, f)]        # how near these two are is what those say
 
         def shift(c: tuple[float, ...], some: list[int]) -> bd.Vector:
@@ -158,8 +158,8 @@ def _item(pkg: Package, step: Step, iid: str, deps: list[str]) -> Item:
         worst = None
         for c, v, u in corners:
             pieces = geom.common_pieces(bodies[f], bodies[m].shifted(*v))
-            gap = -sum(abs(p.volume) for p in pieces) if pieces else one.moved(bd.Location(v)).distance_to(other)
-            least = one.moved(bd.Location(u)).distance_to(other) if own and not pieces else now
+            gap = -sum(abs(p.volume) for p in pieces) if pieces else geom.distance(one.moved(bd.Location(v)), other)
+            least = geom.distance(one.moved(bd.Location(u)), other) if own and not pieces else now
             if (pieces or gap < min(now, least, asked) - CLOSER) and (worst is None or gap < worst["gap"]):
                 worst = {"part": m, "beside": f, "gap": gap, "now": now, "pieces": pieces, "by": v, "sizes": {rows[i]["id"]: round(rows[i]["dim"].value + d, 3) for i, d in zip(by, c)}}
         if worst is None:
