@@ -138,6 +138,7 @@ def _do(what: str, *args):
 def _serve(pipe, for_checks: bool = False) -> None:
     import os
     signal.signal(signal.SIGINT, signal.SIG_IGN)        # Ctrl-C is for the one who started us; it ends us too
+    signal.signal(signal.SIGTERM, signal.SIG_DFL)       # started while `pac serve` tidies up, we would ignore it too, and it waits for us
     os.dup2(2, 1)                                       # the kernel prints what it thinks of a file
     try:
         from . import features  # noqa: F401 - takes seconds: now, not when the first file is waiting

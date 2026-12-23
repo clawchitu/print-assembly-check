@@ -81,6 +81,28 @@ def test_the_smaller_package_is_not_the_one_that_was_sent_out(two):
     assert "+pac2" in start.wrong(find)
 
 
+def test_nothing_to_compare_with_is_not_all_right(two):
+    folder, _, find = two
+    record, = (folder / "own").glob("*.dist-info/RECORD")
+    for left in ("", "pac/a.py,,\n"):
+        record.write_text(left)
+        assert "RECORD" in start.wrong(find)
+    record.unlink()
+    assert "RECORD" in start.wrong(find)
+
+
+def test_the_commands_an_installer_made_are_not_from_the_wheel(two):
+    record, = (two[0] / "own").glob("*.dist-info/RECORD")
+    with record.open("a") as f:         # pip install --target: it is in bin/ beside it
+        f.write("../../bin/pac,sha256=AAAA,10\n")
+    assert start.wrong(two[2]) is None
+
+
+def test_the_file_with_the_fingerprints_is_damaged_itself(two, monkeypatch):
+    monkeypatch.setattr(start, "SLIM", None)
+    assert "slim.json" in start.wrong(two[2])
+
+
 def test_the_original_or_none_at_all_is_no_fault(two):
     folder, found, find = two
     found["threejs-materials"] = installed(folder / "whole", wheel("threejs-materials", "1.2.5", {"threejs_materials/__init__.py": b"else"}))

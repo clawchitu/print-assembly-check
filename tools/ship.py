@@ -15,6 +15,7 @@ import hashlib
 import io
 import json
 import sys
+import time
 import tomllib
 import urllib.request
 import zipfile
@@ -72,8 +73,14 @@ def asks_for_slim(wheel: bytes) -> bytes:
 
 
 def get(url: str) -> bytes:
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "print-assembly-check"}), timeout=120) as r:
-        return r.read()
+    for left in (3, 2, 1, 0):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "print-assembly-check"}), timeout=120) as r:
+                return r.read()
+        except OSError:
+            if not left:
+                raise
+            time.sleep(10)
 
 
 def main(what: str, folder: str = "") -> None:

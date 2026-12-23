@@ -17,7 +17,10 @@ import sys
 from importlib import metadata
 from pathlib import Path
 
-SLIM = json.loads(Path(__file__).with_name("slim.json").read_text(encoding="utf-8"))
+try:
+    SLIM = json.loads(Path(__file__).with_name("slim.json").read_text(encoding="utf-8"))
+except (OSError, ValueError):       # damaged too: wrong() says so
+    SLIM = None
 MADE_LATER = {"RECORD", "INSTALLER", "REQUESTED", "direct_url.json", "uv_cache.json"}      # by who installs it, in the .dist-info
 
 
@@ -27,10 +30,13 @@ def fingerprint(files: dict[str, bytes]) -> str:
 
 
 def _damaged(dist: metadata.Distribution) -> str | None:
-    for row in csv.reader((dist.read_text("RECORD") or "").splitlines()):       # not dist.files: that leaves out what is missing
-        name, how, value = row[0], *row[1].partition("=")[::2]
-        if not how:
+    rows = [row for row in csv.reader((dist.read_text("RECORD") or "").splitlines()) if len(row) == 3 and row[1]]       # not dist.files: that leaves out what is missing
+    if not rows:
+        return "RECORD"
+    for name, given, _ in rows:
+        if name.startswith(".."):           # not from the wheel: the commands an installer makes, and not always where it says
             continue
+        how, _, value = given.partition("=")
         try:
             found = hashlib.new(how, Path(dist.locate_file(name)).read_bytes()).digest()
         except OSError:
@@ -54,6 +60,8 @@ def wrong(find=metadata.distribution) -> str | None:
         return None
     if damaged := _damaged(own):
         return f"检查程序的文件不对（{damaged}），可能没下完整，也可能被改过。"
+    if SLIM is None:
+        return "检查程序的文件不对（slim.json），可能没下完整，也可能被改过。"
     try:
         materials = find(SLIM["name"])
     except metadata.PackageNotFoundError:       # the import says so
