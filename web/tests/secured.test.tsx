@@ -16,6 +16,7 @@ import type { Features } from '../src/assemble/features';
 import { HERE, moved } from '../src/assemble/pose';
 import { buildModel } from '../src/model/model';
 import { sampleBundle } from './fixtures';
+import { NotDrawn } from '../src/assemble/Unseen';
 
 const parts = sample.parts.map((p, i) => ({ id: `i${i + 1}`, name: p.name, kind: p.kind, sha256: p.features.sha256, features: p.features as unknown as Features }));
 /** 盖子贴在一个件上，一步「放上去」 */
@@ -98,4 +99,11 @@ it('报告没有「没画进来的东西」这一栏，写明没人说过；说�
   expect(text({ by: 'person', items: [] }, ['有 1 条未查', `${before}，后来件变了（换了手掌），要再看一遍、重新说`])).toContain('说过以后件变了，要重新说');
   expect(text({ by: 'ai', items: [] }, [ai])).toContain('AI 填了「没有」，没人看过');
   expect(text({ by: 'person', items: [] }, ['读不到 手掌的文件，不知道换没换过，「有没有没画进来的东西」先不能算数；把文件找回来再查'])).toContain('有零件文件读不到');
+});
+
+it('旧格式的包写不了「没画进来的东西」：照检查程序的话说怎么转，不给按钮', () => {
+  const why = '这份装配包是旧格式，先转成新格式';
+  render(<NotDrawn about={{ key: 'k', steps: 1, actions: 1, parts: {}, not_drawn: null, not_drawn_why: why, job: null, result: null }} pack={{ key: 'k', name: '小臂' }} cables={[]} onSaid={() => {}} />);
+  expect(screen.getByText(why)).toBeTruthy();
+  expect(screen.queryByRole('button')).toBeNull();
 });

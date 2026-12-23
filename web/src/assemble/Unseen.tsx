@@ -24,7 +24,7 @@ export function NotDrawn({ about, pack, cables, onSaid }: { about: About; pack: 
   const [draft, setDraft] = useKept<Draft | null>(DRAFT, null);
   const [busy, setBusy] = useState(false);
   const [bad, setBad] = useState('');
-  if (!about.not_drawn) return <p className="nd small muted">没画进来的东西：这个包是旧格式（pac.assembly/1），没有地方写，整套不会算通过。</p>;
+  if (!about.not_drawn) return <p className="nd small muted">{about.not_drawn_why}</p>;
   const state = stateOf(about, beforeOf(pack.name));
   const names = (i: Item) => i.at.map((id) => parts[id]?.label ?? id).join('、');
   const edit = (items: Item[], now: Now | null) => { letPoint(parts); setBad(''); setDraft({ key: about.key, items, now }); };

@@ -141,7 +141,7 @@ class Wholes:
         if (said := self._said(key)) is None:
             return None
         if said.get("schema") == "pac.assembly/1":
-            raise not_drawn.NotDrawnError("pac.assembly/1 里没有 not_drawn 这一栏")
+            raise not_drawn.NotDrawnError(not_drawn.OLD_FORMAT)
         parts = {n: p["sha256"] for n, p in said["parts"].items()}
         said["not_drawn"] = {"by": "person", "parts": parts, "items": items}
         not_drawn.read(said["not_drawn"], parts)
@@ -169,14 +169,14 @@ class Wholes:
         found = self.result(key)
         with self.lock:
             job = next((j for j in reversed(self.jobs.values()) if j["key"] == key and j["status"] in ("queued", "running")), None)
-        if said.get("schema") == "pac.assembly/1":      # knows of no such thing, nobody has to say it
+        if old := said.get("schema") == "pac.assembly/1":       # has no place for it: the page says how to get one
             open_ = None
         else:
             try:
                 open_ = not_drawn.read(said["not_drawn"], said["parts"]) if "not_drawn" in said else {}
             except not_drawn.NotDrawnError:             # the check says so
                 open_ = {}
-        return {"not_drawn": open_, "parts": {n: {"label": p["label"] if isinstance(p.get("label"), str) else n, "sha256": p["sha256"]} for n, p in said["parts"].items()},
+        return {"not_drawn": open_, "not_drawn_why": not_drawn.OLD_FORMAT if old else None, "parts": {n: {"label": p["label"] if isinstance(p.get("label"), str) else n, "sha256": p["sha256"]} for n, p in said["parts"].items()},
                 "key": key, "steps": len(plan) if isinstance(plan, list) else None, "actions": sum(isinstance(s, dict) and s.get("action") != "state" for s in steps) if isinstance(steps, list) else 0,
                 "job": job and job["id"], "result": found and {"report_id": found["report_id"], "checked_at": found["checked_at"], "counts": found["report"]["counts"]}}
 

@@ -18,6 +18,8 @@ export interface About {
   parts: Record<string, { label: string; sha256: string }>;
   /** 没画进来的东西，包里怎么说的。没说过是空的；旧格式没有这一栏，是 null */
   not_drawn: Said | Record<string, never> | null;
+  /** 旧格式的话，怎么转成写得了的：检查程序的原话 */
+  not_drawn_why?: string | null;
   job: string | null;
   result: { report_id: string; checked_at: string } | null;
 }

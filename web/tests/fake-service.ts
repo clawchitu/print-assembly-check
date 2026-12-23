@@ -140,7 +140,7 @@ export class FakeService {
     const over = j && !j.stop && Date.now() - j.at >= (this.o.slow ?? 0);
     const said = JSON.parse(this.wholes[Number(n) - 1].assembly);
     const parts = Object.fromEntries(Object.entries<any>(said.parts ?? {}).map(([id, p]) => [id, { label: p.label ?? id, sha256: p.sha256 }]));
-    return { key: n, parts, not_drawn: said.schema === 'pac.assembly/1' ? null : (said.not_drawn ?? {}), steps, actions, job: j && !j.stop && !over ? `w${n}` : null, result: over && !error && report ? { report_id: report.report.report_id, checked_at: WHEN } : null };
+    return { key: n, parts, not_drawn: said.schema === 'pac.assembly/1' ? null : (said.not_drawn ?? {}), not_drawn_why: said.schema === 'pac.assembly/1' ? '这份装配包是旧格式，先转成新格式' : null, steps, actions, job: j && !j.stop && !over ? `w${n}` : null, result: over && !error && report ? { report_id: report.report.report_id, checked_at: WHEN } : null };
   }
 
   /** 引擎找到的孔和还缺的松紧。填上了的不再猜 */

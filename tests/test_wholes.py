@@ -225,7 +225,8 @@ def test_what_is_said_wrongly_at_the_page_is_refused(there, items):
 
 def test_the_first_format_has_no_place_for_it(there):
     old = add(there, said() | {"schema": "pac.assembly/1"})[1]
-    assert old["not_drawn"] is None and post(there, f"/api/assemblies/{old['key']}/not_drawn", {"items": []})[0] == 400
+    assert old["not_drawn"] is None and "pac.assembly/2" in old["not_drawn_why"] and add(there, said())[1]["not_drawn_why"] is None       # and how to get one
+    assert post(there, f"/api/assemblies/{old['key']}/not_drawn", {"items": []})[0] == 400
     assert add(there, said() | {"not_drawn": {"by": "nobody"}})[1]["not_drawn"] == {}
 
 
