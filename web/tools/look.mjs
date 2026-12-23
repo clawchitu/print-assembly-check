@@ -74,6 +74,12 @@ async function tab(chrome, size) {
   await send('Runtime.enable');
   await send('Page.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: size.w, height: size.h, deviceScaleFactor: 1, mobile: !!size.phone });
+  // 几张页一起开着，每张都当在最前面：不然浏览器会停掉后面那几张的画面
+  await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  // 镜头直接到位，不一帧帧飞过去
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  // 只看字和菜单，不看 3D 里画了什么。CI 没有显卡，每个像素都是处理器画的，时间大半花在这上面：不留图就不上色，场景、标注、点选照算
+  if (!opt.shots) await send('Page.addScriptToEvaluateOnNewDocument', { source: "for (const k of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements']) WebGL2RenderingContext.prototype[k] = () => {};" });
   if (size.phone) await send('Emulation.setTouchEmulationEnabled', { enabled: true });
   const run = async (f, ...args) => {
     const r = await send('Runtime.evaluate', { expression: `(${f})(...${JSON.stringify(args)})`, awaitPromise: true, returnByValue: true });
@@ -87,7 +93,8 @@ async function tab(chrome, size) {
     }
     throw new Error(`等不到：${f} ${JSON.stringify(args)}`);
   };
-  const settle = () => run(async () => { await document.fonts.ready; for (let i = 0; i < 100; i++) { await new Promise((r) => setTimeout(r, 150)); if (!/正在取/.test(document.body.innerText)) break; } });
+  // 最后等两帧：标注跟着 3D 走，机器忙时晚一帧才到位，量早了会说它被裁掉
+  const settle = () => run(async () => { await document.fonts.ready; for (let i = 0; i < 100; i++) { await new Promise((r) => setTimeout(r, 150)); if (!/正在取/.test(document.body.innerText)) break; } await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r)))); });
   const p = {
     send, run, until, settle, size,
     /** 点写着这几个字（或叫这个名字）的 */
@@ -118,12 +125,21 @@ const chrome = opt.with ? await (await import(path.resolve(opt.with))).default()
 const wrong = new Map();
 let looked = 0;
 const skipped = new Set();
+const took = [];
 try {
   const part = opt.part && (([n, of]) => ({ n, of }))(opt.part.split('/').map(Number));
   const work = SIZES.flatMap((size) => PLACES.map((place) => ({ size, place, big: `${size.w}×${size.h}${size.zoom ? ` 字放大 ${size.zoom} 倍` : ''}` })))
-    .filter(({ size, place, big }) => !(place.wide && size.w <= 760) && !(place.own && !key) && !(place.site && key) && (!opt.only || place.name.includes(opt.only)) && (!opt.size || big.startsWith(opt.size)))
-    .filter(({ size }, i) => !opt.part || (i + SIZES.indexOf(size)) % part.of === part.n - 1);      // 有 3D 的页最慢：每个尺寸错开一份，别全落在同一份里
+    .filter(({ size, place, big }) => !(place.wide && size.w <= 760) && !(place.own && !key) && !(place.site && key) && (!opt.only || place.name.includes(opt.only)) && (!opt.size || big.startsWith(opt.size)));
+  // 分给几份并着走：先发重的，每次给手上最轻的那份。别按序号轮，多一页就全错位，慢的会挤进同一份
+  const heavy = ({ size, place }) => (place.cost ?? 1) * (size.deep ? 5 : 1);
+  work.sort((a, b) => heavy(b) - heavy(a));
+  if (part) {
+    const load = Array(part.of).fill(0);
+    const mine = work.filter((job) => { const to = load.indexOf(Math.min(...load)); load[to] += heavy(job); return to === part.n - 1; });
+    work.splice(0, work.length, ...mine);
+  }
   const one = async ({ size, place, big }) => {
+    const began = Date.now();
     const p = await (chrome.tab ?? tab.bind(null, chrome))(size, find);
     const mark = (what, where) => wrong.set(what, [...(wrong.get(what) ?? []), where]);
     const see = async (what) => {
@@ -157,6 +173,7 @@ try {
       if (opt.shots) await p.shot(path.join(opt.shots, `走不下去-${place.name}-${size.w}.png`.replaceAll(' ', '')));
     }
     await p.close().catch(() => {});
+    took.push({ what: `${place.name} ${big}`, s: Math.round((Date.now() - began) / 1000) });
   };
   await Promise.all(Array.from({ length: 4 }, async () => { for (let job = work.shift(); job; job = work.shift()) await one(job); }));
 } finally {
@@ -165,6 +182,7 @@ try {
 }
 for (const e of new Set(chrome.errors)) wrong.set(`页面报错：${e}`, []);
 console.log(`看了 ${looked} 个样子，${wrong.size} 处不对`);
+console.log(`最慢的：${took.sort((a, b) => b.s - a.s).slice(0, 8).map((t) => `${t.what} ${t.s} 秒`).join('；')}`);
 if (skipped.size) console.log(`点过别的就没了，没点到：${[...skipped].join('、')}`);
 for (const [what, where] of wrong) console.log(`✗ ${what}\n    ${[...new Set(where)].slice(0, 4).join('；')}${where.length > 4 ? `；一共 ${where.length} 次` : ''}`);
 process.exit(wrong.size || !looked ? 1 : 0);

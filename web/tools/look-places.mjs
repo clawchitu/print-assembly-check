@@ -1,5 +1,5 @@
 // 每一页从哪进、先点哪几下。菜单、折起来的一段不用写，look.mjs 会挨个点开。
-// has：这一页该有的，没有就算没走到。wide：手机上没有的。own：要连着检查程序、台上有自己的零件才有的；site：只有网站上那个样子才有的
+// has：这一页该有的，没有就算没走到。wide：手机上没有的。own：要连着检查程序、台上有自己的零件才有的；site：只有网站上那个样子才有的。cost：比一般的页慢几倍，分份时用
 import fs from 'node:fs';
 
 const samples = JSON.parse(fs.readFileSync(new URL('../public/reports/samples.json', import.meta.url), 'utf8'));
@@ -26,15 +26,15 @@ const done = async (p) => { await joint(p); await p.click('设好了'); await p.
 
 export const PLACES = [
   { name: '首页', path: '/', has: 'a[href^="/r/"]' },
-  { name: '怎么装', path: '/setup', has: 'pre, code' },
-  { name: '给我的 AI 用', path: '/ai', has: 'pre, code' },
-  { name: '没有这一页', path: '/nothing', has: 'button, a' },
+  { name: '怎么装', cost: 0.3, path: '/setup', has: 'pre, code' },
+  { name: '给我的 AI 用', cost: 0.3, path: '/ai', has: 'pre, code' },
+  { name: '没有这一页', cost: 0.3, path: '/nothing', has: 'button, a' },
   ...samples.map((s) => ({ name: `报告 ${s.name}`, path: `/r/${s.id}`, has: '.gist, .whole-title' })),
   { name: '对比 试改', path: `/r/${samples[2].id}..${samples[3].id}`, has: '.pane-card, .sheet' },
-  { name: '对比 整臂', path: `/r/${samples[1].id}..${samples[0].id}`, has: '.pane-card, .sheet' },
+  { name: '对比 整臂', cost: 3, path: `/r/${samples[1].id}..${samples[0].id}`, has: '.pane-card, .sheet' },
   { name: '拼装 手机上', path: '/assemble', has: '.link, .as-parts' },
   { name: '拼装 样例', path: '/assemble', wide: true, site: true, has: '.as-parts li' },
-  { name: '拼装 标准件', path: '/assemble', has: '.as-library .chip', wide: true, site: true, act: (p) => p.click('标准件…') },
+  { name: '拼装 标准件', cost: 3, path: '/assemble', has: '.as-library .chip', wide: true, site: true, act: (p) => p.click('标准件…') },
   { name: '动起来', path: '/move', site: true, has: '.mv-play' },
   { name: '动起来 还没放零件', path: '/move', wide: true, own: true, has: 'input[type=file]' },
   // 要连着 pac serve（--url 后面带钥匙）
