@@ -380,8 +380,8 @@ class Route:
         best, (lo, hi), (a, b), known = None, self.bodies[m].box, self.bodies[f].box, []
         checked = None
         for t in heights:
-            if best and best != checked:
-                checked = best
+            if best and best[0] != checked:         # as much room at another place: what was asked of it was answered
+                checked = best[0]
                 if best[0] <= SIDE_TOL or self.room_proof(m, f, best[0] - SIDE_TOL).status == PASS or self._room_within(m, f, best[0] - SIDE_TOL):
                     break
             far = best[0] if best else reach

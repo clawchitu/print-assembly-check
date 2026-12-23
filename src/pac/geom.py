@@ -18,16 +18,17 @@ from typing import Callable, Iterator
 import build123d as bd
 import numpy as np
 from OCP.BRepAdaptor import BRepAdaptor_Surface
-from OCP.BRep import BRep_Tool
+from OCP.BRep import BRep_Builder, BRep_Tool
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
 from OCP.BRepMesh import BRepMesh_IncrementalMesh
 from OCP.BRepTools import BRepTools
 from OCP.GeomAbs import GeomAbs_Cone, GeomAbs_Cylinder, GeomAbs_Plane, GeomAbs_Sphere, GeomAbs_Torus
 from OCP.gp import gp_Cylinder, gp_Trsf, gp_Vec
 from OCP.ShapeAnalysis import ShapeAnalysis_CanonicalRecognition
-from OCP.TopAbs import TopAbs_REVERSED
+from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_REVERSED, TopAbs_SHELL, TopAbs_SOLID, TopAbs_VERTEX
+from OCP.TopExp import TopExp_Explorer
 from OCP.TopLoc import TopLoc_Location
-from OCP.TopoDS import TopoDS_Shape
+from OCP.TopoDS import TopoDS_Compound, TopoDS_Shape
 
 # Intersections smaller than this are treated as numerical noise, not contact.
 VOLUME_EPS = 1e-4  # mm^3
@@ -43,6 +44,8 @@ CROWD = 1e6         # ... and so many that touch 64 of them at a time, and place
 HALF = math.pi - 1e-3   # an arc has to go half way round to pass for a hole; less holds nothing and is most often a rounded edge
 FREE_TOL = 1e-3         # mm: a free-form face this close to a cylinder or a plane is taken for one, with a doubt
 RIM = 48                # places along an edge of a free-form wall, to see how far round it goes
+SKINS_MEET = 1e-6   # mm: skins this close are taken to meet
+SKINS_BOX = 1e-3    # mm: a box may be so much too small for what is in it; far more than the kernel's own tolerance
 GAP_BIN = 0.1       # mm: resolution at which gaps in a hole wall are added up
 
 
@@ -250,12 +253,45 @@ def closer_than(a: bd.Shape, b: bd.Shape, d: float) -> bool:
     p, q = a.bounding_box(), b.bounding_box()
     if max(max(p.min.X - q.max.X, q.min.X - p.max.X), max(p.min.Y - q.max.Y, q.min.Y - p.max.Y), max(p.min.Z - q.max.Z, q.min.Z - p.max.Z)) > d:
         return False
-    return a.distance_to(b) <= d
+    return nearest(a, b)[0] <= d
 
 
 def nearest(a: bd.Shape, b: bd.Shape) -> tuple[float, bd.Vector, bd.Vector]:
-    """(distance, the point of a, the point of b) where two shapes are closest; 0 when they touch or overlap."""
+    """(distance, the point of a, the point of b) where two shapes are closest; 0 when they touch or overlap.
+
+    For solids the kernel also asks of every corner whether it is inside the other one, which takes most of the time. When no
+    solid can lie wholly inside another, their skins say the same; where these meet, the solids are asked after all."""
+    if _all_skin(a) and _all_skin(b) and not _may_be_inside(body(a), body(b)):
+        got = _skin(a).distance_to_with_closest_points(_skin(b))
+        if got[0] > SKINS_MEET:
+            return got
     return a.distance_to_with_closest_points(b)
+
+
+def distance(a: bd.Shape, b: bd.Shape) -> float:
+    return nearest(a, b)[0]
+
+
+def _may_be_inside(a: Body, b: Body) -> bool:
+    return any(all(q[0][i] - SKINS_BOX <= p[0][i] and p[1][i] <= q[1][i] + SKINS_BOX for i in range(3))
+               for one, other in ((a, b), (b, a)) for _, p in one.solids for _, q in other.solids)
+
+
+def _all_skin(shape: bd.Shape) -> bool:
+    """Solids and nothing else: a centre line that somebody left in the file belongs to no skin, and is measured to all the same."""
+    return TopExp_Explorer(shape.wrapped, TopAbs_SOLID).More() and not any(
+        TopExp_Explorer(shape.wrapped, *k).More() for k in ((TopAbs_SHELL, TopAbs_SOLID), (TopAbs_FACE, TopAbs_SHELL), (TopAbs_EDGE, TopAbs_SHELL), (TopAbs_VERTEX, TopAbs_SHELL)))
+
+
+def _skin(shape: bd.Shape) -> bd.Compound:
+    """All that a shape is bounded by, without what is inside."""
+    out, make = TopoDS_Compound(), BRep_Builder()
+    make.MakeCompound(out)
+    found = TopExp_Explorer(shape.wrapped, TopAbs_SHELL)
+    while found.More():
+        make.Add(out, found.Current())
+        found.Next()
+    return bd.Compound(out)
 
 
 def features(shape: bd.Shape) -> np.ndarray:

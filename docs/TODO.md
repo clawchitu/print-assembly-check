@@ -90,21 +90,22 @@
 | PR #88 第 1 轮 Opus 建议 4 | 整个装配包查的时候，某个件一时没读成（本机的问题），那份结果会一直留着，页面上不能再查。要能认出「读不了」是一时的，不留那份结果 |
 | 插头 第 1 轮 Opus 老问题 1 | `to` 的模型不准时，口往后差 1 mm，挡在插头尾巴旁边的件其实碰不到，仍会报插不进。改法：口的位置按最靠后的算，插头和线分开各证一遍 |
 | 插头 第 1 轮 Fable 必须改 1 | 插头只查它经过的地方空不空，手指伸不伸得进、捏不捏得住不查：口在 100 mm 深的洞底也报通过。要不要在插头尾巴周围留手指的空，等负责人定 |
+| 提速 自审 | 一件整个陷在另一件里面时，几何内核只对最外层就是一个实体的说距离 0；外面包了一层的（从 STEP 读进来的几乎都是）说的是到外皮的距离。改之前就这样，这次照旧；用到距离的地方有没有因此看错，没逐处查 |
 | 齿轮 设计 | 默认至少咬 1.7 个模数是估的，没有实物数据：打一对齿轮实测能不能稳稳传动，再定这个数。齿顶高系数小于 1 的短齿也按 1.7 算，0.85 以下的理论上就到不了，一律报余量小；要不要按系数打折，等实测 |
 
 ## 最慢的十条测试
 
-12-22 在 CI 上量的（四核，和同一份里的别的测试一起跑），秒。只许提速，答案一条不变。
+提速以后，12-22 在 CI 上量的（四核，和同一份里的别的测试一起跑），秒。提速以前最长的是 882，八份里最久的一份 15 分 37 秒，现在 13 分 36 秒。只许提速，答案一条不变。
 
 | 秒 | 测试 |
 |---|---|
-| 882 | `test_exam.py::test_problem[9-new]` |
-| 800 | `test_exam.py::test_problem[7-new]` |
-| 655 | `test_exam.py::test_problem[7-old]` |
-| 577 | `test_exam.py::test_problem[9-old]` |
-| 347 | `test_exam.py::test_whole_arm_in_one_go` |
-| 237 | `test_exam.py::test_problem[2-new]` |
-| 229 | `test_motion_exam.py::test_arm_alone` |
-| 217 | `test_kept.py::test_the_kept_answers_are_what_the_engine_says_now`（这次没跑完就停了） |
-| 164 | `test_motion_exam.py::test_robot` |
-| 161 | `test_exam.py::test_problem[2-old]` |
+| 448 | `test_exam.py::test_problem[7-old]` |
+| 308 | `test_exam.py::test_problem[7-new]` |
+| 301 | `test_exam.py::test_whole_arm_in_one_go` |
+| 187 | `test_kept.py::test_the_kept_answers_are_what_the_engine_says_now` |
+| 187 | `test_motion_exam.py::test_arm_alone` |
+| 178 | `test_exam.py::test_problem[2-old]` |
+| 175 | `test_motion_exam.py::test_robot` |
+| 169 | `test_motion_exam.py::test_torque_and_wires` |
+| 141 | `test_exam.py::test_problem[2-new]` |
+| 130 | `test_onestep.py::test_a_hole_nobody_can_be_sure_of_is_never_passed_on_any_way_out` |
