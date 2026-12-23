@@ -43,7 +43,7 @@ it.each(['true', 1, null])('装配包里 soft 写成 %j：不收，不当成硬�
 it('存下来的台面：软不软写了两处、写坏的不收', () => {
   const saved = (more: object) => ({ schema: 'pac.bench/1', count: 1, parts: [{ id: 'a', name: '垫子', kind: 'printed', sha256: 'a', ...more }], pieces: [], steps: [], own: null });
   for (const good of [{}, { soft: true }, { soft: false }, { extra: { soft: true } }]) expect(usable(saved(good))).toBe(true);
-  for (const bad of [{ extra: { soft: false }, soft: true }, { soft: 'true' }, { extra: { soft: 1 } }, { library: 'x', soft: true }]) expect(usable(saved(bad))).toBe(false);
+  for (const bad of [{ extra: { soft: false }, soft: true }, { soft: 'true' }, { extra: { soft: 1 } }, { library: 'x', soft: true }, { library: 'x', extra: { soft: true } }]) expect(usable(saved(bad))).toBe(false);
 });
 it('以前存的台面没记软不软：看得出来，好叫人重新放一次', () => {
   expect(lostSoft([part({ extra: { model: 'exact' } }), part({ library: 'x' })])).toBe(true);
