@@ -461,8 +461,8 @@ def _entry_item(sess: Session, step: Step, iid, title, deps, layers, why, pin) -
         """How far a part can be off sideways; inf when that is not known."""
         if part not in loose:
             return 0.0
-        play = sess.play(hold_of(part), step, rough_stops=False) if hold_of(part) else None        # only what stops it for sure
-        return math.inf if not play or "error" in play or play["unbounded"] else play["max_free_mm"]
+        play = sess.sure_play(hold_of(part), step, rough_stops=False) if hold_of(part) else None        # only what stops it for sure
+        return play["max_free_mm"] if play else math.inf
 
     def apart(M: dict, L: dict) -> float:
         a, b = ctx.matches[M["hole"]], ctx.matches[L["hole"]]
@@ -505,17 +505,19 @@ def _entry_item(sess: Session, step: Step, iid, title, deps, layers, why, pin) -
             if L["declared_fit"] in ("self_tap", "thread", "heat_set"):
                 row["allowed_mm"] = allowed = max(allowed, POSITION_TOL)
             hold = hold_of(L["part"])
-            play = sess.play(hold, step) if hold else None
+            play = sess.play(hold, step, said_stops=True) if hold else None
             if not play or "error" in play:
                 row.update(source="会动的件，没有写怎么对位，或算不出它能跑多远", expected_offset_mm=None, status=UNCHECKED)
                 unknown.append(L["label"])
             else:
-                off = round(play["max_free_mm"] + L["offset_mm"], 3)
                 verdict = check_hold(sess, hold, step)[0]           # the same verdict as the hold step itself ...
-                state = verdict.status
+                state, play = verdict.status, verdict.details.get("play", play)
                 own = next((r for r in verdict.details.get("holes", []) if r["hole"] == L["hole"]), None)
                 if state == FAIL and own and own["margin_mm"] >= 0 and not play["unbounded"]:
-                    state = UNCHECKED if verdict.details.get("rough_stops") else PASS       # ... unless another hole of the part is what fails
+                    sure = sess.sure_play(hold, step)           # ... unless another hole of the part is what fails
+                    held = sure and round(own["allowed_mm"] - sure["max_free_mm"] - own["hole_offset_mm"], 3) >= 0
+                    state, play = (PASS, sure) if held and not verdict.details.get("rough_stops") else (UNCHECKED, play)
+                off = round(play["max_free_mm"] + L["offset_mm"], 3)
                 row.update(source=f"活动件 {pkg.parts[L['part']].label}，靠第 {hold.id} 步定位", expected_offset_mm=off,
                            status=state)
                 row["at_least"] = play["unbounded"]

@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING
 
-from . import fixing, geom
+from . import geom
 from .holes import POSITION_TOL
 from .package import Dim, Hole
 from .shallow import SURFACE_TOL
@@ -110,7 +110,6 @@ def _sits(ctx: StepContext, h: Hole, part: str) -> bool:
             return False
         if s.action == "insert" and s.part == h.part and any((x := pkg.holes[i]).part == part and x.fit in SITS for i in s.raw["through"]):
             return True
-        if s.action == "state" and {h.part, part} <= set(s.brings) or (
-                s.action == "place" and s.part == h.part and isinstance(how := s.raw.get("secured_by"), dict) and fixing.stops(how)):        # a sentence says anything
+        if s.action == "state" and {h.part, part} <= set(s.brings):         # glue or a clip that is only said to be there is no proof
             return True
     return False

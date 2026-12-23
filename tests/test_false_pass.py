@@ -425,8 +425,9 @@ def at(h, x, y=0):
 
 
 def pegged(name, part, x, y, holes, secured):
-    return [{"id": "p" + part, "action": "place", "part": part, **({"secured_by": "胶水"} if secured else {})},
-            {"id": "i" + part, "action": "insert", "part": name, "axis": {"point": [x, y, 6], "dir": [0, 0, -1]}, "through": holes}]
+    return [{"id": "p" + part, "action": "place", "part": part, **({"secured_by": "胶水"} if secured == "glue" else {})},
+            {"id": "i" + part, "action": "insert", "part": name, "axis": {"point": [x, y, 6], "dir": [0, 0, -1]}, "through": holes},
+            *([{"id": "t" + part, "action": "state", "installed": [part]}] if secured == "state" else [])]
 
 
 def clear(parts, shifts):
@@ -462,7 +463,7 @@ def two_stops_that_move_independently():
 
 
 @pytest.mark.parametrize("case", [stop_with_an_offset_hole, stop_that_moves_out_of_the_way, two_stops_that_move_independently])
-@pytest.mark.parametrize("secured, want", [(False, UNCHECKED), (True, PASS)])
+@pytest.mark.parametrize("secured, want", [(None, UNCHECKED), ("glue", UNCHECKED), ("state", PASS)])
 def test_stop_on_a_pin_counts_only_when_declared_fixed(tmp_path, case, secured, want):
     parts, shifts, holes, pegs = case()
     assert clear(parts, shifts)          # the stop and the link really can move like this
@@ -470,7 +471,7 @@ def test_stop_on_a_pin_counts_only_when_declared_fixed(tmp_path, case, secured, 
     root = build(tmp_path, parts, [HOLES[0], hole("m", "link", 6, 4), HOLES[1], *holes], before=before,
                  through=["a", "m", "b"], insert={"aligned_by": "3"})
     r = check(root, "3")["locating"]
-    assert r.status == want and (secured or any(f.endswith(".secured_by") for f in r.details["fields"]))
+    assert r.status == want and (secured == "state" or r.details["fields"] == ["steps[state].installed"])
 
 
 @pytest.mark.parametrize("rear", ["square", "taper"])

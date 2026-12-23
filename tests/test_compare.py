@@ -212,16 +212,17 @@ def test_calling_a_tight_hole_slip_solves_nothing(tmp_path):
     assert not c["resolved"] and "9.fits" in [r["id"] for r in c["new"]] and c["stop"]
 
 
-@pytest.mark.parametrize("change", [
-    lambda d: step(d, "5").update(secured_by="glue"),                                   # said to be fixed
-    lambda d: d["steps"].insert(2, d["steps"].pop()),                                   # the same steps in another order
-], ids=["secured", "order"])
-def test_saying_that_the_frame_is_fixed_solves_nothing(tmp_path, change):
+@pytest.mark.parametrize("change, now", [
+    (lambda d: step(d, "5").update(secured_by="glue"), "unchecked"),                                            # said to be held: no proof for another part
+    (lambda d: d["steps"].insert(2, {"id": "6", "action": "state", "installed": ["frame"]}), "requirement_changed"),       # stated to be in place
+    (lambda d: d["steps"].insert(2, d["steps"].pop()), "requirement_changed"),                                  # the same steps in another order
+], ids=["secured", "stated", "order"])
+def test_saying_that_the_frame_is_fixed_solves_nothing(tmp_path, change, now):
     root = build(tmp_path, {**PARTS, "frame": FRAME}, HOLES, before=[place("5", "frame"), place("8", "low"), HOLD], insert={"aligned_by": "8b"},
                  after=[{"id": "20", "action": "state", "installed": ["frame"]}])
     before, c = solved(root, change)
     assert next(i for i in before["items"] if i["id"] == "8b.locating")["status"] == FAIL
-    assert not c["resolved"] and "8b.locating" in [r["id"] for r in c["requirement_changed"]] and c["stop"]
+    assert not c["resolved"] and "8b.locating" in [r["id"] for r in c[now]] and c["stop"]
 
 
 def test_putting_the_blocker_in_later_solves_nothing(tmp_path):
