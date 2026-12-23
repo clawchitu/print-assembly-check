@@ -229,12 +229,21 @@ class Session:
         a part stands still itself, but is no proof that another one does."""
         return set(self._how(step_id, _nothing)) - set(self._how(step_id))
 
-    def over_on_word(self, hold: Step, ins: Step) -> list[Step]:
-        """The joins, between a hold and the pin that relies on it, that are fixed only by what is said, and not stated to be in place after that."""
+    def over_on_word(self, hold: Step, ins: Step, play: dict) -> list[Step]:
+        """The joins, between a hold and the pin that relies on it, that are fixed only by what is said. Not those after which it is stated to be in
+        place, or all that stops it is."""
         ids = [s.id for s in self.pkg.steps]
         after = self.pkg.steps[ids.index(hold.id):ids.index(ins.id)]
         return [s for i, s in enumerate(after) if s.action == "join" and hold.part in self.pkg.carried(s) and s.raw.get("secured_by")
-                and not any(q.action == "state" and hold.part in q.brings for q in after[i:])]
+                and not (there := {n for q in after[i:] if q.action == "state" for n in q.brings}) & {hold.part}
+                and not (play["stopped_by"] and set(play["stopped_by"]) <= there)]
+
+    def sure_play(self, hold: Step, ins: Step, rough_stops: bool = True) -> dict | None:
+        """`play`, when it is known and hangs on nothing that is only said to hold; None otherwise."""
+        said, play = (self.play(hold, ins, rough_stops=rough_stops, said_stops=s) for s in (True, False))       # what it overlaps shows in the first only
+        if not said or not play or "error" in said or "error" in play or play["unbounded"] or self.over_on_word(hold, ins, play):
+            return None
+        return play
 
     def said(self, step_id: str) -> dict[str, list[tuple[dict | str, bool]]]:
         """{part in place when `step_id` starts: everything the description says holds it, and whether that holds all it came over with}.
@@ -357,8 +366,11 @@ def _locating_item(sess: Session, step: Step, ins: Step, iid: str, title: str, d
             return unchecked(iid, step.id, title, f"{h.label}（{h.id}）本身就不对（{'；'.join(m.problems)}），对不对得正没有意义", deps)
     worst = margins(play)
     lean = sess.on_word(step.id)
+    with_them = sess.play(step, ins, said_stops=True) if lean else play
+    if "error" in with_them:            # drawn into one of them
+        return unchecked(iid, step.id, title, with_them["error"], deps)
     if lean and (play["unbounded"] or worst["margin_mm"] < 0):
-        play = sess.play(step, ins, said_stops=True)            # what is not enough even so is not enough
+        play = with_them                # what is not enough even so is not enough
         worst = margins(play)
     else:
         lean = set()
@@ -414,15 +426,16 @@ def _on_whose_word(sess: Session, step: Step, ins: Step, play: dict, lean: set[s
     """Why it is not known to stay over its holes, when that hangs on a `secured_by`; empty when it does not."""
     label = sess.pkg.parts[step.part].label
     by = sorted(set(play["stopped_by"]) & lean) or sorted(lean)
-    over = sess.over_on_word(step, ins)
+    over = sess.over_on_word(step, ins, play)
     if not by and not over:
         return ""
     said = sess.said(step.id)
     details["relies_on_said"] = {n: [fixing.kind(raw) for raw, _ in said.get(n, [])] for n in by} | ({step.part: [fixing.kind(s.raw["secured_by"]) for s in over]} if over else {})
     words = ["要靠 " + "、".join(sess.pkg.parts[n].label + (f"（说明里写靠「{_named(said[n])}」固定）" if n in said else "（它连着的件，说明里写了靠什么固定）") for n in by) + f" 挡住，{label} 才对得准"] if by else []
     words += [f"第 {s.id} 步把整摊并过去，是说明里写的靠「{fixing.name(s.raw['secured_by'])}」固定" for s in over]
-    after = "、".join([sess.pkg.parts[n].label for n in by] + ([f"并过去的 {label}"] if over else []))
-    return "未查：" + "；".join(words) + f"，牢不牢没查。确认装牢了，在后面加一步 state，写明 {after} 已经装好；没把握的，扶着它装，或者换别的件定位"
+    there = [f"在第 {step.id} 步之前加一步 state，写明 {_names(sess.pkg, by)} 已经装好"] if by else []
+    there += [f"在第 {over[-1].id} 步之后、第 {ins.id} 步之前加一步 state，写明挡住它的 {_names(sess.pkg, sorted(play['stopped_by']))} 已经装好"] if over else []
+    return "未查：" + "；".join(words) + f"，牢不牢没查。确认装牢了，{'；'.join(there)}。没把握的，扶着它装，或者换别的件定位"
 
 
 def _nothing(raw) -> bool:

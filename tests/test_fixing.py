@@ -150,3 +150,56 @@ def test_the_report_says_what_the_parts_are_held_by(tmp_path):
     assert glue[0]["kinds"] == {"glue": 1} and glue[0]["unsaid"] == 1 and "1 处写了靠胶，引擎不查牢不牢" in glue[1]
     assert words[0]["sentences"] == 1 and "旧写法" in words[1]
     assert none[0] is None and "靠什么固定" not in none[1]
+
+
+def leaning(tmp_path, parts, holes, before, installed):
+    """The held link and the way in, of a package where something else is only said to be glued."""
+    root = build(tmp_path, parts, holes, before=before, installed=installed, insert={"aligned_by": "3"})
+    f = root / "assembly.json"
+    f.write_text(json.dumps(json.loads(f.read_text(encoding="utf-8")) | {"schema": "pac.assembly/2"}), encoding="utf-8")
+    return check(root, "3")["locating"], check(root)["entry"]
+
+
+def ring(gap, z0, z1, r=2):
+    return box(-9, 9, -9, 9, z0, z1) - box(-r - gap, r + gap, -r - gap, r + gap, z0 - 1, z1 + 1)
+
+
+HOLD = [{"id": "2", "action": "place", "part": "link"}, {"id": "3", "action": "hold", "part": "link", "for_holes": ["m"]}]
+GLUED = [{"id": "g", "action": "place", "part": "g", "secured_by": said("glue")}, *HOLD]
+MID = {"top": plate(7, 10), "low": plate(0, 3, 2.6), "link": box(-2, 2, -2, 2, 4, 6) - cyl(1.3, 3, 7)}
+MID_HOLES = [hole("a", "top", 10, 7), hole("m", "link", 6, 4, 2.6, "loose"), hole("b", "low", 3, 0, 2.6, "loose")]
+
+
+def glued_over(*stated):
+    return [{"id": "s", "action": "state", "in": "k", "installed": ["frame"]}, *({**s, "in": "k"} for s in HOLD), {"id": "j", "action": "join", "sub": "k", "secured_by": said("glue")},
+            *([{"id": "t", "action": "state", "installed": list(stated)}] if stated else [])]
+
+
+def test_the_first_layer_that_was_glued_over_guides_nothing(tmp_path):
+    parts = {"low": plate(0, 3, 2.6), "link": box(-4, 4, -4, 4, 7, 10) - cyl(1.1, 6, 11), "frame": ring(.03, 7, 10, 4)}
+    holes = [hole("m", "link", 10, 7), MID_HOLES[2]]
+    for stated, want in (((), UNCHECKED), (("frame",), PASS)):
+        loc, entry = leaning(tmp_path / str(len(stated)), parts, holes, glued_over(*stated), ["low"])
+        assert loc.status == entry.status == want, (loc.summary, entry.summary)
+
+
+def test_what_stops_it_is_what_has_to_be_in_place(tmp_path):
+    """Not the part that is held: it can still wander, and the way in has to count that."""
+    parts = MID | {"frame": ring(.15, 4, 6)}
+    loc, _ = leaning(tmp_path / "not", parts, MID_HOLES, glued_over(), ["top", "low"])
+    assert loc.status == UNCHECKED and "在第 j 步之后、第 9 步之前加一步 state，写明挡住它的 frame 已经装好" in loc.summary, loc.summary
+    loc, entry = leaning(tmp_path / "there", parts, MID_HOLES, glued_over("frame"), ["top", "low"])
+    assert loc.status == PASS and entry.status == UNCHECKED, (loc.summary, entry.summary)
+
+
+@pytest.mark.parametrize("wall", [True, False])
+def test_drawn_into_what_is_said_to_be_glued(tmp_path, wall):
+    parts = MID | {"g": box(1.5, 3, -1, 1, 4, 6)} | ({"w": ring(.03, 4, 6) - box(1, 3.2, -1.2, 1.2, 3, 7)} if wall else {})
+    loc, _ = leaning(tmp_path, parts, MID_HOLES, GLUED, ["top", "low", *(["w"] if wall else [])])
+    assert loc.status == UNCHECKED and "重叠" in loc.summary, loc.summary
+
+
+def test_the_way_in_says_the_same_as_the_hold(tmp_path):
+    """Glue keeps it closer, but the wall that stands is what counts, for both."""
+    loc, entry = leaning(tmp_path, MID | {"g": ring(.02, 4, 5), "w": ring(.08, 5, 6)}, MID_HOLES, GLUED, ["top", "low", "w"])
+    assert loc.status == PASS and entry.details["layers"][1]["expected_offset_mm"] == loc.details["play"]["max_free_mm"] > .08
