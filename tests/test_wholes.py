@@ -1,6 +1,7 @@
 """A whole package checked from the page of `pac serve` (docs/serve-check.md): the same as `pac check` says, and nothing when it did not finish."""
 import errno
 import json
+import shutil
 import threading
 import time
 from pathlib import Path
@@ -8,7 +9,7 @@ from pathlib import Path
 import pytest
 from test_serve import ask, put, wait
 
-from pac import wholes
+from pac import engine, wholes
 from pac.engine import check_assembly
 from pac.geom import digest
 from pac.serve import Server, Work
@@ -86,6 +87,34 @@ def test_it_finds_what_the_command_line_finds(there, tmp_path):
     assert str(there.work.folder) not in json.dumps(got)
     assert not list(there.work.folder.glob(".whole-*"))
     assert post(there, f"/api/assemblies/{about['key']}/check", {})[1]["status"] == "done"       # what is known is not done again
+
+
+def test_only_what_is_said_beside_the_models_is_worked_out_again(there, tmp_path, monkeypatch):
+    """It is quick, and word for word what it would be from the start."""
+    first = add(there, said())[1]
+    wait(there, post(there, f"/api/assemblies/{first['key']}/check", {})[1])
+    told = said()
+    told["not_drawn"] = {"by": "person", "parts": {n: p["sha256"] for n, p in told["parts"].items()}, "items": [{"kind": "wire", "label": "肩线", "at": [next(iter(told["parts"]))]}]}
+    second = add(there, told)[1]
+    assert second["key"] != first["key"]
+    job = wait(there, post(there, f"/api/assemblies/{second['key']}/check", {})[1])
+    assert job["status"] == "done" and "at" not in job
+    result = ask(there, "GET", f"/api/assemblies/{second['key']}")[1]["result"]
+    got = ask(there, "GET", f"/api/reports/{result['report_id']}")[1]["report"]
+    root = tmp_path / "p"
+    shutil.copytree(STEP14, root)
+    (root / "assembly.json").write_text(json.dumps(told, ensure_ascii=False), encoding="utf-8")
+    fresh = check_assembly(root, images=False, store=False)
+    assert got["report_id"] == fresh["report_id"] and any(i["check"] == "not_drawn" for i in got["items"])
+    monkeypatch.setattr(engine, "check_parts", lambda *a, **k: pytest.fail("looked at the models again"))
+    kept = there.work.wholes.found / f"{there.work.wholes._models(second['key'])}.json"
+    assert check_assembly(root, images=False, store=False, known=kept)["report_id"] == fresh["report_id"]
+
+
+def test_what_was_kept_and_is_broken_is_found_again(tmp_path):
+    for text in ("{", "[1]", '[{"id": "x"}]', "null"):
+        (tmp_path / "k.json").write_text(text)
+        assert engine._recall(tmp_path / "k.json") is None
 
 
 def test_another_engine_has_to_find_it_again(there, monkeypatch):

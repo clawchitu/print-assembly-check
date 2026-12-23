@@ -4,12 +4,14 @@ from __future__ import annotations
 import hashlib
 import json
 import tempfile
+from dataclasses import asdict
 from pathlib import Path
 
 from .checks import check_insert
 from . import gears, not_drawn, stackups, together
 from .held import check_held
 from .core import Item, unchecked
+from .evidence import Evidence
 from .names import spoken
 from .odds import set_aside
 from .locating import Session, check_hold
@@ -42,6 +44,18 @@ def select_steps(pkg: Package, step: str | None):
 
 def run_checks(pkg: Package, step: str | None = None, unsaid: frozenset[str] = frozenset(), tell=lambda action: None) -> list[Item]:
     """`tell` hears which action is next."""
+    return check_parts(pkg, step, unsaid, tell) + said_beside(pkg, step)
+
+
+def said_beside(pkg: Package, step: str | None) -> list[Item]:
+    """What only depends on the description: quick, and so never kept."""
+    last = next((s for s in reversed(pkg.steps) if s.action != "state"), None)
+    rest = not_drawn.check(pkg, last) if last and last in select_steps(pkg, step) else None
+    return [rest] if rest else []
+
+
+def check_parts(pkg: Package, step: str | None = None, unsaid: frozenset[str] = frozenset(), tell=lambda action: None) -> list[Item]:
+    """All that is found on the models: nothing here depends on what is said of things that are in none of them, nor on whether anybody has agreed."""
     sess = Session(pkg)
     items: list[Item] = []
     steps = select_steps(pkg, step)
@@ -69,9 +83,7 @@ def run_checks(pkg: Package, step: str | None = None, unsaid: frozenset[str] = f
         out.append(i)
         if i.step in held and (n + 1 == len(items) or items[n + 1].step != i.step):
             out.append(held.pop(i.step))
-    last = next((s for s in reversed(pkg.steps) if s.action != "state"), None)
-    rest = not_drawn.check(pkg, last) if last and last in steps else None
-    return out + list(held.values()) + ([rest] if rest else [])
+    return out + list(held.values())
 
 
 def _folder(path: str | Path) -> Path:
@@ -103,6 +115,14 @@ def _prepare(out: Path) -> None:
         raise OutputError(f"报告写不到输出文件夹 {out}：{exc.strerror or exc}") from exc
 
 
+def _recall(known: Path) -> list[Item] | None:
+    """What was found on the models before; None when it is not there or not as it was written."""
+    try:
+        return [Item(**{**i, "evidence": Evidence(**i["evidence"])}) for i in json.loads(known.read_text(encoding="utf-8"))]
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
+        return None
+
+
 def _is_report(path: Path) -> bool:
     try:
         return json.loads(path.read_text(encoding="utf-8")).get("schema", "").startswith("pac.report/")
@@ -111,11 +131,12 @@ def _is_report(path: Path) -> bool:
 
 
 def check_assembly(package_dir: str | Path, step: str | None = None, out_dir: str | Path | None = None,
-                   images: bool = True, *, store: bool = True, via: str = "python", client: str | None = None, by: str | None = None, tell=lambda pkg, action: None) -> dict:
+                   images: bool = True, *, store: bool = True, via: str = "python", client: str | None = None, by: str | None = None, tell=lambda pkg, action: None, known: Path | None = None) -> dict:
     """Check an assembly package. Writes report.json, summary.md and section images to out_dir
     (default: <package>/report) and returns the report with `summary_zh` and file paths added.
     `store`: also keep it under its id on this computer ($PAC_HOME, default ~/.pac).
-    `via`, `client` and `by` only say who asked, `tell` hears how far it is; the result does not depend on them."""
+    `via`, `client` and `by` only say who asked, `tell` hears how far it is; the result does not depend on them.
+    `known`: a file for what was found on the models, so that it need not be done again when only what is said beside it has changed."""
     package_dir = _folder(package_dir)
     out = _folder(out_dir) if out_dir else package_dir / "report"
     if out_dir:
@@ -127,7 +148,12 @@ def check_assembly(package_dir: str | Path, step: str | None = None, out_dir: st
     if there and not out_dir:   # no report folder next to a package that is not there
         _prepare(out)
     pkg = load(package_dir)
-    items = run_checks(pkg, step, tell=lambda s: tell(pkg, s))
+    found = _recall(known) if known else None
+    if found is None:
+        found = check_parts(pkg, step, tell=lambda s: tell(pkg, s))
+        if known:
+            write(known, json.dumps([asdict(i) for i in found], ensure_ascii=False).encode("utf-8"))
+    items = found + said_beside(pkg, step)
     report = build_report(pkg, items, step, run_info(via, client, by))
     drawn = []
     if images:
