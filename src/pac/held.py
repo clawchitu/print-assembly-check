@@ -205,10 +205,11 @@ class Holding:
             for n in bites:
                 there = rows(n, *GRIPS)
                 one = [dumbbell.bitten(self.body(n), z0, z1, d / 2, plane) for z0, z1, d in there]
+                around = pkg.spec_dim(pkg.standard, pkg.parts[n].spec, "outer_diameter", "")          # of a nut, a collar: it may be less wide than it is drawn
                 if one and all(o is not None and o.box == one[0].box for o in one):
-                    tied[n] = one[0], max(d for _, _, d in there) / 2
+                    tied[n] = one[0], max(d for _, _, d in there) / 2, math.inf if around is None else min(around.lo, around.value) / 2 if around.trusted else 0.0
             got = dumbbell.prove(self.body(k.b), rows(k.b), (k.a, pkg.parts[k.a].shape), tied, {n for n in (k.a, *bites) if pkg.parts[n].kind == "printed"},
-                                 min(head.lo, head.value) / 2 if head else None, plane)
+                                 min(head.lo, head.value) / 2 if head else math.inf, plane)
         except Exception:  # noqa: BLE001 - a kernel error shows nothing; the link stays as it is
             return
         if got is None:
@@ -593,6 +594,8 @@ def _item(hold: Holding, step: Step, name: str, deps: list[str], said: dict[tupl
     if root is not None:
         first = said.setdefault((root.step, root.a, root.b), iid)
         return left((f"{root.why}：装好以后拽一拽、歪一歪 {me}" if root.why.endswith(LOOK) else f"{root.why}。查清了就能判；先在装的时候拽一拽 {me}") if first == iid else f"和 {next((hold.label(n) for n, i in hold.item_of.items() if i == first), first)} 是同一处没查清", first)
+    if pull and pull.way:
+        return left(f"{me}{' 和拧在一起的件' if len(pull.group) > 1 else ''} 没连到底座，往 {toward(pull.way)} 直着拿得出来；但螺丝会不会把它夹在别的件上没查。装好以后往那边拽一拽")
     if not hold.base:
         details["fields"] = ["steps[state].installed"]
         return left("没写整套装在什么上面")

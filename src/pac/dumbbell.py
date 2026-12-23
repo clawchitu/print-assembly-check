@@ -91,30 +91,33 @@ def _full(plane: bd.Plane, shape: bd.Shape, bodies: list[geom.Body]) -> bool:
     return geom.left_over(plane.from_local_coords(shape), bodies) <= geom.VOLUME_EPS
 
 
-def prove(part: geom.Body, holes: list[tuple[float, float, float]], pin: tuple[str, bd.Shape], bites: dict[str, tuple[geom.Body, float]], printed: set[str],
-          head: float | None, plane: bd.Plane) -> Proof | None:
+def prove(part: geom.Body, holes: list[tuple[float, float, float]], pin: tuple[str, bd.Shape], bites: dict[str, tuple[geom.Body, float, float]], printed: set[str],
+          head: float, plane: bd.Plane) -> Proof | None:
     """`holes`: (z0, z1, the widest it may be) of the holes of the part round this pin, along the axis of `plane`. `bites`: what the pin bites, each as its
-    `bitten` solid and the radius of that hole. `head`: the radius that the head of the pin has at least; None when nothing is said of it."""
+    `bitten` solid, the radius of that hole, and the radius that it has at least outside. `head`: the radius that the head of the pin has at least.
+    Both are inf when nothing is said of them. The part and the pin have to be one solid each."""
+    shaft = geom.body(pin[1])
+    if len(shaft.solids) != 1 or len(part.solids) != 1:         # one of them may come off while another one stays
+        return None
     box = geom.to_local(plane, pin[1]).bounding_box()
     lo, hi = box.min.Z, box.max.Z
-    for shaft in _solids(geom.body(pin[1])):
-        for z0, z1, wide in holes:
-            if z1 - z0 < THICK:
+    for z0, z1, wide in holes:
+        if z1 - z0 < THICK:
+            continue
+        for r in (wide / 2 + CLEAR + w for w in WIDER):
+            at = next((z for z in _spread(z0, z1 - THICK) if ring(part, r, z, plane)), None)
+            if at is None:
                 continue
-            for r in (wide / 2 + CLEAR + w for w in WIDER):
-                at = next((z for z in _spread(z0, z1 - THICK) if any(ring(s, r, z, plane) for s in _solids(part))), None)
-                if at is None:
-                    continue
-                need = r + SURFACE_TOL + LIP
-                ends = [End(name, shaft, solid, core, need + (SURFACE_TOL if name in printed else 0.0)) for name, solid, core in
-                        (*([(pin[0], shaft, 0.0)] if head is None or head >= need else []), *((n, *b) for n, b in bites.items()))]
-                below = _disc(ends, _steps(at - THICK, lo, -1), plane)
-                above = _disc(ends, _steps(at + THICK, hi - THICK, 1), plane) if below else None
-                if below and above and bar(shaft, below[0], above[0] + THICK, plane):
-                    def spot(z: float) -> tuple[float, float, float]:
-                        return tuple(plane.from_local_coords(bd.Vector(0, 0, z)))
-                    return Proof(spot(at + THICK / 2), r, (Disc(spot(below[0] + THICK), *below[1:]), Disc(spot(above[0]), *above[1:])))
-                break               # a wider ring only needs wider discs
+            need = r + SURFACE_TOL + LIP
+            ends = [End(name, shaft, solid, core, need + (SURFACE_TOL if name in printed else 0.0)) for name, solid, core, least in
+                    ((pin[0], shaft, 0.0, head), *((n, *b) for n, b in bites.items())) if least >= need]
+            below = _disc(ends, _steps(at - THICK, lo, -1), plane)
+            above = _disc(ends, _steps(at + THICK, hi - THICK, 1), plane) if below else None
+            if below and above and bar(shaft, below[0], above[0] + THICK, plane):
+                def spot(z: float) -> tuple[float, float, float]:
+                    return tuple(plane.from_local_coords(bd.Vector(0, 0, z)))
+                return Proof(spot(at + THICK / 2), r, (Disc(spot(below[0] + THICK), *below[1:]), Disc(spot(above[0]), *above[1:])))
+            break               # a wider ring only needs wider discs
     return None
 
 

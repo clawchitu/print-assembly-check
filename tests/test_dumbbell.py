@@ -210,6 +210,57 @@ def test_a_clamp_that_is_drawn_open_is_not_said_to_come_off(tmp_path):
     assert FAIL not in {r["low"].status, r["top"].status}, r["top"].summary
 
 
+def two(a, b):
+    return bd.Compound([a.solids()[0], b.solids()[0]])
+
+
+def lifts(shape, *others):
+    return all(shared(bd.Pos(0, 0, k / 2) * shape, x) == 0 for k in range(40) for x in others)
+
+
+# 1. several solids in one file: only the one with the ring, or the one with the bar, is kept
+@pytest.mark.parametrize("gap", [0.0, 0.2])
+def test_a_plate_round_a_bushing_of_the_same_file(tmp_path, gap):
+    """The screw keeps the bushing; the plate round it lifts off over the head."""
+    bushing, plate, screw = cyl(3, 10, 13) - cyl(1.7, 9, 14), box(-12, 12, -12, 12, 10, 13) - cyl(3 + gap, 9, 14), bolt(0, 0, 13)
+    assert lifts(plate, bushing, BASE, screw)
+    it = bolted(tmp_path / "p", {"base": BASE, "cover": two(bushing, plate)}, {"s": (screw, [0, 0], ["c", "b"])}, [at("c", "cover", [0, 0], 13, 10, 3.4, "loose"), IN_BASE])["cover"]
+    assert it.status != PASS, it.summary
+
+
+def test_a_shaft_in_a_sleeve_of_the_same_file(tmp_path):
+    """The base bites the sleeve; the shaft with the head slides out of it."""
+    shaft, sleeve = cyl(1.5, 0, 13.5) + cyl(3.5, 13.5, 16), cyl(2, 9, 10) - cyl(1.5, 0, 20)
+    base, link = box(-15, 15, -15, 15, 0, 10) - cyl(1.5, -1, 11) - cyl(1.95, 9, 11), box(-6, 6, -6, 6, 10.2, 13.2) - cyl(2.1, 9, 14)
+    assert lifts(shaft, sleeve, base) and lifts(link, base, sleeve)
+    it = bolted(tmp_path / "p", {"base": base, "link": link}, {"pin": (two(shaft, sleeve), [0, 0], ["l", "t", "b"])},
+                [at("l", "link", [0, 0], 13.2, 10.2, 4.2, "slip"), at("t", "base", [0, 0], 10, 9, 3.9, "tight"), at("b", "base", [0, 0], 9, 0, 3.0, "tight")],
+                change=lambda d: d["parts"]["pin"].update(kind="bought"))["link"]
+    assert it.status != PASS, it.summary
+
+
+# 2. a way out was found, and the words say that every way is blocked
+def test_the_words_do_not_deny_the_way_out_that_was_found(tmp_path):
+    """A cover, a screw and a nut screwed to each other, above the base and tied to nothing."""
+    r = bolted(tmp_path / "p", {"base": box(-15, 15, -15, 15, 0, 10), "nut": cyl(4, 10.5, 14) - cyl(1.25, 9, 15), "cover": box(-8, 8, -8, 8, 14, 17) - cyl(1.7, 13, 18)},
+               {"s": (bolt(0, 0, 17, deep=6), [0, 0], ["c", "n"])}, [at("c", "cover", [0, 0], 17, 14, 3.4, "loose"), at("n", "nut", [0, 0], 14, 10.5, 2.5, "self_tap")])
+    for it in r.values():
+        assert it.status == UNCHECKED and "直着拿得出来" in it.summary and "夹在别的件上没查" in it.summary, it.summary
+
+
+@pytest.mark.parametrize("low, kept", [(8.0, True), (7.0, True), (4.0, False)])
+def test_a_collar_that_may_be_smaller_than_it_is_drawn(tmp_path, low, kept):
+    base, pin = box(-15, 15, -15, 15, 0, 10) - cyl(1.45, -1, 11), cyl(1.5, 0, 17)
+    parts = {"base": base, "cover": box(-8, 8, -8, 8, 10, 13) - cyl(2.5, 9, 14), "collar": cyl(4, 13.2, 16.5) - cyl(1.45, 12, 17)}
+
+    def change(d):
+        d["parts"]["collar"]["spec"] = "collar"
+        d["standard_parts"]["collar"] = {"outer_diameter": {"value": 8.0, "source": "estimated", "range": [low, 8.0]}}
+    it = bolted(tmp_path / "p", parts, {"s": (pin, [0, 0], ["k", "c", "b"])}, [at("k", "collar", [0, 0], 16.5, 13.2, 2.9, "tight"), at("c", "cover", [0, 0], 13, 10, 5.0, "loose"),
+                                                                                  at("b", "base", [0, 0], 10, 0, 2.9, "tight")], change=change)["cover"]
+    assert (it.status == PASS) is kept, it.summary
+
+
 # --- the three looks alone -------------------------------------------------------------------------
 def test_a_ring_is_whole_and_in_one_solid():
     whole = cyl(5, 0, 2) - cyl(2, -1, 3)
@@ -308,7 +359,7 @@ class Bobbin:
 
 def shown(bobbin):
     ring = geom.body(bobbin.solids()[1])
-    return dumbbell.prove(ring, [(-bobbin.HALF, bobbin.HALF, 2 * bobbin.r)], ("pin", bobbin.solids()[0]), {}, set(), None, UP) is not None
+    return dumbbell.prove(ring, [(-bobbin.HALF, bobbin.HALF, 2 * bobbin.r)], ("pin", bobbin.solids()[0]), {}, set(), math.inf, UP) is not None
 
 
 def test_nothing_that_is_shown_to_stay_on_comes_off():
