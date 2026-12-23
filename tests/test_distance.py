@@ -29,3 +29,11 @@ def test_nearest_says_what_the_solids_say(case, swap):
     d, p, q = geom.nearest(a, b)
     assert d == pytest.approx(want, abs=1e-6) and d == a.distance_to(b)
     assert (q - p).length == pytest.approx(d, abs=1e-6)
+
+
+def test_a_line_that_belongs_to_no_solid_is_still_measured_to(tmp_path):
+    drawn = bd.Compound([bd.Solid.make_box(10, 10, 10), bd.Pos(20, 0, 0) * bd.Edge.make_line((0, 0, 0), (0, 0, 3))])
+    bd.export_step(drawn, str(tmp_path / "part.step"))
+    part, other = geom.load_step(tmp_path / "part.step"), bd.Pos(24, 0, 0) * bd.Solid.make_box(5, 5, 5)
+    assert geom.nearest(part, other)[0] == part.distance_to(other) == pytest.approx(4.0)
+    assert geom.closer_than(part, other, 5.0)

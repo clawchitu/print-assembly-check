@@ -25,7 +25,7 @@ from OCP.BRepTools import BRepTools
 from OCP.GeomAbs import GeomAbs_Cone, GeomAbs_Cylinder, GeomAbs_Plane, GeomAbs_Sphere, GeomAbs_Torus
 from OCP.gp import gp_Cylinder, gp_Trsf, gp_Vec
 from OCP.ShapeAnalysis import ShapeAnalysis_CanonicalRecognition
-from OCP.TopAbs import TopAbs_REVERSED, TopAbs_SHELL
+from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_REVERSED, TopAbs_SHELL, TopAbs_SOLID, TopAbs_VERTEX
 from OCP.TopExp import TopExp_Explorer
 from OCP.TopLoc import TopLoc_Location
 from OCP.TopoDS import TopoDS_Compound, TopoDS_Shape
@@ -261,7 +261,7 @@ def nearest(a: bd.Shape, b: bd.Shape) -> tuple[float, bd.Vector, bd.Vector]:
 
     For solids the kernel also asks of every corner whether it is inside the other one, which takes most of the time. When no
     solid can lie wholly inside another, their skins say the same; where these meet, the solids are asked after all."""
-    if not isinstance(a, bd.Face) and not isinstance(b, bd.Face) and a.solids() and b.solids() and not _may_be_inside(body(a), body(b)):
+    if _all_skin(a) and _all_skin(b) and not _may_be_inside(body(a), body(b)):
         got = _skin(a).distance_to_with_closest_points(_skin(b))
         if got[0] > SKINS_MEET:
             return got
@@ -275,6 +275,12 @@ def distance(a: bd.Shape, b: bd.Shape) -> float:
 def _may_be_inside(a: Body, b: Body) -> bool:
     return any(all(q[0][i] - SKINS_BOX <= p[0][i] and p[1][i] <= q[1][i] + SKINS_BOX for i in range(3))
                for one, other in ((a, b), (b, a)) for _, p in one.solids for _, q in other.solids)
+
+
+def _all_skin(shape: bd.Shape) -> bool:
+    """Solids and nothing else: a centre line that somebody left in the file belongs to no skin, and is measured to all the same."""
+    return TopExp_Explorer(shape.wrapped, TopAbs_SOLID).More() and not any(
+        TopExp_Explorer(shape.wrapped, *k).More() for k in ((TopAbs_SHELL, TopAbs_SOLID), (TopAbs_FACE, TopAbs_SHELL), (TopAbs_EDGE, TopAbs_SHELL), (TopAbs_VERTEX, TopAbs_SHELL)))
 
 
 def _skin(shape: bd.Shape) -> bd.Compound:
