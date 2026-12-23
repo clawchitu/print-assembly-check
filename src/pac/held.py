@@ -1,13 +1,15 @@
 """Whether every part stays in once all is assembled: one item for every part that is put in, for every joined sub-assembly,
 and for a pin that no hole grips. Where exactly it sits, and whether it can turn, is not asked.
 
-"Pass" comes from two proofs only, worked out from what the main assembly stands on outwards, so that two loose parts
+"Pass" comes from three proofs only, worked out from what the main assembly stands on outwards, so that two loose parts
 never keep each other:
 - a screw that bites it, or a pin that is tight in it whatever its real size, and that is held in turn;
+- a ring of it goes round a bar with a wider disc at both ends, all of that in the pin and in what it bites (`dumbbell`): it does
+  not come off, but how far it can move is not known, so it is no wall for others;
 - the part is shut in: the biggest ball found in it cannot get out between the walls, on any way at all. A wall is only what is
   one with the base. A part that hangs on screws may turn a little, and how far that goes is not worked out: it is no wall.
-That a part on a screw or pin is stopped at both ends is no proof here: a pin may end inside the part, and what grips it may
-stand inside the part too, so that the part goes round the end. Such a part is left for a person to look at.
+That a part on a screw or pin is stopped at both ends is no proof: a pin may end inside the part, and what grips it may
+stand inside the part too, so that the part goes round the end. Where no bar with two discs is found, a person has to look.
 "Fail" comes from a way out that was shown to be clear. That none was found is no proof: a ball rolls out of a bent slot
 in which every straight way is blocked. Forces (glue, a snap, a magnet, friction, weight) are not checked.
 """
@@ -21,7 +23,7 @@ from itertools import product
 
 import build123d as bd
 
-from . import cavity, fixing, geom, motion
+from . import cavity, dumbbell, fixing, geom, motion
 from .core import FAIL, PASS, UNCHECKED, Item, _bad_parts, advice, failed, guarded, unchecked
 from .evidence import Evidence, anchor, computed_limit, engine_limit, measured
 from .package import Package, Step
@@ -45,12 +47,13 @@ class Link:
     a: str                          # the screw or pin
     b: str
     step: str                       # the action that makes it
-    kind: str                       # state: they were one from the start; grip: the hole holds it; ring: hangs on it, never shown; said: only words, or friction
+    kind: str                       # state: they were one from the start; grip: the hole holds it; ring: hangs on it, shown by `dumbbell`; said: only words, or friction
     how: str                        # for a person: what holds here, or would
     why: str = ""                   # why it was not shown; "" = it was
     unsure: bool = False            # not shown, but it may well hold: that it can be pulled out then says nothing
     seen: list[dict] = field(default_factory=list)          # what was measured
     limits: list[dict] = field(default_factory=list)
+    proof: dict | None = None       # of a ring: where it is, and the two discs that it does not get over
 
 
 @dataclass
@@ -99,6 +102,8 @@ class Holding:
         for s in pkg.steps:
             if s.action == "insert":
                 self._insert(s)
+        for k in [k for k in self.links if k.kind == "ring" and self.pieces(k.a) == self.pieces(k.b) == 1]:
+            self._ringed(k)
         for k in self.links:
             if not k.why and (loose := next((n for n in (k.b, k.a) if self.pieces(n) > 1), None)):
                 k.why, k.unsure = self._in_pieces(loose), True
@@ -178,6 +183,40 @@ class Holding:
             self.links.append(Link(pin, n, step.id, "ring", f"{self.label(n)} 套在 {self.label(pin)} 上", f"{self.label(n)} 套在 {self.label(pin)} 上，{LOOK}", unsure))
         for n in sorted(pressed - {h.part for h in holes} - set(step.raw.get("with") or [])):       # a long slot, a clamp
             self.links.append(Link(pin, n, step.id, "said", "", f"{self.label(n)} 只被 {self.label(pin)} 压着，说明里没写它穿过去；螺丝压着才不滑，这个力没查", True))
+
+    def _ringed(self, k: Link) -> None:
+        """Whether the part cannot get off the pin at all (`dumbbell`). What the pin bites into is one with it only where that was
+        shown; who holds whom to the base is not asked here, so nothing is shown in a circle."""
+        pkg, step = self.pkg, next(s for s in self.pkg.steps if s.id == k.step)
+        holes = [h for h in (pkg.holes[h] for h in step.raw["through"]) if h.part == k.b]
+        head = pkg.spec_dim(pkg.standard, pkg.parts[k.a].spec, "head_diameter", "")
+        if not holes or self._not_shown(step, "fits") or self._not_shown(step, "pin") or not all(d.trusted for d in (*(h.diameter for h in holes), *([head] if head else []))):
+            return
+        one, line = {k.a}, [k.a]
+        while line:
+            n = line.pop()
+            new = {m for g in self.links if g.kind == "grip" and not g.why and n in (g.a, g.b) for m in (g.a, g.b)} - one - {k.b}
+            one |= new
+            line += new
+        if self._vague(k.b, *sorted(one)):
+            return
+        plane = geom.axis_plane(step.raw["axis"]["point"], step.raw["axis"]["dir"])
+        rows = [(*sorted(plane.to_local_coords(bd.Vector(*p)).Z for p in (h.start, h.end)), h.diameter.hi) for h in holes]
+        try:
+            got = dumbbell.prove(self.body(k.b), rows, {n: self.body(n) for n in sorted(one)}, {n for n in one if pkg.parts[n].kind == "printed"}, k.a, (head.hi - head.lo) / 2 if head else 0.0, plane)
+        except Exception:  # noqa: BLE001 - a kernel error shows nothing; the link stays as it is
+            return
+        if got is None:
+            return
+        rough = [h.label for h in holes if h.diameter.source == "estimated"] + ([f"{self.label(k.a)} 的头"] if head and head.source == "estimated" else [])
+        ends = [f"{'、'.join(self.label(n) for n in d.parts)} 里 Ø{2 * d.radius:.2f}" for d in got.discs]
+        k.why, k.unsure = "", False
+        k.how = f"{self.label(k.b)} 掉不出来：套在 {self.label(k.a)} 上的一整圈（Ø{2 * got.radius:.2f}）过不去两头的实心圆盘（{'；'.join(ends)}）" + (f"；{'、'.join(rough)} 的尺寸是估的，按最不利的算" if rough else "")
+        k.seen = [measured(f"ring.{k.b}", f"{self.label(k.b)} 上那一整圈的内径", 2 * got.radius)] + [
+            measured(f"disc.{i}.{k.b}", f"第 {i} 头的实心圆盘直径，至少", 2 * d.radius, at_least=True) for i, d in enumerate(got.discs, 1)]
+        k.limits = [computed_limit(f"wider.{i}.{k.b}", "圆盘要比那一圈大", ">", 2 * got.radius, "圆圈过不去比它大的盘", of=f"disc.{i}.{k.b}") for i in (1, 2)]
+        k.proof = {"pin": k.a, "ring": {"part": k.b, "at": [round(x, 3) + 0.0 for x in got.at], "diameter_mm": round(2 * got.radius, 3)},
+                   "discs": [{"parts": d.parts, "at": [round(x, 3) + 0.0 for x in d.at], "diameter_mm": round(2 * d.radius, 3)} for d in got.discs]}
 
     def _vague(self, *names: str) -> str:
         if bad := _bad_parts(self.pkg, names):
@@ -492,7 +531,7 @@ def check_held(pkg: Package, items: list[Item], steps: list[Step]) -> dict[str, 
 def _item(hold: Holding, step: Step, name: str, deps: list[str], said: dict[tuple, str]) -> Item:
     pkg, iid, way, pull = hold.pkg, f"{step.id}.held", hold.way(name), hold.pulls.get(name)
     me = hold.label(name) if step.action != "join" else f"{step.raw['sub']} 这一摊（{hold.label(name)}）"
-    details = {"links": [{"by": k.step, "parts": [k.a, k.b], "how": k.how or k.why, "shown": not k.why, "measurements": k.seen, "limits": k.limits} for k in way]}
+    details = {"links": [{"by": k.step, "parts": [k.a, k.b], "how": k.how or k.why, "shown": not k.why, "measurements": k.seen, "limits": k.limits} | ({"proof": k.proof} if k.proof else {}) for k in way]}
 
     loose = [n for n in ([m for s in pkg.steps if s.action == "state" and s.where == step.raw["sub"] for m in s.installed] if step.action == "join" else [name]) if hold.pieces(n) > 1]
     if name in hold.held and not loose:
@@ -503,6 +542,8 @@ def _item(hold: Holding, step: Step, name: str, deps: list[str], said: dict[tupl
         parts = ["；".join(dict.fromkeys(k.how for k in way[-1:] if k.how)) or f"{me} 和底座连着"]
         if len({k.step for k in hold.links if not k.why and k.kind != "state" and name in (k.a, k.b)}) == 1 and step.action != "insert":
             parts += ["只有一颗，能绕它转"]
+        if any(k.kind == "ring" for k in way):
+            parts += ["按硬的件算，掰得开、压得扁的不算；晃多少没查"]
         if any(k.kind != "state" and any(pkg.holes[h].fit in CLAMPS for s in pkg.steps if s.id == k.step for h in s.raw["through"]) for k in way):
             parts += ["螺丝以后会不会松没查"]
         return Item(iid, step.id, TITLE, PASS, "；".join(parts), details, deps)
