@@ -89,7 +89,8 @@ def _hand_item(pkg: Package, step: Step, plug: Item, iid: str, title: str, deps:
         if not beside:
             break
     if not beside and not behind:
-        guess = f"；{'手柄' if thick > max(HAND, r + side) else '手'}按 {2 * max(thick, HAND):g} mm 粗算{'' if thick > max(HAND, r + side) else '，是估的'}" if key else f"；手指按 {FINGER:g} mm 粗、伸进去 {DEEP - PINCH:g} mm、手按 {2 * HAND:g} mm 粗算，都是估的"
+        grip = max(handle.hi, handle.value) if handle else 0.0
+        guess = (f"；手柄按 {grip:g} mm 粗算" if grip > 2 * HAND else f"；手按 {2 * HAND:g} mm 粗算，是估的") if key else f"；手指按 {FINGER:g} mm 粗、伸进去 {DEEP - PINCH:g} mm、手按 {2 * HAND:g} mm 粗算，都是估的"
         return Item(iid, step.id, title, PASS, f"{who}能从插头正后面伸到它尾巴两侧，外面也放得下手{guess}。捏不捏得住、使多大劲没查", details, deps)
 
     def names(them: list[str]) -> str:
