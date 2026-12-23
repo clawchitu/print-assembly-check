@@ -1,5 +1,5 @@
 // 自己的零件动起来：哪里会转、记了哪些姿势和动作，和拼装页同一张台面。交给引擎的台面也在这里写（docs/serve-check.md「查一段动作」）。
-import type { Known } from '../assemble/ask';
+import { type Known, carry } from '../assemble/ask';
 import { type Round, isRound } from '../assemble/features';
 import { find } from '../assemble/mate';
 import { type Gear, bookFor, strainFor } from '../assemble/package';
@@ -349,8 +349,9 @@ export function askMove(t: Table, own: Own, parts: Known[], servos: Record<strin
       schema: 'pac.table/1', name: '动起来',
       instances: ids.map((id) => {
         const p = t.pieces.find((x) => x.id === id)!;
-        const { name, kind, library, extra } = parts.find((x) => x.id === id)!;
-        return { id, file: p.features.sha256, pose: p.pose, label: name, ...(library ? { library } : { kind, ...extra }), ...massOf(saidOf(parts.find((x) => x.id === id)!, p.features.sha256, t, parts, items, own.burden)) };
+        const part = parts.find((x) => x.id === id)!;
+        const { name, library } = part;
+        return { id, file: p.features.sha256, pose: p.pose, label: name, ...(library ? { library } : carry(part)), ...massOf(saidOf(part, p.features.sha256, t, parts, items, own.burden)) };
       }),
       steps: [{ id: '1', action: 'state', installed: ids }],
       joints, poses: Object.fromEntries(Object.entries(own.poses).map(([k, a]) => [k, clean(a)])),

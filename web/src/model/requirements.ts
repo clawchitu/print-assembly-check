@@ -103,7 +103,7 @@ function say(m: Model, ref: string, value: any, old?: Model): Said {
         fields: Object.fromEntries(Object.keys({ ...was?.parts, ...a.parts, ...value }).map((p) => [p, [part(p), (v: any) => (v === undefined ? '还没装' : (FIXED[v] ?? plain(v)))]])),
       };
     case 'parts':
-      return { what: part(id), fields: { ...fixed, kind: ['种类', (v) => KIND[v] ?? plain(v)], spec: ['规格', (v) => (v ? named('standard_parts', v, '标准件') : '没写')] } };
+      return { what: part(id), fields: { ...fixed, kind: ['种类', (v) => KIND[v] ?? plain(v)], spec: ['规格', (v) => (v ? named('standard_parts', v, '标准件') : '没写')], soft: ['软不软', (v) => (v ? '软的' : '没写，当硬的')] } };
     case 'holes':
       return {
         what: [...(a.holes ?? []), ...(was?.holes ?? [])].some((h) => String(h.id) === id) ? `${hole(id)}孔` : value?.part ? `${part(value.part)}上的一个孔` : '一个孔',

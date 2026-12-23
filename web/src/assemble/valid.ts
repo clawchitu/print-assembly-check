@@ -65,7 +65,7 @@ const own: Test = (x) => {
 };
 
 export function usable(x: unknown): x is Saved {
-  if (!has({ schema: one('pac.bench/1'), count: (n) => Number.isSafeInteger(n), parts: list(has({ id: text, name: text, kind: text, sha256: text, library: maybe(text), extra: maybe(isObject) }), 1), pieces: list(isObject), steps: list(isObject) })(x)) return false;
+  if (!has({ schema: one('pac.bench/1'), count: (n) => Number.isSafeInteger(n), parts: list(has({ id: text, name: text, kind: text, sha256: text, library: maybe(text), extra: maybe(has({ soft: maybe(flag) })), soft: maybe(flag) }), 1), pieces: list(isObject), steps: list(isObject) })(x)) return false;
   const s = x as unknown as Saved;
   const [ids, on] = [new Set(s.parts.map((p) => p.id)), new Set(s.pieces.map((p) => p.id))];
   return ids.size === s.parts.length && on.size === s.pieces.length

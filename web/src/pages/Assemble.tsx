@@ -5,6 +5,7 @@ import { AlignPanel } from '../assemble/AlignPanel';
 import { WholeCheck } from '../assemble/WholeCheck';
 import { Busy, whyNot } from '../assemble/CheckCard';
 import type { State } from '../assemble/checker';
+import { SoftAsk, SoftMark } from '../assemble/Soft';
 import { Stage, type StageProps } from '../assemble/Stage';
 import { ConfirmBar, HeldCard, StepCard } from '../assemble/StepCard';
 import { type Spot, alignOf } from '../assemble/align';
@@ -411,7 +412,7 @@ function Bench({ list, all: every, up, over, wants }: { list: BenchPart[]; all: 
                 {thumbs?.[p.id] ? <img src={thumbs[p.id]} width="36" height="36" alt="" /> : <span className="no-pic" aria-hidden="true" />}
                 <div>
                   <p title={p.name}>{up || p.library ? <button className="as-name" aria-pressed={picked === p.id} onClick={() => !held && !aligning && pick(picked === p.id ? null : p.id)}>{p.name}</button> : p.name}</p>
-                  <p className="small">{status(p.id)}</p>
+                  <p className="small"><SoftMark p={p} />{status(p.id)}</p>
                   {(up || p.library) && picked === p.id && !held && !aligning && (
                     <p className="as-acts small">
                       <button className="link" aria-label={`再来一个：${p.name}`} onClick={() => every.again(p.id)}>再来一个</button>
@@ -419,6 +420,7 @@ function Bench({ list, all: every, up, over, wants }: { list: BenchPart[]; all: 
                       {canTake(table, p.id) && shownParts.length > 1 && <button className="link" aria-label={`拿走：${p.name}`} onClick={() => { put(takeAway(table, p.id), `拿走了 ${p.name}，能撤销`); pick(null); }}>拿走</button>}
                     </p>
                   )}
+                  {up && !held && !aligning && <SoftAsk p={p} on={picked === p.id} up={up} />}
                 </div>
                 {free && !held && geometry && <button className="link small as-to-align" aria-label={`对位：${p.name}`} onClick={() => { closeList(); setAligning(p.id); pick(p.id); }}>对位…</button>}
               </li>

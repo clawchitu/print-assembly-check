@@ -50,7 +50,7 @@ export interface OutStep {
   from: Record<string, From>;
 }
 export interface Asked {
-  table: { schema: 'pac.table/1'; name: string; instances: { id: string; file: string; pose: Pose; label: string; kind?: string; library?: string; model?: string; spec?: string }[]; steps: OutStep[]; [k: string]: unknown };
+  table: { schema: 'pac.table/1'; name: string; instances: { id: string; file: string; pose: Pose; label: string; kind?: string; library?: string; model?: string; spec?: string; soft?: boolean; from?: Record<string, From> }[]; steps: OutStep[]; [k: string]: unknown };
   step: string;
   /** 不用问引擎就知道还缺的，这一步和它以前的。不交出去 */
   lacks?: Missing[];
@@ -63,9 +63,16 @@ export interface Known {
   kind: string;
   library?: string;
   extra?: Extra;
+  /** 软的、会弯的。人在页面上点的；没说过是空的 */
+  soft?: boolean;
 }
 /** 装配包里写的：画得准不准、什么规格。照抄着交；重量只有查动作时引擎才看 */
-export interface Extra { model?: string; spec?: string; mass_g?: unknown; density_gcm3?: unknown }
+export interface Extra { model?: string; spec?: string; mass_g?: unknown; density_gcm3?: unknown; /** 从装配包来的都有这一项：在包里改，页面上不能点 */ soft?: boolean }
+/** 不是库里的件，这几样照抄着交。软不软：包里写了是软的照交；人在页面上点的，标明是人说的 */
+export function carry({ kind, extra, soft }: Pick<Known, 'kind' | 'extra' | 'soft'>) {
+  const { soft: packed, ...rest } = extra ?? {};
+  return { kind, ...rest, ...(packed ? { soft: true } : packed === undefined && soft !== undefined ? { soft, from: { soft: 'person' as const } } : {}) };
+}
 
 /** 正在对、还没记的那个件当成下一步 */
 export const withHeld = (t: Table): Step[] => (t.held ? [...t.steps, { ...t.held, n: t.steps.length + 1 }] : t.steps);
@@ -236,8 +243,9 @@ export function askFor(t: Table, n: number, parts: Known[], sent: Sent, guessed:
       schema: 'pac.table/1',
       name: '拼装',
       instances: [...bases, ...steps.map((s) => s.id)].map((id) => {
-        const { name, kind, library, extra } = parts.find((p) => p.id === id)!;
-        return { id, file: pieceOf(t, id).features.sha256, pose: poseOf(id), label: name, ...(library ? { library } : { kind, ...extra }) };
+        const part = parts.find((p) => p.id === id)!;
+        const { name, library } = part;
+        return { id, file: pieceOf(t, id).features.sha256, pose: poseOf(id), label: name, ...(library ? { library } : carry(part)) };
       }),
       ...bookFor(t, [...bases, ...steps.map((s) => s.id)], parts.flatMap((p) => p.library ?? [])),
       steps: [{ id: BASE, action: 'state', installed: bases, from: { installed: 'guess' } }, ...steps.map((s): OutStep => {

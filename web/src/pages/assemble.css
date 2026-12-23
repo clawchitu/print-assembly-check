@@ -239,7 +239,7 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-.as-parts li:has(.as-to-align) .as-acts {
+.as-parts li:has(.as-to-align) :is(.as-acts, .as-soft):last-child {
   padding-right: 48px;
 }
 /* 只有「对位…」平常藏着、叠在右下角；别的链接都照常排 */
@@ -812,6 +812,12 @@
 .as-acts {
   display: flex;
   flex-wrap: wrap;
+  gap: 0 10px;
+}
+.as-soft {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 0 10px;
 }
 .as-over-all {

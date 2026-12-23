@@ -18,7 +18,7 @@ const KEY = 'pac.bench';
 export interface Saved {
   schema: 'pac.bench/1';
   count: number;
-  parts: { id: string; name: string; kind: string; sha256: string; library?: string; extra?: Extra }[];
+  parts: { id: string; name: string; kind: string; sha256: string; library?: string; extra?: Extra; soft?: boolean }[];
   pieces: { id: string; pose: Pose }[];
   steps: Step[];
   book?: Book;
@@ -36,7 +36,7 @@ function pack(): Saved | null {
   const gone = (id: string) => !now?.pieces.some((q) => q.id === id) && !!table && [...table.past, ...table.next].some((t) => t.pieces.some((q) => q.id === id));
   return {
     schema: 'pac.bench/1', count: keptNow<{ current: number }>('count')?.current ?? 0,
-    parts: parts.filter((p) => !gone(p.id)).map(({ id, name, kind, features, library, extra }) => ({ id, name, kind, sha256: features.sha256, ...(library && { library }), ...(extra && { extra }) })),
+    parts: parts.filter((p) => !gone(p.id)).map(({ id, name, kind, features, library, extra, soft }) => ({ id, name, kind, sha256: features.sha256, ...(library && { library }), ...(extra && { extra }), ...(soft !== undefined && { soft }) })),
     pieces: (now?.pieces ?? []).map((p) => ({ id: p.id, pose: now!.held?.id === p.id ? now!.held.before : p.pose })),
     steps: now?.steps ?? [], ...(now?.book && { book: now.book }), own: own ?? null, ...(keptNow<Whole | null>('whole') && { whole: keptNow<Whole>('whole') }),
   };

@@ -96,7 +96,7 @@ async function tab(chrome, size) {
     throw new Error(`等不到：${f} ${JSON.stringify(args)}`);
   };
   // 最后等两帧：标注跟着 3D 走，机器忙时晚一帧才到位，量早了会说它被裁掉
-  const settle = () => run(async () => { await document.fonts.ready; for (let i = 0; i < 100; i++) { await new Promise((r) => setTimeout(r, 150)); if (!/正在取/.test(document.body.innerText)) break; } await new Promise((r, no) => { const late = setTimeout(() => no(new Error('等了 10 秒，这一页不出画面')), 10000); requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => { clearTimeout(late); r(); }))); }); });
+  const settle = () => run(async () => { await document.fonts.ready; for (let i = 0; i < 100; i++) { await new Promise((r) => setTimeout(r, 150)); if (!/正在取/.test(document.body.innerText)) break; if (i === 99) throw new Error('等了 15 秒，还在取'); } await new Promise((r, no) => { const late = setTimeout(() => no(new Error('等了 10 秒，这一页不出画面')), 10000); requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => { clearTimeout(late); r(); }))); }); });
   const p = {
     send, run, until, settle, size,
     /** 点写着这几个字（或叫这个名字）的 */

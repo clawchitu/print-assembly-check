@@ -115,6 +115,33 @@ it('拼的时候再加、再来一个、拿走；拿走能撤销', async () => {
   expect(list()).toEqual(['手掌', 'pin 2x12', 'pin 2x12（第 2 个）']);
 }, 30000);
 
+it('软的：名字像的先问，点了才算；交出去标明是人说的，能改回，刷新还在', async () => {
+  fake.o.files!['左硅胶垫.step'] = real('手掌 v3');
+  await open();
+  choose([step('左硅胶垫.step'), step('pin 2x12.STP')]);
+  await until(() => expect(list()).toEqual(['左硅胶垫', 'pin 2x12']));
+  expect(screen.getAllByRole('group', { name: /是软的吗/ }).map((g) => g.getAttribute('aria-label'))).toEqual(['左硅胶垫 是软的吗？']);
+  const side = () => document.querySelector('.as-side')!;
+  press('对位：pin 2x12');
+  const spot = (n: number, f: string) => fireEvent.click(side().querySelector(`[data-spot$="|${f}"][data-spot^="own-${n}|"]`) ?? side().querySelector(`[data-spot$="|${f}"]`)!);
+  spot(2, 's1');
+  spot(1, 'h2');
+  for (let i = 0; i < 4; i++) press('深 0.5 毫米');
+  press(/记成一步/);
+  const sent = () => fake.asked.at(-1)?.table.instances.map((i: any) => [i.soft, i.from?.soft]);
+  await until(() => expect(sent()).toEqual([[undefined, undefined], [undefined, undefined]]));
+  press('是软的');
+  await until(() => expect(sent()).toEqual([[true, 'person'], [undefined, undefined]]));
+  expect(document.querySelector('.as-parts li .small')!.textContent).toMatch(/^软的 · /);
+  expect(JSON.parse(localStorage.getItem('pac.bench')!).parts.map((x: any) => x.soft)).toEqual([true, undefined]);
+  press('左硅胶垫');
+  press('改回硬的');
+  await until(() => expect(sent()).toEqual([[false, 'person'], [undefined, undefined]]));
+  // 说过是硬的，不再问；选中了还能改
+  expect(screen.queryByRole('group', { name: /是软的吗/ })).toBeNull();
+  expect(screen.getByRole('button', { name: '这件是软的' })).toBeTruthy();
+}, 30000);
+
 it('连不上就说连不上，不会一直转', async () => {
   down = true;
   await open();

@@ -35,7 +35,7 @@ export interface Wire { id: string; points?: { on: string; at: Vec3; round?: { j
 interface Pack {
   schema: string;
   name?: string;
-  parts: Record<string, { file: string; sha256: string; kind?: string; label?: string; model?: string; spec?: string; mass_g?: unknown; density_gcm3?: unknown }>;
+  parts: Record<string, { file: string; sha256: string; kind?: string; label?: string; model?: string; spec?: string; mass_g?: unknown; density_gcm3?: unknown; soft?: boolean }>;
   holes?: { id: string; from: Vec3; to: Vec3 }[];
   steps?: { installed?: string[]; part?: string; with?: string[] }[];
   joints?: Joint[];
@@ -142,9 +142,9 @@ export async function leftOut(files: File[], used: File[], said: { file: string;
 /** 零件都读好了，换成这一页要记的那几样 */
 export function benchOf(pack: Pack, motion: Motion | null, read: { id: string; features: Features; mesh: string }[], count: number): Kept {
   const parts = read.map(({ id, features, mesh }): BenchPart => {
-    const { label, kind, model, spec, mass_g, density_gcm3 } = pack.parts[id];
-    const extra = Object.fromEntries(Object.entries({ model, spec, mass_g, density_gcm3 }).filter(([, v]) => v !== undefined));
-    return { id, name: label || id, kind: kind ?? 'printed', features, mesh, ...(Object.keys(extra).length && { extra }) };
+    const { label, kind, model, spec, mass_g, density_gcm3, soft } = pack.parts[id];
+    const extra = Object.fromEntries(Object.entries({ model, spec, mass_g, density_gcm3, soft: soft === true }).filter(([, v]) => v !== undefined));
+    return { id, name: label || id, kind: kind ?? 'printed', features, mesh, extra };
   });
   const on = (id: string) => read.some((r) => r.id === id);
   const joints = (pack.joints ?? []).flatMap((j): OwnJoint[] => {
