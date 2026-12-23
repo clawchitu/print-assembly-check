@@ -24,7 +24,10 @@ from .text import canonical, deeper, no_twins, one_line, tidy
 
 SCHEMA = "pac.report/2"
 TITLE = "# 装配检查："
-RULES = 1               # goes up with every change that gives the same input another status, category or number, from the first release on
+RULES = 2               # goes up with every change that gives the same input another status, category or number
+RULES_CHANGED = {       # {version: what is judged otherwise from then on}: said when two reports cannot be compared because of it
+    2: "一个打印件的文件里有几块互不相连的实体时，留住一块不再算整件都留得住",
+}
 NOT_THE_RESULT = ("report_id", "run", "images", "image_problems", "image_sha256", "meshes")
 
 

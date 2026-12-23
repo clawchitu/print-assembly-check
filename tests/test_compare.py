@@ -13,7 +13,7 @@ from pac.cli import main
 from pac.compare import GROUPS, compare
 from pac.core import CATEGORY_ZH, FAIL, PASS, UNCHECKED
 from pac.engine import check_assembly
-from pac.report import read_report, report_id
+from pac.report import RULES, RULES_CHANGED, read_report, report_id
 
 PARTS = {"top": plate(7, 10), "low": plate(0, 3)}
 HOLES = [hole("a", "top", 10, 7), hole("b", "low", 3, 0)]
@@ -102,6 +102,7 @@ def test_not_everything_can_be_compared(plain):
     other["versions"]["rules"] += 1
     c = compare(plain, other)
     assert not c["comparable"] and "同一版" in c["not_comparable_reason"] and c["stop"] and not any(c["counts"].values())
+    assert c["rules_changed"] == ["还有这一版引擎不认识的改动"] and compare(plain, plain)["rules_changed"] == []
     other = copy.deepcopy(plain)
     for i in other["items"]:
         i["id"] = "x" + i["id"]
@@ -109,6 +110,20 @@ def test_not_everything_can_be_compared(plain):
     newer = copy.deepcopy(plain)
     newer["versions"]["engine"] = "9.9"
     assert compare(plain, newer)["comparable"] and "不是同一版引擎" in compare(plain, newer)["summary_zh"]
+
+
+def test_other_rules_say_what_changed_and_solve_nothing(plain):
+    """A failure that is gone only because the rules changed must not look solved."""
+    base, head = made(plain, FAIL), made(plain, PASS, version="w")
+    base["versions"]["rules"] = 1
+    for c in (compare(base, head), compare(head, base)):
+        assert not c["comparable"] and c["resolved"] == [] and c["stop"]
+        assert c["rules_changed"] == [RULES_CHANGED[v] for v in range(2, RULES + 1)]
+        assert "规则变过，不能直接比" in c["summary_zh"] and all(t in c["summary_zh"] for t in c["rules_changed"])
+
+
+def test_every_version_of_the_rules_says_what_it_changed():
+    assert list(RULES_CHANGED) == list(range(2, RULES + 1)) and all(RULES_CHANGED.values())
 
 
 def test_each_reason_to_stop_stands_alone(plain):

@@ -165,7 +165,7 @@
 
 ## 对比两份报告
 
-`pac compare <旧> <新>` 或 MCP 的 `compare_reports`，按问题号逐条对。规则版本不同，或没有一个相同的问题号，就不能比。
+`pac compare <旧> <新>` 或 MCP 的 `compare_reports`，按问题号逐条对。没有一个相同的问题号，就不能比。规则版本不同也不能比：`not_comparable_reason` 直说规则变过，`rules_changed` 列出两版之间改了哪几条，什么都不算「解决」；用同一版引擎把两份都重查一遍再比。
 
 | 归到 | 什么时候 |
 |---|---|

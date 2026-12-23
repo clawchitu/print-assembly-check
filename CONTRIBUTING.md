@@ -26,6 +26,8 @@ uv run pac check fixtures/walle_step14 --step 14
 3. 新的界限写成常量，注明来源：实测、图纸，还是估的。New limits are named constants with their source.
 4. 不猜没有数据的东西，比如压入力。Do not guess what there is no data for.
 5. 借来的代码保留许可和出处，记进 `THIRD_PARTY_NOTICES.md`。Borrowed code keeps its licence and source, listed there.
+6. 同样的输入会得出不同的状态、分类或数字，`src/pac/report.py` 的 `RULES` 就加 1，并在 `RULES_CHANGED` 写一句改了哪条；动作检查的是 `moves.py` 的 `RULES`。
+   When the same input gets another status, category or number, raise `RULES` and say in `RULES_CHANGED` what is judged otherwise.
 
 ## 提 PR / Pull requests
 
