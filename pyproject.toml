@@ -1,6 +1,6 @@
 [project]
 name = "print-assembly-check"
-version = "0.1.0"
+version = "0.1.1"
 description = "Check whether 3D-printed parts can actually be assembled: insertion paths, fits, blind-hole alignment, disassembly."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
@@ -33,8 +33,8 @@ dev = [
 ]
 
 [project.scripts]
-pac = "pac.cli:main"
-pac-mcp = "pac.mcp_server:main"
+pac = "pac.start:pac"
+pac-mcp = "pac.start:mcp"
 
 [build-system]
 requires = ["hatchling>=1.27,<2"]

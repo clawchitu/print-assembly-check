@@ -24,6 +24,16 @@
 - Servos, horns, screws and pins are simplified shapes, drawn by the same project from datasheet dimensions and measurements. None is a manufacturer's
   model; product names only say which part is meant.
 
+## threejs-materials without its pictures (Apache-2.0)
+
+Not in this repository, nor in its wheel. The wheel people download asks for `threejs-materials 1.2.5+pac1` at
+https://assembly.haoqianglyu.com/get/, which `tools/ship.py` makes from the original.
+
+- Source: https://github.com/bernhard-42/threejs-materials (now under github.com/build123d), version 1.2.5 on PyPI.
+- License: Apache License 2.0; its text is in that wheel, as in the original.
+- Changed: the pictures under `threejs_materials/pbr_properties/_assets` are taken out, the version ends with `+pac1`, and the
+  METADATA says so. The code is not touched.
+
 ## Web pages: React, three.js and what they need (MIT)
 
 Not in this repository. The pages that `npm run build` makes contain them, and so does a wheel built after it. Two files beside the pages
