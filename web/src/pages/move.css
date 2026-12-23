@@ -159,3 +159,7 @@
 .mv-grip { display: inline-flex; align-items: center; gap: 4px; min-width: 20px; height: 28px; cursor: grab; text-align: left; }
 .mv-table tr.over { box-shadow: inset 0 2px var(--accent); }
 .mv-table .mv-acts .solid { flex: 1; }
+/* 窄窗口里右边那栏放到标题下面，不压着标题；窄一点，给 3D 多留些 */
+@media (max-width: 1000px) {
+  .mv-side { top: calc(var(--below, 120px) - 8px); width: 336px; max-height: calc(100% - 114px - var(--below, 120px)); }
+}

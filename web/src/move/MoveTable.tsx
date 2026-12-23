@@ -4,7 +4,7 @@ import { HERE } from '../assemble/pose';
 import { severity } from '../model/model';
 import type { Label, Role } from '../model/scene';
 import type { Pose, Vec3 } from '../model/types';
-import { useNarrow, useRect } from '../pages/useLayout';
+import { useNarrow, useRect, useTight } from '../pages/useLayout';
 import { back, setupPath } from '../route';
 import type { Insets } from '../three/viewer';
 import { CopyButton } from '../ui/CopyForAi';
@@ -21,6 +21,7 @@ import { type Angles, type Joint, type Motion, angleAt, anglesOf, driven, legsOf
 import { type Bundle, type MotionReport, type Now, deg, itemMark, itemText, sec, tell, turnsText } from './result';
 
 const INSETS: Insets = { top: 24, right: 420, bottom: 124, left: 288 };
+const TIGHT: Insets = { ...INSETS, top: 120, right: 348, left: 272 };
 const SPEEDS = ['0.25', '0.5', '1', '2'];
 /** 记下的一行先给这么多秒 */
 const SECONDS = 2;
@@ -227,6 +228,7 @@ export function MoveTable({ data, motion, onChange, checked, onOwn, own: mine }:
   ], [stop1, hit, legs, data.poses, joints, data.parts, !!setting?.ground]);
 
   const narrow = useNarrow();
+  const tight = useTight();
   const head = useRef<HTMLElement>(null);
   const root = useRef<HTMLElement>(null);
   const h = useRect(head);
@@ -234,7 +236,7 @@ export function MoveTable({ data, motion, onChange, checked, onOwn, own: mine }:
   const [stop, setStop] = useState<Stop>('half');
   const stops = useMemo(() => ({ low: 88, half: Math.max(88, Math.round(box.height * 0.42)), full: Math.max(88, Math.round(box.height - 56)) }), [box.height]);
   const low = stop === 'low' ? stops.low : stops.half;
-  const insets = useMemo(() => (narrow ? { top: h.height + 16, right: 8, bottom: low, left: 8 } : INSETS), [narrow, h.height, low]);
+  const insets = useMemo(() => (narrow ? { top: h.height + 16, right: 8, bottom: low, left: 8 } : tight ? TIGHT : INSETS), [narrow, tight, h.height, low]);
   const clock = `${onHit ? sec(t, true) : t.toFixed(1)} / ${total.toFixed(1)} 秒`;
   const bad = onHit ? hit!.joints : [];
   const stage = (
