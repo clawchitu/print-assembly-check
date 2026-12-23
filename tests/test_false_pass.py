@@ -667,3 +667,93 @@ def test_two_solids_of_one_file_may_overlap(tmp_path):
     """Two crossed screws drawn into one file: each of them is sound, and is compared by itself."""
     bd.export_step(bd.Compound(children=[cyl(1, 0, 9), bd.Pos(0, 0, 4) * bd.Rot(90, 0, 0) * bd.Cylinder(1, 9)]), str(tmp_path / "s.step"))
     assert len(geom.load_step(tmp_path / "s.step").solids()) == 2
+
+
+@pytest.mark.parametrize("up, tilt", [(0, 0), (3.3, 0), (0, 30), (3.3, 37)])
+def test_the_other_end_of_a_stepped_hole_is_not_passed_over(tmp_path, up, tilt):
+    """Written is the narrow end only. Where the two ends meet they may seem to lie over each other by a rounding error, and that depends on where they are."""
+    way = bd.Pos(0, 0, up) * bd.Rot(0, tilt, 0)
+
+    def at(z):
+        return [*(way * bd.Pos(0, 0, z)).position]
+    parts = {"top": plate(7, 10), "low": plate(0, 1.7) + box(-10, 10, -10, 10, 1.7, 3) - cyl(1.3, 1.7, 4)}
+    holes = [hole("a", "top", 10, 7) | {"from": at(10), "to": at(7)}, hole("b", "low", 1.7, 0) | {"from": at(1.7), "to": at(0)}]
+    a, b = bd.Vector(*at(10)), bd.Vector(*at(9))
+    root = build(tmp_path, {n: way * s for n, s in parts.items()}, holes, pin=way * cyl(1, -1, 11), length={"value": 12, "source": "drawing"},
+                 insert={"axis": {"point": at(10), "dir": [*(b - a)]}})
+    r = check(root)
+    assert r["holes"].status == r["press"].status == UNCHECKED and "说明里没写的孔：low" in r["holes"].summary, r["holes"].summary
+
+
+def bored(root, wide=5.0, head=4.4, fit="self_tap", way=None, aside=0.0, known=True, more=None, meant=None, tail=8.5, under=None, made="bought"):
+    """A screw through a hole that goes on wider for its head; only the narrow end is listed."""
+    way = way or bd.Pos(0, 0, 0)
+
+    def at(z):
+        return [*(way * bd.Pos(0, 0, z)).position]
+    low = 1.6 if fit in ("self_tap", "thread") else 2.0
+    pin = cyl(1, -1, tail) + (cyl(head / 2, tail, tail + 1.5) if isinstance(head, float) else bd.Pos(0, 0, 9) * bd.Cone(1, 2, 1) if head else cyl(1, 8, 10))
+    parts = {"top": box(-10, 10, -10, 10, 7, 11) - cyl(1.1, 6, 8.5) - bd.Pos(aside, 0, 0) * cyl(wide / 2, 8.5, 12), "low": plate(0, 3, low)} | (more or {})
+    holes = [hole("a", "top", 8.5, 7) | {"from": at(8.5), "to": at(7)}, hole("b", "low", 3, 0, low, fit) | {"from": at(3), "to": at(0)}]
+    if meant:
+        holes.append(hole("c", "top", 10.9, 8.6, wide, meant) | {"from": at(10.9), "to": at(8.6)})
+    through = ["a", "b"]
+    root = build(root, {n: way * s for n, s in (parts | (under or {})).items()}, holes, pin=way * pin, length={"value": round(pin.bounding_box().size.Z, 3), "source": "drawing"},
+                 through=through, insert={"axis": {"point": at(12), "dir": [*(bd.Vector(*at(9)) - bd.Vector(*at(10)))]}} | ({"with": list(under)} if under else {}),
+                 installed=list(parts))
+    f = root / "assembly.json"
+    d = json.loads(f.read_text(encoding="utf-8"))
+    d["schema"] = "pac.assembly/2"
+    for n in ("pin", *(under or {})):
+        d["parts"][n]["kind"] = made
+    if known and isinstance(head, float):
+        d["standard_parts"]["pin"] |= {"head_diameter": {"value": head, "source": "drawing"}, "head_height": {"value": 1.5, "source": "drawing"}}
+    f.write_text(json.dumps(d), encoding="utf-8")
+    return check(root)
+
+
+@pytest.mark.parametrize("how, listed", [
+    ({}, True), ({"wide": 4.6}, True), ({"known": False}, True), ({"fit": "tight"}, False), ({"wide": 2.6, "head": None}, False), ({"wide": 2.9, "head": None, "fit": "tight"}, True), ({"wide": 2.9, "head": None, "fit": "tight", "made": "printed"}, False),
+    ({"wide": 2.9, "head": "taper"}, False), ({"aside": 0.3}, False), ({"more": {"ring": cyl(2.5, 8.5, 9) - cyl(1.2, 8, 10)}, "tail": 9.0}, False),
+    ({"wide": 7.0, "under": {"washer": cyl(3.49, 8.5, 9) - cyl(1.1, 8, 10)}, "tail": 9.0}, False), ({"meant": "heat_set"}, False), ({"head": 4.0, "under": {"washer": cyl(2.05, 8.5, 9) - cyl(1.1, 8, 10)}, "tail": 9.0}, True), ({"under": {"washer": cyl(2.45, 8.5, 9) - cyl(1.1, 8, 10)}, "tail": 9.0}, False)],
+    ids=["the head of a screw", "too little room for the head", "nobody knows how wide the head is", "the head of a pin", "close round the shank", "no head", "no head, and printed", "a taper", "beside the axis",
+         "something else in it", "a wide washer that is close", "a nut is meant to be there", "a washer", "a washer that is close"])
+def test_a_hole_that_goes_on_much_wider_is_the_same_hole(tmp_path, how, listed):
+    """A counterbore for the head of a screw need not be listed: the shank cannot touch it, and what the room round the head is, is said on its own."""
+    r = bored(tmp_path, **how)
+    assert ("undeclared" not in r["holes"].details) == listed, r["holes"].summary
+    into = how.get("wide", 5.0) >= 4.6 and listed
+    assert ("头周围见「螺丝头周围放不放得下」" in r["holes"].summary) == into and ("head" in r or not into)
+    if how in ({"wide": 4.6}, {"known": False}):          # which says so itself
+        assert r["head"].status == (FAIL if "wide" in how else UNCHECKED)
+
+
+def test_a_flat_beside_a_round_wall_is_seen(tmp_path):
+    """The wide end is round for the most part only: what stands in it comes close to the shank."""
+    top = box(-10, 10, -10, 10, 7, 11) - cyl(1.1, 6, 8.5) - (cyl(1.45, 8.5, 12) - box(1.15, 4, -3, 3, 8, 12))
+    r = bored(tmp_path, wide=2.9, head=None, fit="tight", more={"top": top})["holes"]
+    assert r.status == UNCHECKED and "只有" in r.summary, r.summary
+
+
+@pytest.mark.parametrize("how", [{}, {"wide": 2.6, "head": None}, {"known": False}], ids=["passed", "close", "not known"])
+def test_a_stepped_hole_says_the_same_whichever_way_it_is_turned(tmp_path, how):
+    ways = [bd.Pos(0, 0, 0), bd.Pos(1.7, -2.3, 3.3), bd.Rot(0, 30, 0), bd.Rot(0, 90, 0), bd.Rot(17, 0, 41), bd.Pos(3.1, 0, 7.7) * bd.Rot(0, 37, 0), bd.Rot(180, 0, 0), bd.Pos(0, 11.3, 0) * bd.Rot(63, 20, 5)]
+    said = [{k: (i.status, i.summary) for k, i in bored(tmp_path / str(n), way=w, **how).items()} for n, w in enumerate(ways)]
+    assert all(s == said[0] for s in said), [{k: (v, s[k]) for k, v in said[0].items() if s[k] != v} for s in said]
+
+
+@pytest.mark.parametrize("slope", [0, 1, -1])
+def test_a_step_that_is_not_square_hides_no_tight_end(tmp_path, slope):
+    """The two ends lie over each other in height then. Listed is the wide one; the narrow one is as tight as the hole below."""
+    step = bd.Pos(0, 0, 9) * bd.Rot(0, slope, 0) * bd.Pos(0, 0, 5) * bd.Box(30, 30, 10)
+    parts = {"top": box(-10, 10, -10, 10, 7, 11) - cyl(1, 6, 12) - (cyl(1.3, 6, 12) & step), "low": plate(0, 3, 2.0)}
+    r = check(build(tmp_path, parts, [hole("a", "top", 11, 9.05, 2.6, "loose"), hole("b", "low", 3, 0, 2.0, "tight")]))
+    assert r["holes"].status == r["press"].status == UNCHECKED and "说明里没写的孔：top Ø2.00" in r["holes"].summary, r["holes"].summary
+
+
+def test_a_step_that_is_not_square_hides_no_end_beside_the_axis(tmp_path):
+    """As wide as the listed one, but off its axis, so that the pin just touches it."""
+    step = bd.Pos(0, 0, 9) * bd.Rot(0, 1, 0) * bd.Pos(0, 0, 5) * bd.Box(30, 30, 10)
+    parts = {"top": box(-10, 10, -10, 10, 7, 11) - (bd.Pos(0.1, 0, 0) * cyl(1.1, 6, 12) - step) - (cyl(1.1, 6, 12) & step), "low": plate(0, 3, 2.0)}
+    r = check(build(tmp_path, parts, [hole("a", "top", 11, 9.1), hole("b", "low", 3, 0, 2.0, "tight")]))
+    assert r["holes"].status == r["press"].status == UNCHECKED and "说明里没写的孔：top" in r["holes"].summary, r["holes"].summary

@@ -179,7 +179,8 @@ def _holes_item(pkg: Package, ctx: StepContext, hole_parts: list[str], iid: str,
         return Item(iid, sid, title, UNCHECKED, f"未查：销还穿过说明里没写的孔：{_undeclared_text(pkg, ctx)}。"
                     "写上它在那里多紧才算得全", {"holes": rows, "undeclared": ctx.undeclared, "fields": [f"steps.{sid}.through"]}, deps)
     hidden = ctx.hidden
-    return Item(iid, sid, title, PASS, f"{len(rows)} 段孔都在销轴上找到了，孔径和位置和说明一致" + (f"；{sleeves.text(pkg, hidden)}" if hidden else ""),
+    return Item(iid, sid, title, PASS, f"{len(rows)} 段孔都在销轴上找到了，孔径和位置和说明一致" + (f"；{sleeves.text(pkg, hidden)}" if hidden else "")
+                + "".join(f"；{pkg.parts[n].label} 更宽的那段 Ø{d:.2f}，螺丝杆在里面够松，不用写" + ("；螺丝头坐在里面，头周围见「螺丝头周围放不放得下」" if headed else "") for n, d, headed in ctx.wider),
                 {"holes": rows} | ({"hidden": hidden} if hidden else {}), deps)
 
 

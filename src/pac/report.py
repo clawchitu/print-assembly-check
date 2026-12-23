@@ -24,13 +24,14 @@ from .text import canonical, deeper, no_twins, one_line, tidy
 
 SCHEMA = "pac.report/2"
 TITLE = "# 装配检查："
-RULES = 6               # goes up with every change that gives the same input another status, category or number
+RULES = 7               # goes up with every change that gives the same input another status, category or number
 RULES_CHANGED = {       # {version: what is judged otherwise from then on}: said when two reports cannot be compared because of it
     2: "一个打印件的文件里有几块互不相连的实体时，留住一块不再算整件都留得住",
     3: "套在螺丝、销上的件，证明了一整圈过不去两头的大盘，「留不留得住」从未查改成通过（掉不出来）",
     4: "外面件的孔被坐在里面的铜螺母、套筒整圈包住，销和螺丝碰不到的，不再算漏写：「孔和说明对得上」「压不压得动」「入口」可能从未查改成通过，「留不留得住」可能从未查改成判得出",
     5: "没写 gear_min_depth_coef 时，齿顶高系数小于 1 的短齿按自己的齿高打折（系数的 1.7 倍），咬深可能从不通过改成通过；系数不到 0.8 的，咬深和重合度都够也报未查；模型的齿比说明写的高时按量到的算，可能从通过改成不通过",
     6: "只在说明里写了靠胶、卡扣、压进窝里、打印螺纹或一句话固定的件，不再能证明别的件被它挡住：「定位」「入口」可能从通过改成未查，铜螺母、套筒这样固定的，外面那个孔又算漏写；用 state 写明已经装好的照旧",
+    7: "同一件上宽窄两段接着的孔，只写了一段时，另一段不看坐标的舍入误差了：销在宽的那段里按最不利也够松的，算同一个孔（螺丝头周围另看「螺丝头周围放不放得下」）；不够松的、里面有别的件的一律算漏写。「孔和说明对得上」「压不压得动」「入口」「留不留得住」两个方向都可能变",
 }
 NOT_THE_RESULT = ("report_id", "run", "images", "image_problems", "image_sha256", "meshes")
 

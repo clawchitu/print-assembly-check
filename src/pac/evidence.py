@@ -33,6 +33,7 @@ ENGINE = {
     "holes.SEARCH_RADIUS": ("在说明写的位置周围这么远以内找孔", "mm", "guess", "自己推的"),
     "context.SWEEP_STEP": ("试插每步走", "mm", "guess", "自己推的：只影响算得多细"),
     "context.FINE_STEP": ("形状复杂的销试插每步走", "mm", "guess", "自己推的：只影响算得多细"),
+    "context.MEET_TOL": ("两段孔叠着不到这么多，就只是首尾相接", "mm", "guess", "自己定的计算精度：只容许坐标的舍入误差"),
     "context.ENGAGE_MIN": ("插进孔里至少这么深才算进了", "mm", "guess", "自己推的"),
     "context.BISECT_TOL": ("碰到的位置算到这么准", "mm", "guess", "自己推的：只影响算得多细"),
     "context.SPEC_TOL": ("销径和说明最多差", "mm", "guess", "自己推的：模型常按名义尺寸画"),
