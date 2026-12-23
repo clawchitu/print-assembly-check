@@ -12,15 +12,15 @@ import { preview } from 'vite';
 import { find } from './look-page.mjs';
 import { PLACES } from './look-places.mjs';
 
-/** 宽、高、字放大几倍、是不是手机。1350×700 是普通笔记本上浏览器里剩下的大小 */
+/** 宽、高、字放大几倍、是不是手机。deep：点开以后冒出来的也接着点，别的大小只点第一层。1350×700 是普通笔记本上浏览器里剩下的大小 */
 const SIZES = [
-  { w: 1350, h: 700 },
+  { w: 1350, h: 700, deep: true },
   { w: 1350, h: 700, zoom: 1.25 },
   { w: 1440, h: 900 },
   { w: 1512, h: 982 },
   { w: 1024, h: 700 },
   { w: 800, h: 600 },
-  { w: 390, h: 844, phone: true },
+  { w: 390, h: 844, phone: true, deep: true },
   { w: 390, h: 844, phone: true, zoom: 1.25 },
   { w: 360, h: 640, phone: true },
 ];
@@ -116,7 +116,7 @@ if (opt.shots) fs.mkdirSync(opt.shots, { recursive: true });
 const chrome = opt.with ? await (await import(path.resolve(opt.with))).default() : await open();
 const wrong = new Map();
 let looked = 0;
-let skipped = 0;
+const skipped = new Set();
 try {
   const work = SIZES.flatMap((size) => PLACES.map((place) => ({ size, place, big: `${size.w}×${size.h}${size.zoom ? ` 字放大 ${size.zoom} 倍` : ''}` })))
     .filter(({ size, place, big }) => !(place.wide && size.w <= 760) && !(place.own && !key) && !(place.site && key) && (!opt.only || place.name.includes(opt.only)) && (!opt.size || big.startsWith(opt.size)));
@@ -139,14 +139,16 @@ try {
       await see('悬停');
       await p.run(() => window.look.hover(false));
       // 能点开的挨个点开：菜单、折起来的一段、能选的一行
-      const n = await p.run(() => window.look.folds());
+      let n = await p.run((most) => window.look.folds(most), size.deep ? 10 : 4);
       for (let i = 0; i < n; i++) {
         const name = await p.run((k) => window.look.unfold(k), i);
-        if (name === null) { skipped += 1; continue; }
+        if (name === null) continue;
         await p.settle();
         await see(`点开「${name}」`);
+        if (size.deep) n = await p.run(() => window.look.more());
         await p.run(() => window.look.fold());
       }
+      for (const m of await p.run(() => window.look.missed())) skipped.add(`${place.name}「${m}」`);
     } catch (e) {
       mark(`${place.name}｜走不下去：${e.message}`, big);
       if (opt.shots) await p.shot(path.join(opt.shots, `走不下去-${place.name}-${size.w}.png`.replaceAll(' ', '')));
@@ -159,6 +161,7 @@ try {
   await server?.close();
 }
 for (const e of new Set(chrome.errors)) wrong.set(`页面报错：${e}`, []);
-console.log(`看了 ${looked} 个样子，${wrong.size} 处不对${skipped ? `；${skipped} 个点过别的就没了，没点到` : ''}`);
+console.log(`看了 ${looked} 个样子，${wrong.size} 处不对`);
+if (skipped.size) console.log(`点过别的就没了，没点到：${[...skipped].join('、')}`);
 for (const [what, where] of wrong) console.log(`✗ ${what}\n    ${[...new Set(where)].slice(0, 4).join('；')}${where.length > 4 ? `；一共 ${where.length} 次` : ''}`);
 process.exit(wrong.size || !looked ? 1 : 0);

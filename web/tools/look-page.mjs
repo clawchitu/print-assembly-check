@@ -85,14 +85,15 @@ export function find(zoom) {
 
   /** 能点开的 */
   const folding = () => [...document.querySelectorAll('[aria-haspopup="menu"], [aria-expanded="false"], [aria-pressed="false"], [role="switch"], summary')].filter((el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !el.disabled);
-  /** 同一种的（标准件的长短、清单里的一行行）看头四个和最后一个 */
+  /** 同一种的（标准件的长短、清单里的一行行）看头几个和最后一个 */
   const few = (all) => {
     const kinds = Map.groupBy(all, (el) => `${el.parentElement.className} ${el.className}`.replace(/ on\b/g, ''));
-    return all.filter((el) => [...kinds.values()].some((k) => k.indexOf(el) >= 0 && (k.indexOf(el) < 4 || k.at(-1) === el)));
+    return all.filter((el) => [...kinds.values()].some((k) => k.indexOf(el) >= 0 && (k.indexOf(el) < most || k.at(-1) === el)));
   };
   const nameOf = (el) => (el.getAttribute('aria-label') || el.innerText || el.textContent).trim().replaceAll(/\s+/g, ' ');
   let opened = null;
   let list = [];
+  let most = 10;
 
   return {
     start() {
@@ -125,12 +126,28 @@ export function find(zoom) {
       document.head.append(style);
     },
     /** 先把名单记下来：点了一个，另一个会松开，名单跟着变，按当时的名单走才不漏 */
-    folds: () => (list = few(folding()).map((el) => ({ el, name: nameOf(el) }))).length,
+    folds(n) {
+      most = n;
+      list = few(folding()).map((el) => ({ el, name: nameOf(el) }));
+      return list.length;
+    },
+    /** 点开以后才冒出来的，接在名单后面；一样的（每件标准件都有「这些数从哪来」）只看一次 */
+    more() {
+      const known = new Set(list.map((x) => x.name));
+      for (const el of few(folding())) if (!known.has(nameOf(el))) list.push({ el, name: nameOf(el), via: opened });
+      return list.length;
+    },
     unfold(i) {
       const was = list[i];
       // 重画过的不是原来那个了，按名字再找
-      const el = was.el.isConnected && was.el.checkVisibility() ? was.el : folding().find((x) => nameOf(x) === was.name);
+      const now = () => (was.el.isConnected && was.el.checkVisibility() ? was.el : folding().find((x) => nameOf(x) === was.name));
+      let el = now();
+      if (!el && was.via?.isConnected) {
+        was.via.click();
+        el = now();
+      }
       if (!el) return null;
+      list[i].done = true;
       opened = el;
       el.scrollIntoView({ block: 'nearest' });
       // 不给人滚的那几层，人也滚不动，放回去
@@ -139,6 +156,7 @@ export function find(zoom) {
       el.click();
       return short(name);
     },
+    missed: () => list.filter((x) => !x.done).map((x) => short(x.name)),
     fold() {
       if (opened?.isConnected && (opened.getAttribute('aria-expanded') === 'true' || opened.getAttribute('aria-pressed') === 'true' || opened.role === 'switch' || opened.closest('details[open]'))) opened.click();
       opened = null;

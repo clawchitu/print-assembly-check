@@ -73,7 +73,7 @@ jobs:
 
   look:           # every page in a real browser: no words on top of each other, none cut off, every menu inside the window
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: web
