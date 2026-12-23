@@ -11,7 +11,7 @@ import build123d as bd
 import pytest
 from synth import box, build, cyl, hole, plate
 
-from pac import cavity, held
+from pac import cavity, geom, held
 from pac.core import FAIL, PASS, UNCHECKED
 from pac.engine import run_checks
 from pac.held import Holding, Link
@@ -725,3 +725,88 @@ def test_one_intersection_that_goes_wrong_does_not_decide_alone(monkeypatch):
         hold._hits("cube", "block", up)
     breaks(lambda n: False)
     assert not hold._hits("cube", "block", down) and not tried        # the boxes part: nothing to intersect
+
+
+# ---- a printed part of several pieces
+def test_a_part_in_two_solids_of_which_only_one_is_bitten(tmp_path):
+    base = box(-15, 15, -30, 15, 0, 10) - cyl(1.25, -1, 11, 0, -22)
+    kept, free = box(-8, 8, -28, -16, 10, 14) - cyl(1.25, 9, 15, 0, -22), box(-8, 8, -8, 8, 10, 14) - cyl(1.25, 9, 15)
+    cover, s, t = box(-8, 8, -8, 8, 14, 17) - cyl(1.7, 13, 18), bolt(0, 0, 17, deep=6), bolt(0, -22, 14)
+    for k in range(40):         # the free solid, the cover and their screw lift off together
+        assert not any(geom.common_pieces(bd.Pos(0, 0, k / 2) * x, y) for x in (free, cover, s) for y in (base, kept, t))
+    r = bolted(tmp_path / "p", {"base": base, "mid": bd.Compound([kept.solids()[0], free.solids()[0]]), "cover": cover}, {"s": (s, [0, 0], ["c", "m"]), "t": (t, [0, -22], ["m2", "b"])},
+               [at("c", "cover", [0, 0], 17, 14, 3.4, "loose"), at("m", "mid", [0, 0], 14, 10, 2.5, "self_tap"),
+                at("m2", "mid", [0, -22], 14, 10, 2.5, "self_tap"), at("b", "base", [0, -22], 10, 0, 2.5, "self_tap")])
+    assert not [n for n, it in r.items() if it.status == PASS], {n: it.summary for n, it in r.items()}
+    assert "2 块互不相连的实体" in r["mid"].summary
+
+
+@pytest.mark.parametrize("gap, kind, kept", [(0, "printed", True), (.5, "printed", False), (.5, "bought", True)])
+def test_a_part_of_two_solids_is_one_when_they_touch_or_when_it_is_bought(tmp_path, gap, kind, kept):
+    base, screw = box(-15, 15, -15, 15, 0, 10) - cyl(1.25, -1, 11), bolt(0, 0, 13)
+    two = bd.Compound([(box(-6, 6, -6, 6, 10, 13) - cyl(1.25, 9, 14)).solids()[0], box(6 + gap, 12, -6, 6, 10, 13).solids()[0]])
+    r = bolted(tmp_path / "p", {"base": base, "top": two}, {"s": (screw, [0, 0], ["t", "b"])},
+               [at("t", "top", [0, 0], 13, 10, 2.5, "self_tap"), at("b", "base", [0, 0], 10, 0, 2.5, "self_tap")], change=lambda d: d["parts"]["top"].update(kind=kind))
+    assert (r["top"].status == PASS) is kept and r["top"].status != FAIL
+
+
+def test_one_piece_that_is_shut_in_does_not_keep_the_other(tmp_path):
+    base = box(-15, 15, -15, 15, 0, 30) - box(-7, 7, -7, 7, 5, 25)
+    two = bd.Compound([box(-3, 3, -3, 3, 6, 12).solids()[0], box(-3, 3, -3, 3, 40, 42).solids()[0]])
+    assert put(tmp_path / "p", {"base": base, "in": two})["in"].status != PASS
+
+
+def two(*shapes):
+    return bd.Compound([s for x in shapes for s in x.solids()])
+
+
+@pytest.mark.parametrize("begun", [["a", "b"], ["b", "a"]])
+def test_a_piece_in_a_joined_lot_that_only_words_keep(tmp_path, begun):
+    base, b = box(-15, 15, -15, 15, 0, 10) - cyl(1.25, -1, 11), box(-6, 6, -6, 6, 10, 13) - cyl(1.25, 9, 14)
+    a = two(box(6, 12, -6, 6, 10, 13), box(6, 12, -6, 6, 13.5, 16))         # the upper one lies loose
+    root = tmp_path / "p"
+
+    def change(d):
+        d["steps"] = [d["steps"][0], {"id": "1b", "action": "state", "in": "k", "installed": begun},
+                      {"id": "1c", "action": "join", "sub": "k", "path": {"dir": ALONG_Z, "approach_mm": 30}}, d["steps"][-1]]
+    with pytest.raises(KeyError):       # bolted() wants a "part" in every step; the package is written by then
+        bolted(root, {"base": base, "b": b, "a": a}, {"s": (bolt(0, 0, 13), [0, 0], ["t", "g"])},
+               [at("t", "b", [0, 0], 13, 10, 2.5, "self_tap"), at("g", "base", [0, 0], 10, 0, 2.5, "self_tap")], change=change)
+    assert {i.id: i for i in run_checks(load(root))}["1c.held"].status != PASS
+
+
+def test_a_loose_piece_of_the_base_is_no_wall(tmp_path):
+    base = two(box(-15, 15, -15, 15, 0, 20) - box(-7, 7, -7, 7, 5, 21), box(-15, 15, -15, 15, 20.5, 24))       # the lid lies loose
+    it = put(tmp_path / "p", {"base": base, "in": box(-5, 5, -5, 5, 6, 16)}, change=lambda d: d["steps"][1].pop("path"))["in"]
+    assert it.status != PASS
+
+
+def test_a_box_of_two_pieces_says_so_and_not_to_make_the_way_out_smaller(tmp_path):
+    base = two(box(-15, 15, -15, 15, 0, 30) - box(-7, 7, -7, 7, 5, 25), box(60, 65, 0, 5, 0, 5))
+    it = put(tmp_path / "p", {"base": base, "in": box(-3, 3, -3, 3, 6, 12)})["in"]
+    assert it.status == UNCHECKED and "2 块互不相连的实体" in it.summary and "出口收小" not in it.summary
+
+
+@pytest.mark.parametrize("begun", [["a", "b", "c"], ["b", "a", "c"], ["c", "b", "a"]])
+def test_a_part_in_pieces_does_not_part_the_others_whichever_comes_first(tmp_path, begun):
+    a = two(box(-5, 5, 20, 25, 0, 5), box(-5, 5, 20, 25, 6, 9))
+    put(tmp_path / "p", {"a": a, "b": box(-15, 15, -15, 15, 0, 10), "c": box(-5, 5, -5, 5, 10, 15)})
+    pkg = load(tmp_path / "p")
+    pkg.steps[0].installed = begun
+    hold = Holding(pkg, [], [])
+    assert {frozenset((k.a, k.b)) for k in hold.links if not k.why} >= {frozenset("bc")} and all(k.why for k in hold.links if "a" in (k.a, k.b))
+
+
+def test_two_pieces_in_a_shut_box_are_said_to_be_two(tmp_path):
+    base = box(-15, 15, -15, 15, 0, 30) - box(-7, 7, -7, 7, 5, 25)
+    it = put(tmp_path / "p", {"base": base, "in": two(box(-3, 3, -3, 3, 6, 12), box(-3, 3, -3, 3, 14, 20))})["in"]
+    assert it.status == UNCHECKED and "2 块互不相连的实体" in it.summary and "bought" in it.summary
+
+
+def test_many_pieces_are_counted_quickly(tmp_path, monkeypatch):
+    many, looked, real = two(*(cyl(1, 10, 11, 3 * (k % 10), 3 * (k // 10)) for k in range(100))), [], held.geom.nearest
+    put(tmp_path / "p", {"base": box(-20, 40, -20, 40, 0, 10), "in": many})
+    hold = Holding.__new__(Holding)
+    hold.pkg, hold._bodies, hold._pieces = load(tmp_path / "p"), {}, {}
+    monkeypatch.setattr(held.geom, "nearest", lambda *a: (looked.append(1), real(*a))[1])
+    assert hold.pieces("in") == 100 and not looked
