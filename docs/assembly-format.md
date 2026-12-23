@@ -21,7 +21,7 @@
 
 | 字段 | 说明 |
 |---|---|
-| `schema` | `"pac.assembly/2"`。旧的 `"pac.assembly/1"` 照样能读，结果一样，只是不认标了「/2」的字段 |
+| `schema` | `"pac.assembly/2"`。旧的 `"pac.assembly/1"` 照样能读，结果一样，只是不认标了「/2」的字段。要用这些字段，把这一行改成 `"pac.assembly/2"` 就行，别的不用动；确认过的基准要重新确认 |
 | `name`、`units`、`frame`、`source` | 名字、单位（mm）、坐标说明、出处 |
 | `version`（/2，可以不写） | `name` 这一版叫什么，`note` 可以不写 |
 | `plan[]`（/2，可以不写） | 整套装配的全部步骤，按顺序：`id`、`name`，可以有 `desc`。见「完整计划」 |
