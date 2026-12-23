@@ -103,6 +103,26 @@ def test_a_load_that_nobody_can_check_is_not_a_pass(tmp_path):
     assert told(pkg, table(20))["verdict"]["whole"] == "pass"
 
 
+def test_no_place_to_keep_reports_is_no_reason_not_to_check(tmp_path, monkeypatch):
+    monkeypatch.setenv("PAC_HOME", "~nobody-of-that-name/x")
+    assert moved.kept(arm(tmp_path / "p"), table(90)) is None
+
+
+def test_what_is_kept_is_only_given_for_the_same_question(tmp_path, monkeypatch):
+    monkeypatch.setenv("PAC_HOME", str(tmp_path / "home"))
+    pkg = arm(tmp_path / "p")
+    store.keep(r := told(pkg, table(90)))
+    assert moved.kept(pkg, table(90))[0] == r and moved.kept(pkg, table(89)) is None and moved.kept(pkg, None) is None
+    (pkg.root / requirements.NAME).write_text(json.dumps(requirements.accept(pkg, "somebody")), encoding="utf-8")
+    assert moved.kept(load(pkg.root), table(90)) is None            # somebody has agreed since: that is in the answer
+    (pkg.root / requirements.NAME).unlink()
+    assert moved.kept(load(pkg.root), table(90)) and moved.kept(change(pkg, lambda d: d["joints"][0].update(label="别的")), table(90)) is None
+    change(pkg, lambda d: d["joints"][0].pop("label"))
+    at = tmp_path / "home" / "reports" / r["report_id"] / "report.json"
+    at.write_text(at.read_text(encoding="utf-8").replace("不通过", "通过"), encoding="utf-8")
+    assert moved.kept(load(pkg.root), table(90)) is None
+
+
 def test_limits_that_a_person_agreed_to(tmp_path):
     pkg = arm(tmp_path / "p", limits=(-30, 30), wall=None)
     (pkg.root / requirements.NAME).write_text(json.dumps(requirements.accept(pkg, "somebody")), encoding="utf-8")
@@ -122,6 +142,11 @@ def test_a_stronger_servo_is_another_question(tmp_path):
     assert [c["ref"] for c in requirements.differences(said, now)] == ["ratings.s"]
     torque = next(i for i in told(pkg, table(-80, load=HAND))["items"] if i["id"] == "motion.torque.j")
     assert {"ratings.s", "load", "volts", "joints.j", "parts.arm"} <= set(torque["depends_on"]) and torque["check"] == "torque"
+
+
+def test_past_a_limit_the_way_out_is_another_motion(tmp_path):
+    r = told(arm(tmp_path / "p", limits=(-30, 30), wall=None), table(50))
+    assert "不要为了通过去改" in next(i for i in r["items"] if i["id"] == "motion.limits")["suggestions"][0]["text"]
 
 
 def test_what_is_not_in_the_baseline_is_said(tmp_path):

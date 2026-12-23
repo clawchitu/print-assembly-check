@@ -40,7 +40,15 @@ uv run pac check fixtures/walle_step14 --step 14
 
 ## 接到 AI（MCP）
 
-本机 stdio 服务，现在有三个动作：`check_assembly(package_dir, step, out_dir, images)` 查一遍，`get_report(report, issue)` 按报告号取回以前的报告或其中一条的全部证据，`compare_reports(base, head)` 比较改之前和改之后。在 AI 客户端的 MCP 配置里加：
+本机 stdio 服务，有五个动作：
+
+- `check_assembly(package_dir, step, out_dir, images)`：查一遍装配。
+- `get_joints(package_dir)`：哪里会转、哪边是正、限位多少、动作表怎么写。
+- `check_motion(package_dir, motion, sweep)`：查一段动作碰不碰、超没超限位、舵机托不托得住；`sweep` 是每个关节单独转到头。
+- `get_report(report, issue)`：按报告号取回以前的报告，或其中一条的全部证据。
+- `compare_reports(base, head)`：比较改之前和改之后。
+
+没有一个动作能改装配包，或者替人确认要求。在 AI 客户端的 MCP 配置里加：
 
 ```json
 {

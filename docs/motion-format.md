@@ -160,3 +160,9 @@ pac motion check <包> --sweep                    # 体检
 `pac motion check` 的退出码和 `pac check` 一样。结果是 `pac.motion-report/1`：`key` 是关节、动作、零件和引擎版本的指纹，任何一样变了它就变，给了多少时间不算在里面，所以 `complete` 是 `false`（时间到了没查完）的结果别按 `key` 留着；碰上和最近的那一刻带着两个件的矩阵 `matrices`。查完的另外存一份 `pac.report/2`，最后一行是报告号（`--json` 时写在标准错误里），`pac report <报告号>` 取回来，见 [report-format.md](report-format.md) 的「动作报告」；`--no-store` 不存。
 
 超过限位照样摆，另外提醒。读不了的件：写 STEP 时不摆，写明是哪个；只出 JSON 时矩阵照给，`unusable` 里列出是哪些、为什么。
+
+## 给 AI（MCP）
+
+`get_joints` 说有哪些关节、哪边是正、限位、姿势和动作表怎么写，什么都不查。`check_motion` 收动作表本身或它的文件路径，或者 `sweep`，回结论和报告号；一条的证据用 `get_report` 取，改完用同一个名字再查，用 `compare_reports` 比。
+
+一次最多等两分钟，体检十分钟。等不及断开了，算完照样存下：同样的再问一次，直接取回来（`from_store`）。装配包、零件、动作、基准、引擎版本有一样变了就重新算。没查完的（`complete` 是 `false`）没有报告号，`checked_until` 是查完了前几秒：把动作分成几段再查。
