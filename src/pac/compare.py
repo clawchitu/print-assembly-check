@@ -124,6 +124,8 @@ def _compare(base: dict, head: dict) -> dict:
     out["engine_differs"] = base["versions"]["engine"] != head["versions"]["engine"]
     drop = out["coverage_change"]
     still = "motion" in base and base["motion"]["reach"] and not head["motion"]["reach"]
+    a, b = (r["motion"].get("start") if "motion" in base else None for r in (base, head))
+    away = out["resolved"] and a != b
     out["stop_reasons"] = [text for bad, text in (
         (out["new"], f"新增 {len(out['new'])} 条不通过：{_ids(out['new'])}"),
         (marked.get("regressed"), f"以前通过，这次没查成：{_ids(marked.get('regressed', []))}"),
@@ -134,6 +136,7 @@ def _compare(base: dict, head: dict) -> dict:
         (marked.get("moved"), f"出问题的地方多了：{_ids(marked.get('moved', []))}"),
         (out["requirement_changes"], f"要求变了 {len(out['requirement_changes'])} 处，要人确认"),
         (out["baseline_changed"], "两份按的基准不同"),
+        (away, "起点换了，转到新起点的那一段没查：原来碰的地方可能就在那一段里。把它写成第一行再查一次"),
         (still, "这段动作现在哪个关节都不转"),
         (out["same_version"], "两份查的是同一版，没有改东西")) if bad]
     out["stop"] = bool(out["stop_reasons"])

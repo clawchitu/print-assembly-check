@@ -1,5 +1,6 @@
 """What came of a motion is a report like any other. On parts whose answer can be worked out by hand."""
 import json
+import os
 import time
 
 import pytest
@@ -9,6 +10,7 @@ from test_turning import far_base, j, package
 
 from pac import moved, moves, requirements, store
 from pac.cli import main
+from pac.compare import compare
 from pac.package import load
 from pac.report import ReportError, read_report, report_id, summary_zh
 
@@ -202,3 +204,43 @@ def test_an_assembly_is_asked_for_as_before(name):
     from pathlib import Path
     said = requirements.requirements(load(Path(__file__).parent.parent / "fixtures" / name))
     assert not [k for k in said if k.startswith("ratings.") or k in ("poses", "load")] and not isinstance(said.get("joints"), list)
+
+
+def test_the_way_to_another_start_is_not_forgotten(tmp_path):
+    """The wall is hit at 28 degrees. Beginning behind it hits nothing, and says what nobody looked at."""
+    pkg = arm(tmp_path / "p", limits=(-90, 120))
+    (tmp_path / "p" / requirements.NAME).write_text(json.dumps(requirements.accept(pkg, "somebody")), encoding="utf-8")
+    bad, behind, first = told(pkg, table(95)), told(pkg, table(95, start={"j": 90})), told(pkg, table(90, 95))
+    assert "从画的样子转到起点（j 90 度）那一段没查" in behind["verdict"]["first_line"] and "起点" not in bad["verdict"]["first_line"]
+    both = compare(bad, behind)
+    assert both["stop"] and any("起点换了" in r for r in both["stop_reasons"])
+    assert first["verdict"]["whole"] == "fail" and not any("起点" in r for r in compare(bad, first)["stop_reasons"])
+    assert not any("起点" in r for r in compare(bad, told(pkg, table(20)))["stop_reasons"])
+
+
+def test_what_is_not_looked_at_is_in_the_first_line(tmp_path):
+    line = told(arm(tmp_path / "p"), {"schema": moves.SCHEMA, "name": "停", "rows": [{"to": {}, "seconds": 1}]})["verdict"]["first_line"]
+    assert "没有关节转" in line and "有 1 个关节没写舵机，托不托得住没查" in line
+
+
+def test_only_the_first_thing_hit_says_where_to_stop():
+    def hit(t, v, clear, part, **more):
+        return {"row": 1, "seconds": t, "angles": {"j": v, "f": -v}, "parts": ["arm", part], "clear": {"angles": {"j": clear, "f": -clear}}, **more}
+    (one,) = moved._ways_out([hit(2, 53, 52, "far"), hit(1, 28, 27, "near")], {"f"})
+    assert "j 27 度" in one["text"] and "f " not in one["text"] and "near" in one["text"] and "far" not in one["text"]
+    assert len(moved._ways_out([hit(1, 28, 27, "a", **{"from": "平", "joint": "j"}), hit(2, 40, 39, "b", **{"from": "平", "joint": "j"}), hit(3, 5, 4, "c", **{"from": "平", "joint": "k"})], {"f"})) == 2
+
+
+def test_in_a_sweep_there_is_no_motion_to_change():
+    item = {"id": "motion.limits", "title": "", "status": "fail", "status_zh": "", "category_zh": None, "summary": "", "details": {}}
+    texts = [moved._entry(item, {}, {}, set(), sweep)["suggestions"][0]["text"] for sweep in (True, False)]
+    assert "没有动作可改" in texts[0] and "改动作" in texts[1] and all("不要为了通过去改" in t for t in texts)
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no pipes that have a name")
+def test_a_motion_comes_from_a_file_that_ends(tmp_path):
+    pkg = arm(tmp_path / "p")
+    os.mkfifo(tmp_path / "pipe")
+    for where in (tmp_path / "pipe", tmp_path, tmp_path / "nothing"):
+        with pytest.raises(ValueError, match="读不了动作表"):
+            moves.read(where, pkg, moved.Linkage(pkg.joints, pkg.parts))

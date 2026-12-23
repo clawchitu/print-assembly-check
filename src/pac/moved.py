@@ -25,6 +25,7 @@ CATEGORIES = {CANNOT_MOVE: "动不了", LOW: CATEGORY_ZH[LOW]}         # worst f
 STRAIN = ("travel", "speed", "torque", "wire")          # these also depend on servos, weights and wires
 NAME = 200              # characters of a name that somebody else gave
 WITHIN = advice("stay_within", "改动作，停在限位以内。限位说的是实物能转到哪：觉得写错了，请定它的人确认，不要为了通过去改", reprint=False)
+ASK_LIMITS = advice("ask_limits", "体检里没有动作可改：起了名字的姿势，或者跟着转的那个关节，超过了限位。姿势、比例、限位哪个写错了，请定它的人确认，不要为了通过去改", reprint=False)
 ON_AXIS = 1.0           # mm: parts whose middle is nearer to the axis than this do not go one way rather than another
 HOW = """动作表是 {"schema": "pac.motion/1", "name": "...", "start": 姿势, "rows": [一行, ...]}。姿势写名字，或者 {关节: 度数}；start 不写就是画的样子；从别处转到 start 的那一段没查，要查就写成第一行。
 每行 to 是到哪个姿势，没写的关节停在原处；再写 seconds（用几秒）或 speed（每秒几度），写一样；hold 是到了以后停几秒。
@@ -43,7 +44,10 @@ def report(pkg: Package, motion: dict | None, found: dict, run: dict | None = No
     asked = agreed_on | tidy({"joints": sorted(j.id for j in pkg.joints)} | ({"poses": pkg.poses} if m is None else {"load": m.raw["load"]} if "load" in m.raw else {}))
     base = compare(pkg.root, agreed_on)
     limits = {j.id: j.limits for j in pkg.joints if j.limits}
-    items = [_entry(i, asked, limits) for i in found["items"]]
+    items = [_entry(i, asked, limits, {j.id for j in pkg.joints if j.follows}, sweep=m is None) for i in found["items"]]
+    drawn, bare = {j.id: j.drawn for j in pkg.joints}, [j for j in pkg.joints if not j.servo and not j.follows]
+    start = {} if m is None else {j: v for j, v in m.rows[0].angles.items() if abs(v - drawn[j]) > 1e-9}
+    reach = {} if m is None else {j: tidy([min(at), max(at)]) for j in m.rows[0].angles for at in [[m.rows[0].angles[j], *(r.to[j] for r in m.rows)]] if min(at) != max(at)}
     count = {"counts": {s: sum(i["status"] == s for i in items) for s in (PASS, FAIL, UNCHECKED)},
              "counts_by_category": {c: sum(i["category"] == c for i in items) for c in (*CATEGORY_ZH, CANNOT_MOVE)}}
     name = _name(found["name"])
@@ -58,7 +62,7 @@ def report(pkg: Package, motion: dict | None, found: dict, run: dict | None = No
         "step_filter": None,
         "inputs": {n: {"file": p.file, "label": p.label, "kind": p.kind, "sha256_expected": p.sha256, "sha256": p.sha256_found, "usable": p.usable, "problem": p.problem} for n, p in pkg.parts.items()},
         "motion": {"kind": "sweep" if m is None else "motion", "name": name, "key": found["key"], "seconds": found["seconds"], "complete": found["complete"], "checked_until": _until(found), "rows": None if m is None else len(m.rows),
-                   "reach": {} if m is None else {j: tidy([min(at), max(at)]) for j in m.rows[0].angles for at in [[m.rows[0].angles[j], *(r.to[j] for r in m.rows)]] if min(at) != max(at)},
+                   "start": tidy(start), "reach": reach,
                    **({"ways": tidy(found["ways"])} if m is None else {})},
         "requirements": {"entries": asked},
         "baseline": base,
@@ -66,7 +70,8 @@ def report(pkg: Package, motion: dict | None, found: dict, run: dict | None = No
         "plan": {"known": False, "steps": []},
         "actions": {STEP: {"title": name, "action": STEP, "part": None, "repeat_of": None, "as_drawn": [], "not_compared": {}}},
         "headline": _headline(items, found["complete"]),
-        "verdict": _verdict(found, name, overall, items, base, asked),
+        "verdict": _verdict(found, name, overall, items, base, asked, [*_not_seen(start), *(["没有关节转"] if m is not None and not reach else []),
+                                                                      *([f"有 {len(bare)} 个关节没写舵机，托不托得住没查"] if bare else [])]),
         "overall": overall, "overall_zh": STATUS_ZH[overall], **count,
         "items": items, "notes": pkg.notes, "images": [], "image_problems": [], "image_sha256": {}}
     return {"schema": SCHEMA, "report_id": report_id(out) if found["complete"] else None, **out}
@@ -76,7 +81,13 @@ def _package(pkg: Package) -> str:
     return hashlib.sha256(canonical({"assembly": pkg.sha256, "files": {p.file: p.sha256_found for p in pkg.parts.values()}})).hexdigest()
 
 
-def _entry(item: dict, asked: dict, limits: dict) -> dict:
+def _not_seen(start: dict[str, float]) -> list[str]:
+    """The way there from the pose as drawn is no part of the motion: what is in it stays there unseen."""
+    some = "、".join(f"{j} {v:g} 度" for j, v in list(start.items())[:4]) + (" 等" if len(start) > 4 else "")
+    return [f"从画的样子转到起点（{some}）那一段没查"] if start else []
+
+
+def _entry(item: dict, asked: dict, limits: dict, follow: set[str], sweep: bool) -> dict:
     check = item["id"].split(".")[1]
     fail, details = item["status"] == FAIL, _plain(item["details"])
     category = (LOW if item["category_zh"] else CANNOT_MOVE) if fail else None
@@ -89,7 +100,7 @@ def _entry(item: dict, asked: dict, limits: dict) -> dict:
     unknowns = details.pop("unknowns", [])
     return tidy({"id": item["id"], "check": check, "step": STEP, "plan_step": STEP, "title": item["title"], "status": item["status"], "status_zh": item["status_zh"],
                  "category": category, "category_zh": CATEGORIES.get(category), "summary": item["summary"],
-                 "reason": item["summary"].removeprefix("未查：") if item["status"] == UNCHECKED else None, "suggestions": _ways_out(places) if check == "clear" and fail else [WITHIN] if check == "limits" and fail else [], "unknowns": unknowns,
+                 "reason": item["summary"].removeprefix("未查：") if item["status"] == UNCHECKED else None, "suggestions": _ways_out(places, follow) if check == "clear" and fail else [ASK_LIMITS if sweep else WITHIN] if check == "limits" and fail else [], "unknowns": unknowns,
                  "subject": {"part": None, "holes": []}, "where": {"parts": sorted({n for p in places for n in p.get("parts", [])}), "holes": []} if fail else None,
                  "measurements": [], "limits": [], "margin": None, "anchors": [], "images": [], "depends_on": refs, "details": details})
 
@@ -99,12 +110,16 @@ def _plain(details: dict) -> dict:
     return {k: [{a: b for a, b in x.items() if a != "matrices"} if isinstance(x, dict) else x for x in v] if isinstance(v, list) else v for k, v in details.items()}
 
 
-def _ways_out(hits: list[dict]) -> list[dict]:
-    out = []
-    for h in hits[:moves.SHOWN]:
-        if h.get("clear") and (back := {j: v for j, v in h["clear"]["angles"].items() if v != h["angles"][j]}):
+def _ways_out(hits: list[dict], follow: set[str]) -> list[dict]:
+    """Where to stop before the first thing that is hit: in a motion there is one, further on it has not got to; in a sweep one for each way a joint turns.
+    `follow`: the joints that go along, which a motion cannot name."""
+    out, first = [], {}
+    for h in sorted(hits, key=lambda h: h["seconds"]):
+        first.setdefault((h["from"], h["joint"], h.get("row")) if "from" in h else None, h)
+    for h in list(first.values())[:moves.SHOWN]:
+        if h.get("clear") and (back := {j: v for j, v in h["clear"]["angles"].items() if v != h["angles"][j] and j not in follow}):
             where = f"第 {h['row']} 行" if "from" not in h else f"体检里从姿势{_quoted(h['from'])}单独转 {h['joint']} 的那一段"
-            out.append(advice("stop_before", f"{where}停在{'、'.join(f'{j} {v:g} 度' for j, v in back.items())}：到这里为止，这两个件证明不碰。只是不碰，几乎贴着：要离得够，再往回留一点", reprint=False, verified=True))
+            out.append(advice("stop_before", f"{where}停在{'、'.join(f'{j} {v:g} 度' for j, v in back.items())}：到这里为止，最早碰上的 {_quoted("、".join(h["parts"]))} 证明不碰。别的件看重查的结果。只是不碰，几乎贴着：要离得够，再往回留一点", reprint=False, verified=True))
     return out
 
 
@@ -125,7 +140,7 @@ def _headline(items: list[dict], complete: bool) -> str:
     return "；".join([*("、".join(dict.fromkeys(SAID.get(i["check"], i["title"]) for i in rows)) + f"：{CATEGORIES[c]}" for c in CATEGORIES if (rows := [i for i in bad if i["category"] == c])), *([more] if left else []), *([] if complete else ["时间到了，没查完"])]) or "这段动作查的都通过"
 
 
-def _verdict(found: dict, name: str, overall: str, items: list[dict], base: dict, asked: dict) -> dict:
+def _verdict(found: dict, name: str, overall: str, items: list[dict], base: dict, asked: dict, not_seen: list[str]) -> dict:
     not_agreed, end = agreed(base)
     n = {s: sum(i["status"] == s for i in items) for s in (FAIL, UNCHECKED)}
     why = [*([f"{n[FAIL]} 条不通过"] if n[FAIL] else []), *([f"{n[UNCHECKED]} 条没查"] if n[UNCHECKED] else []), *([] if found["complete"] else ["时间到了没查完"]), *([not_agreed] if not_agreed else [])]
@@ -134,6 +149,7 @@ def _verdict(found: dict, name: str, overall: str, items: list[dict], base: dict
     loose = "姿势" if found.get("ways") is not None and "poses" in asked and asked["poses"] else "手上拿的" if "load" in asked else None
     if loose and base["status"] != "none":
         end += f"；{loose}不在基准里，没人确认过"
+    end += "".join(f"；{x}" for x in not_seen)
     return {"checked": overall, "whole": whole, "whole_zh": STATUS_ZH[whole], "why_not_pass": why, "first_line": f"{_quoted(name)}{first}。{end}。"}
 
 
@@ -153,7 +169,7 @@ def kept(pkg: Package, motion: dict | None) -> tuple[dict, Path] | None:
             r, folder = store.find(line["report_id"])
         except (ReportError, OSError):
             continue            # it is made again
-        if (r.get("motion") or {}).get("key") == key and r["fingerprints"]["package"] == _package(pkg) and r["baseline"] == base and r["versions"]["rules"] == RULES:
+        if (r.get("motion") or {}).get("key") == key and r["fingerprints"]["package"] == _package(pkg) and r["baseline"] == base and r["versions"]["rules"] == RULES and "start" in r["motion"]:
             return r, folder
     return None
 
