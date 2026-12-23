@@ -85,6 +85,7 @@ def main(which: str, folder: str, remove: str = "") -> int:
     if remove:                  # only in a home folder made for this: it empties the cache of uv
         path = os.pathsep.join([str(Path.home() / ".local" / "bin"), os.environ["PATH"]])
         cache = Path(subprocess.run([shutil.which("uv", path=path), "cache", "dir"], capture_output=True, text=True, encoding="utf-8", check=True).stdout.strip())
+        assert cache.resolve().is_relative_to(Path.home().resolve()), f"{cache} belongs to somebody else"
         assert kept.is_dir() and any(cache.iterdir()), (kept, cache)
         subprocess.run(shell(json.loads(LINES.read_text(encoding="utf-8"))[f"{which}_remove"]), check=True, timeout=300)
         assert not kept.exists(), "the reports are still there"

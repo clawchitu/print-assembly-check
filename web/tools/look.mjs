@@ -122,7 +122,7 @@ try {
   const part = opt.part && (([n, of]) => ({ n, of }))(opt.part.split('/').map(Number));
   const work = SIZES.flatMap((size) => PLACES.map((place) => ({ size, place, big: `${size.w}×${size.h}${size.zoom ? ` 字放大 ${size.zoom} 倍` : ''}` })))
     .filter(({ size, place, big }) => !(place.wide && size.w <= 760) && !(place.own && !key) && !(place.site && key) && (!opt.only || place.name.includes(opt.only)) && (!opt.size || big.startsWith(opt.size)))
-    .filter((_, i) => !opt.part || i % part.of === part.n - 1);
+    .filter(({ size }, i) => !opt.part || (i + SIZES.indexOf(size)) % part.of === part.n - 1);      // 有 3D 的页最慢：每个尺寸错开一份，别全落在同一份里
   const one = async ({ size, place, big }) => {
     const p = await (chrome.tab ?? tab.bind(null, chrome))(size, find);
     const mark = (what, where) => wrong.set(what, [...(wrong.get(what) ?? []), where]);

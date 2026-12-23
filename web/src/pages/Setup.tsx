@@ -6,8 +6,9 @@ import './setup.css';
 
 const REPO = 'https://github.com/clawchitu/print-assembly-check';
 /** 和 pyproject.toml 里的版本一样 */
-export const VERSION = '0.1.0';
-const WHEEL = `${REPO}/releases/download/v${VERSION}/print_assembly_check-${VERSION}-py3-none-any.whl`;
+export const VERSION = '0.1.1';
+/** 和 GitHub 上那一版是同一个文件；放上去就不再改 */
+const WHEEL = `https://assembly.haoqianglyu.com/get/print_assembly_check-${VERSION}-py3-none-any.whl`;
 /**
  * 一行全包，CI 在两种电脑上照这个文件跑一遍。没有 uv 才装，PATH 只改这个终端的；
  * --exclude-newer：别的包只要那天以前的，过几年贴同一行，装到的还是试过的那些
@@ -47,8 +48,8 @@ export function Setup() {
       <h2>2. 贴这一行，回车</h2>
       <Lines key={os}>{lineFor(os)}</Lines>
       <p>这一行会装两样东西：uv（管 Python 的工具）和检查程序。别的不动。</p>
-      <p>第一次要下载约 250 MB，几分钟，终端里滚的英文是下载进度。以后几秒就开。浏览器会自己打开。</p>
-      <p className="small muted">在国内，第一次下载可能很慢，或者连不上 GitHub；下一版会给国内的下载办法。停住了就按 Ctrl+C，换个网络再贴一次，下完的那些不用重下。</p>
+      <p>第一次要下载约 190 MB，几分钟，终端里滚的英文是下载进度。以后几秒就开。浏览器会自己打开。</p>
+      <p className="small muted">在国内，第一次下载可能很慢。停住了就按 Ctrl+C，换个网络再贴一次，下完的那些不用重下。</p>
       <p className="small muted">给 uv 配过国内镜像（阿里云、腾讯云、华为云）而装不上：删掉命令里的 <code>--exclude-newer</code> 和它后面的日期，再贴。</p>
       <p>没打开？把终端里最后几行复制给你的 AI。</p>
 
@@ -61,7 +62,7 @@ export function Setup() {
         <Lines key={os}>{line[`${os}_remove`]}</Lines>
         <p className="small muted">还剩 uv 自己和它装的 Python，约 100 MB，别的程序也可能在用。都不要了，<Out to="https://docs.astral.sh/uv/getting-started/installation/#uninstallation">这样删</Out>。</p>
       </details>
-      <p className="muted small">装好占{os === 'mac' ? ' 1.3 GB' : '约 2 GB'}。Linux 用 Mac 那一行。程序是开源的，<Out to={REPO}>源代码在这里</Out>。</p>
+      <p className="muted small">装好占{os === 'mac' ? ' 1.2 GB' : '约 2 GB'}。Linux 用 Mac 那一行。程序是开源的：<Out to={REPO}>源代码</Out>、<Out to={`${REPO}/releases/tag/v${VERSION}`}>这一版的说明和校验值</Out>。</p>
       <p className="setup-acts"><button className="btn solid" onClick={() => go(assemblePath())}>先拼样例</button><button className="btn" onClick={() => go(homePath())}>回入口</button></p>
     </main>
   );
