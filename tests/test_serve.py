@@ -298,6 +298,30 @@ def test_the_document_names_every_field(server):
 
 # it ends as it should
 
+def test_a_reader_is_ended_while_it_is_just_being_started(monkeypatch):
+    """Ctrl-C right after `pac serve` came up: there was an error about a process that had not been started yet."""
+    reader, process = Reader(), reading.mp.get_context("spawn").Process
+    begun, go, real = threading.Event(), threading.Event(), process.start
+
+    def slow(self):
+        begun.set()
+        go.wait(10)
+        real(self)
+    monkeypatch.setattr(process, "start", slow)
+    with ThreadPoolExecutor(2) as pool:
+        up = pool.submit(reader.start)
+        assert begun.wait(10)
+        down = pool.submit(reader.interrupt)
+        time.sleep(0.2)
+        go.set()
+        up.result(20), down.result(20)
+    try:
+        reader.process.join(20)
+        assert reader.process.exitcode not in (None, 0)
+    finally:
+        reader.stop()
+
+
 @pytest.mark.skipif(os.name == "nt", reason="no such signals")
 def test_a_reader_that_nobody_is_left_to_stop_ends_by_itself():
     reader = Reader()
