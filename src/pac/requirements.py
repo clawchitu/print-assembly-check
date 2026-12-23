@@ -51,7 +51,7 @@ def requirements(pkg: Package) -> dict[str, dict | list | None]:
             fixed |= dict.fromkeys(s.installed, "state")
         elif s.action == "place":
             row["secured_by"] = fixing.asked(r.get("secured_by"))
-            fixed.setdefault(s.part, "secured" if r.get("secured_by") else "placed")
+            fixed.setdefault(s.part, "secured" if fixing.stops(r.get("secured_by")) else "placed")
         elif s.action == "join":
             row |= {"sub": r["sub"], "secured_by": fixing.asked(r.get("secured_by"))}
         elif s.action == "hold":

@@ -56,8 +56,46 @@ def test_only_what_does_not_give_way_may_be_leaned_on(tmp_path):
     for kind, k in fixing.KINDS.items():
         it = check(framed(tmp_path / kind, said(kind)), "3")["locating"]
         assert it.status == (PASS if k.stops else UNCHECKED), kind
-        assert fixing.name(said(kind)) in it.summary and ("牢不牢没查" in it.summary) == k.stops and it.details.get("relies_on_said") == ({"frame": kind} if k.stops else None)
+        assert fixing.name(said(kind)) in it.summary and ("牢不牢没查" in it.summary) == k.stops and it.details.get("relies_on_said") == ({"frame": [kind]} if k.stops else None)
     assert check(framed(tmp_path / "bare", None), "3")["locating"].status == FAIL
+
+
+def joined(root, frame, join, deep=False, there=False):
+    """The frame stands on a foot on another bench, and comes over with it. `deep`: it was a bench of its own before. `there`: said to be in place after that."""
+    parts = {"top": plate(7, 10), "low": plate(0, 3), "link": box(-2, 2, -2, 2, 4, 6) - cyl(1.1, 3, 7), "foot": box(-9, -7, -9, 9, 3, 4),
+             "frame": box(-9, 9, -9, 9, 4, 6) - box(-2.03, 2.03, -2.03, 2.03, 3, 7)}
+    how = {"secured_by": frame} if frame else {}
+    put_in = [{"id": "s1", "action": "state", "in": "a", "installed": ["frame"]}, {"id": "f", "action": "join", "sub": "a", "in": "k", **how}] if deep else [
+        {"id": "f", "action": "place", "in": "k", "part": "frame", **how}]
+    build(root, parts, [hole("a", "top", 10, 7), hole("m", "link", 6, 4), hole("b", "low", 3, 0)], installed=["top", "low"], through=["a", "m", "b"], insert={"aligned_by": "3"},
+          before=[{"id": "s", "action": "state", "in": "k", "installed": ["foot"]}, *put_in, {"id": "j", "action": "join", "sub": "k", "secured_by": join},
+                  *([{"id": "t", "action": "state", "installed": ["frame"]}] if there else []), {"id": "2", "action": "place", "part": "link"}, {"id": "3", "action": "hold", "part": "link", "for_holes": ["m"]}])
+    f = root / "assembly.json"
+    f.write_text(json.dumps(json.loads(f.read_text(encoding="utf-8")) | {"schema": "pac.assembly/2"}), encoding="utf-8")
+    return check(root, "3")["locating"]
+
+
+@pytest.mark.parametrize("frame, join, more, want, words", [
+    ("magnet", "glue", {}, UNCHECKED, "frame（说明里写靠「磁铁吸」留住）"), ("glue", "magnet", {"deep": True}, UNCHECKED, "它那一摊靠「磁铁吸」"), ("glue", "magnet", {}, UNCHECKED, "它那一摊靠「磁铁吸」"),
+    (None, "magnet", {}, FAIL, "没有有效定位"), (None, "glue", {}, FAIL, "没有有效定位"), ("press_fit", "glue", {}, PASS, "靠「压进窝里、胶」固定"), ("magnet", "glue", {"there": True}, PASS, "孔就基本对正")])
+def test_what_comes_over_keeps_what_was_said_of_it(tmp_path, frame, join, more, want, words):
+    it = joined(tmp_path, frame and said(frame), said(join), **more)
+    assert it.status == want and words in it.summary, it.summary
+    assert ("relies_on_said" in it.details) == (want == PASS and not more)
+
+
+def test_what_is_held_on_a_bench_and_glued_over(tmp_path):
+    """The hold is on the bench, the pin comes after the joint."""
+    parts = {"top": plate(7, 10), "low": plate(0, 3), "link": box(-2, 2, -2, 2, 4, 6) - cyl(1.1, 3, 7), "frame": box(-9, 9, -9, 9, 4, 6) - box(-2.03, 2.03, -2.03, 2.03, 3, 7)}
+    for kind, want in (("glue", PASS), ("magnet", UNCHECKED)):
+        root = build(tmp_path / kind, parts, [hole("a", "top", 10, 7), hole("m", "link", 6, 4), hole("b", "low", 3, 0)], installed=["top", "low"], through=["a", "m", "b"], insert={"aligned_by": "3"},
+                     before=[{"id": "s", "action": "state", "in": "k", "installed": ["frame"]}, {"id": "2", "action": "place", "in": "k", "part": "link"},
+                             {"id": "3", "action": "hold", "in": "k", "part": "link", "for_holes": ["m"]}, {"id": "j", "action": "join", "sub": "k", "secured_by": said(kind)}])
+        f = root / "assembly.json"
+        f.write_text(json.dumps(json.loads(f.read_text(encoding="utf-8")) | {"schema": "pac.assembly/2"}), encoding="utf-8")
+        it = check(root, "3")["locating"]
+        assert it.status == want, it.summary
+        assert it.details.get("relies_on_said") == ({"link": ["glue"]} if want == PASS else None) and ("第 j 步把整摊并过去" in it.summary) == (want == PASS)
 
 
 def test_a_sentence_is_taken_as_it_always_was(tmp_path):

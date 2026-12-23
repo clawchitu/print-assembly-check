@@ -35,6 +35,9 @@ KINDS = {
 }
 
 
+SCREWS = "靠后面的螺丝或销固定的，这一栏不用写，引擎自己会找"
+
+
 class FixingError(ValueError):
     pass
 
@@ -46,7 +49,7 @@ def check(raw: Any, new: bool) -> None:
     if not isinstance(raw, dict) or not new:
         raise FixingError("secured_by 要写成一句话" + ("，或者 {kind, note}" if new else "；{kind, note} 的写法只有 pac.assembly/2 认"))
     if not isinstance(raw.get("kind"), str) or raw["kind"] not in KINDS:
-        raise FixingError(f"secured_by 的 kind 没有 {one_line(raw.get('kind'))[:60]!r}，可以选：" + "、".join(f"{k}（{v.label or '别的，要写 note'}）" for k, v in KINDS.items()))
+        raise FixingError(f"secured_by 的 kind 没有 {one_line(raw.get('kind'))[:60]!r}，可以选：" + "、".join(f"{k}（{v.label or '别的，要写 note'}）" for k, v in KINDS.items()) + "。" + SCREWS)
     if extra := sorted(set(raw) - {"kind", "note"}):
         raise FixingError(f"secured_by 里有不认识的字段 {one_line(extra[0])[:60]!r}（认识的有：kind、note）")
     note = raw.get("note", "")
