@@ -41,6 +41,16 @@ const softer = async (p) => {
   await p.click('这件是软的');
 };
 
+/** 对好两处，还没记成一步 */
+const holding = async (p) => {
+  await p.click('对位：左 A 销 Φ2×12');
+  for (const spot of ['i9|s1', 'i1|h2']) {
+    await p.until((s) => !!document.querySelector(`[data-spot="${s}"]`), spot);
+    await p.run((s) => document.querySelector(`[data-spot="${s}"]`).click(), spot);
+    await p.settle();
+  }
+};
+
 export const PLACES = [
   { name: '首页', path: '/', has: 'a[href^="/r/"]' },
   { name: '怎么装', cost: 0.3, path: '/setup', has: 'pre, code' },
@@ -52,6 +62,7 @@ export const PLACES = [
   { name: '拼装 手机上', path: '/assemble', has: '.link, .as-parts' },
   { name: '拼装 样例', path: '/assemble', wide: true, site: true, has: '.as-parts li' },
   { name: '拼装 一步的细节', path: '/assemble', wide: true, site: true, has: '.as-held', act: async (p) => { await p.click('帮我摆好'); await p.click('点开看细节'); } },
+  { name: '拼装 拿着件', path: '/assemble', wide: true, site: true, has: '.as-confirm', act: holding },
   { name: '拼装 标准件', cost: 3, path: '/assemble', has: '.as-library .chip', wide: true, site: true, act: (p) => p.click('标准件…') },
   { name: '动起来', path: '/move', site: true, has: '.mv-play' },
   { name: '动起来 还没放零件', path: '/move', wide: true, own: true, has: 'input[type=file]' },

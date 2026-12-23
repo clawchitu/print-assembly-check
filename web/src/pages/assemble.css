@@ -463,6 +463,11 @@
 .as-confirm.shake {
   animation: as-shake 0.3s;
 }
+@media (max-width: 1150px) {
+  .as-confirm {
+    top: var(--below, 116px);
+  }
+}
 @keyframes as-shake {
   25% { transform: translateX(-5px); }
   75% { transform: translateX(5px); }
@@ -503,7 +508,8 @@
     max-height: calc(100% - 102px - var(--below, 116px));
   }
   .as-confirm {
-    top: var(--below, 116px);
+    top: auto;
+    bottom: 106px;
     left: 276px;
     right: 332px;
   }
