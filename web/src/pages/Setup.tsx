@@ -47,7 +47,7 @@ export function Setup() {
       <h2>2. 贴这一行，回车</h2>
       <Lines key={os}>{lineFor(os)}</Lines>
       <p>这一行会装两样东西：uv（管 Python 的工具）和检查程序。别的不动。</p>
-      <p>第一次要下载约 250 MB，几分钟，终端里滚的英文是下载进度。以后几秒就开。浏览器会自己打开。</p>
+      <p>第一次要下载约 280 MB，几分钟，终端里滚的英文是下载进度。以后几秒就开。浏览器会自己打开。</p>
       <p className="small muted">在国内，第一次下载可能很慢，或者连不上 GitHub；下一版会给国内的下载办法。停住了就按 Ctrl+C，换个网络再贴一次，下完的那些不用重下。</p>
       <p className="small muted">给 uv 配过国内镜像（阿里云、腾讯云、华为云）而装不上：删掉命令里的 <code>--exclude-newer</code> 和它后面的日期，再贴。</p>
       <p>没打开？把终端里最后几行复制给你的 AI。</p>
