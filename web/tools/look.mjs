@@ -1,6 +1,7 @@
 // 真浏览器里把每一页走一遍，找叠在一起的字、被裁掉的字、出了窗口的菜单。jsdom 不排版，单元测试看不见这些。
 //   npm run build && npm run look            全走
 //   npm run look -- --shots <文件夹> [--only 动起来] [--size 1350×700]    只走一部分，留图
+//   npm run look -- --part 1/4    分成四份，只走第一份（CI 里并着走）
 //   npm run look -- --url 'http://127.0.0.1:…/#key=…'    连着 pac serve 走，多看自己的零件那几页
 // 用机器上的 Chrome（CHROME=… 可以指别的），不多装东西。--with <模块>：换别的浏览器，模块给出 { tab, errors, close }
 import { spawn } from 'node:child_process';
@@ -12,7 +13,7 @@ import { preview } from 'vite';
 import { find } from './look-page.mjs';
 import { PLACES } from './look-places.mjs';
 
-/** 宽、高、字放大几倍、是不是手机。deep：点开以后冒出来的也接着点，别的大小只点第一层。1350×700 是普通笔记本上浏览器里剩下的大小 */
+/** 宽、高、字放大几倍、是不是手机。deep：点到第二层，别的大小只点第一层。1350×700 是普通笔记本上浏览器里剩下的大小 */
 const SIZES = [
   { w: 1350, h: 700, deep: true },
   { w: 1350, h: 700, zoom: 1.25 },
@@ -25,7 +26,7 @@ const SIZES = [
   { w: 360, h: 640, phone: true },
 ];
 
-const { values: opt } = parseArgs({ options: { shots: { type: 'string' }, only: { type: 'string' }, url: { type: 'string' }, size: { type: 'string' }, with: { type: 'string' } } });
+const { values: opt } = parseArgs({ options: { shots: { type: 'string' }, only: { type: 'string' }, url: { type: 'string' }, size: { type: 'string' }, part: { type: 'string' }, with: { type: 'string' } } });
 const CHROME = !opt.with && [...(process.env.CHROME ? [process.env.CHROME] : ['/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'])].find((f) => f && fs.existsSync(f));
 if (!CHROME && !opt.with) throw new Error('没找到 Chrome，用 CHROME=<路径> 指一个');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -118,8 +119,10 @@ const wrong = new Map();
 let looked = 0;
 const skipped = new Set();
 try {
+  const part = opt.part && (([n, of]) => ({ n, of }))(opt.part.split('/').map(Number));
   const work = SIZES.flatMap((size) => PLACES.map((place) => ({ size, place, big: `${size.w}×${size.h}${size.zoom ? ` 字放大 ${size.zoom} 倍` : ''}` })))
-    .filter(({ size, place, big }) => !(place.wide && size.w <= 760) && !(place.own && !key) && !(place.site && key) && (!opt.only || place.name.includes(opt.only)) && (!opt.size || big.startsWith(opt.size)));
+    .filter(({ size, place, big }) => !(place.wide && size.w <= 760) && !(place.own && !key) && !(place.site && key) && (!opt.only || place.name.includes(opt.only)) && (!opt.size || big.startsWith(opt.size)))
+    .filter((_, i) => !opt.part || i % part.of === part.n - 1);
   const one = async ({ size, place, big }) => {
     const p = await (chrome.tab ?? tab.bind(null, chrome))(size, find);
     const mark = (what, where) => wrong.set(what, [...(wrong.get(what) ?? []), where]);

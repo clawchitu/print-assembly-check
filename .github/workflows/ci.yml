@@ -73,7 +73,11 @@ jobs:
 
   look:           # every page in a real browser: no words on top of each other, none cut off, every menu inside the window
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["1/4", "2/4", "3/4", "4/4"]
     defaults:
       run:
         working-directory: web
@@ -86,7 +90,7 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm run build
-      - run: npm run look
+      - run: npm run look -- --part ${{ matrix.part }}
 
   start:          # one line in a terminal opens it, where most people are: no git, no Node, a home folder with a space and Chinese in it
     needs: web
