@@ -21,6 +21,7 @@ SCHEMA = "pac.part/1"
 TOL_MM, TOL_RAD = 0.03, 0.2             # how far the triangles may be from the part: as in web/tools/export_samples.py
 WORDS = {
     "no valid solids": "里面没有实体，或者不是 STEP 文件",
+    "a solid is inside out": "有一个实体里外翻了（面朝里），要在 CAD 里修好再导出",
     "has surfaces that do not belong to a solid": "有不属于任何实体的面，要在 CAD 里缝成实体再导出",
     "a solid is not valid": "有一个实体是坏的，要在 CAD 里修好再导出",
     "a round corner may have been read the wrong way round": "有一个圆角可能读反了，不敢用；换个写法（比如不用扫掠的圆角）再导出",
@@ -42,7 +43,7 @@ def engine(names: list[str]) -> str:
     return f"{__version__}+{said.hexdigest()[:8]}"
 
 
-ENGINE = engine(["features.py", "geom.py", "holes.py", "reading.py"])
+ENGINE = engine(["bands.py", "features.py", "geom.py", "holes.py", "reading.py"])
 
 
 def refers_to_files(data: bytes) -> bool:
