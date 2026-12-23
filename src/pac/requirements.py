@@ -66,7 +66,7 @@ def requirements(pkg: Package) -> dict[str, dict | list | None]:
             fixed.setdefault(s.part, "inserted")
             row |= {k: fixing.asked(r[k]) if k == "secured_by" else r[k] for k in ("with", "tool", "secured_by") if k in r}
         elif s.action == "connect":
-            row |= {k: r[k] for k in ("plug", "to")} | {"port": {k: v for k, v in r["port"].items() if k != "note"}}
+            row |= {k: r[k] for k in ("plug", "to", "tool") if k in r} | {"port": {k: v for k, v in r["port"].items() if k != "note"}}
         row |= {k: r[k] for k in ("path", "located_by") if k in r}
         for n in s.brings:
             fixed.setdefault(n, f"with {s.part}")

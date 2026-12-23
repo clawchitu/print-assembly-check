@@ -1,6 +1,8 @@
 """Plugging in a cable: the room in front of the port."""
 import json
+import math
 
+import build123d as bd
 import pytest
 from synth import box, build, hole, plate
 
@@ -240,3 +242,122 @@ def test_wide_may_be_rounded_but_not_absurd(tmp_path):
     for k, wide in enumerate(([0, 1e200, 0], [0.01, 1, 0], [0, 0, 0])):
         with pytest.raises(PackageError, match="perpendicular"):
             plug(tmp_path / f"b{k}", {}, port={"wide": wide})
+
+
+def hand(root, there=(), tool=None, usb=(), more=(), **kw):
+    """The other item of a plug that goes in; `tool`: (how thick, how long)."""
+    def change(d):
+        if tool:
+            d["tools"]["pliers"] = {"label": "尖嘴钳"} | dict(zip(("diameter", "reach"), tool)) | dict(more)
+            d["steps"][-1]["tool"] = "pliers"
+    root.mkdir(parents=True, exist_ok=True)
+    assert plug(root, dict(there), usb, change=change, **kw).status == PASS
+    return {i.id: i for i in run_checks(load(root), "20")}["20.plug_hand"]
+
+
+def well(deep, wide, y=0.0):
+    """A block with a square hole round the plug, from the port outward."""
+    return box(50, 50 + deep, -80, 80, -80, 80) - box(49, 51 + deep, y - wide / 2, y + wide / 2, -wide / 2, wide / 2)
+
+
+def test_a_port_in_the_open_is_within_reach(tmp_path):
+    i = hand(tmp_path)
+    assert i.status == PASS and "是估的" in i.summary and i.details["beside"] == {}
+
+
+@pytest.mark.parametrize("there", [well(100, 16), well(100, 40), well(16, 16), well(100, 60), box(50, 150, -80, 80, -80, 80) - box(49, 110, -60, 60, -60, 60) - box(49, 151, -9, 9, -9, 9)],
+                         ids=["deep and narrow", "deep, room for fingers", "past the end of the plug", "deep, no room for the hand", "narrow further out"])
+def test_deep_down_nobody_says_that_a_hand_gets_there(tmp_path, there):
+    i = hand(tmp_path, {"case": there})
+    assert i.status == UNCHECKED and "够不够得着没查" in i.summary and i.details["fields"] == ["steps.20.tool"], i.summary
+    assert "case" in i.summary
+
+
+def test_fingers_go_down_a_wide_hole_that_is_not_deep(tmp_path):
+    assert hand(tmp_path / "a", {"case": well(45, 60)}).status == PASS
+    # a slot leaves room on two sides: that is enough, whichever way it runs
+    slot = box(50, 85, -80, 80, -80, 80) - box(49, 86, -9, 9, -81, 81)
+    assert hand(tmp_path / "b", {"case": slot}).status == PASS
+
+
+@pytest.mark.parametrize("tool, status, why", [((2, 120), PASS, "尖嘴钳能从插头正后面"), ((2, 60), UNCHECKED, "尖嘴钳够不够得着没查"), ((8, 120), UNCHECKED, "尖嘴钳够不够得着没查"),
+                                               (({"value": 2, "source": "estimated"}, 120), UNCHECKED, "多粗没写"), ((2,), UNCHECKED, "能伸多长没写")])
+def test_with_a_tool_its_own_size_counts(tmp_path, tool, status, why):
+    i = hand(tmp_path, {"case": well(100, 20)}, tool)
+    assert i.status == status and why in i.summary and "tools.pliers" in i.depends_on, i.summary
+
+
+def test_a_sketch_beside_the_plug_may_be_nearer(tmp_path):
+    """The gap for the fingers is .5 more than they need."""
+    r = math.hypot(math.hypot(12, 6) / 2 + 16, 8) + .5
+    case = box(50, 95, -80, 80, -80, 80) - bd.Pos(70, 0, 0) * bd.Rot(0, 90, 0) * bd.Cylinder(r, 60)
+    for model, want in (("exact", PASS), ("schematic", UNCHECKED)):
+        def change(d, model=model):
+            d["parts"]["case"].update(kind="bought", model=model)
+
+        root = tmp_path / model
+        assert plug(root, {"case": case}, change=change).status == PASS
+        i = {i.id: i for i in run_checks(load(root), "20")}["20.plug_hand"]
+        assert i.status == want, i.summary
+
+
+def test_from_a_side_nobody_follows_the_hand(tmp_path):
+    assert plug(tmp_path, {"rib": wall(110)}, goes_in=6).status == PASS
+    i = {i.id: i for i in run_checks(load(tmp_path), "20")}["20.plug_hand"]
+    assert i.status == UNCHECKED and "从旁边送" in i.summary
+
+
+def test_no_hand_is_asked_for_where_the_plug_does_not_go(tmp_path):
+    plug(tmp_path, {"rib": wall(58)})
+    assert "20.plug_hand" not in {i.id for i in run_checks(load(tmp_path), "20")}
+
+
+def ring(low, r):
+    """A plate across the way in, with a round hole."""
+    return box(50 + low, 60 + low, -150, 150, -150, 150) - bd.Pos(55 + low, 0, 0) * bd.Rot(0, 90, 0) * bd.Cylinder(r, 20)
+
+
+def test_a_bent_tool_and_a_thick_handle(tmp_path):
+    i = hand(tmp_path / "bent", {"case": well(100, 20)}, (2, 120), more={"straight": False})
+    assert i.status == UNCHECKED and "不是直的" in i.summary and i.details["fields"] == ["tools.pliers.straight"]
+    for thick, want in ((100, PASS), (200, UNCHECKED), ({"value": 100, "source": "estimated"}, UNCHECKED)):
+        assert hand(tmp_path / str(thick)[:5].strip("{'"), {"case": ring(150, 60)}, (2, 120), more={"handle_diameter": thick}).status == want
+
+
+@pytest.mark.parametrize("usb, tool", [({"width": 70, "height": 40}, None), ({}, (40, 50))], ids=["a wide plug", "a thick tool"])
+def test_what_is_wider_than_a_hand_has_to_come_in_too(tmp_path, usb, tool):
+    """Fingers beside a wide plug need more room than the hand behind them, further out as well."""
+    assert hand(tmp_path / "in", {"case": ring(70, 46)}, tool, usb).status == UNCHECKED
+    assert hand(tmp_path / "wide", {"case": ring(70, 70)}, tool, usb).status == PASS
+
+
+def test_what_is_in_the_way_is_what_is_named(tmp_path):
+    """A low rib leaves room for the fingers; it is the plate further out that stops the hand."""
+    i = hand(tmp_path, {"rib": box(50, 65, 14, 18, -80, 80), "plate": ring(100, 30)})
+    assert i.status == UNCHECKED and "plate" in i.summary and "rib" not in i.summary, i.summary
+
+
+@pytest.mark.parametrize("turn", [0, 10, 45, 77])
+def test_a_slot_along_the_wide_side_may_be_turned(tmp_path, turn):
+    """The slot is just wide enough for a finger: the wide side of the plug says which way to try first."""
+    slot = box(50, 85, -80, 80, -80, 80) - box(49, 86, -9, 9, -100, 100)
+    a = math.radians(turn)
+    assert hand(tmp_path, {"case": bd.Rot(turn, 0, 0) * slot}, port={"wide": [0, -math.sin(a), math.cos(a)]}).status == PASS
+
+
+def round_well(r, deep=40):
+    return box(50, 50 + deep, -80, 80, -80, 80) - bd.Pos(50 + deep / 2, 0, 0) * bd.Rot(0, 90, 0) * bd.Cylinder(r, deep + 2)
+
+
+@pytest.mark.parametrize("there, says, not_", [
+    ({"case": round_well(23.5)}, "手指的地方有 case", "放手"), ({"case": well(30, 30), "rod": box(50, 100, 13.5, 14.5, -1, 1)}, "手指的地方有 case", "放手"),
+    ({"case": well(40, 16), "plate": ring(100, 10)}, "手指的地方有 case；离口 58 mm 以外要放手的地方有 plate", "、plate")], ids=["the corners of a finger", "a rod that is higher", "both"])
+def test_each_place_names_what_is_there(tmp_path, there, says, not_):
+    i = hand(tmp_path, there)
+    assert i.status == UNCHECKED and says in i.summary and not_ not in i.summary, i.summary
+
+
+def test_a_handle_that_is_in_the_way_is_said_to_be(tmp_path):
+    i = hand(tmp_path, {"case": ring(150, 60)}, (2, 120), more={"handle_diameter": 200})
+    assert "手柄小一点" in i.summary and "tools.pliers.handle_diameter" in i.details["fields"]
+    assert "手柄按 200 mm" in hand(tmp_path / "in", {}, (2, 120), more={"handle_diameter": 200}).summary
