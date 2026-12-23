@@ -755,6 +755,10 @@
   border-radius: var(--r);
   background: var(--surface);
 }
+.nd-say input::placeholder {
+  color: var(--ink);
+  opacity: 1;
+}
 .nd-say {
   display: grid;
   gap: 2px;

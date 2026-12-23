@@ -29,6 +29,13 @@ export function Menu({ label, value, items, onPick }: { label: ReactNode; value:
       el.style.minWidth = `${by.width}px`;
       // 量到的是整数，少算的零头会让最后一个字折行
       const at = place(by, { width: Math.ceil(el.getBoundingClientRect().width), height: el.scrollHeight + el.offsetHeight - el.clientHeight }, { width: document.documentElement.clientWidth, height: window.innerHeight });
+      // 放不下要滚的，底下露半行，看得出后面还有
+      const last = [...el.children].findLast((x) => (x as HTMLElement).offsetTop + (x as HTMLElement).offsetHeight / 2 <= at.height) as HTMLElement | undefined;
+      if (last && at.height < el.scrollHeight - 1 && at.height > 90) {
+        const short = at.height - (last.offsetTop + last.offsetHeight / 2);
+        at.height -= short;
+        if (at.top < by.top) at.top += short;
+      }
       for (const k of ['left', 'top', 'width', 'height'] as const) el.style[k] = `${at[k]}px`;
       el.scrollTop = rolled;
       // 没有最上层时，它按外面那层会动的（手机的抽屉）算位置，差多少补多少

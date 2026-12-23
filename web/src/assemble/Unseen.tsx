@@ -104,7 +104,7 @@ function Listing({ parts, draft: { items, now }, busy, onEdit, onDone, onClose }
         <ul className="nd-parts small">{shown.map(([id, p]) => <li key={id}><button aria-pressed={now.at.includes(id)} onClick={() => onEdit(items, toggle(now, id))}>{p.label}</button></li>)}</ul>
       </>}
       {!lack && now.kind !== 'other' && <label className="nd-say small">叫它<input type="text" maxLength={100} value={now.name} placeholder={nameOf(now, parts, items)} onChange={(e) => set({ name: e.target.value })} /></label>}
-      <p className="as-row"><button className="btn" disabled={!!lack} title={lack ?? undefined} onClick={() => { setFind(''); onEdit([...items, itemOf(now, parts, items)], null); }}>好了</button>{(items.length > 0 || now.kind) && <button className="link" onClick={() => onEdit(items, items.length ? null : NEW)}>不加这个</button>}<button className="link" onClick={onClose}>算了</button></p>
+      <p className="as-row"><button className="btn" disabled={!!lack} title={lack ?? undefined} onClick={() => { setFind(''); onEdit([...items, itemOf(now, parts, items)], null); }}>好了</button>{items.length > 0 ? <button className="link" onClick={() => onEdit(items, null)}>不加了</button> : <button className="link" onClick={onClose}>算了</button>}</p>
     </> : (
       <p className="as-row"><button className="btn" onClick={() => onEdit(items, NEW)}>再加一样</button><button className="btn solid" disabled={busy || bad} onClick={onDone}>{items.length ? '就这些' : '一样都没有'}</button><button className="link" onClick={onClose}>算了</button></p>
     )}
