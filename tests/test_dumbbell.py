@@ -5,10 +5,12 @@ import build123d as bd
 import numpy as np
 import pytest
 from synth import box, cyl
-from test_held import at, bolt, bolted
+from test_held import at, bolt, bolted, put
 
 from pac import dumbbell, geom
 from pac.core import FAIL, PASS, UNCHECKED
+from pac.package import PackageError, load
+from pac.requirements import requirements
 
 UP = bd.Plane.XY
 BASE = box(-15, 15, -15, 15, 0, 10) - cyl(1.25, -1, 11)
@@ -372,3 +374,38 @@ def test_nothing_that_is_shown_to_stay_on_comes_off():
         else:
             off += b.comes_off(rng, 1500)
     assert stay >= 3 and off >= 3           # the search does find a way where there is one
+
+
+# what bends is no proof
+
+def soft(*names):
+    def change(d):
+        for n in names:
+            d["parts"][n]["soft"] = True
+    return change
+
+
+@pytest.mark.parametrize("which", ["cover", "s", "base"])
+def test_nothing_soft_is_part_of_the_proof(tmp_path, which):
+    it = cover(tmp_path, slab(), change=soft(which))
+    assert it.status == UNCHECKED and f"{which} 写了是软的" in it.summary and "拽一拽" in it.summary
+
+
+def test_not_soft_is_as_if_it_was_not_said(tmp_path):
+    assert cover(tmp_path, slab(), change=lambda d: d["parts"]["cover"].update(soft=False)).status == PASS
+
+
+@pytest.mark.parametrize("which", ["in", "base"])
+def test_soft_is_not_shut_in_and_no_wall(tmp_path, which):
+    parts = {"base": box(-15, 15, -15, 15, 0, 30) - box(-7, 7, -7, 7, 5, 25), "in": box(-6, 6, -6, 6, 6, 18)}
+    assert put(tmp_path / "a", parts)["in"].status == PASS
+    it = put(tmp_path / "b", parts, change=soft(which))["in"]
+    assert it.status == UNCHECKED and f"{which} 写了是软的" in it.summary and "出口收小" not in it.summary
+
+
+def test_soft_is_yes_or_no_and_asked_of_the_package(tmp_path):
+    cover(tmp_path, slab(), change=soft("cover"))
+    asked = requirements(load(tmp_path / "p"))
+    assert asked["parts.cover"]["soft"] is True and "soft" not in asked["parts.base"]
+    with pytest.raises(PackageError, match="soft"):
+        cover(tmp_path / "x", slab(), change=lambda d: d["parts"]["cover"].update(soft="yes"))

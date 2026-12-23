@@ -104,7 +104,10 @@ class Holding:
             if s.action == "insert":
                 self._insert(s)
         for k in [k for k in self.links if k.kind == "ring" and self.pieces(k.a) == self.pieces(k.b) == 1]:
-            self._ringed(k)
+            if not self._soft(k.b, k.a):
+                self._ringed(k)
+            if k.why.endswith(LOOK) and (soft := self._soft(k.b, k.a, *(g.b for g in self.links if g.kind == "grip" and g.a == k.a))):
+                k.why = f"{soft} 写了是软的，套着也可能挤得出来，{LOOK}"
         for k in self.links:
             if not k.why and (loose := next((n for n in (k.b, k.a) if self.pieces(n) > 1), None)):
                 k.why, k.unsure = self._in_pieces(loose), True
@@ -126,6 +129,10 @@ class Holding:
     def solid(self, name: str) -> bool:
         """Whether its model can be built on."""
         return self.pkg.parts[name].usable and self.pkg.parts[name].model == "exact"
+
+    def _soft(self, *names: str) -> str:
+        """The first of these that bends or can be squeezed, as it is called."""
+        return next((self.label(n) for n in names if self.pkg.parts[n].soft), "")
 
     def pieces(self, name: str) -> int:
         """Of how many pieces a printed part is, that nothing ties to each other: what keeps one of them does not keep the rest.
@@ -193,7 +200,7 @@ class Holding:
         head = pkg.spec_dim(pkg.standard, pkg.parts[k.a].spec, "head_diameter", "")
         if not holes or self._not_shown(step, "fits") or self._not_shown(step, "pin") or not all(d.trusted for d in (*(h.diameter for h in holes), *([head] if head else []))):
             return
-        bites = sorted({g.b for g in self.links if g.kind == "grip" and not g.why and g.a == k.a} - {k.b})
+        bites = sorted({g.b for g in self.links if g.kind == "grip" and not g.why and g.a == k.a and not self._soft(g.b)} - {k.b})
         if self._vague(k.b, k.a, *bites):
             return
         plane = geom.axis_plane(step.raw["axis"]["point"], step.raw["axis"]["dir"])
@@ -284,7 +291,7 @@ class Holding:
                 lot = frozenset(self._reached({n}))
                 lots.update(dict.fromkeys(lot, lot))
             return lots[n]
-        walls = [n for n in self.there if n in self.rigid() and self.solid(n) and self.pieces(n) == 1]
+        walls = [n for n in self.there if n in self.rigid() and self.solid(n) and self.pieces(n) == 1 and not self._soft(n)]
         need, ways = list(dict.fromkeys(lot_of(n) for n in asked if n not in self.held)), {}
         for lot in need:
             ways[lot] = self._ways(lot)
@@ -308,7 +315,7 @@ class Holding:
                  for at in (geom.inside_point(s), s.center(bd.CenterOf.MASS))]
         radius, at = max(balls, default=(0.0, None))
         names = [n for n in rigid if n not in lot and self.body(n).near(self._wider(lot, cavity.MARGIN))]
-        if at is None or radius <= 0 or any(self.pieces(n) > 1 for n in lot) or any(geom.common_pieces(self.body(m), self.body(n)) for n in names for m in lot):
+        if at is None or radius <= 0 or any(self.pieces(n) > 1 for n in lot) or self._soft(*lot) or any(geom.common_pieces(self.body(m), self.body(n)) for n in names for m in lot):
             return
         walls = cavity.Walls([self.pkg.parts[n].shape for n in names], (at, at))
         if far := cavity.stays(walls, at, radius):
@@ -608,6 +615,8 @@ def _item(hold: Holding, step: Step, name: str, deps: list[str], said: dict[tupl
         return left(f"{me} 只被没证明固定的 {'、'.join(hold.label(n) for n in names[:3])}{' 等' if len(names) > 3 else ''} 挡着", first)
     if apart := sorted(n for n in pull.by if hold.pieces(n) > 1):
         return left(f"{me} 被 {hold.label(apart[0])} 挡着，可是 {hold._in_pieces(apart[0])}")
+    if soft := hold._soft(name, *sorted(group - {name}), *sorted(pull.by)):
+        return left(f"{me} 没证明留得住：直着拉都被挡住，但 {soft} 写了是软的，压一压、弯一弯能不能让它出来没法证明。装好以后使劲拽一拽")
     walls = "、".join(hold.label(n) for n in sorted(pull.by)[:3]) + (" 等" if len(pull.by) > 3 else "")
     if turning:
         who = "、".join(hold.label(n) for n in turning[:3]) + (" 等" if len(turning) > 3 else "")

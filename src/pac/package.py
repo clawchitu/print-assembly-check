@@ -124,6 +124,7 @@ class Part:
     model: str = "exact"         # how far it is to be trusted: exact, envelope or schematic
     mass: Dim | None = None      # g, as weighed; what is said of its spec counts when this is not
     density: Dim | None = None   # g/cm3 of what it is made of, for a part that is not weighed: it is no heavier than solid
+    soft: bool = False           # it bends or can be squeezed (TPU, rubber): nothing that takes it for stiff is a proof
     shape: bd.Shape | None = None
     sha256_found: str | None = None   # of the file as it is; None when it is missing or cannot be read
     problem: str | None = None   # why the part cannot be used (missing / wrong version / unreadable)
@@ -780,7 +781,7 @@ def _parse(root: Path, data: dict) -> Package:
     for name, p in (data.get("parts") or {}).items():
         if not isinstance(p, dict) or "file" not in p:
             raise PackageError(f"parts.{name}: needs a file")
-        _known_keys(p, {"file", "sha256", "kind", "label", "spec"} | ({"model", "mass_g", "density_gcm3"} if new else set()), f"parts.{name}")
+        _known_keys(p, {"file", "sha256", "kind", "label", "spec"} | ({"model", "mass_g", "density_gcm3", "soft"} if new else set()), f"parts.{name}")
         win = PureWindowsPath(p["file"])        # knows both kinds of slash
         if Path(p["file"]).is_absolute() or win.anchor or ".." in win.parts:    # it goes into the report as written
             raise PackageError(f"parts.{name}: file must be written relative to the package folder, without '..'")
@@ -789,7 +790,9 @@ def _parse(root: Path, data: dict) -> Package:
         if any((root / p["file"]).resolve() == (root / q.file).resolve() for q in parts.values()):
             raise PackageError(f"parts.{name}: another part has the same file")
         part = Part(name, p["file"], p.get("sha256"), p.get("kind", "printed"), str(p.get("label", name)), p.get("spec"), p.get("model", "exact"),
-                    *(parse_dim(p[k], f"parts.{name}.{k}") if k in p else None for k in ("mass_g", "density_gcm3")))
+                    *(parse_dim(p[k], f"parts.{name}.{k}") if k in p else None for k in ("mass_g", "density_gcm3")), p.get("soft", False))
+        if not isinstance(part.soft, bool):
+            raise PackageError(f"parts.{name}: soft must be true or false")
         if part.model not in ("exact", "envelope", "schematic") or part.model != "exact" and part.kind == "printed":
             raise PackageError(f"parts.{name}: model must be exact, envelope or schematic, and a printed part is what its file says")
         part.problem = _load_shape(part, root / part.file)
