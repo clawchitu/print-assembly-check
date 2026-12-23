@@ -16,11 +16,12 @@ from dataclasses import dataclass, field
 
 from . import fixing, joints, not_drawn
 from .context import ENGAGE_MIN
-from .holes import SEARCH_RADIUS
+from .holes import POSITION_TOL, SEARCH_RADIUS
 from .locating import Session
 from .library import items
 from .package import APPROACH, FIT_DEFAULTS, Hole, Package, Step, belongs, parse_dim
 from .rough import MODEL_SLACK
+from .sleeves import SITS
 from .text import canonical, one_line
 
 SCHEMA = "pac.table/1"
@@ -521,6 +522,7 @@ class Table:
                     continue
                 size = h["fit"]["diameter"] if isinstance(h["fit"], dict) and "diameter" in h["fit"] else h["size"]
                 out.append(h | {"part": n, "of": label, "from": a, "to": b, "size": size})
+        out = [h for h in out if h["ref"] in fits or h["undrawn"] or h["part"] in s.get("hold", []) or not self._kept_off(h, out, shaft, d, s)]
         # of those that begin at one height the wider ones lie around the first, which is the one the pin is in
         out.sort(key=lambda h: (round(_dot(h["from"], d), 4), h["ref"] not in fits, h["d"]))
         out = [h for i, h in enumerate(out) if not i or _dot(h["from"], d) > _dot(out[i - 1]["from"], d) + 1e-4]
@@ -528,6 +530,24 @@ class Table:
             same = [k for k, x in enumerate(out) if x["part"] == h["part"]]
             h["label"] = h["label"] or (f"{h['of']} 的孔" if len(same) == 1 else f"{h['of']} 的第 {same.index(i) + 1} 个孔")
         return out, vague
+
+    def _kept_off(self, h: dict, line: list[dict], shaft: dict, d: list[float], s: dict) -> bool:
+        """Whether this hole lies round a sleeve or a nut that the pin is in, and nobody need say how tight it is there. Only whom to ask is settled here:
+        the checks look at the sleeve itself (`sleeves`), and a hole that was left out and can be touched is unchecked with them."""
+        def fit_in(a: dict, n: str) -> set[str]:
+            return {f["fit"] if isinstance(f, dict) else f for ref, f in a.get("fits", {}).items() if ref.split("/")[0] == n}
+
+        def sits(n: str) -> bool:
+            before = self.steps[:next(i for i, x in enumerate(self.steps) if x["id"] == s["id"])]
+            return any(a["action"] == "insert" and a["part"] == n and fit_in(a, h["part"]) & set(SITS) or a["action"] == "state" and {n, h["part"]} <= set(self._brings(a)) for a in before)
+        lo, hi = _dot(h["from"], d), _dot(h["to"], d)
+        for k in line:
+            a, b = _dot(k["from"], d), _dot(k["to"], d)
+            if k["part"] == h["part"] or k["d"] >= h["d"] or min(b, hi) - max(a, lo) < ENGAGE_MIN or _off(k["from"], h["from"], d) > POSITION_TOL or not sits(k["part"]):
+                continue
+            if a <= lo + ENGAGE_MIN and b >= hi - ENGAGE_MIN or (self._gap(s["part"], shaft, h)["suggest"] or {}).get("fit") == "loose":
+                return True
+        return False
 
     # --- a package ------------------------------------------------------------------------------
     def _select(self, step: str) -> list[int]:

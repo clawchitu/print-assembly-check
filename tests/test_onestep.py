@@ -255,6 +255,36 @@ def test_a_hole_the_checks_would_ask_for_is_asked_for_first(ready, table, parts,
         assert r["missing"] == [] and next(i for i in r["report"]["items"] if i["id"] == "3b.holes")["status"] == status, n
 
 
+@pytest.mark.parametrize("sits, bore, asked", [("state", 1.45, []), ("heat_set", 1.45, []), ("nothing", 1.45, ["底板 的孔"]), ("state", 1.2, ["底板 的孔"])],
+                         ids=["there from the start", "melted in", "nobody says it is held", "too close below the nut"])
+def test_the_hole_round_a_nut_is_not_asked_for(ready, table, parts, tmp_path, sits, bore, asked):
+    """A nut in the lower part of a hole that begins above it. The screw cannot touch that hole, and to say how tight it is there would be
+    two holes at one height."""
+    for n, shape in (("block", box(-10, 10, -10, 10, 0, 5) - cyl(bore, -1, 6)), ("nut", cyl(bore, 1, 4.5) - cyl(1.05, 0, 5))):
+        bd.export_step(shape, str(tmp_path / f"{n}.step"), timestamp=onestep.STAMP)
+        assert wait(ready, put(ready, f"{n}.step", (tmp_path / f"{n}.step").read_bytes()))["status"] == "done"
+
+    def first(n, kind):
+        return next(f["id"] for f in features(tmp_path / f"{n}.step")["features"] if f["kind"] == kind)
+    table["instances"][0]["file"] = geom.digest(tmp_path / "block.step")
+    table["instances"].append({"id": "nut", "file": geom.digest(tmp_path / "nut.step"), "pose": at(), "label": "铜螺母", "kind": "standard"})
+    pin = table["steps"][2]
+    pin["fits"] = {k: v for k, v in pin["fits"].items() if k.startswith("link/")} | {f"nut/{first('nut', 'hole')}": "slip"}
+    if sits == "state":
+        table["steps"][0]["installed"].append("nut")
+    else:
+        table["steps"].insert(1, {"id": "9", "action": "insert", "part": "nut", "shaft": first("nut", "shaft"), "way": {"dir": [0, 0, -1]},
+                                  "fits": {f"plate/{first('block', 'hole')}": "heat_set"}} if sits == "heat_set" else {"id": "9", "action": "place", "part": "nut", "way": {"dir": [0, 0, -1]}})
+    r = result(ready, table, "3")
+    assert [m["text"].removeprefix("没说").removesuffix("要多紧") for m in r["missing"]] == asked
+    if not asked:
+        item = next(i for i in r["report"]["items"] if i["id"] == "3b.holes")
+        assert "底板" not in [h["instance"] for h in r["holes"]] and item["status"] == "pass" and "底板 Ø2.90 不用写：铜螺母 整圈包住 3.50 mm" in item["summary"], item["summary"]
+        # named all the same it counts as before
+        pin["fits"][f"plate/{first('block', 'hole')}"] = "loose"
+        assert "plate" in [h["instance"] for h in result(ready, table, "3")["holes"]]
+
+
 def test_a_hole_with_a_slot_across_it_does_not_say_it_cannot_be_assembled(ready, table, tmp_path):
     """A slot of 1.2 x 2 runs into the hole of the plate from the side. The pin goes through all the same."""
     shape = box(-10, 10, -10, 10, 0, 5) - cyl(1, -1, 6) - box(0, 11, -0.6, 0.6, 1, 3)
