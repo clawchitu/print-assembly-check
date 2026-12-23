@@ -4,8 +4,8 @@
 
 ## 未发布 / Unreleased
 
-试用版 0.1.1 有安装包，格式和结论都还可能变。正式版本等整条手臂的考题通过后再发。
-0.1.1 is a preview with a wheel to try; formats and answers may still change. The first real release waits until the checks pass their exam on a whole robot arm.
+试用版 0.1.2 有安装包，格式和结论都还可能变。正式版本等整条手臂的考题通过后再发。
+0.1.2 is a preview with a wheel to try; formats and answers may still change. The first real release waits until the checks pass their exam on a whole robot arm.
 
 ### 有了 / Added
 
@@ -24,6 +24,7 @@
 - 齿轮咬得够不够深、沿轴能窜多少（`gears`），插头插不插得进（`connect`），估的尺寸走到范围两头会不会碰（`stackups`）。考题第 7、8、9 题查出来了，10 道题全部查得出。
 - 几个估的尺寸一起偏会不会碰（`stackup.together`）；单个尺寸多证一条：半路上不会比两头更近。
 - 头径、头高、杆径、杆长、柄径写了范围的，两头都查；工具可以写是不是套住头的套筒（`socket`），没写、杆又比头粗、头旁边放不下的报未查。顶销时手柄放不放得下、销出来以后的路也查。
+- 0.1.2：下面「没画进来的东西」「靠什么固定」「这件是软的」网页上都能点；套在螺丝、销上的件能证明掉不出来；打印件分成几块的不再误算留住；刚启动就按 Ctrl+C 不冒报错。
 - 0.1.1：安装包放在自己的网站上，不用连 GitHub；第一次少下 90 MB（建模库带的一批材质图片用不到，换成去掉图片的一份）；启动时先核对自己的文件和那一份，不对就不启动；按 Ctrl+C 不再冒一串报错（刚启动就按也不会）。
 - 网页「给我的 AI 用」：Claude Code、Codex、Claude 桌面版各怎么接上 `pac-mcp`，只有 Mac 的。
 - 安装包里自带网页和样例：有 uv 就能一行打开 `pac serve`，不用 Git 和 Node。CI 在 Windows 和 Mac 上真启动一遍、查一步。

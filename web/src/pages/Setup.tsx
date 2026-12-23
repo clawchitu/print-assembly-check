@@ -6,7 +6,7 @@ import './setup.css';
 
 export const REPO = 'https://github.com/clawchitu/print-assembly-check';
 /** 和 pyproject.toml 里的版本一样 */
-export const VERSION = '0.1.1';
+export const VERSION = '0.1.2';
 /** 和 GitHub 上那一版是同一个文件；放上去就不再改 */
 const WHEEL = `https://assembly.haoqianglyu.com/get/print_assembly_check-${VERSION}-py3-none-any.whl`;
 /**

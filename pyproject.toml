@@ -1,6 +1,6 @@
 [project]
 name = "print-assembly-check"
-version = "0.1.1"
+version = "0.1.2"
 description = "Check whether 3D-printed parts can actually be assembled: insertion paths, fits, blind-hole alignment, disassembly."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
