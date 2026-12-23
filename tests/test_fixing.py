@@ -203,3 +203,17 @@ def test_the_way_in_says_the_same_as_the_hold(tmp_path):
     """Glue keeps it closer, but the wall that stands is what counts, for both."""
     loc, entry = leaning(tmp_path, MID | {"g": ring(.02, 4, 5), "w": ring(.08, 5, 6)}, MID_HOLES, GLUED, ["top", "low", "w"])
     assert loc.status == PASS and entry.details["layers"][1]["expected_offset_mm"] == loc.details["play"]["max_free_mm"] > .08
+
+
+@pytest.mark.parametrize("stated, want", [((), UNCHECKED), (("S",), UNCHECKED), (("frame",), PASS), (("S", "frame"), PASS)])
+def test_a_sketch_that_is_in_place_does_not_do_for_what_is_drawn_as_it_is(tmp_path, stated, want):
+    """The frame is what stops it for sure, so that is what has to be in place, and what is asked for."""
+    steps = glued_over(*stated)
+    steps[0]["installed"] = ["S", "frame"]
+    build(tmp_path, MID | {"S": ring(.02, 4, 5), "frame": ring(.08, 5, 6)}, MID_HOLES, before=steps, installed=["top", "low"], insert={"aligned_by": "3"})
+    f = tmp_path / "assembly.json"
+    d = json.loads(f.read_text(encoding="utf-8")) | {"schema": "pac.assembly/2"}
+    d["parts"]["S"].update(kind="bought", model="schematic")
+    f.write_text(json.dumps(d), encoding="utf-8")
+    it = check(tmp_path, "3")["locating"]
+    assert it.status == want and ("挡住它的 frame 已经装好" in it.summary) == (want == UNCHECKED), it.summary

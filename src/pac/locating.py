@@ -381,14 +381,14 @@ def _locating_item(sess: Session, step: Step, ins: Step, iid: str, title: str, d
     rough = [n for n in rough_parts(pkg, deps[:-1]) if n != step.part]
     if rough:
         details["rough_stops"] = rough
-    if worst["margin_mm"] >= 0 and not play["unbounded"] and (why := _on_whose_word(sess, step, ins, play, lean, details)):
-        return Item(iid, step.id, title, UNCHECKED, why, details | {"fields": ["steps[state].installed"]}, deps)
-    if worst["margin_mm"] >= 0 and not play["unbounded"] and rough:
-        sure = sess.play(step, ins, rough_stops=False)
-        if "error" in sure or sure["unbounded"] or margins(sure)["margin_mm"] < 0:
-            margins(play)
-            return Item(iid, step.id, title, UNCHECKED, f"未查：要靠 {_names(pkg, [n for n in play['stopped_by'] if n in rough] or rough)} 挡住，模型只是包络或示意，要对实物", details, deps)
+    if worst["margin_mm"] >= 0 and not play["unbounded"]:
+        sure = sess.play(step, ins, rough_stops=False) if rough else play       # what is drawn as it is may do without the others
+        does = "error" not in sure and not sure["unbounded"] and margins(sure)["margin_mm"] >= 0
         margins(play)
+        if why := _on_whose_word(sess, step, ins, play if lean or not does else sure, lean, details):
+            return Item(iid, step.id, title, UNCHECKED, why, details | {"fields": ["steps[state].installed"]}, deps)
+        if rough and not does:
+            return Item(iid, step.id, title, UNCHECKED, f"未查：要靠 {_names(pkg, [n for n in play['stopped_by'] if n in rough] or rough)} 挡住，模型只是包络或示意，要对实物", details, deps)
     if worst["margin_mm"] >= 0 and not play["unbounded"]:
         return Item(iid, step.id, title, PASS,
                     f"{label} 最多能横着跑 {free_s} mm，不超过孔容许的 {mm(worst['allowed_mm'])} mm："
