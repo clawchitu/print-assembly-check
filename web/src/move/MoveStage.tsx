@@ -136,7 +136,7 @@ export function MoveStage(raw: MoveStageProps) {
         onPointerDown={(e) => { tap.current = { x: e.clientX, y: e.clientY }; }}
         onPointerUp={(e) => { if (viewer && tap.current && Math.hypot(e.clientX - tap.current.x, e.clientY - tap.current.y) < 4) { const on = viewer.pick(...local(e)); p.onPick(on?.name ?? null, on?.at); } }}
       />
-      {viewer && geometry && !bad && p.joint && <Arc viewer={viewer} {...p.joint} onTurn={p.onTurn} local={local} />}
+      {viewer && geometry && !bad && p.joint && <Arc viewer={viewer} {...p.joint} insets={insets} onTurn={p.onTurn} local={local} />}
       {viewer && geometry && !bad && p.path && <Path viewer={viewer} at={p.path} />}
       {viewer && geometry && !bad && p.pivots && p.pivots.list.map((q) => {
         const { x, y } = viewer.project(q.at);
@@ -198,9 +198,9 @@ function best(v: Viewer, at: Vec3, base: { az: number; el: number }): { az: numb
   return ok ? { az: ok.az, el: ok.el } : base;
 }
 
-type ArcProps = NonNullable<MoveStageProps['joint']> & { viewer: Viewer; onTurn: (a: number) => void; local: (e: PointerEvent) => [number, number] };
+type ArcProps = NonNullable<MoveStageProps['joint']> & { viewer: Viewer; insets: Insets; onTurn: (a: number) => void; local: (e: PointerEvent) => [number, number] };
 /** 轴线、能转的那一段弧、两头的挡块和把手 */
-function Arc({ viewer, j, base, now, limits, onTurn, local }: ArcProps) {
+function Arc({ viewer, insets, j, base, now, limits, onTurn, local }: ArcProps) {
   const n = unit(turned(base, j.axis.dir));
   const c = placed(base, j.axis.point);
   const mm = viewer.view.mmPerPx;
@@ -236,6 +236,8 @@ function Arc({ viewer, j, base, now, limits, onTurn, local }: ArcProps) {
   const knob = px(spot(now));
   const stops = ([[limits[0], lo], [limits[1], hi]] as const).map(([set, at]) => ({ set, q: px(spot(at)), away: px(spot(at, 1.42)) }));
   const tag = px(spot(now, 1.5));
+  /** 字的正中在这里；会伸到两边的卡片、上面的标题底下，就往里让；还放不下就折行 */
+  const inside = ({ x, y }: { x: number; y: number }) => ({ maxWidth: Math.max(100, viewer.size.w - insets.right - insets.left), transform: `translate(max(${insets.left}px, min(${x.toFixed(1)}px - 50%, ${viewer.size.w - insets.right}px - 100%)), ${Math.max(insets.top + 14, y).toFixed(1)}px) translateY(-50%)` });
   return (
     <div className="mv-arc">
       <svg aria-hidden="true">
@@ -243,8 +245,8 @@ function Arc({ viewer, j, base, now, limits, onTurn, local }: ArcProps) {
         <path className="halo" d={`M${a.x},${a.y}L${b.x},${b.y}`} /><path className="axis" d={`M${a.x},${a.y}L${b.x},${b.y}`} />
         {stops.map(({ q, set }, i) => <circle key={i} className={set === null ? 'open' : undefined} cx={q.x} cy={q.y} r="5" />)}
       </svg>
-      {stops.map(({ away, set }, i) => set !== null && <span key={i} className="mv-stop small" style={{ transform: `translate(${away.x}px, ${away.y}px) translate(-50%, -50%)` }}>{deg(set)}</span>)}
-      <span className="mv-tag" style={{ transform: `translate(${tag.x}px, ${tag.y}px) translate(-50%, -50%)` }}>{nameOf(j)} {deg(now)}</span>
+      {stops.map(({ away, set }, i) => set !== null && <span key={i} className="mv-stop small" style={inside(away)}>{deg(set)}</span>)}
+      <span className="mv-tag" style={inside(tag)}>{nameOf(j)} {deg(now)}</span>
       <button
         className="as-knob" aria-label={`转${nameOf(j)}`} style={{ transform: `translate(${knob.x - 15}px, ${knob.y - 15}px)` }}
         onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)} onPointerMove={drag}
