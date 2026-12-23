@@ -11,7 +11,7 @@ import build123d as bd
 import pytest
 from synth import box, build, cyl, hole, plate
 
-from pac import cavity, held
+from pac import cavity, geom, held
 from pac.core import FAIL, PASS, UNCHECKED
 from pac.engine import run_checks
 from pac.held import Holding, Link
@@ -725,3 +725,32 @@ def test_one_intersection_that_goes_wrong_does_not_decide_alone(monkeypatch):
         hold._hits("cube", "block", up)
     breaks(lambda n: False)
     assert not hold._hits("cube", "block", down) and not tried        # the boxes part: nothing to intersect
+
+
+# ---- a printed part of several pieces
+def test_a_part_in_two_solids_of_which_only_one_is_bitten(tmp_path):
+    base = box(-15, 15, -30, 15, 0, 10) - cyl(1.25, -1, 11, 0, -22)
+    kept, free = box(-8, 8, -28, -16, 10, 14) - cyl(1.25, 9, 15, 0, -22), box(-8, 8, -8, 8, 10, 14) - cyl(1.25, 9, 15)
+    cover, s, t = box(-8, 8, -8, 8, 14, 17) - cyl(1.7, 13, 18), bolt(0, 0, 17, deep=6), bolt(0, -22, 14)
+    for k in range(40):         # the free solid, the cover and their screw lift off together
+        assert not any(geom.common_pieces(bd.Pos(0, 0, k / 2) * x, y) for x in (free, cover, s) for y in (base, kept, t))
+    r = bolted(tmp_path / "p", {"base": base, "mid": bd.Compound([kept.solids()[0], free.solids()[0]]), "cover": cover}, {"s": (s, [0, 0], ["c", "m"]), "t": (t, [0, -22], ["m2", "b"])},
+               [at("c", "cover", [0, 0], 17, 14, 3.4, "loose"), at("m", "mid", [0, 0], 14, 10, 2.5, "self_tap"),
+                at("m2", "mid", [0, -22], 14, 10, 2.5, "self_tap"), at("b", "base", [0, -22], 10, 0, 2.5, "self_tap")])
+    assert not [n for n, it in r.items() if it.status == PASS], {n: it.summary for n, it in r.items()}
+    assert "2 块互不相连的实体" in r["mid"].summary
+
+
+@pytest.mark.parametrize("gap, kind, kept", [(0, "printed", True), (.5, "printed", False), (.5, "bought", True)])
+def test_a_part_of_two_solids_is_one_when_they_touch_or_when_it_is_bought(tmp_path, gap, kind, kept):
+    base, screw = box(-15, 15, -15, 15, 0, 10) - cyl(1.25, -1, 11), bolt(0, 0, 13)
+    two = bd.Compound([(box(-6, 6, -6, 6, 10, 13) - cyl(1.25, 9, 14)).solids()[0], box(6 + gap, 12, -6, 6, 10, 13).solids()[0]])
+    r = bolted(tmp_path / "p", {"base": base, "top": two}, {"s": (screw, [0, 0], ["t", "b"])},
+               [at("t", "top", [0, 0], 13, 10, 2.5, "self_tap"), at("b", "base", [0, 0], 10, 0, 2.5, "self_tap")], change=lambda d: d["parts"]["top"].update(kind=kind))
+    assert (r["top"].status == PASS) is kept and r["top"].status != FAIL
+
+
+def test_one_piece_that_is_shut_in_does_not_keep_the_other(tmp_path):
+    base = box(-15, 15, -15, 15, 0, 30) - box(-7, 7, -7, 7, 5, 25)
+    two = bd.Compound([box(-3, 3, -3, 3, 6, 12).solids()[0], box(-3, 3, -3, 3, 40, 42).solids()[0]])
+    assert put(tmp_path / "p", {"base": base, "in": two})["in"].status != PASS

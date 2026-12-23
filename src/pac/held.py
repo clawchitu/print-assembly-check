@@ -29,6 +29,7 @@ from .rough import MODEL_SLACK
 from .stackups import CLAMPS, GRIPS, PRESS
 from .text import toward
 
+ONE = 0.01              # mm: two solids of a printed part no further apart than this are printed as one
 STOP = 0.5              # mm³: what a pulled part runs into has to be in its way by so much
 PULLS = (0.5, 1.0, 2.0, 3.0, 5.0, 8.0, 13.0, 21.0, 34.0)       # mm: how far out it is first looked for something in the way
 WAY_DIGITS = 7          # two ways that agree to so many digits are looked at once
@@ -76,6 +77,7 @@ class Holding:
         self.checked = {i.step for i in items}
         self.links: list[Link] = []
         self._bodies: dict[str, geom.Body] = {}
+        self._pieces: dict[str, int] = {}
         self._hit: dict[tuple, bool] = {}
         self._past: dict[tuple, tuple[str | None, float]] = {}
         self._towards: dict[tuple, motion.Part] = {}
@@ -96,6 +98,9 @@ class Holding:
         for s in pkg.steps:
             if s.action == "insert":
                 self._insert(s)
+        for k in self.links:
+            if k.kind != "state" and not k.why and (loose := next((n for n in (k.b, k.a) if self.pieces(n) > 1), None)):
+                k.why, k.unsure = self._in_pieces(loose), True
         self.held = self._reached(self.base)
         self.shut: dict[str, tuple] = {}         # {part: thickest ball in it, how far that can go, or how thick a one gets out}
         self.pulls: dict[str, Pull] = {}
@@ -114,6 +119,25 @@ class Holding:
     def solid(self, name: str) -> bool:
         """Whether its model can be built on."""
         return self.pkg.parts[name].usable and self.pkg.parts[name].model == "exact"
+
+    def pieces(self, name: str) -> int:
+        """Of how many pieces a printed part is, that nothing ties to each other: what keeps one of them does not keep the rest.
+        What is bought comes as one thing, however many solids it is drawn with."""
+        if name not in self._pieces:
+            part = self.pkg.parts[name]
+            left = list(part.shape.solids()) if part.usable and part.kind == "printed" else []
+            self._pieces[name] = 0 if left else 1
+            while left:
+                line, self._pieces[name] = [left.pop()], self._pieces[name] + 1
+                while line:
+                    s = line.pop()
+                    near = [t for t in left if geom.nearest(s, t)[0] <= ONE]
+                    left = [t for t in left if t not in near]
+                    line += near
+        return self._pieces[name]
+
+    def _in_pieces(self, name: str) -> str:
+        return f"{self.label(name)} 的文件里有 {self.pieces(name)} 块互不相连的实体，留住一块不等于留住别的；连成一块，或者拆成几个件"
 
     def _not_shown(self, step: Step, check: str) -> str:
         """Why a check of an insert is nothing to build on; "" when it passed."""
@@ -235,7 +259,7 @@ class Holding:
                  for at in (geom.inside_point(s), s.center(bd.CenterOf.MASS))]
         radius, at = max(balls, default=(0.0, None))
         names = [n for n in rigid if n not in lot and self.body(n).near(self._wider(lot, cavity.MARGIN))]
-        if at is None or radius <= 0 or any(geom.common_pieces(self.body(m), self.body(n)) for n in names for m in lot):
+        if at is None or radius <= 0 or any(self.pieces(n) > 1 for n in lot) or any(geom.common_pieces(self.body(m), self.body(n)) for n in names for m in lot):
             return
         walls = cavity.Walls([self.pkg.parts[n].shape for n in names], (at, at))
         if far := cavity.stays(walls, at, radius):
