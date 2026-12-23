@@ -3,6 +3,7 @@ that are written in it (docs/serve-check.md). What stands on the table of the pa
 
     assemblies/<key>/assembly.json, baseline.json      as they came in; the parts are in files/, by their fingerprint
     assemblies/<key>/result.json                       {"engine", "report_id", "checked_at", "report"}
+    found/<fingerprint>.json                           what was found on the models: asked again when only what is said beside them has changed
 
 One at a time, beside the checks of single steps, which would wait for minutes otherwise.
 """
@@ -24,6 +25,7 @@ from .requirements import NAME as AGREED
 from .store import write
 from .text import canonical, deeper, no_twins
 
+BESIDE = {"not_drawn"}  # what no check of a model reads (`engine.check_parts`); baseline.json is a file of its own
 LIMIT = 3600.0          # seconds for a whole package; estimated: the arm with its 28 steps takes three minutes
 AT = "at.json"          # how far it is, in the scratch folder
 DEVICE = re.compile(r"(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])\s*(\.|$)", re.I)      # Windows opens the device, whatever the folder and the ending
@@ -95,6 +97,14 @@ class Wholes:
             try:
                 if time.time() - max(q.stat().st_mtime for q in (p, *p.iterdir())) > KEEP:
                     shutil.rmtree(p)
+            except OSError:
+                pass
+        self.found = folder / "found"
+        self.found.mkdir(exist_ok=True, mode=0o700)
+        for p in self.found.iterdir():
+            try:
+                if time.time() - p.stat().st_mtime > KEEP:
+                    shutil.rmtree(p) if p.is_dir() else p.unlink()          # a folder: somebody was stopped while writing
             except OSError:
                 pass
         for left in folder.glob(".whole-*"):        # of a server that was killed
@@ -238,6 +248,11 @@ class Wholes:
                 self.scratch = None
             self.reader.stop()          # 400 MB, and the next one may be a day away
 
+    def _models(self, key: str) -> str:
+        """What the checks of the models depend on: the package without what is said beside them, and this engine."""
+        said = {k: v for k, v in self._said(key).items() if k not in BESIDE}
+        return hashlib.sha256(canonical([ENGINE, said])).hexdigest()
+
     def _work(self, job: dict) -> None:
         self.scratch = Path(tempfile.mkdtemp(dir=self.folder.parent, prefix=".whole-"))
         at, root = self.folder / job["key"], self.scratch / "package"
@@ -251,7 +266,7 @@ class Wholes:
         for name in ("assembly.json", AGREED):
             if (at / name).is_file():
                 shutil.copyfile(at / name, root / name)
-        got = self.reader.ask("whole", (root, self.scratch / "out", self.scratch / AT), self.limit, lambda: self.closed or job["status"] == "cancelled")
+        got = self.reader.ask("whole", (root, self.scratch / "out", self.scratch / AT, self.found / f"{self._models(job['key'])}.json"), self.limit, lambda: self.closed or job["status"] == "cancelled")
         if isinstance(got, Exception):
             raise got
         with self.lock:                             # stopped in the last moment is stopped, and there is no report

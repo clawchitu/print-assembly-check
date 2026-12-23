@@ -16,7 +16,7 @@ import pytest
 from OCP.BRepBuilderAPI import BRepBuilderAPI_NurbsConvert
 
 from laid_out import compare, laid_out, shape_of
-from pac import checking, geom, onestep, reading, route, serve
+from pac import checking, geom, not_drawn, onestep, reading, route, serve
 from pac.checking import Checks
 from pac.cli import main
 from pac.engine import run_checks
@@ -143,6 +143,17 @@ def test_the_package_that_is_handed_out_gives_the_same(ready, table, tmp_path):
     for action in ("3a", "3b"):
         assert shape_of(whole, action) == shape_of(one, action)
         assert [i["summary"] for i in whole["items"] if i["step"] == action] == [i["summary"] for i in one["items"]if i["step"] == action]
+
+
+def test_what_is_said_of_things_that_are_not_drawn_goes_along(ready, table, tmp_path):
+    """The page knows a part by the file it sent. In the package it is one where it stands; one that has been changed since stays another one."""
+    files = {i["id"]: i["file"] for i in table["instances"]}
+    for k, (said_of, out) in enumerate(((files, ""), (files | {"link": "0" * 64}, "换了"))):
+        full = table | {"not_drawn": {"by": "person", "parts": said_of, "items": []}}
+        job = wait(ready, said(ready, {"table": full}, "/api/packages"))
+        assert job["status"] == "done", job
+        zipfile.ZipFile(io.BytesIO(ask(ready, "GET", f"/api/packages/{job['key']}.zip")[1])).extractall(tmp_path / str(k))
+        assert not_drawn.outdated(load(tmp_path / str(k) / "package"))[:2] == out
 
 
 # what comes back
@@ -615,6 +626,7 @@ def test_too_long_is_said(tmp_path, monkeypatch, table, known, parts):
     (lambda t: t["steps"][1].update(secured_by={"kind": "bluetack"}), "可以选：glue"),
     (lambda t: t["steps"][1].update(secured_by={}), "可以选：glue"),
     (lambda t: t["steps"][1].update(secured_by={"kind": ["glue"]}), "可以选：glue"),
+    (lambda t: t.update(not_drawn=[]), "by"),
     (lambda t: t["steps"][2].update(shaft=[]), "shaft"),
     (lambda t: t["steps"][2].update(action=[]), "action"),
     (lambda t: t["steps"][2].update(aligned_by={}), "aligned_by"),

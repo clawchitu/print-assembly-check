@@ -179,7 +179,8 @@ def compare_reports(base: str, head: str) -> dict[str, Any]:
     to compare with, which has nothing to do with what a person agreed to). always_pass: passed both times.
     Two motions can be compared when they have the same name; motion_change then says what the new one does differently.
     When stop is true, stop changing things and show stop_reasons to a person; fewer problems in all is no
-    reason to go on. When comparable is false, check both versions again first.
+    reason to go on. say_again: not_drawn was said of other versions of the parts; ask a person to look and say it
+    again before the whole can pass. When comparable is false, check both versions again first.
     """
     try:
         with _one_at_a_time:
